@@ -75,6 +75,8 @@ const schema = z
     FFPROBE_PATH: z.string().default('ffprobe'),
     FONTS_DIR: z.string().default('../../assets/fonts'),
     RENDER_CONCURRENCY: z.coerce.number().int().min(1).max(16).default(2),
+    /** Scales every rate-limit ceiling (tests raise it; never set above 1 in production). */
+    RATE_LIMIT_MULTIPLIER: z.coerce.number().min(1).max(1000).default(1),
   })
   .superRefine((env, ctx) => {
     const req = (cond: boolean, key: string, msg: string) => {
@@ -95,6 +97,7 @@ const schema = z
       req(env.AI_TEXT_PROVIDER === 'dev', 'AI_TEXT_PROVIDER', 'the dev text provider is not allowed in production');
       req(!env.COOKIE_SECURE, 'COOKIE_SECURE', 'must be true in production');
       req(env.STORAGE_DRIVER === 'local', 'STORAGE_DRIVER', 'use s3-compatible storage in production');
+      req(env.RATE_LIMIT_MULTIPLIER !== 1, 'RATE_LIMIT_MULTIPLIER', 'must be 1 in production');
     }
   });
 

@@ -43,7 +43,13 @@ export class CreditsService {
   async apply(entry: LedgerEntryInput, tx?: Tx): Promise<CreditLedger> {
     const run = async (db: Tx) => {
       const existing = await db.creditLedger.findUnique({ where: { idempotencyKey: entry.idempotencyKey } });
-      if (existing) return existing;
+      if (existing) {
+        // A key is only a replay for the same account; anything else is a programming error.
+        if (existing.userId !== entry.userId || existing.amount !== entry.amount && !entry.clipToBalance) {
+          throw new Error(`idempotency key reused with different parameters: ${entry.idempotencyKey}`);
+        }
+        return existing;
+      }
       await db.$executeRaw`INSERT INTO credit_accounts ("userId", balance, "updatedAt") VALUES (${entry.userId}, 0, now()) ON CONFLICT ("userId") DO NOTHING`;
       const rows = await db.$queryRaw<{ balance: number }[]>`SELECT balance FROM credit_accounts WHERE "userId" = ${entry.userId} FOR UPDATE`;
       const balance = rows[0]?.balance ?? 0;

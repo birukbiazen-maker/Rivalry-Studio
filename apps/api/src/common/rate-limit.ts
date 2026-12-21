@@ -1,6 +1,7 @@
 import { CanActivate, ExecutionContext, Injectable, SetMetadata } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import type { AuthedRequest } from '../modules/auth/auth.decorators';
+import { env } from '../config/env';
 import { tooManyRequests } from './errors';
 import { RedisService } from './redis.service';
 
@@ -35,7 +36,7 @@ export class RateLimitGuard implements CanActivate {
       const key = `rl:${rule.key}:${who}:${window}`;
       const count = await this.redis.client.incr(key);
       if (count === 1) await this.redis.client.expire(key, rule.windowSec + 1);
-      if (count > rule.limit) {
+      if (count > rule.limit * env.RATE_LIMIT_MULTIPLIER) {
         const retry = rule.windowSec - (Math.floor(Date.now() / 1000) % rule.windowSec);
         throw tooManyRequests(retry);
       }
@@ -50,5 +51,5 @@ export async function hitLimit(redis: RedisService, key: string, limit: number, 
   const k = `rl:${key}:${window}`;
   const count = await redis.client.incr(k);
   if (count === 1) await redis.client.expire(k, windowSec + 1);
-  return count > limit;
+  return count > limit * env.RATE_LIMIT_MULTIPLIER;
 }
