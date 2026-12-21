@@ -1,0 +1,333 @@
+/**
+ * Response shapes returned by the REST API. Kept here so the web client is
+ * typed against the same contract the API serialises.
+ */
+import type { ChallengeType, ContentType, HumorStyle, Language, ReactionKind, Role, VideoFormat } from './constants';
+import type { MemeSpec, Scene, VideoSettings } from './schemas';
+
+export type ISODate = string;
+
+export interface ClubDto {
+  id: string;
+  slug: string;
+  name: string;
+  shortName: string;
+  city: string | null;
+  country: string;
+  leagueId: string;
+  leagueName: string;
+  primaryColor: string;
+  secondaryColor: string;
+  crestPattern: 'split' | 'stripes' | 'chevron' | 'hoop' | 'sash';
+  nickname: string | null;
+  nicknameAm: string | null;
+  nameAm: string | null;
+  fanCount: number;
+}
+
+export interface LeagueDto {
+  id: string;
+  slug: string;
+  name: string;
+  country: string;
+  season: string | null;
+}
+
+export interface UserSummaryDto {
+  id: string;
+  username: string;
+  displayName: string;
+  avatarUrl: string | null;
+  favoriteClub: Pick<ClubDto, 'id' | 'slug' | 'shortName' | 'name' | 'primaryColor' | 'secondaryColor' | 'crestPattern'> | null;
+  level: number;
+}
+
+export interface MeDto extends UserSummaryDto {
+  email: string;
+  role: Role;
+  bio: string | null;
+  country: string | null;
+  language: Language;
+  onboarded: boolean;
+  emailVerified: boolean;
+  createdAt: ISODate;
+  rivalClubs: ClubDto[];
+  humorStyles: HumorStyle[];
+  defaultIntensity: 1 | 2 | 3;
+  contentPreferences: string[];
+  notifications: Record<string, boolean>;
+  profileVisibility: 'public' | 'followers';
+  showClubOnProfile: boolean;
+  plan: { code: string; name: string };
+  credits: number;
+  unreadNotifications: number;
+}
+
+export interface ProfileDto extends UserSummaryDto {
+  bio: string | null;
+  country: string | null;
+  createdAt: ISODate;
+  rivalClubs: ClubDto[];
+  stats: { posts: number; followers: number; following: number; points: number; wins: number };
+  badges: BadgeDto[];
+  isFollowing: boolean;
+  isMe: boolean;
+}
+
+export interface BadgeDto {
+  code: string;
+  name: string;
+  description: string;
+  tier: 'bronze' | 'silver' | 'gold';
+  icon: string;
+  awardedAt?: ISODate;
+}
+
+export type DataSource = { provider: string; label: string; retrievedAt: ISODate | null; isSample: boolean; stale: boolean };
+
+export interface FixtureDto {
+  id: string;
+  leagueId: string;
+  leagueName: string;
+  kickoffAt: ISODate;
+  status: 'SCHEDULED' | 'LIVE' | 'HALFTIME' | 'FINISHED' | 'POSTPONED' | 'CANCELLED';
+  minute: number | null;
+  homeClub: ClubDto | null;
+  awayClub: ClubDto | null;
+  homeName: string;
+  awayName: string;
+  homeScore: number | null;
+  awayScore: number | null;
+  venue: string | null;
+  source: DataSource;
+}
+
+export interface FixturesResponse {
+  fixtures: FixtureDto[];
+  availability: 'available' | 'unavailable' | 'not_configured';
+  message: string | null;
+  source: DataSource | null;
+}
+
+export interface StandingRowDto {
+  position: number;
+  club: ClubDto | null;
+  teamName: string;
+  played: number;
+  won: number;
+  drawn: number;
+  lost: number;
+  goalDifference: number;
+  points: number;
+}
+
+export interface MediaRef {
+  id: string;
+  kind: 'IMAGE' | 'AUDIO' | 'VIDEO';
+  url: string;
+  width: number | null;
+  height: number | null;
+  durationMs: number | null;
+  mime: string;
+}
+
+export interface ProjectDto {
+  id: string;
+  kind: 'TEXT' | 'MEME' | 'IMAGE' | 'VIDEO';
+  title: string;
+  contentType: ContentType | null;
+  language: Language;
+  body: string | null;
+  humorStyle: HumorStyle | null;
+  meme: MemeSpec | null;
+  status: 'DRAFT' | 'GENERATING' | 'READY' | 'RENDERING' | 'RENDERED' | 'FAILED';
+  club: ClubDto | null;
+  rivalClub: ClubDto | null;
+  fixtureId: string | null;
+  thumbnail: MediaRef | null;
+  output: MediaRef | null;
+  isFictional: boolean;
+  factSources: { label: string; retrievedAt: ISODate | null }[];
+  publishedPostId: string | null;
+  createdAt: ISODate;
+  updatedAt: ISODate;
+}
+
+export interface VideoProjectDto extends ProjectDto {
+  format: VideoFormat;
+  durationSec: number;
+  idea: string;
+  logline: string | null;
+  settings: VideoSettings;
+  scenes: (Scene & { image: MediaRef | null; voice: MediaRef | null })[];
+  activeJob: JobDto | null;
+  latestRender: RenderJobDto | null;
+}
+
+export interface IdeaDto {
+  id: string;
+  title: string;
+  text: string;
+  memeTop: string;
+  memeBottom: string;
+  visualConcept: string;
+  factRefs: string[];
+}
+
+export interface GenerationResultDto {
+  generationId: string;
+  ideas: IdeaDto[];
+  facts: { id: string; text: string; source: string; retrievedAt: ISODate | null }[];
+  provider: { name: string; isDevelopment: boolean };
+  quota: { used: number; limit: number };
+}
+
+export type JobStatus = 'QUEUED' | 'RUNNING' | 'SUCCEEDED' | 'FAILED' | 'CANCELLED' | 'CANCEL_REQUESTED';
+
+export interface JobDto {
+  id: string;
+  type: string;
+  status: JobStatus;
+  progress: number;
+  stage: string | null;
+  message: string | null;
+  error: string | null;
+  creditsCharged: number;
+  createdAt: ISODate;
+  updatedAt: ISODate;
+}
+
+export interface RenderJobDto extends JobDto {
+  output: MediaRef | null;
+  resolution: number;
+}
+
+export interface PostDto {
+  id: string;
+  author: UserSummaryDto;
+  body: string;
+  language: Language;
+  project: Pick<ProjectDto, 'id' | 'kind' | 'title' | 'thumbnail' | 'output' | 'isFictional'> & { meme: MemeSpec | null; durationSec: number | null } | null;
+  community: { id: string; slug: string; name: string } | null;
+  fixture: Pick<FixtureDto, 'id' | 'homeName' | 'awayName' | 'kickoffAt' | 'status'> | null;
+  reactions: Record<ReactionKind, number>;
+  myReaction: ReactionKind | null;
+  commentCount: number;
+  shareCount: number;
+  createdAt: ISODate;
+  isMine: boolean;
+  reason?: string | null;
+}
+
+export interface CommentDto {
+  id: string;
+  author: UserSummaryDto;
+  body: string;
+  parentId: string | null;
+  createdAt: ISODate;
+  isMine: boolean;
+}
+
+export interface CommunityDto {
+  id: string;
+  slug: string;
+  name: string;
+  description: string;
+  club: ClubDto | null;
+  visibility: 'public' | 'private';
+  memberCount: number;
+  postCount: number;
+  isMember: boolean;
+  myRole: 'OWNER' | 'ADMIN' | 'MEMBER' | null;
+  coverColor: string;
+  createdAt: ISODate;
+}
+
+export type ChallengePhase = 'UPCOMING' | 'SUBMISSIONS' | 'VOTING' | 'AWAITING_RESULT' | 'COMPLETED' | 'CANCELLED';
+
+export interface ChallengeDto {
+  id: string;
+  slug: string;
+  title: string;
+  description: string;
+  rules: string;
+  type: ChallengeType;
+  phase: ChallengePhase;
+  opensAt: ISODate;
+  submissionClosesAt: ISODate;
+  votingClosesAt: ISODate | null;
+  prizePoints: number;
+  fixture: FixtureDto | null;
+  homeClub: ClubDto | null;
+  awayClub: ClubDto | null;
+  community: { id: string; slug: string; name: string } | null;
+  entryCount: number;
+  voteCount: number;
+  myEntryId: string | null;
+  myVoteEntryId: string | null;
+  createdAt: ISODate;
+}
+
+export interface ChallengeEntryDto {
+  id: string;
+  user: UserSummaryDto;
+  post: PostDto | null;
+  prediction: { homeScore: number; awayScore: number } | null;
+  voteCount: number | null;
+  rank: number | null;
+  pointsAwarded: number | null;
+  createdAt: ISODate;
+  isMine: boolean;
+}
+
+export interface LeaderboardRowDto {
+  rank: number;
+  user: UserSummaryDto;
+  points: number;
+}
+
+export interface NotificationDto {
+  id: string;
+  type: string;
+  title: string;
+  body: string;
+  href: string | null;
+  actor: UserSummaryDto | null;
+  readAt: ISODate | null;
+  createdAt: ISODate;
+}
+
+export interface PlanDto {
+  code: string;
+  name: string;
+  tagline: string;
+  priceEtbCents: number;
+  priceUsdCents: number;
+  limits: import('./pricing').PlanLimits;
+  highlights: string[];
+  active: boolean;
+}
+
+export interface BillingOverviewDto {
+  plan: PlanDto;
+  subscription: { status: string; currentPeriodEnd: ISODate | null; cancelAtPeriodEnd: boolean; provider: string | null } | null;
+  credits: number;
+  usage: { textGenerationsToday: number; textGenerationLimit: number };
+  ledger: { id: string; amount: number; balanceAfter: number; kind: string; description: string; createdAt: ISODate }[];
+  payments: { id: string; provider: string; status: string; amountCents: number; currency: string; description: string; createdAt: ISODate }[];
+  providers: { chapa: boolean; stripe: boolean };
+  costs: Record<string, number>;
+  packs: { code: string; name: string; credits: number; priceEtbCents: number; priceUsdCents: number }[];
+}
+
+export interface Paginated<T> {
+  items: T[];
+  nextCursor: string | null;
+}
+
+export interface ApiErrorBody {
+  statusCode: number;
+  code: string;
+  message: string;
+  details?: unknown;
+}

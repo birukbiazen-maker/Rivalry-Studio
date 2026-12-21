@@ -1,0 +1,356 @@
+import { Inject, Injectable } from '@nestjs/common';
+import {
+  aiStoryboardSchema,
+  ASPECT_RATIOS,
+  type AspectRatio,
+  type CreateVideoProjectInput,
+  defaultVideoSettings,
+  ethiopicRatio,
+  fitDurations,
+  type GenerateImageInput,
+  MEME_FORMATS,
+  type VideoSettings,
+  videoSettingsSchema,
+} from '@rivalry/shared';
+import { UnrecoverableError } from 'bullmq';
+import { logger } from '../../common/logger';
+import { metrics } from '../../common/observability';
+import { PrismaService } from '../../common/prisma.service';
+import type { Club, ContentProject, ContentScene, GenerationJob, Prisma } from '../../generated/prisma/client';
+import { withRetry } from '../ai/resilience';
+import type { StoryboardInput } from '../ai/text/dev.provider';
+import { IMAGE_PROVIDER, type ImageProvider, ProviderError, SPEECH_PROVIDER, type SpeechProvider, TEXT_PROVIDER, type TextProvider } from '../ai/types';
+import { CreditsService } from '../billing/credits.service';
+import { PlansService } from '../billing/plans.service';
+import type { ContextFact } from '../football/football.service';
+import { JobsService } from '../jobs/jobs.service';
+import { MediaService } from '../media/media.service';
+import { ModerationService } from '../moderation/moderation.service';
+import { NotificationsService } from '../notifications/notifications.service';
+import { sceneCountFor, STORYBOARD_SYSTEM, storyboardPrompt } from '../studio/prompts';
+import { devClub } from '../studio/studio.service';
+
+class CancelledError extends Error {}
+
+type ProjectWithClubs = ContentProject & { club: Club | null; rivalClub: Club | null };
+
+/** Generates scene visuals and voiceovers; shared by asset jobs and the renderer. */
+@Injectable()
+export class AssetGenerator {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly media: MediaService,
+    @Inject(IMAGE_PROVIDER) private readonly images: ImageProvider,
+    @Inject(SPEECH_PROVIDER) private readonly speech: SpeechProvider,
+  ) {}
+
+  palette(project: ProjectWithClubs) {
+    return {
+      primary: project.club?.primaryColor ?? '#0E5C3A',
+      secondary: project.rivalClub?.primaryColor ?? project.club?.secondaryColor ?? '#C6F432',
+    };
+  }
+
+  async sceneImage(project: ProjectWithClubs, scene: ContentScene, settings: VideoSettings, signal?: AbortSignal) {
+    const { width, height } = ASPECT_RATIOS[settings.aspectRatio as AspectRatio];
+    const res = await withRetry({ retries: 2, label: 'scene-image' }, () =>
+      this.images.generate({
+        prompt: scene.visualPrompt || scene.caption || 'Football stadium under floodlights',
+        style: settings.visualStyle,
+        width,
+        height,
+        palette: this.palette(project),
+        labels: { home: project.club?.shortName, away: project.rivalClub?.shortName },
+        seed: `${scene.id}:${Date.now()}`,
+        signal,
+      }),
+    );
+    const asset = await this.media.put({
+      ownerId: project.ownerId,
+      kind: 'IMAGE',
+      source: 'GENERATED',
+      body: res.png,
+      mime: 'image/png',
+      width: res.width,
+      height: res.height,
+      provider: res.info.name,
+      prompt: scene.visualPrompt,
+    });
+    await this.prisma.contentScene.update({ where: { id: scene.id }, data: { imageAssetId: asset.id } });
+    return { asset, cost: res.usage.costMicrosUsd, provider: res.info };
+  }
+
+  async sceneVoice(project: ProjectWithClubs, scene: ContentScene, settings: VideoSettings, signal?: AbortSignal) {
+    const res = await withRetry({ retries: 2, label: 'scene-voice' }, () => this.speech.synthesize({ text: scene.narration, language: project.language, voiceId: settings.voiceId, signal }));
+    const asset = await this.media.put({
+      ownerId: project.ownerId,
+      kind: 'AUDIO',
+      source: 'GENERATED',
+      body: res.audio,
+      mime: res.mime,
+      durationMs: res.durationMs,
+      provider: res.info.name,
+      prompt: `${settings.voiceId}|${scene.narration}`,
+    });
+    // Make room for the full line if the voiceover runs longer than the scene.
+    const needed = Math.min(20000, res.durationMs + 600);
+    await this.prisma.contentScene.update({
+      where: { id: scene.id },
+      data: { voiceAssetId: asset.id, ...(needed > scene.durationMs ? { durationMs: needed } : {}) },
+    });
+    return { asset, cost: res.usage.costMicrosUsd, provider: res.info };
+  }
+}
+
+@Injectable()
+export class MediaProcessor {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly jobs: JobsService,
+    private readonly credits: CreditsService,
+    private readonly plans: PlansService,
+    private readonly media: MediaService,
+    private readonly moderation: ModerationService,
+    private readonly notifications: NotificationsService,
+    private readonly assets: AssetGenerator,
+    @Inject(TEXT_PROVIDER) private readonly text: TextProvider,
+    @Inject(IMAGE_PROVIDER) private readonly images: ImageProvider,
+  ) {}
+
+  private async checkCancelled(id: string) {
+    const j = await this.prisma.generationJob.findUnique({ where: { id }, select: { status: true } });
+    if (j?.status === 'CANCEL_REQUESTED') throw new CancelledError('cancelled');
+  }
+
+  /** Entry point for the BullMQ worker. `final` = no BullMQ retries left. */
+  async process(generationJobId: string, attempt: number, maxAttempts: number) {
+    const job = await this.prisma.generationJob.findUnique({ where: { id: generationJobId } });
+    if (!job) return logger.warn({ generationJobId }, 'generation job vanished');
+    if (job.status === 'SUCCEEDED' || job.status === 'FAILED' || job.status === 'CANCELLED') return;
+    if (job.status === 'CANCEL_REQUESTED') return this.finishCancelled(job, job.creditsCharged);
+    await this.jobs.updateGeneration(job.id, { status: 'RUNNING', startedAt: job.startedAt ?? new Date(), attempts: { increment: 1 } });
+    const started = Date.now();
+    try {
+      switch (job.type) {
+        case 'IMAGE':
+          await this.image(job);
+          break;
+        case 'STORYBOARD':
+          await this.storyboard(job);
+          break;
+        case 'VIDEO_ASSETS':
+          await this.videoAssets(job);
+          break;
+        case 'SCENE_IMAGE':
+        case 'SCENE_VOICE':
+          await this.sceneAsset(job);
+          break;
+        default:
+          throw new ProviderError(`unknown job type ${job.type}`, 'worker', false, 'Unsupported job.');
+      }
+      metrics.inc('generation_jobs_total', { type: job.type, result: 'ok' });
+      metrics.set('generation_job_last_duration_ms', Date.now() - started, { type: job.type });
+    } catch (err) {
+      if (err instanceof CancelledError) return; // handled in-line with partial refunds
+      const retryable = err instanceof ProviderError ? err.retryable : !(err instanceof UnrecoverableError);
+      if (retryable && attempt < maxAttempts) {
+        await this.jobs.updateGeneration(job.id, { status: 'QUEUED', message: 'Hit a snag — retrying shortly…' });
+        throw err;
+      }
+      await this.fail(job, err);
+    }
+  }
+
+  private async fail(job: GenerationJob, err: unknown) {
+    const message = err instanceof ProviderError ? err.userMessage : 'Generation failed. Your credits have been refunded — please try again.';
+    logger.error({ err, jobId: job.id, type: job.type }, 'generation job failed');
+    await this.credits.refundCharge(`gen:${job.id}`, `${job.type.toLowerCase().replace('_', ' ')} failed`);
+    await this.jobs.updateGeneration(job.id, { status: 'FAILED', error: message, message: null, finishedAt: new Date() });
+    if (job.type === 'STORYBOARD' && job.projectId) await this.prisma.contentProject.update({ where: { id: job.projectId }, data: { status: 'FAILED' } });
+    metrics.inc('generation_jobs_total', { type: job.type, result: 'failed' });
+  }
+
+  private async finishCancelled(job: GenerationJob, refundCredits: number) {
+    await this.credits.refundPartial(`gen:${job.id}`, refundCredits, 'cancelled before completion');
+    await this.jobs.updateGeneration(job.id, { status: 'CANCELLED', message: 'Cancelled', finishedAt: new Date() });
+    if (job.type === 'STORYBOARD' && job.projectId) await this.prisma.contentProject.update({ where: { id: job.projectId }, data: { status: 'FAILED' } });
+  }
+
+  private async image(job: GenerationJob) {
+    const input = job.input as unknown as GenerateImageInput;
+    const dims = input.format === 'landscape' ? [1920, 1080] : MEME_FORMATS[input.format];
+    const [club, rival] = await Promise.all([
+      input.clubId ? this.prisma.club.findUnique({ where: { id: input.clubId } }) : null,
+      input.rivalClubId ? this.prisma.club.findUnique({ where: { id: input.rivalClubId } }) : null,
+    ]);
+    await this.jobs.updateGeneration(job.id, { stage: 'illustrating', progress: 20, message: 'Sketching your illustration…' });
+    const res = await withRetry({ retries: 1, label: 'image' }, () =>
+      this.images.generate({
+        prompt: input.prompt,
+        style: input.visualStyle,
+        width: dims[0]!,
+        height: dims[1]!,
+        palette: { primary: club?.primaryColor ?? '#0E5C3A', secondary: rival?.primaryColor ?? club?.secondaryColor ?? '#C6F432' },
+        labels: { home: club?.shortName, away: rival?.shortName },
+        seed: job.id,
+      }),
+    );
+    await this.checkCancelled(job.id).catch(async (e) => {
+      await this.finishCancelled(job, job.creditsCharged);
+      throw e;
+    });
+    const asset = await this.media.put({ ownerId: job.userId, kind: 'IMAGE', source: 'GENERATED', body: res.png, mime: 'image/png', width: res.width, height: res.height, provider: res.info.name, prompt: input.prompt });
+    await this.jobs.updateGeneration(job.id, {
+      status: 'SUCCEEDED',
+      progress: 100,
+      stage: 'done',
+      message: 'Illustration ready',
+      output: { assetId: asset.id, isDevelopment: res.info.isDevelopment },
+      provider: res.info.name,
+      model: res.info.model,
+      costMicrosUsd: res.usage.costMicrosUsd,
+      finishedAt: new Date(),
+    });
+  }
+
+  private async storyboard(job: GenerationJob) {
+    const input = job.input as unknown as CreateVideoProjectInput & { facts: ContextFact[] };
+    const project = await this.prisma.contentProject.findUniqueOrThrow({ where: { id: job.projectId! }, include: { club: true, rivalClub: true } });
+    const sceneCount = sceneCountFor(input.durationSec);
+    const factIds = new Set(input.facts.map((f) => f.id));
+    await this.jobs.updateGeneration(job.id, { stage: 'script', progress: 15, message: 'Writing the script…' });
+    let board: ReturnType<typeof aiStoryboardSchema.parse> | null = null;
+    let usage = { inputTokens: 0, outputTokens: 0, costMicrosUsd: 0 };
+    let info = this.text.info;
+    for (let pass = 0; pass < 2 && !board; pass++) {
+      const devInput: StoryboardInput = {
+        idea: input.idea,
+        format: input.format,
+        durationSec: input.durationSec,
+        language: input.language,
+        humorStyle: input.humorStyle,
+        club: project.club ? devClub(project.club) : null,
+        rival: project.rivalClub ? devClub(project.rivalClub) : null,
+        facts: input.facts.map((f) => ({ id: f.id, text: f.text })),
+        sceneCount,
+        variation: Date.now() + pass,
+      };
+      const res = await withRetry({ retries: 1, label: 'storyboard' }, () =>
+        this.text.generate({
+          task: 'storyboard',
+          system: STORYBOARD_SYSTEM,
+          prompt: storyboardPrompt({ ...devInput, facts: input.facts }),
+          schema: aiStoryboardSchema,
+          input: devInput,
+          maxTokens: 12000,
+          effort: 'medium',
+          timeoutMs: 120_000,
+        }),
+      );
+      info = res.info;
+      usage = { inputTokens: usage.inputTokens + res.usage.inputTokens, outputTokens: usage.outputTokens + res.usage.outputTokens, costMicrosUsd: usage.costMicrosUsd + res.usage.costMicrosUsd };
+      await this.jobs.updateGeneration(job.id, { stage: 'review', progress: 55 + pass * 15, message: 'Checking jokes against the community rules…' });
+      const allText = res.data.scenes.map((s) => `${s.narration}\n${s.caption}`).join('\n');
+      const badRefs = res.data.factRefs.some((r) => !factIds.has(r));
+      const wrongLang = input.language === 'am' ? ethiopicRatio(allText) < 0.55 : ethiopicRatio(allText) > 0.3;
+      const mod = await this.moderation.check(`${res.data.title}\n${allText}`, { surface: 'generation_output' });
+      if (!badRefs && !wrongLang && mod.action === 'allow') board = res.data;
+      else logger.info({ badRefs, wrongLang, mod: mod.reason }, 'storyboard rejected by validation');
+    }
+    if (!board) throw new ProviderError('storyboard rejected', info.name, false, "We couldn't write a script that passes our quality and community checks. Try rephrasing your idea.");
+    await this.checkCancelled(job.id).catch(async (e) => {
+      await this.finishCancelled(job, job.creditsCharged);
+      throw e;
+    });
+
+    const transitionsCount = board.scenes.slice(1).filter((s) => s.transition !== 'cut').length;
+    const durations = fitDurations(board.scenes.map((s) => Math.round(s.durationSec * 1000)), input.durationSec * 1000, transitionsCount);
+    await this.prisma.$transaction(async (tx) => {
+      await tx.contentScene.deleteMany({ where: { projectId: project.id } });
+      await tx.contentScene.createMany({
+        data: board!.scenes.map((s, i) => ({
+          projectId: project.id,
+          order: i,
+          durationMs: durations[i]!,
+          narration: s.narration,
+          caption: s.caption,
+          visualPrompt: s.visualPrompt,
+          motion: s.motion,
+          transition: i === 0 ? 'fade' : s.transition,
+        })),
+      });
+      await tx.contentProject.update({
+        where: { id: project.id },
+        data: {
+          title: board!.title,
+          logline: board!.logline,
+          status: 'READY',
+          isFictional: board!.factRefs.length === 0,
+          factSources: input.facts.filter((f) => board!.factRefs.includes(f.id)).map((f) => ({ label: `${f.text} — ${f.source}`, retrievedAt: f.retrievedAt })) as unknown as Prisma.InputJsonValue,
+        },
+      });
+    });
+    await this.jobs.updateGeneration(job.id, {
+      status: 'SUCCEEDED',
+      progress: 100,
+      stage: 'done',
+      message: 'Storyboard ready for review',
+      provider: info.name,
+      model: info.model,
+      inputTokens: usage.inputTokens,
+      outputTokens: usage.outputTokens,
+      costMicrosUsd: usage.costMicrosUsd,
+      output: { scenes: board.scenes.length, isDevelopment: info.isDevelopment },
+      finishedAt: new Date(),
+    });
+  }
+
+  private async loadProject(projectId: string) {
+    const project = await this.prisma.contentProject.findUniqueOrThrow({ where: { id: projectId }, include: { club: true, rivalClub: true } });
+    const settings = videoSettingsSchema.parse(project.settings ?? defaultVideoSettings(project.language));
+    return { project, settings };
+  }
+
+  private async videoAssets(job: GenerationJob) {
+    const { project, settings } = await this.loadProject(job.projectId!);
+    const costs = await this.plans.costs();
+    const scenes = await this.prisma.contentScene.findMany({ where: { projectId: project.id }, orderBy: { order: 'asc' } });
+    const work: { scene: ContentScene; kind: 'image' | 'voice' }[] = [];
+    for (const s of scenes) {
+      if (!s.imageAssetId) work.push({ scene: s, kind: 'image' });
+      if (settings.voiceEnabled && !s.voiceAssetId && s.narration.trim()) work.push({ scene: s, kind: 'voice' });
+    }
+    let cost = 0;
+    for (const [i, w] of work.entries()) {
+      try {
+        await this.checkCancelled(job.id);
+      } catch (e) {
+        const remaining = work.slice(i).reduce((sum, r) => sum + (r.kind === 'image' ? costs.scene_image : costs.scene_voiceover), 0);
+        await this.finishCancelled(job, remaining);
+        throw e;
+      }
+      await this.jobs.updateGeneration(job.id, {
+        stage: w.kind === 'image' ? 'visuals' : 'voiceover',
+        progress: Math.round((i / work.length) * 100),
+        message: w.kind === 'image' ? `Illustrating scene ${w.scene.order + 1} of ${scenes.length}…` : `Recording voiceover for scene ${w.scene.order + 1}…`,
+      });
+      const fresh = await this.prisma.contentScene.findUnique({ where: { id: w.scene.id } });
+      if (!fresh) continue; // scene deleted meanwhile
+      const r = w.kind === 'image' ? await this.assets.sceneImage(project, fresh, settings) : await this.assets.sceneVoice(project, fresh, settings);
+      cost += r.cost;
+    }
+    await this.prisma.contentProject.update({ where: { id: project.id }, data: { status: 'READY' } });
+    await this.jobs.updateGeneration(job.id, { status: 'SUCCEEDED', progress: 100, stage: 'done', message: 'All scenes have visuals and voice', costMicrosUsd: cost, finishedAt: new Date() });
+  }
+
+  private async sceneAsset(job: GenerationJob) {
+    const { project, settings } = await this.loadProject(job.projectId!);
+    const scene = await this.prisma.contentScene.findUnique({ where: { id: job.sceneId! } });
+    if (!scene) throw new ProviderError('scene deleted', 'worker', false, 'That scene was deleted.');
+    await this.jobs.updateGeneration(job.id, { stage: job.type === 'SCENE_IMAGE' ? 'visuals' : 'voiceover', progress: 30, message: job.type === 'SCENE_IMAGE' ? 'Re-drawing this scene…' : 'Re-recording this line…' });
+    const r = job.type === 'SCENE_IMAGE' ? await this.assets.sceneImage(project, scene, settings) : await this.assets.sceneVoice(project, scene, settings);
+    await this.jobs.updateGeneration(job.id, { status: 'SUCCEEDED', progress: 100, stage: 'done', message: 'Scene updated', output: { assetId: r.asset.id }, provider: r.provider.name, costMicrosUsd: r.cost, finishedAt: new Date() });
+  }
+}
+
+export { CancelledError };

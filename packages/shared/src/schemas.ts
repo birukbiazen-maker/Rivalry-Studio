@@ -1,0 +1,411 @@
+import { z } from 'zod';
+import {
+  ASPECT_RATIO_KEYS,
+  CAPTION_FONT_KEYS,
+  CAPTION_POSITIONS,
+  CHALLENGE_TYPES,
+  CONTENT_TYPES,
+  HUMOR_STYLES,
+  LANGUAGES,
+  MUSIC_TRACK_KEYS,
+  REACTION_KINDS,
+  REPORT_REASONS,
+  TRANSITIONS,
+  VIDEO_DURATIONS,
+  VIDEO_FORMATS,
+  VISUAL_STYLE_KEYS,
+  VOICE_IDS,
+} from './constants';
+
+const id = z.string().min(1).max(64);
+const tuple = <T extends readonly [string, ...string[]]>(v: T) => z.enum(v);
+
+export const languageSchema = tuple(LANGUAGES);
+export const humorStyleSchema = tuple(HUMOR_STYLES);
+export const intensitySchema = z.union([z.literal(1), z.literal(2), z.literal(3)]);
+export const contentTypeSchema = tuple(CONTENT_TYPES);
+
+/* ------------------------------------------------------------------ auth */
+
+export const usernameSchema = z
+  .string()
+  .trim()
+  .min(3, 'At least 3 characters')
+  .max(24, 'At most 24 characters')
+  .regex(/^[a-zA-Z0-9_]+$/, 'Letters, numbers and underscores only')
+  .transform((v) => v.toLowerCase());
+
+export const passwordSchema = z
+  .string()
+  .min(10, 'Use at least 10 characters')
+  .max(128, 'At most 128 characters')
+  .refine((v) => /[A-Za-z]/.test(v) && /[0-9]/.test(v), 'Mix letters and numbers');
+
+export const registerSchema = z.object({
+  email: z.email('Enter a valid email').max(254).transform((v) => v.toLowerCase().trim()),
+  username: usernameSchema,
+  displayName: z.string().trim().min(1, 'Tell us what to call you').max(40),
+  password: passwordSchema,
+  acceptTerms: z.literal(true, { message: 'Please accept the community rules' }),
+});
+export type RegisterInput = z.input<typeof registerSchema>;
+
+export const loginSchema = z.object({
+  email: z.email('Enter a valid email').transform((v) => v.toLowerCase().trim()),
+  password: z.string().min(1, 'Enter your password').max(128),
+});
+export type LoginInput = z.input<typeof loginSchema>;
+
+export const changePasswordSchema = z.object({
+  currentPassword: z.string().min(1).max(128),
+  newPassword: passwordSchema,
+});
+
+export const deleteAccountSchema = z.object({
+  password: z.string().min(1).max(128),
+  confirm: z.literal('DELETE', { message: 'Type DELETE to confirm' }),
+});
+
+/* ------------------------------------------------------------ profile */
+
+export const CONTENT_PREFERENCES = ['memes', 'videos', 'banter', 'predictions', 'match_talk', 'stories'] as const;
+export const contentPreferenceSchema = z.enum(CONTENT_PREFERENCES);
+
+export const onboardingSchema = z.object({
+  favoriteClubId: id,
+  rivalClubIds: z.array(id).min(1, 'Pick at least one rival').max(3, 'Three rivals is plenty'),
+  language: languageSchema,
+  country: z.string().min(2).max(8),
+  humorStyles: z.array(humorStyleSchema).min(1).max(3),
+  contentPreferences: z.array(contentPreferenceSchema).min(1).max(6),
+});
+export type OnboardingInput = z.infer<typeof onboardingSchema>;
+
+export const updateProfileSchema = z.object({
+  displayName: z.string().trim().min(1).max(40).optional(),
+  bio: z.string().trim().max(240).optional(),
+  country: z.string().min(2).max(8).optional(),
+  avatarAssetId: id.nullable().optional(),
+});
+export type UpdateProfileInput = z.infer<typeof updateProfileSchema>;
+
+export const notificationSettingsSchema = z.object({
+  comments: z.boolean(),
+  reactions: z.boolean(),
+  follows: z.boolean(),
+  challenges: z.boolean(),
+  renders: z.boolean(),
+  matchReminders: z.boolean(),
+  email: z.boolean(),
+});
+export type NotificationSettings = z.infer<typeof notificationSettingsSchema>;
+
+export const updatePreferencesSchema = z.object({
+  language: languageSchema.optional(),
+  favoriteClubId: id.optional(),
+  rivalClubIds: z.array(id).min(1).max(3).optional(),
+  humorStyles: z.array(humorStyleSchema).min(1).max(3).optional(),
+  defaultIntensity: intensitySchema.optional(),
+  contentPreferences: z.array(contentPreferenceSchema).min(1).max(6).optional(),
+  notifications: notificationSettingsSchema.partial().optional(),
+  profileVisibility: z.enum(['public', 'followers']).optional(),
+  showClubOnProfile: z.boolean().optional(),
+});
+export type UpdatePreferencesInput = z.infer<typeof updatePreferencesSchema>;
+
+/* ------------------------------------------------------------- studio */
+
+export const studioContextSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('none') }),
+  z.object({ kind: z.literal('fixture'), fixtureId: id }),
+  z.object({ kind: z.literal('custom'), note: z.string().trim().min(3).max(280) }),
+]);
+export type StudioContext = z.infer<typeof studioContextSchema>;
+
+export const generateIdeasSchema = z.object({
+  clubId: id,
+  rivalClubId: id,
+  contentType: contentTypeSchema,
+  language: languageSchema,
+  humorStyle: humorStyleSchema,
+  intensity: intensitySchema,
+  context: studioContextSchema,
+  count: z.number().int().min(2).max(6).default(4),
+});
+export type GenerateIdeasInput = z.input<typeof generateIdeasSchema>;
+
+/** Shape the text model must return for each idea. Validated strictly. */
+export const aiIdeaSchema = z.object({
+  title: z.string().min(1).max(80),
+  text: z.string().min(1).max(600),
+  memeTop: z.string().max(90),
+  memeBottom: z.string().max(90),
+  visualConcept: z.string().max(240),
+  factRefs: z.array(z.string().max(32)).max(6),
+});
+export const aiIdeasResponseSchema = z.object({ ideas: z.array(aiIdeaSchema).min(1).max(6) });
+export type AiIdea = z.infer<typeof aiIdeaSchema>;
+
+export const MEME_TEMPLATES = ['split_derby', 'headline', 'scoreboard', 'reaction', 'quote_card', 'versus'] as const;
+export const memeTemplateSchema = z.enum(MEME_TEMPLATES);
+export type MemeTemplate = z.infer<typeof memeTemplateSchema>;
+
+export const MEME_FORMATS = { square: [1080, 1080], portrait: [1080, 1350], story: [1080, 1920] } as const;
+export type MemeFormat = keyof typeof MEME_FORMATS;
+
+const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/);
+
+export const memeSpecSchema = z.object({
+  template: memeTemplateSchema,
+  format: z.enum(['square', 'portrait', 'story']),
+  topText: z.string().max(140),
+  bottomText: z.string().max(140),
+  font: z.enum(CAPTION_FONT_KEYS as [string, ...string[]]),
+  textColor: hex,
+  strokeColor: hex,
+  fontScale: z.number().min(0.5).max(1.8),
+  topY: z.number().min(0).max(1),
+  bottomY: z.number().min(0).max(1),
+  align: z.enum(['left', 'center', 'right']),
+  uppercase: z.boolean(),
+  primaryColor: hex,
+  secondaryColor: hex,
+  homeLabel: z.string().max(24),
+  awayLabel: z.string().max(24),
+  backgroundAssetId: id.nullable(),
+  visualStyle: z.enum(VISUAL_STYLE_KEYS as [string, ...string[]]),
+  watermark: z.boolean(),
+});
+export type MemeSpec = z.infer<typeof memeSpecSchema>;
+
+export const saveTextProjectSchema = z.object({
+  title: z.string().trim().min(1).max(120),
+  contentType: contentTypeSchema,
+  language: languageSchema,
+  body: z.string().max(2000),
+  clubId: id.nullable(),
+  rivalClubId: id.nullable(),
+  fixtureId: id.nullable(),
+  humorStyle: humorStyleSchema.nullable(),
+  meme: memeSpecSchema.nullable(),
+  sourceGenerationId: id.nullable(),
+});
+export type SaveTextProjectInput = z.infer<typeof saveTextProjectSchema>;
+
+export const generateImageSchema = z.object({
+  prompt: z.string().trim().min(3).max(600),
+  visualStyle: z.enum(VISUAL_STYLE_KEYS as [string, ...string[]]),
+  format: z.enum(['square', 'portrait', 'story', 'landscape']),
+  clubId: id.nullable(),
+  rivalClubId: id.nullable(),
+});
+export type GenerateImageInput = z.infer<typeof generateImageSchema>;
+
+/* -------------------------------------------------------------- video */
+
+export const MOTIONS = ['zoom_in', 'zoom_out', 'pan_left', 'pan_right', 'still'] as const;
+
+export const sceneSchema = z.object({
+  id: id,
+  order: z.number().int().min(0),
+  durationMs: z.number().int().min(1500).max(20000),
+  narration: z.string().max(400),
+  caption: z.string().max(160),
+  visualPrompt: z.string().max(600),
+  motion: z.enum(MOTIONS),
+  transition: z.enum(TRANSITIONS),
+  imageAssetId: id.nullable(),
+  voiceAssetId: id.nullable(),
+});
+export type Scene = z.infer<typeof sceneSchema>;
+
+export const videoSettingsSchema = z.object({
+  aspectRatio: z.enum(ASPECT_RATIO_KEYS as [string, ...string[]]),
+  voiceId: z.enum(VOICE_IDS as [string, ...string[]]),
+  voiceEnabled: z.boolean(),
+  voiceVolume: z.number().min(0).max(1.5),
+  musicTrack: z.enum(MUSIC_TRACK_KEYS as [string, ...string[]]),
+  musicVolume: z.number().min(0).max(1),
+  captionsEnabled: z.boolean(),
+  captionFont: z.enum(CAPTION_FONT_KEYS as [string, ...string[]]),
+  captionPosition: z.enum(CAPTION_POSITIONS),
+  captionSize: z.number().int().min(36).max(120),
+  captionColor: hex,
+  captionHighlight: hex,
+  backgroundColor: hex,
+  visualStyle: z.enum(VISUAL_STYLE_KEYS as [string, ...string[]]),
+  watermark: z.boolean(),
+});
+export type VideoSettings = z.infer<typeof videoSettingsSchema>;
+
+export const createVideoProjectSchema = z.object({
+  idea: z.string().trim().min(8, 'Give the AI a little more to work with').max(600),
+  format: z.enum(VIDEO_FORMATS),
+  durationSec: z.union(VIDEO_DURATIONS.map((d) => z.literal(d)) as unknown as [z.ZodLiteral<15>, z.ZodLiteral<30>, z.ZodLiteral<45>, z.ZodLiteral<60>]),
+  language: languageSchema,
+  humorStyle: humorStyleSchema,
+  aspectRatio: z.enum(ASPECT_RATIO_KEYS as [string, ...string[]]),
+  clubId: id.nullable(),
+  rivalClubId: id.nullable(),
+  fixtureId: id.nullable(),
+});
+export type CreateVideoProjectInput = z.infer<typeof createVideoProjectSchema>;
+
+/** Shape the text model must return for a script + storyboard. */
+export const aiStoryboardSchema = z.object({
+  title: z.string().min(1).max(80),
+  logline: z.string().min(1).max(240),
+  scenes: z
+    .array(
+      z.object({
+        narration: z.string().min(1).max(400),
+        caption: z.string().min(1).max(160),
+        visualPrompt: z.string().min(1).max(600),
+        durationSec: z.number().min(2).max(15),
+        motion: z.enum(MOTIONS),
+        transition: z.enum(TRANSITIONS),
+      }),
+    )
+    .min(2)
+    .max(12),
+  factRefs: z.array(z.string().max(32)).max(6),
+});
+export type AiStoryboard = z.infer<typeof aiStoryboardSchema>;
+
+export const updateVideoProjectSchema = z.object({
+  title: z.string().trim().min(1).max(120).optional(),
+  settings: videoSettingsSchema.partial().optional(),
+});
+
+export const updateSceneSchema = z.object({
+  durationMs: z.number().int().min(1500).max(20000).optional(),
+  narration: z.string().max(400).optional(),
+  caption: z.string().max(160).optional(),
+  visualPrompt: z.string().max(600).optional(),
+  motion: z.enum(MOTIONS).optional(),
+  transition: z.enum(TRANSITIONS).optional(),
+  imageAssetId: id.nullable().optional(),
+});
+export type UpdateSceneInput = z.infer<typeof updateSceneSchema>;
+
+export const reorderScenesSchema = z.object({ sceneIds: z.array(id).min(1).max(12) });
+export const addSceneSchema = z.object({ afterSceneId: id.nullable() });
+
+/* ---------------------------------------------------------- community */
+
+export const createPostSchema = z
+  .object({
+    body: z.string().trim().max(1000),
+    projectId: id.nullable().optional(),
+    communityId: id.nullable().optional(),
+    fixtureId: id.nullable().optional(),
+    language: languageSchema,
+  })
+  .refine((v) => v.body.length > 0 || !!v.projectId, { message: 'Write something or attach a creation' });
+export type CreatePostInput = z.infer<typeof createPostSchema>;
+
+export const createCommentSchema = z.object({
+  body: z.string().trim().min(1, 'Say something').max(500),
+  parentId: id.nullable().optional(),
+});
+
+export const reactSchema = z.object({ kind: z.enum(REACTION_KINDS) });
+
+export const reportSchema = z.object({
+  targetType: z.enum(['post', 'comment', 'user']),
+  targetId: id,
+  reason: z.enum(REPORT_REASONS),
+  details: z.string().trim().max(500).optional(),
+});
+export type ReportInput = z.infer<typeof reportSchema>;
+
+export const createCommunitySchema = z.object({
+  name: z.string().trim().min(3).max(60),
+  slug: z
+    .string()
+    .trim()
+    .min(3)
+    .max(40)
+    .regex(/^[a-z0-9-]+$/, 'Lowercase letters, numbers and dashes'),
+  description: z.string().trim().max(400),
+  clubId: id.nullable(),
+  visibility: z.enum(['public', 'private']),
+});
+
+/* --------------------------------------------------------- challenges */
+
+export const createChallengeSchema = z
+  .object({
+    title: z.string().trim().min(4).max(100),
+    description: z.string().trim().max(1000),
+    rules: z.string().trim().max(2000),
+    type: z.enum(CHALLENGE_TYPES),
+    fixtureId: id.nullable(),
+    communityId: id.nullable(),
+    homeClubId: id.nullable(),
+    awayClubId: id.nullable(),
+    opensAt: z.coerce.date(),
+    submissionClosesAt: z.coerce.date(),
+    votingClosesAt: z.coerce.date().nullable(),
+    prizePoints: z.number().int().min(0).max(5000),
+  })
+  .refine((v) => v.submissionClosesAt > v.opensAt, { message: 'Submissions must close after opening', path: ['submissionClosesAt'] })
+  .refine((v) => v.type === 'score_prediction' || (v.votingClosesAt && v.votingClosesAt > v.submissionClosesAt), {
+    message: 'Voting must close after submissions close',
+    path: ['votingClosesAt'],
+  })
+  .refine((v) => v.type !== 'score_prediction' || !!v.fixtureId, { message: 'Predictions need a fixture', path: ['fixtureId'] });
+export type CreateChallengeInput = z.input<typeof createChallengeSchema>;
+
+export const submitEntrySchema = z.union([
+  z.object({ kind: z.literal('post'), postId: id }),
+  z.object({
+    kind: z.literal('prediction'),
+    homeScore: z.number().int().min(0).max(20),
+    awayScore: z.number().int().min(0).max(20),
+  }),
+]);
+export type SubmitEntryInput = z.infer<typeof submitEntrySchema>;
+
+export const voteSchema = z.object({ entryId: id });
+
+/* ------------------------------------------------------------ billing */
+
+export const checkoutSchema = z.object({
+  product: z.discriminatedUnion('kind', [
+    z.object({ kind: z.literal('plan'), planCode: z.string().min(1).max(32), interval: z.enum(['month']) }),
+    z.object({ kind: z.literal('credit_pack'), packCode: z.string().min(1).max(32) }),
+  ]),
+  provider: z.enum(['chapa', 'stripe']),
+});
+export type CheckoutInput = z.infer<typeof checkoutSchema>;
+
+/* -------------------------------------------------------------- admin */
+
+export const adminGrantCreditsSchema = z.object({
+  userId: id,
+  amount: z.number().int().min(-100000).max(100000).refine((v) => v !== 0, 'Amount cannot be zero'),
+  reason: z.string().trim().min(3).max(200),
+});
+
+export const adminUpdatePlanSchema = z.object({
+  name: z.string().trim().min(2).max(40).optional(),
+  priceEtbCents: z.number().int().min(0).max(100_000_000).optional(),
+  priceUsdCents: z.number().int().min(0).max(1_000_000).optional(),
+  monthlyCredits: z.number().int().min(0).max(1_000_000).optional(),
+  dailyTextGenerations: z.number().int().min(0).max(100_000).optional(),
+  maxVideoSeconds: z.number().int().min(0).max(60).optional(),
+  active: z.boolean().optional(),
+});
+
+export const adminUpdateCostSchema = z.object({ credits: z.number().int().min(0).max(10_000) });
+
+export const adminResolveReportSchema = z.object({
+  action: z.enum(['dismiss', 'remove_content', 'suspend_user']),
+  note: z.string().trim().max(500).optional(),
+});
+
+export const adminUpdateUserSchema = z.object({
+  role: z.enum(['USER', 'MODERATOR', 'ADMIN']).optional(),
+  suspended: z.boolean().optional(),
+});

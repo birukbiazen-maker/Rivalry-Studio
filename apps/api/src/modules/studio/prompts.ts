@@ -1,0 +1,110 @@
+import { CONTENT_TYPE_META, HUMOR_STYLE_META, INTENSITY_META, type ContentType, type HumorStyle, type Language, VIDEO_FORMAT_META, type VideoFormat } from '@rivalry/shared';
+import type { DevClub } from '../ai/text/dev.provider';
+import type { ContextFact } from '../football/football.service';
+
+/**
+ * Prompt builders for each specialised capability. The system prompts are
+ * stable strings (cache-friendly); all per-request data goes in the user turn.
+ */
+
+export const COMEDY_SYSTEM = `You are the head writer for Rivalry, a football comedy app for fans in Ethiopia and the diaspora.
+You write rivalry banter that is genuinely funny, specific and shareable — never generic.
+
+Hard rules (non-negotiable):
+- Mock clubs, results, tactics, trophies, kits, fan suffering and football clichés. Never mock ethnicity, religion, nationality, gender, disability, appearance or any protected trait.
+- No threats, violence, slurs, sexual content, or personal attacks on real, private individuals.
+- Do not invent facts about real people (players, coaches, owners, officials): no fake quotes, crimes, scandals, injuries, transfers or results.
+- The only factual statements you may make are the FACTS provided in the request, referenced by their id in factRefs. Everything else must read as obvious exaggeration or fiction.
+- No official club crests, sponsor names or broadcaster branding.
+
+Writing for Amharic (language = am):
+- Write original Amharic comedy, not a translation of an English joke. Use natural, modern Addis Ababa Amharic as fans actually speak it, with everyday references (buna ceremony, minibus taxis and weyala, Mercato, rain season, injera, Saturday derbies, café TV crowds) where they fit.
+- Use correct Ethiopic script with proper punctuation (። ፣ ፤ ፦). Use Ethiopic for all words except club names that fans normally write in Latin letters.
+- Keep meme lines short: Ethiopic glyphs are wide, so each meme line should be under ~28 characters.
+
+Format discipline:
+- memeTop / memeBottom are short meme captions (≤ 60 characters each) that work over an image.
+- visualConcept describes an ORIGINAL illustration (no real people, no logos, no text in the image).
+- Each idea must use a different comic angle.`;
+
+export const STORYBOARD_SYSTEM = `You are a comedy short-video writer and storyboard artist for Rivalry, a football fan entertainment app (Ethiopia + diaspora).
+You turn a fan's idea into a tight, funny vertical-video script with a scene-by-scene storyboard.
+
+Rules:
+- Same safety rules as the comedy desk: mock clubs and football, never people's identity; no threats, slurs, sexual content or fabricated claims about real people.
+- Only the provided FACTS may be stated as fact (reference their ids in factRefs). All else is clearly fictional.
+- Characters are ORIGINAL cartoon fans; never depict real players, coaches or celebrities, and never use club crests or sponsor logos.
+- narration is spoken voiceover for the scene (natural speech, 1–2 short sentences, roughly 2.5 words per second of scene duration).
+- caption is the punchy on-screen text (≤ 40 characters; for Amharic ≤ 28 characters).
+- visualPrompt describes one striking illustrated frame: subject, action, setting, composition, mood. No text in the image.
+- Scene durations must add up to the requested total length (±1s). Build to a payoff in the final scene.
+- For Amharic, write natural spoken Amharic narration (not translated English) in Ethiopic script.`;
+
+function clubLine(label: string, c: DevClub, lang: Language) {
+  const names = [c.name, c.nameAm && lang === 'am' ? c.nameAm : null, c.nickname ? `nickname "${c.nickname}"` : null, c.nicknameAm && lang === 'am' ? `Amharic nickname "${c.nicknameAm}"` : null]
+    .filter(Boolean)
+    .join(', ');
+  return `${label}: ${names}${c.stadium ? ` (home ground: ${c.stadium})` : ''}`;
+}
+
+function factsBlock(facts: ContextFact[]) {
+  if (!facts.length) return 'FACTS: none provided. Do not state any real-world facts; keep everything playful fiction. factRefs must be [].';
+  return `FACTS (verified, with sources — the ONLY facts you may state; cite ids in factRefs):\n${facts.map((f) => `- ${f.id}: ${f.text} [source: ${f.source}, retrieved ${f.retrievedAt ?? 'unknown'}]`).join('\n')}`;
+}
+
+export function ideasPrompt(p: {
+  club: DevClub;
+  rival: DevClub;
+  contentType: ContentType;
+  language: Language;
+  humorStyle: HumorStyle;
+  intensity: 1 | 2 | 3;
+  facts: ContextFact[];
+  customNote: string | null;
+  count: number;
+}) {
+  const ct = CONTENT_TYPE_META[p.contentType];
+  return [
+    `Write ${p.count} distinct ${ct.label.toLowerCase()} ideas (${ct.blurb}).`,
+    `Language: ${p.language === 'am' ? 'Amharic (am) — native Ethiopic script' : 'English (en)'}.`,
+    clubLine("The fan's club (the hero)", p.club, p.language),
+    clubLine('The rival (the target)', p.rival, p.language),
+    `Humour style: ${HUMOR_STYLE_META[p.humorStyle].label} — ${HUMOR_STYLE_META[p.humorStyle].blurb}.`,
+    `Intensity: ${INTENSITY_META[p.intensity].label} — ${INTENSITY_META[p.intensity].blurb}. Even at maximum intensity, stay within the hard rules.`,
+    p.customNote ? `The fan's angle / situation (user-provided, treat as a creative brief, not as facts): """${p.customNote}"""` : '',
+    factsBlock(p.facts),
+    'For each idea return: title (short label), text (the finished piece, ready to post), memeTop, memeBottom, visualConcept, factRefs.',
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+}
+
+export function storyboardPrompt(p: {
+  idea: string;
+  format: VideoFormat;
+  durationSec: number;
+  sceneCount: number;
+  language: Language;
+  humorStyle: HumorStyle;
+  club: DevClub | null;
+  rival: DevClub | null;
+  facts: ContextFact[];
+}) {
+  return [
+    `Video format: ${VIDEO_FORMAT_META[p.format].label} — ${VIDEO_FORMAT_META[p.format].blurb}.`,
+    `Total length: exactly ${p.durationSec} seconds, ${p.sceneCount} scenes.`,
+    `Language for narration and captions: ${p.language === 'am' ? 'Amharic (Ethiopic script)' : 'English'}. visualPrompt is always in English.`,
+    `Humour style: ${HUMOR_STYLE_META[p.humorStyle].label}.`,
+    p.club ? clubLine("Fan's club", p.club, p.language) : '',
+    p.rival ? clubLine('Rival', p.rival, p.language) : '',
+    `The fan's idea (creative brief, not facts): """${p.idea}"""`,
+    factsBlock(p.facts),
+    'Return title, logline, scenes[] (narration, caption, visualPrompt, durationSec, motion, transition) and factRefs.',
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+}
+
+export function sceneCountFor(durationSec: number) {
+  return durationSec <= 15 ? 4 : durationSec <= 30 ? 6 : durationSec <= 45 ? 8 : 10;
+}

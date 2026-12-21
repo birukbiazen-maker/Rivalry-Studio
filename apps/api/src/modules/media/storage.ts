@@ -1,0 +1,88 @@
+import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+import { createHmac, timingSafeEqual } from 'node:crypto';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { env, paths } from '../../config/env';
+
+export interface StorageDriver {
+  readonly name: 'local' | 's3';
+  put(key: string, body: Buffer, contentType: string): Promise<void>;
+  get(key: string): Promise<Buffer>;
+  delete(key: string): Promise<void>;
+  /** Time-limited URL the browser can fetch directly. */
+  signedUrl(key: string, assetId: string, ttlSec: number): Promise<string>;
+}
+
+function safeKey(key: string) {
+  if (!/^[a-zA-Z0-9/_.-]+$/.test(key) || key.includes('..')) throw new Error(`unsafe storage key: ${key}`);
+  return key;
+}
+
+/** Signature for local-driver URLs: HMAC(assetId:exp). */
+export function signMedia(assetId: string, exp: number) {
+  return createHmac('sha256', env.MEDIA_SIGNING_SECRET).update(`${assetId}:${exp}`).digest('base64url');
+}
+
+export function verifyMediaSignature(assetId: string, exp: number, sig: string) {
+  if (!Number.isFinite(exp) || exp * 1000 < Date.now()) return false;
+  const expected = Buffer.from(signMedia(assetId, exp));
+  const given = Buffer.from(sig);
+  return expected.length === given.length && timingSafeEqual(expected, given);
+}
+
+/** Expiry rounded up to the hour so URLs (and browser caches) stay stable. */
+export function roundedExpiry(ttlSec: number) {
+  const hour = 3600;
+  return Math.ceil((Date.now() / 1000 + ttlSec) / hour) * hour;
+}
+
+export class LocalStorage implements StorageDriver {
+  readonly name = 'local' as const;
+  file(key: string) {
+    return path.join(paths.storage, safeKey(key));
+  }
+  async put(key: string, body: Buffer) {
+    const f = this.file(key);
+    await mkdir(path.dirname(f), { recursive: true });
+    await writeFile(f, body);
+  }
+  get(key: string) {
+    return readFile(this.file(key));
+  }
+  async delete(key: string) {
+    await rm(this.file(key), { force: true });
+  }
+  async signedUrl(_key: string, assetId: string, ttlSec: number) {
+    const exp = roundedExpiry(ttlSec);
+    return `/api/media/${assetId}?exp=${exp}&sig=${signMedia(assetId, exp)}`;
+  }
+}
+
+/** Works with AWS S3, Cloudflare R2 and MinIO. Not exercised in CI (no bucket). */
+export class S3Storage implements StorageDriver {
+  readonly name = 's3' as const;
+  private readonly client = new S3Client({
+    region: env.S3_REGION,
+    endpoint: env.S3_ENDPOINT,
+    forcePathStyle: env.S3_FORCE_PATH_STYLE,
+    credentials: env.S3_ACCESS_KEY_ID && env.S3_SECRET_ACCESS_KEY ? { accessKeyId: env.S3_ACCESS_KEY_ID, secretAccessKey: env.S3_SECRET_ACCESS_KEY } : undefined,
+  });
+  private readonly bucket = env.S3_BUCKET!;
+
+  async put(key: string, body: Buffer, contentType: string) {
+    await this.client.send(new PutObjectCommand({ Bucket: this.bucket, Key: safeKey(key), Body: body, ContentType: contentType }));
+  }
+  async get(key: string) {
+    const res = await this.client.send(new GetObjectCommand({ Bucket: this.bucket, Key: safeKey(key) }));
+    return Buffer.from(await res.Body!.transformToByteArray());
+  }
+  async delete(key: string) {
+    await this.client.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: safeKey(key) }));
+  }
+  async signedUrl(key: string, _assetId: string, ttlSec: number) {
+    return getSignedUrl(this.client, new GetObjectCommand({ Bucket: this.bucket, Key: safeKey(key) }), { expiresIn: ttlSec });
+  }
+}
+
+export const createStorage = (): StorageDriver => (env.STORAGE_DRIVER === 's3' ? new S3Storage() : new LocalStorage());

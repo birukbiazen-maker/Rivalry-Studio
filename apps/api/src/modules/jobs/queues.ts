@@ -1,0 +1,39 @@
+import { Queue, type JobsOptions } from 'bullmq';
+import { createRedis } from '../../common/redis.service';
+
+export const QUEUE = { media: 'rivalry-media', render: 'rivalry-render', maintenance: 'rivalry-maintenance' } as const;
+
+export interface MediaJobData {
+  generationJobId: string;
+}
+export interface RenderJobData {
+  renderJobId: string;
+}
+export type MaintenanceJobName = 'football-sync' | 'challenge-tick' | 'reap-stale-jobs';
+
+export const DEFAULT_JOB_OPTS: JobsOptions = {
+  attempts: 3,
+  backoff: { type: 'exponential', delay: 5000 },
+  removeOnComplete: { count: 2000 },
+  removeOnFail: { count: 5000 },
+};
+
+let queues: { media: Queue<MediaJobData>; render: Queue<RenderJobData>; maintenance: Queue } | null = null;
+
+export function getQueues() {
+  if (!queues) {
+    const connection = createRedis();
+    queues = {
+      media: new Queue<MediaJobData>(QUEUE.media, { connection, defaultJobOptions: DEFAULT_JOB_OPTS }),
+      render: new Queue<RenderJobData>(QUEUE.render, { connection, defaultJobOptions: { ...DEFAULT_JOB_OPTS, attempts: 2 } }),
+      maintenance: new Queue(QUEUE.maintenance, { connection, defaultJobOptions: { attempts: 1, removeOnComplete: { count: 200 }, removeOnFail: { count: 500 } } }),
+    };
+  }
+  return queues;
+}
+
+export async function closeQueues() {
+  if (!queues) return;
+  await Promise.allSettled([queues.media.close(), queues.render.close(), queues.maintenance.close()]);
+  queues = null;
+}

@@ -1,0 +1,36 @@
+import { createHash, randomBytes } from 'node:crypto';
+import { jwtVerify, SignJWT } from 'jose';
+import { env } from '../../config/env';
+import type { Role } from '../../generated/prisma/client';
+
+const accessKey = new TextEncoder().encode(env.JWT_ACCESS_SECRET);
+export const ACCESS_TTL_SEC = 15 * 60;
+export const REFRESH_TTL_SEC = 30 * 24 * 60 * 60;
+export const ACCESS_COOKIE = 'rv_at';
+export const REFRESH_COOKIE = 'rv_rt';
+
+export async function signAccessToken(payload: { sub: string; role: Role; sid: string }) {
+  return new SignJWT({ role: payload.role, sid: payload.sid })
+    .setProtectedHeader({ alg: 'HS256' })
+    .setSubject(payload.sub)
+    .setIssuedAt()
+    .setIssuer('rivalry')
+    .setAudience('rivalry-web')
+    .setExpirationTime(`${ACCESS_TTL_SEC}s`)
+    .sign(accessKey);
+}
+
+export async function verifyAccessToken(token: string) {
+  const { payload } = await jwtVerify(token, accessKey, { issuer: 'rivalry', audience: 'rivalry-web', algorithms: ['HS256'] });
+  if (!payload.sub || typeof payload.sid !== 'string' || typeof payload.role !== 'string') throw new Error('malformed token');
+  return { sub: payload.sub, sid: payload.sid, role: payload.role as Role };
+}
+
+export function newRefreshToken() {
+  return randomBytes(32).toString('base64url');
+}
+
+/** Refresh tokens are stored only as keyed hashes. */
+export function hashRefreshToken(token: string) {
+  return createHash('sha256').update(`${env.JWT_REFRESH_SECRET}:${token}`).digest('hex');
+}

@@ -1,0 +1,972 @@
+// Rivalry — relational data model.
+// Conventions: cuid string ids, snake_case table names via @@map,
+// soft deletion through `deletedAt` where user-generated content is involved.
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat        = "cjs"
+  importFileExtension = ""
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+/* ============================================================ identity */
+
+enum Role {
+  USER
+  MODERATOR
+  ADMIN
+}
+
+enum Language {
+  en
+  am
+}
+
+model User {
+  id              String    @id @default(cuid())
+  email           String    @unique
+  username        String    @unique
+  displayName     String
+  passwordHash    String?
+  role            Role      @default(USER)
+  points          Int       @default(0)
+  bio             String?
+  country         String?
+  avatarAssetId   String?
+  emailVerifiedAt DateTime?
+  onboardedAt     DateTime?
+  suspendedAt     DateTime?
+  deletedAt       DateTime?
+  lastSeenAt      DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  avatar        MediaAsset?     @relation("UserAvatar", fields: [avatarAssetId], references: [id], onDelete: SetNull)
+  preference    UserPreference?
+  rivalClubs    UserRivalClub[]
+  sessions      Session[]
+  posts         Post[]
+  comments      Comment[]
+  reactions     Reaction[]
+  followers     Follow[]        @relation("Following")
+  following     Follow[]        @relation("Follower")
+  projects      ContentProject[]
+  assets        MediaAsset[]    @relation("AssetOwner")
+  generations   GenerationJob[]
+  renders       RenderJob[]
+  memberships   CommunityMember[]
+  ownedCommunities Community[]  @relation("CommunityOwner")
+  entries       ChallengeEntry[]
+  votes         Vote[]
+  pointEvents   PointEvent[]
+  leaderboard   LeaderboardEntry[]
+  badges        UserBadge[]
+  subscription  Subscription?
+  creditAccount CreditAccount?
+  ledger        CreditLedger[]
+  payments      PaymentTransaction[]
+  reportsFiled  ModerationReport[] @relation("Reporter")
+  reportsAgainst ModerationReport[] @relation("ReportedUser")
+  notifications Notification[]  @relation("NotificationRecipient")
+  notificationsSent Notification[] @relation("NotificationActor")
+  usage         UsageCounter[]
+  challengesCreated Challenge[]
+
+  @@index([createdAt])
+  @@map("users")
+}
+
+model UserPreference {
+  userId             String   @id
+  language           Language @default(en)
+  favoriteClubId     String?
+  humorStyles        String[] @default([])
+  defaultIntensity   Int      @default(2)
+  contentPreferences String[] @default([])
+  notifications      Json     @default("{}")
+  profileVisibility  String   @default("public")
+  showClubOnProfile  Boolean  @default(true)
+  updatedAt          DateTime @updatedAt
+
+  user         User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  favoriteClub Club? @relation("FavoriteClub", fields: [favoriteClubId], references: [id], onDelete: SetNull)
+
+  @@index([favoriteClubId])
+  @@map("user_preferences")
+}
+
+model UserRivalClub {
+  userId    String
+  clubId    String
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  club Club @relation(fields: [clubId], references: [id], onDelete: Cascade)
+
+  @@id([userId, clubId])
+  @@index([clubId])
+  @@map("user_rival_clubs")
+}
+
+model Session {
+  id               String    @id @default(cuid())
+  userId           String
+  refreshTokenHash String    @unique
+  familyId         String
+  userAgent        String?
+  ip               String?
+  expiresAt        DateTime
+  revokedAt        DateTime?
+  replacedById     String?
+  createdAt        DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([familyId])
+  @@map("sessions")
+}
+
+/* ===================================================== football context */
+
+enum FixtureStatus {
+  SCHEDULED
+  LIVE
+  HALFTIME
+  FINISHED
+  POSTPONED
+  CANCELLED
+}
+
+model League {
+  id          String  @id @default(cuid())
+  slug        String  @unique
+  name        String
+  nameAm      String?
+  country     String
+  season      String?
+  tier        Int     @default(1)
+  externalIds Json    @default("{}")
+  active      Boolean @default(true)
+  sortOrder   Int     @default(0)
+
+  clubs     Club[]
+  fixtures  Fixture[]
+  standings Standing[]
+
+  @@map("leagues")
+}
+
+model Club {
+  id             String   @id @default(cuid())
+  slug           String   @unique
+  name           String
+  nameAm         String?
+  shortName      String
+  nickname       String?
+  nicknameAm     String?
+  city           String?
+  country        String
+  leagueId       String
+  primaryColor   String
+  secondaryColor String
+  crestPattern   String   @default("split")
+  founded        Int?
+  stadium        String?
+  externalIds    Json     @default("{}")
+  active         Boolean  @default(true)
+  createdAt      DateTime @default(now())
+
+  league        League           @relation(fields: [leagueId], references: [id])
+  fans          UserPreference[] @relation("FavoriteClub")
+  rivalOf       UserRivalClub[]
+  homeFixtures  Fixture[]        @relation("HomeClub")
+  awayFixtures  Fixture[]        @relation("AwayClub")
+  communities   Community[]
+  standings     Standing[]
+  projectsAsClub  ContentProject[] @relation("ProjectClub")
+  projectsAsRival ContentProject[] @relation("ProjectRival")
+  challengesHome  Challenge[] @relation("ChallengeHome")
+  challengesAway  Challenge[] @relation("ChallengeAway")
+
+  @@index([leagueId])
+  @@map("clubs")
+}
+
+model Fixture {
+  id          String        @id @default(cuid())
+  leagueId    String
+  provider    String
+  externalId  String
+  homeClubId  String?
+  awayClubId  String?
+  homeName    String
+  awayName    String
+  kickoffAt   DateTime
+  status      FixtureStatus @default(SCHEDULED)
+  minute      Int?
+  homeScore   Int?
+  awayScore   Int?
+  venue       String?
+  isSample    Boolean       @default(false)
+  retrievedAt DateTime
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  league     League       @relation(fields: [leagueId], references: [id])
+  homeClub   Club?        @relation("HomeClub", fields: [homeClubId], references: [id])
+  awayClub   Club?        @relation("AwayClub", fields: [awayClubId], references: [id])
+  events     MatchEvent[]
+  posts      Post[]
+  challenges Challenge[]
+  projects   ContentProject[]
+
+  @@unique([provider, externalId])
+  @@index([kickoffAt])
+  @@index([homeClubId, kickoffAt])
+  @@index([awayClubId, kickoffAt])
+  @@map("fixtures")
+}
+
+model MatchEvent {
+  id          String   @id @default(cuid())
+  fixtureId   String
+  provider    String
+  externalId  String
+  minute      Int
+  type        String
+  side        String
+  player      String?
+  detail      String?
+  retrievedAt DateTime
+
+  fixture Fixture @relation(fields: [fixtureId], references: [id], onDelete: Cascade)
+
+  @@unique([fixtureId, provider, externalId])
+  @@map("match_events")
+}
+
+model Standing {
+  id             String   @id @default(cuid())
+  leagueId       String
+  provider       String
+  season         String
+  position       Int
+  clubId         String?
+  teamName       String
+  played         Int
+  won            Int
+  drawn          Int
+  lost           Int
+  goalDifference Int
+  points         Int
+  isSample       Boolean  @default(false)
+  retrievedAt    DateTime
+
+  league League @relation(fields: [leagueId], references: [id])
+  club   Club?  @relation(fields: [clubId], references: [id])
+
+  @@unique([leagueId, provider, season, teamName])
+  @@map("standings")
+}
+
+model ProviderSync {
+  key           String    @id
+  provider      String
+  resource      String
+  status        String
+  message       String?
+  lastAttemptAt DateTime
+  lastSuccessAt DateTime?
+
+  @@map("provider_syncs")
+}
+
+/* ============================================================ community */
+
+enum CommunityRole {
+  OWNER
+  ADMIN
+  MEMBER
+}
+
+enum ContentStatus {
+  PUBLISHED
+  HIDDEN
+  REMOVED
+}
+
+model Community {
+  id          String    @id @default(cuid())
+  slug        String    @unique
+  name        String
+  description String    @default("")
+  clubId      String?
+  visibility  String    @default("public")
+  ownerId     String
+  coverColor  String    @default("#0E5C3A")
+  memberCount Int       @default(0)
+  postCount   Int       @default(0)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  deletedAt   DateTime?
+
+  club       Club?             @relation(fields: [clubId], references: [id])
+  owner      User              @relation("CommunityOwner", fields: [ownerId], references: [id])
+  members    CommunityMember[]
+  posts      Post[]
+  challenges Challenge[]
+
+  @@index([clubId])
+  @@map("communities")
+}
+
+model CommunityMember {
+  communityId String
+  userId      String
+  role        CommunityRole @default(MEMBER)
+  joinedAt    DateTime      @default(now())
+
+  community Community @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([communityId, userId])
+  @@index([userId])
+  @@map("community_members")
+}
+
+model Post {
+  id            String        @id @default(cuid())
+  authorId      String
+  body          String        @default("")
+  language      Language      @default(en)
+  projectId     String?
+  communityId   String?
+  fixtureId     String?
+  status        ContentStatus @default(PUBLISHED)
+  commentCount  Int           @default(0)
+  reactionCount Int           @default(0)
+  shareCount    Int           @default(0)
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+  deletedAt     DateTime?
+
+  author    User             @relation(fields: [authorId], references: [id])
+  project   ContentProject?  @relation(fields: [projectId], references: [id])
+  community Community?       @relation(fields: [communityId], references: [id])
+  fixture   Fixture?         @relation(fields: [fixtureId], references: [id])
+  comments  Comment[]
+  reactions Reaction[]
+  entries   ChallengeEntry[]
+  reports   ModerationReport[]
+
+  @@index([createdAt])
+  @@index([authorId, createdAt])
+  @@index([communityId, createdAt])
+  @@index([fixtureId])
+  @@map("posts")
+}
+
+model Comment {
+  id        String        @id @default(cuid())
+  postId    String
+  authorId  String
+  parentId  String?
+  body      String
+  status    ContentStatus @default(PUBLISHED)
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+  deletedAt DateTime?
+
+  post    Post               @relation(fields: [postId], references: [id], onDelete: Cascade)
+  author  User               @relation(fields: [authorId], references: [id])
+  parent  Comment?           @relation("Thread", fields: [parentId], references: [id])
+  replies Comment[]          @relation("Thread")
+  reports ModerationReport[]
+
+  @@index([postId, createdAt])
+  @@map("comments")
+}
+
+model Reaction {
+  postId    String
+  userId    String
+  kind      String
+  createdAt DateTime @default(now())
+
+  post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([postId, userId])
+  @@index([userId])
+  @@map("reactions")
+}
+
+model Follow {
+  followerId  String
+  followingId String
+  createdAt   DateTime @default(now())
+
+  follower  User @relation("Follower", fields: [followerId], references: [id], onDelete: Cascade)
+  following User @relation("Following", fields: [followingId], references: [id], onDelete: Cascade)
+
+  @@id([followerId, followingId])
+  @@index([followingId])
+  @@map("follows")
+}
+
+/* ============================================================ creation */
+
+enum ProjectKind {
+  TEXT
+  MEME
+  IMAGE
+  VIDEO
+}
+
+enum ProjectStatus {
+  DRAFT
+  GENERATING
+  READY
+  RENDERING
+  RENDERED
+  FAILED
+}
+
+enum AssetKind {
+  IMAGE
+  AUDIO
+  VIDEO
+}
+
+enum AssetSource {
+  GENERATED
+  UPLOAD
+  RENDER
+  SYSTEM
+}
+
+enum JobStatus {
+  QUEUED
+  RUNNING
+  SUCCEEDED
+  FAILED
+  CANCEL_REQUESTED
+  CANCELLED
+}
+
+model ContentProject {
+  id                 String        @id @default(cuid())
+  ownerId            String
+  kind               ProjectKind
+  title              String
+  contentType        String?
+  language           Language      @default(en)
+  body               String?
+  humorStyle         String?
+  intensity          Int?
+  clubId             String?
+  rivalClubId        String?
+  fixtureId          String?
+  memeSpec           Json?
+  videoFormat        String?
+  durationSec        Int?
+  idea               String?
+  logline            String?
+  settings           Json?
+  status             ProjectStatus @default(DRAFT)
+  thumbnailAssetId   String?
+  outputAssetId      String?
+  factSources        Json          @default("[]")
+  isFictional        Boolean       @default(true)
+  sourceGenerationId String?
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+  deletedAt          DateTime?
+
+  owner     User           @relation(fields: [ownerId], references: [id])
+  club      Club?          @relation("ProjectClub", fields: [clubId], references: [id])
+  rivalClub Club?          @relation("ProjectRival", fields: [rivalClubId], references: [id])
+  fixture   Fixture?       @relation(fields: [fixtureId], references: [id])
+  thumbnail MediaAsset?    @relation("ProjectThumbnail", fields: [thumbnailAssetId], references: [id], onDelete: SetNull)
+  output    MediaAsset?    @relation("ProjectOutput", fields: [outputAssetId], references: [id], onDelete: SetNull)
+  scenes    ContentScene[]
+  jobs      GenerationJob[]
+  renders   RenderJob[]
+  posts     Post[]
+
+  @@index([ownerId, updatedAt])
+  @@map("content_projects")
+}
+
+model ContentScene {
+  id           String   @id @default(cuid())
+  projectId    String
+  order        Int
+  durationMs   Int
+  narration    String   @default("")
+  caption      String   @default("")
+  visualPrompt String   @default("")
+  motion       String   @default("zoom_in")
+  transition   String   @default("fade")
+  imageAssetId String?
+  voiceAssetId String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  project ContentProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  image   MediaAsset?    @relation("SceneImage", fields: [imageAssetId], references: [id], onDelete: SetNull)
+  voice   MediaAsset?    @relation("SceneVoice", fields: [voiceAssetId], references: [id], onDelete: SetNull)
+  jobs    GenerationJob[]
+
+  @@index([projectId, order])
+  @@map("content_scenes")
+}
+
+model MediaAsset {
+  id         String      @id @default(cuid())
+  ownerId    String?
+  kind       AssetKind
+  source     AssetSource
+  storageKey String      @unique
+  mime       String
+  bytes      Int
+  width      Int?
+  height     Int?
+  durationMs Int?
+  checksum   String?
+  provider   String?
+  prompt     String?
+  isPublic   Boolean     @default(false)
+  createdAt  DateTime    @default(now())
+  deletedAt  DateTime?
+
+  owner         User?            @relation("AssetOwner", fields: [ownerId], references: [id])
+  avatarOf      User[]           @relation("UserAvatar")
+  thumbnailOf   ContentProject[] @relation("ProjectThumbnail")
+  outputOf      ContentProject[] @relation("ProjectOutput")
+  sceneImages   ContentScene[]   @relation("SceneImage")
+  sceneVoices   ContentScene[]   @relation("SceneVoice")
+  renderOutputs RenderJob[]
+
+  @@index([ownerId, createdAt])
+  @@map("media_assets")
+}
+
+model GenerationJob {
+  id             String    @id @default(cuid())
+  userId         String
+  projectId      String?
+  sceneId        String?
+  type           String
+  status         JobStatus @default(QUEUED)
+  progress       Int       @default(0)
+  stage          String?
+  message        String?
+  idempotencyKey String
+  input          Json
+  output         Json?
+  error          String?
+  provider       String?
+  model          String?
+  inputTokens    Int?
+  outputTokens   Int?
+  costMicrosUsd  Int?
+  creditsCharged Int       @default(0)
+  attempts       Int       @default(0)
+  startedAt      DateTime?
+  finishedAt     DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  user    User            @relation(fields: [userId], references: [id])
+  project ContentProject? @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  scene   ContentScene?   @relation(fields: [sceneId], references: [id], onDelete: SetNull)
+
+  @@unique([userId, idempotencyKey])
+  @@index([userId, createdAt])
+  @@index([projectId, createdAt])
+  @@index([status, updatedAt])
+  @@map("generation_jobs")
+}
+
+model RenderJob {
+  id                String    @id @default(cuid())
+  userId            String
+  projectId         String
+  status            JobStatus @default(QUEUED)
+  progress          Int       @default(0)
+  stage             String?
+  message           String?
+  error             String?
+  idempotencyKey    String
+  resolution        Int
+  snapshot          Json
+  outputAssetId     String?
+  creditsCharged    Int       @default(0)
+  attempts          Int       @default(0)
+  cancelRequestedAt DateTime?
+  startedAt         DateTime?
+  finishedAt        DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  user    User           @relation(fields: [userId], references: [id])
+  project ContentProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  output  MediaAsset?    @relation(fields: [outputAssetId], references: [id], onDelete: SetNull)
+
+  @@unique([userId, idempotencyKey])
+  @@index([projectId, createdAt])
+  @@index([status, updatedAt])
+  @@map("render_jobs")
+}
+
+/* ========================================================== competition */
+
+enum ChallengeStatus {
+  ACTIVE
+  FINALIZED
+  CANCELLED
+}
+
+model Challenge {
+  id                 String          @id @default(cuid())
+  slug               String          @unique
+  title              String
+  description        String          @default("")
+  rules              String          @default("")
+  type               String
+  fixtureId          String?
+  communityId        String?
+  homeClubId         String?
+  awayClubId         String?
+  opensAt            DateTime
+  submissionClosesAt DateTime
+  votingClosesAt     DateTime?
+  prizePoints        Int             @default(100)
+  status             ChallengeStatus @default(ACTIVE)
+  finalizedAt        DateTime?
+  entryCount         Int             @default(0)
+  voteCount          Int             @default(0)
+  createdById        String
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
+
+  fixture   Fixture?         @relation(fields: [fixtureId], references: [id])
+  community Community?       @relation(fields: [communityId], references: [id])
+  homeClub  Club?            @relation("ChallengeHome", fields: [homeClubId], references: [id])
+  awayClub  Club?            @relation("ChallengeAway", fields: [awayClubId], references: [id])
+  createdBy User             @relation(fields: [createdById], references: [id])
+  entries   ChallengeEntry[]
+  votes     Vote[]
+
+  @@index([opensAt])
+  @@index([status, votingClosesAt])
+  @@map("challenges")
+}
+
+model ChallengeEntry {
+  id            String    @id @default(cuid())
+  challengeId   String
+  userId        String
+  postId        String?
+  predictedHome Int?
+  predictedAway Int?
+  voteCount     Int       @default(0)
+  rank          Int?
+  pointsAwarded Int?
+  createdAt     DateTime  @default(now())
+
+  challenge Challenge @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id])
+  post      Post?     @relation(fields: [postId], references: [id])
+  votes     Vote[]
+
+  @@unique([challengeId, userId])
+  @@unique([challengeId, postId])
+  @@index([challengeId, voteCount])
+  @@map("challenge_entries")
+}
+
+model Vote {
+  id          String   @id @default(cuid())
+  challengeId String
+  entryId     String
+  voterId     String
+  createdAt   DateTime @default(now())
+
+  challenge Challenge      @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+  entry     ChallengeEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  voter     User           @relation(fields: [voterId], references: [id])
+
+  @@unique([challengeId, voterId])
+  @@index([entryId])
+  @@map("votes")
+}
+
+model PointEvent {
+  id        String   @id @default(cuid())
+  userId    String
+  kind      String
+  points    Int
+  refType   String
+  refId     String
+  clubId    String?
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@unique([userId, kind, refId])
+  @@index([userId, createdAt])
+  @@map("point_events")
+}
+
+model LeaderboardEntry {
+  id        String   @id @default(cuid())
+  period    String
+  periodKey String
+  scope     String
+  userId    String
+  points    Int      @default(0)
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@unique([period, periodKey, scope, userId])
+  @@index([period, periodKey, scope, points])
+  @@map("leaderboard_entries")
+}
+
+model Badge {
+  id          String @id @default(cuid())
+  code        String @unique
+  name        String
+  description String
+  tier        String @default("bronze")
+  icon        String
+
+  holders UserBadge[]
+
+  @@map("badges")
+}
+
+model UserBadge {
+  userId    String
+  badgeId   String
+  refId     String?
+  awardedAt DateTime @default(now())
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  badge Badge @relation(fields: [badgeId], references: [id])
+
+  @@id([userId, badgeId])
+  @@map("user_badges")
+}
+
+/* ========================================================= monetization */
+
+model Plan {
+  id            String   @id @default(cuid())
+  code          String   @unique
+  name          String
+  tagline       String   @default("")
+  priceEtbCents Int
+  priceUsdCents Int
+  limits        Json
+  highlights    String[] @default([])
+  active        Boolean  @default(true)
+  sortOrder     Int      @default(0)
+  updatedAt     DateTime @updatedAt
+
+  subscriptions Subscription[]
+
+  @@map("plans")
+}
+
+model CreditPack {
+  code          String  @id
+  name          String
+  credits       Int
+  priceEtbCents Int
+  priceUsdCents Int
+  active        Boolean @default(true)
+
+  @@map("credit_packs")
+}
+
+model CreditCost {
+  action    String   @id
+  credits   Int
+  updatedAt DateTime @updatedAt
+
+  @@map("credit_costs")
+}
+
+model Subscription {
+  id                 String    @id @default(cuid())
+  userId             String    @unique
+  planId             String
+  status             String    @default("ACTIVE")
+  provider           String?
+  providerRef        String?
+  currentPeriodStart DateTime  @default(now())
+  currentPeriodEnd   DateTime?
+  cancelAtPeriodEnd  Boolean   @default(false)
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  plan Plan @relation(fields: [planId], references: [id])
+
+  @@map("subscriptions")
+}
+
+model CreditAccount {
+  userId           String   @id
+  balance          Int      @default(0)
+  lastMonthlyGrant String?
+  updatedAt        DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("credit_accounts")
+}
+
+/// Append-only. UPDATE and DELETE are blocked by a database trigger.
+model CreditLedger {
+  id             String   @id @default(cuid())
+  userId         String
+  amount         Int
+  balanceAfter   Int
+  kind           String
+  description    String
+  idempotencyKey String   @unique
+  refType        String?
+  refId          String?
+  reversesId     String?
+  createdById    String?
+  createdAt      DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([userId, createdAt])
+  @@map("credit_ledger")
+}
+
+model PaymentTransaction {
+  id            String    @id @default(cuid())
+  userId        String
+  provider      String
+  providerRef   String    @unique
+  externalId    String?
+  subscriptionRef String?
+  status        String    @default("PENDING")
+  amountCents   Int
+  currency      String
+  productKind   String
+  productCode   String
+  description   String
+  checkoutUrl   String?
+  rawEvent      Json?
+  failureReason String?
+  verifiedAt    DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([userId, createdAt])
+  @@map("payment_transactions")
+}
+
+model WebhookEvent {
+  id          String    @id @default(cuid())
+  provider    String
+  eventId     String
+  payload     Json
+  receivedAt  DateTime  @default(now())
+  processedAt DateTime?
+  error       String?
+
+  @@unique([provider, eventId])
+  @@map("webhook_events")
+}
+
+model UsageCounter {
+  userId    String
+  metric    String
+  periodKey String
+  count     Int    @default(0)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, metric, periodKey])
+  @@map("usage_counters")
+}
+
+/* =========================================================== trust/safety */
+
+model ModerationReport {
+  id           String    @id @default(cuid())
+  reporterId   String?
+  targetType   String
+  targetId     String
+  postId       String?
+  commentId    String?
+  targetUserId String?
+  reason       String
+  details      String?
+  source       String    @default("user")
+  status       String    @default("OPEN")
+  resolution   String?
+  resolvedById String?
+  resolvedAt   DateTime?
+  createdAt    DateTime  @default(now())
+
+  reporter   User?    @relation("Reporter", fields: [reporterId], references: [id])
+  targetUser User?    @relation("ReportedUser", fields: [targetUserId], references: [id])
+  post       Post?    @relation(fields: [postId], references: [id])
+  comment    Comment? @relation(fields: [commentId], references: [id])
+
+  @@unique([reporterId, targetType, targetId])
+  @@index([status, createdAt])
+  @@map("moderation_reports")
+}
+
+model Notification {
+  id        String    @id @default(cuid())
+  userId    String
+  type      String
+  title     String
+  body      String    @default("")
+  href      String?
+  actorId   String?
+  dedupeKey String?   @unique
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user  User  @relation("NotificationRecipient", fields: [userId], references: [id], onDelete: Cascade)
+  actor User? @relation("NotificationActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+  @@map("notifications")
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String?
+  action     String
+  targetType String?
+  targetId   String?
+  metadata   Json     @default("{}")
+  ip         String?
+  createdAt  DateTime @default(now())
+
+  @@index([action, createdAt])
+  @@index([targetType, targetId])
+  @@map("audit_logs")
+}

@@ -1,0 +1,122 @@
+import { existsSync } from 'node:fs';
+import path from 'node:path';
+import { z } from 'zod';
+
+/**
+ * Environment is validated once at boot. Misconfiguration fails fast with a
+ * readable message instead of surfacing as a runtime error deep in a request.
+ */
+
+for (const file of ['.env', '../../.env']) {
+  const full = path.resolve(process.cwd(), file);
+  if (existsSync(full) && !process.env.__RIVALRY_ENV_LOADED) {
+    process.loadEnvFile(full);
+  }
+}
+process.env.__RIVALRY_ENV_LOADED = '1';
+
+const bool = z
+  .string()
+  .optional()
+  .transform((v) => v === 'true' || v === '1');
+const optional = z
+  .string()
+  .optional()
+  .transform((v) => (v && v.trim() ? v.trim() : undefined));
+
+const schema = z
+  .object({
+    NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+    APP_URL: z.string().url().default('http://localhost:3000'),
+    API_PORT: z.coerce.number().int().default(4000),
+    JWT_ACCESS_SECRET: z.string().min(32, 'JWT_ACCESS_SECRET must be at least 32 characters'),
+    JWT_REFRESH_SECRET: z.string().min(32, 'JWT_REFRESH_SECRET must be at least 32 characters'),
+    MEDIA_SIGNING_SECRET: z.string().min(32, 'MEDIA_SIGNING_SECRET must be at least 32 characters'),
+    COOKIE_SECURE: bool,
+
+    DATABASE_URL: z.string().min(1),
+    REDIS_URL: z.string().default('redis://localhost:6379'),
+
+    STORAGE_DRIVER: z.enum(['local', 's3']).default('local'),
+    STORAGE_LOCAL_DIR: z.string().default('./storage'),
+    S3_BUCKET: optional,
+    S3_REGION: z.string().default('auto'),
+    S3_ENDPOINT: optional,
+    S3_ACCESS_KEY_ID: optional,
+    S3_SECRET_ACCESS_KEY: optional,
+    S3_FORCE_PATH_STYLE: bool,
+
+    AI_TEXT_PROVIDER: z.enum(['anthropic', 'dev']).default('dev'),
+    ANTHROPIC_API_KEY: optional,
+    AI_TEXT_MODEL: z.string().default('claude-opus-5-5'),
+    AI_IMAGE_PROVIDER: z.enum(['openai', 'dev']).default('dev'),
+    OPENAI_API_KEY: optional,
+    OPENAI_IMAGE_MODEL: z.string().default('gpt-image-1'),
+    AI_SPEECH_PROVIDER: z.enum(['azure', 'espeak']).default('espeak'),
+    AZURE_SPEECH_KEY: optional,
+    AZURE_SPEECH_REGION: optional,
+    AI_MODERATION_PROVIDER: z.enum(['rules', 'anthropic']).default('rules'),
+
+    FOOTBALL_PROVIDER: z.enum(['api-football', 'football-data', 'sample']).default('sample'),
+    API_FOOTBALL_KEY: optional,
+    FOOTBALL_DATA_KEY: optional,
+    FOOTBALL_SEASON: z.string().default('2026'),
+
+    CHAPA_SECRET_KEY: optional,
+    CHAPA_WEBHOOK_SECRET: optional,
+    STRIPE_SECRET_KEY: optional,
+    STRIPE_WEBHOOK_SECRET: optional,
+
+    LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
+    OTEL_EXPORTER_OTLP_ENDPOINT: optional,
+    SENTRY_DSN: optional,
+
+    FFMPEG_PATH: z.string().default('ffmpeg'),
+    FFPROBE_PATH: z.string().default('ffprobe'),
+    FONTS_DIR: z.string().default('../../assets/fonts'),
+    RENDER_CONCURRENCY: z.coerce.number().int().min(1).max(16).default(2),
+  })
+  .superRefine((env, ctx) => {
+    const req = (cond: boolean, key: string, msg: string) => {
+      if (cond) ctx.addIssue({ code: 'custom', path: [key], message: msg });
+    };
+    req(env.AI_TEXT_PROVIDER === 'anthropic' && !env.ANTHROPIC_API_KEY, 'ANTHROPIC_API_KEY', 'required when AI_TEXT_PROVIDER=anthropic');
+    req(env.AI_MODERATION_PROVIDER === 'anthropic' && !env.ANTHROPIC_API_KEY, 'ANTHROPIC_API_KEY', 'required when AI_MODERATION_PROVIDER=anthropic');
+    req(env.AI_IMAGE_PROVIDER === 'openai' && !env.OPENAI_API_KEY, 'OPENAI_API_KEY', 'required when AI_IMAGE_PROVIDER=openai');
+    req(env.AI_SPEECH_PROVIDER === 'azure' && !(env.AZURE_SPEECH_KEY && env.AZURE_SPEECH_REGION), 'AZURE_SPEECH_KEY', 'AZURE_SPEECH_KEY and AZURE_SPEECH_REGION required when AI_SPEECH_PROVIDER=azure');
+    req(env.FOOTBALL_PROVIDER === 'api-football' && !env.API_FOOTBALL_KEY, 'API_FOOTBALL_KEY', 'required when FOOTBALL_PROVIDER=api-football');
+    req(env.FOOTBALL_PROVIDER === 'football-data' && !env.FOOTBALL_DATA_KEY, 'FOOTBALL_DATA_KEY', 'required when FOOTBALL_PROVIDER=football-data');
+    req(env.STORAGE_DRIVER === 's3' && !env.S3_BUCKET, 'S3_BUCKET', 'required when STORAGE_DRIVER=s3');
+    req(!!env.CHAPA_SECRET_KEY && !env.CHAPA_WEBHOOK_SECRET, 'CHAPA_WEBHOOK_SECRET', 'required when Chapa is enabled');
+    req(!!env.STRIPE_SECRET_KEY && !env.STRIPE_WEBHOOK_SECRET, 'STRIPE_WEBHOOK_SECRET', 'required when Stripe is enabled');
+    if (env.NODE_ENV === 'production') {
+      // Development stand-ins must never serve real users.
+      req(env.FOOTBALL_PROVIDER === 'sample', 'FOOTBALL_PROVIDER', 'sample football data is not allowed in production');
+      req(env.AI_TEXT_PROVIDER === 'dev', 'AI_TEXT_PROVIDER', 'the dev text provider is not allowed in production');
+      req(!env.COOKIE_SECURE, 'COOKIE_SECURE', 'must be true in production');
+      req(env.STORAGE_DRIVER === 'local', 'STORAGE_DRIVER', 'use s3-compatible storage in production');
+    }
+  });
+
+export type Env = z.infer<typeof schema>;
+
+function load(): Env {
+  const parsed = schema.safeParse(process.env);
+  if (!parsed.success) {
+    const lines = parsed.error.issues.map((i) => `  • ${i.path.join('.') || '(root)'}: ${i.message}`);
+    // eslint-disable-next-line no-console
+    console.error(`\nInvalid environment configuration:\n${lines.join('\n')}\n`);
+    throw new Error('Invalid environment configuration');
+  }
+  return parsed.data;
+}
+
+export const env: Env = load();
+
+export const paths = {
+  fonts: path.resolve(process.cwd(), env.FONTS_DIR),
+  storage: path.resolve(process.cwd(), env.STORAGE_LOCAL_DIR),
+};
+
+export const isProd = env.NODE_ENV === 'production';
+export const isTest = env.NODE_ENV === 'test';

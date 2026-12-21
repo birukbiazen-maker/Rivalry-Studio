@@ -1,0 +1,13 @@
+packages:
+  - apps/*
+  - packages/*
+onlyBuiltDependencies:
+  - "@prisma/client"
+  - "@prisma/engines"
+  - prisma
+  - "@swc/core"
+  - "@node-rs/argon2"
+  - sharp
+  - esbuild
+  - msgpackr-extract
+  - unrs-resolver
