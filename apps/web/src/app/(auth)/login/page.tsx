@@ -46,7 +46,7 @@ function LoginForm() {
         <Field label="Email" htmlFor="email" error={formState.errors.email?.message}>
           <Input id="email" type="email" autoComplete="email" inputMode="email" invalid={!!formState.errors.email} {...register('email')} />
         </Field>
-        <Field label="Password" htmlFor="password" error={formState.errors.password?.message}>
+        <Field label="Password" htmlFor="password" error={formState.errors.password?.message} hint={<Link href="/forgot-password" className="font-semibold text-ink-2 underline">Forgot your password?</Link>}>
           <Input id="password" type="password" autoComplete="current-password" invalid={!!formState.errors.password} {...register('password')} />
         </Field>
         <Button type="submit" variant="primary" size="lg" className="w-full" loading={formState.isSubmitting}>

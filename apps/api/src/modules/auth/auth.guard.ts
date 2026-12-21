@@ -35,11 +35,14 @@ export class AuthGuard implements CanActivate {
     if (token) {
       try {
         const claims = await verifyAccessToken(token);
-        const user = await this.prisma.user.findUnique({
-          where: { id: claims.sub },
-          select: { id: true, role: true, suspendedAt: true, deletedAt: true },
-        });
-        if (user && !user.deletedAt) {
+        const [user, session] = await Promise.all([
+          this.prisma.user.findUnique({ where: { id: claims.sub }, select: { id: true, role: true, suspendedAt: true, deletedAt: true } }),
+          this.prisma.session.findUnique({ where: { id: claims.sid }, select: { revokedAt: true, replacedById: true, userId: true } }),
+        ]);
+        // Security revocations (logout everywhere, password reset, suspension) kill access tokens immediately.
+        // Sessions retired by normal refresh rotation (replacedById set) keep their short-lived tokens valid.
+        const sessionLive = !!session && session.userId === claims.sub && (!session.revokedAt || !!session.replacedById);
+        if (user && !user.deletedAt && sessionLive) {
           if (user.suspendedAt && !isPublic) throw forbidden('This account is suspended. Contact support if you think this is a mistake.');
           if (!user.suspendedAt) req.user = { id: user.id, role: user.role, sessionId: claims.sid };
         }

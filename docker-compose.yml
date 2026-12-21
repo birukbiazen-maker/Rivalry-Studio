@@ -1,0 +1,81 @@
+# Local full stack. `docker compose up --build`, then seed:
+#   docker compose run --rm api npx prisma migrate deploy
+#   docker compose run --rm api node dist/seed/seed.js --demo
+name: rivalry
+
+x-api-env: &api-env
+  NODE_ENV: development
+  APP_URL: http://localhost:3000
+  DATABASE_URL: postgresql://rivalry:rivalry@postgres:5432/rivalry
+  REDIS_URL: redis://redis:6379
+  JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-dev-only-access-secret-change-me-0123456789}
+  JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:-dev-only-refresh-secret-change-me-012345678}
+  MEDIA_SIGNING_SECRET: ${MEDIA_SIGNING_SECRET:-dev-only-media-secret-change-me-0123456789a}
+  STORAGE_DRIVER: s3
+  S3_BUCKET: rivalry-media
+  S3_ENDPOINT: http://minio:9000
+  S3_PUBLIC_ENDPOINT: http://localhost:9000
+  S3_REGION: us-east-1
+  S3_ACCESS_KEY_ID: rivalry
+  S3_SECRET_ACCESS_KEY: rivalry-minio-secret
+  S3_FORCE_PATH_STYLE: "true"
+  AI_TEXT_PROVIDER: ${AI_TEXT_PROVIDER:-dev}
+  ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+  AI_IMAGE_PROVIDER: ${AI_IMAGE_PROVIDER:-dev}
+  OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+  AI_SPEECH_PROVIDER: ${AI_SPEECH_PROVIDER:-espeak}
+  FOOTBALL_PROVIDER: ${FOOTBALL_PROVIDER:-sample}
+  API_FOOTBALL_KEY: ${API_FOOTBALL_KEY:-}
+  MAIL_PROVIDER: log
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment: { POSTGRES_USER: rivalry, POSTGRES_PASSWORD: rivalry, POSTGRES_DB: rivalry }
+    ports: ["5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U rivalry"], interval: 5s, retries: 10 }
+
+  redis:
+    image: redis:7-alpine
+    ports: ["6379:6379"]
+    healthcheck: { test: ["CMD", "redis-cli", "ping"], interval: 5s, retries: 10 }
+
+  minio:
+    image: minio/minio:latest
+    command: server /data --console-address ":9001"
+    environment: { MINIO_ROOT_USER: rivalry, MINIO_ROOT_PASSWORD: rivalry-minio-secret }
+    ports: ["9000:9000", "9001:9001"]
+    volumes: [miniodata:/data]
+
+  minio-setup:
+    image: minio/mc:latest
+    depends_on: [minio]
+    entrypoint: ["/bin/sh", "-c", "until mc alias set local http://minio:9000 rivalry rivalry-minio-secret; do sleep 1; done; mc mb -p local/rivalry-media"]
+
+  api:
+    build: { context: ., dockerfile: infra/docker/api.Dockerfile }
+    environment: *api-env
+    ports: ["4000:4000"]
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      minio-setup: { condition: service_completed_successfully }
+
+  worker:
+    build: { context: ., dockerfile: infra/docker/api.Dockerfile }
+    command: ["node", "--enable-source-maps", "dist/worker.js"]
+    environment: *api-env
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+
+  web:
+    build: { context: ., dockerfile: infra/docker/web.Dockerfile, args: { API_URL: "http://api:4000" } }
+    environment: { API_URL: "http://api:4000" }
+    ports: ["3000:3000"]
+    depends_on: [api]
+
+volumes:
+  pgdata:
+  miniodata:

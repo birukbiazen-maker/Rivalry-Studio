@@ -62,12 +62,18 @@ export class LocalStorage implements StorageDriver {
 /** Works with AWS S3, Cloudflare R2 and MinIO. Not exercised in CI (no bucket). */
 export class S3Storage implements StorageDriver {
   readonly name = 's3' as const;
-  private readonly client = new S3Client({
-    region: env.S3_REGION,
-    endpoint: env.S3_ENDPOINT,
-    forcePathStyle: env.S3_FORCE_PATH_STYLE,
-    credentials: env.S3_ACCESS_KEY_ID && env.S3_SECRET_ACCESS_KEY ? { accessKeyId: env.S3_ACCESS_KEY_ID, secretAccessKey: env.S3_SECRET_ACCESS_KEY } : undefined,
-  });
+  private readonly client = S3Storage.makeClient(env.S3_ENDPOINT);
+  /** Presigning needs the hostname the browser will use, which can differ inside Docker. */
+  private readonly signer = env.S3_PUBLIC_ENDPOINT ? S3Storage.makeClient(env.S3_PUBLIC_ENDPOINT) : this.client;
+
+  static makeClient(endpoint: string | undefined) {
+    return new S3Client({
+      region: env.S3_REGION,
+      endpoint,
+      forcePathStyle: env.S3_FORCE_PATH_STYLE,
+      credentials: env.S3_ACCESS_KEY_ID && env.S3_SECRET_ACCESS_KEY ? { accessKeyId: env.S3_ACCESS_KEY_ID, secretAccessKey: env.S3_SECRET_ACCESS_KEY } : undefined,
+    });
+  }
   private readonly bucket = env.S3_BUCKET!;
 
   async put(key: string, body: Buffer, contentType: string) {
@@ -81,7 +87,7 @@ export class S3Storage implements StorageDriver {
     await this.client.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: safeKey(key) }));
   }
   async signedUrl(key: string, _assetId: string, ttlSec: number) {
-    return getSignedUrl(this.client, new GetObjectCommand({ Bucket: this.bucket, Key: safeKey(key) }), { expiresIn: ttlSec });
+    return getSignedUrl(this.signer, new GetObjectCommand({ Bucket: this.bucket, Key: safeKey(key) }), { expiresIn: ttlSec });
   }
 }
 

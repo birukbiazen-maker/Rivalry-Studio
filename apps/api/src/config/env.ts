@@ -42,6 +42,8 @@ const schema = z
     S3_BUCKET: optional,
     S3_REGION: z.string().default('auto'),
     S3_ENDPOINT: optional,
+    /** Browser-reachable endpoint used only for presigned URLs (e.g. http://localhost:9000 in Compose). */
+    S3_PUBLIC_ENDPOINT: optional,
     S3_ACCESS_KEY_ID: optional,
     S3_SECRET_ACCESS_KEY: optional,
     S3_FORCE_PATH_STYLE: bool,
@@ -67,6 +69,11 @@ const schema = z
     STRIPE_SECRET_KEY: optional,
     STRIPE_WEBHOOK_SECRET: optional,
 
+    MAIL_PROVIDER: z.enum(['resend', 'log']).default('log'),
+    RESEND_API_KEY: optional,
+    MAIL_FROM: z.string().default('Rivalry <no-reply@rivalry.local>'),
+    METRICS_TOKEN: optional,
+
     LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
     OTEL_EXPORTER_OTLP_ENDPOINT: optional,
     SENTRY_DSN: optional,
@@ -89,6 +96,7 @@ const schema = z
     req(env.FOOTBALL_PROVIDER === 'api-football' && !env.API_FOOTBALL_KEY, 'API_FOOTBALL_KEY', 'required when FOOTBALL_PROVIDER=api-football');
     req(env.FOOTBALL_PROVIDER === 'football-data' && !env.FOOTBALL_DATA_KEY, 'FOOTBALL_DATA_KEY', 'required when FOOTBALL_PROVIDER=football-data');
     req(env.STORAGE_DRIVER === 's3' && !env.S3_BUCKET, 'S3_BUCKET', 'required when STORAGE_DRIVER=s3');
+    req(env.MAIL_PROVIDER === 'resend' && !env.RESEND_API_KEY, 'RESEND_API_KEY', 'required when MAIL_PROVIDER=resend');
     req(!!env.CHAPA_SECRET_KEY && !env.CHAPA_WEBHOOK_SECRET, 'CHAPA_WEBHOOK_SECRET', 'required when Chapa is enabled');
     req(!!env.STRIPE_SECRET_KEY && !env.STRIPE_WEBHOOK_SECRET, 'STRIPE_WEBHOOK_SECRET', 'required when Stripe is enabled');
     if (env.NODE_ENV === 'production') {
@@ -97,6 +105,8 @@ const schema = z
       req(env.AI_TEXT_PROVIDER === 'dev', 'AI_TEXT_PROVIDER', 'the dev text provider is not allowed in production');
       req(!env.COOKIE_SECURE, 'COOKIE_SECURE', 'must be true in production');
       req(env.STORAGE_DRIVER === 'local', 'STORAGE_DRIVER', 'use s3-compatible storage in production');
+      req(env.MAIL_PROVIDER === 'log', 'MAIL_PROVIDER', 'configure a real mail provider in production');
+      req(!env.METRICS_TOKEN, 'METRICS_TOKEN', 'required in production to protect /api/metrics');
       req(env.RATE_LIMIT_MULTIPLIER !== 1, 'RATE_LIMIT_MULTIPLIER', 'must be 1 in production');
     }
   });

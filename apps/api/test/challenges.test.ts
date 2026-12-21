@@ -175,3 +175,17 @@ describe('community & moderation', () => {
     expect(feed.body.items.length).toBeGreaterThan(0);
   });
 });
+
+describe('community battles', () => {
+  it('require the Community plan for non-staff admins', async () => {
+    const owner = await fan(app, prisma);
+    const c = await owner.a.post('/api/communities', { name: `Plan test ${Date.now()}`, slug: `plan-test-${Date.now().toString(36)}`, description: '', clubId: null, visibility: 'public' });
+    expect(c.status).toBe(201);
+    const body = { title: 'Community meme battle', description: '', rules: '', type: 'funniest_meme', fixtureId: null, communityId: c.body.id, homeClubId: null, awayClubId: null, opensAt: new Date().toISOString(), submissionClosesAt: new Date(Date.now() + H).toISOString(), votingClosesAt: new Date(Date.now() + 2 * H).toISOString(), prizePoints: 10 };
+    const denied = await owner.a.post('/api/challenges', body);
+    expect(denied.status).toBe(402);
+    const plan = await prisma.plan.findUniqueOrThrow({ where: { code: 'community' } });
+    await prisma.subscription.update({ where: { userId: owner.id }, data: { planId: plan.id, currentPeriodEnd: new Date(Date.now() + 86400000) } });
+    expect((await owner.a.post('/api/challenges', body)).status).toBe(201);
+  });
+});

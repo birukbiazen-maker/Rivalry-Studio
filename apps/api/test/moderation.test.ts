@@ -27,3 +27,9 @@ describe('moderation rules', () => {
     expect(hits.some((h) => h.category === 'allegation' && h.severity === 'review')).toBe(true);
   });
 });
+
+describe('moderation false positives', () => {
+  it('does not treat plain long numbers as phone numbers', () => {
+    for (const t of ['Season 2025 2026 was wild', 'Ticket 1766340000000', 'Final score 3-1 after 120 minutes']) expect(blocked(t)).toBe(false);
+  });
+});

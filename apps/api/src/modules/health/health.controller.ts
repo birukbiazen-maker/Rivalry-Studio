@@ -1,4 +1,7 @@
-import { Controller, Get, Header, Res } from '@nestjs/common';
+import { Controller, Get, Header, Headers, Res } from '@nestjs/common';
+import { timingSafeEqual } from 'node:crypto';
+import { env } from '../../config/env';
+import { notFound } from '../../common/errors';
 import type { Response } from 'express';
 import { metrics } from '../../common/observability';
 import { PrismaService } from '../../common/prisma.service';
@@ -53,7 +56,12 @@ export class MetricsController {
   @Public()
   @Get()
   @Header('Content-Type', 'text/plain; version=0.0.4')
-  async metrics() {
+  async metrics(@Headers('authorization') auth?: string) {
+    if (env.METRICS_TOKEN) {
+      const given = Buffer.from(auth?.replace(/^Bearer /, '') ?? '');
+      const want = Buffer.from(env.METRICS_TOKEN);
+      if (given.length !== want.length || !timingSafeEqual(given, want)) throw notFound('Page');
+    }
     const q = getQueues();
     const [media, render] = await Promise.all([q.media.getJobCounts('waiting', 'active', 'failed'), q.render.getJobCounts('waiting', 'active', 'failed')]);
     for (const [k, v] of Object.entries(media)) metrics.set('queue_jobs', v, { queue: 'media', state: k });

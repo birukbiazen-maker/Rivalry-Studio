@@ -14,6 +14,7 @@ import { NotificationsService } from './modules/notifications/notifications.serv
 import { PostsService } from './modules/community/posts.service';
 import { ChallengesService } from './modules/challenges/challenges.service';
 import { StudioService } from './modules/studio/studio.service';
+import { Mailer } from './modules/mail/mailer';
 
 const shared = [
   PrismaService,
@@ -30,6 +31,7 @@ const shared = [
   PostsService,
   ChallengesService,
   StudioService,
+  Mailer,
 ];
 
 /** Services shared by the HTTP app and the media worker. */

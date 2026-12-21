@@ -66,6 +66,7 @@ export async function seedDemo(app: INestApplicationContext) {
   const clubs = Object.fromEntries((await prisma.club.findMany()).map((c) => [c.slug, c]));
   const free = await prisma.plan.findUniqueOrThrow({ where: { code: 'free' } });
   const creator = await prisma.plan.findUniqueOrThrow({ where: { code: 'creator' } });
+  const communityPlan = await prisma.plan.findUniqueOrThrow({ where: { code: 'community' } });
   const passwordHash = await hashPassword(DEMO_PASSWORD);
 
   const ids: Record<string, string> = {};
@@ -83,7 +84,13 @@ export async function seedDemo(app: INestApplicationContext) {
         lastSeenAt: new Date(),
         preference: { create: { notifications: defaultNotificationSettings() } },
         creditAccount: { create: { balance: 0 } },
-        subscription: { create: { planId: i % 4 === 2 ? creator.id : free.id, status: 'ACTIVE', currentPeriodEnd: i % 4 === 2 ? new Date(Date.now() + 20 * 86400000) : null } },
+        subscription: {
+          create: {
+            planId: f.username === 'selam_bunna' ? communityPlan.id : i % 4 === 2 ? creator.id : free.id,
+            status: 'ACTIVE',
+            currentPeriodEnd: f.username === 'selam_bunna' || i % 4 === 2 ? new Date(Date.now() + 20 * 86400000) : null,
+          },
+        },
       },
     });
     ids[f.username] = u.id;

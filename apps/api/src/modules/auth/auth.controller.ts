@@ -1,5 +1,6 @@
 import { Body, Controller, HttpCode, Post, Req, Res } from '@nestjs/common';
-import { changePasswordSchema, loginSchema, registerSchema } from '@rivalry/shared';
+import { changePasswordSchema, loginSchema, passwordSchema, registerSchema } from '@rivalry/shared';
+import { z } from 'zod';
 import type { CookieOptions, Request, Response } from 'express';
 import { env } from '../../config/env';
 import { RateLimit } from '../../common/rate-limit';
@@ -58,6 +59,23 @@ export class AuthController {
       clearAuthCookies(res);
       throw err;
     }
+  }
+
+  @Public()
+  @RateLimit({ key: 'auth-forgot', limit: 5, windowSec: 900, by: 'ip' })
+  @HttpCode(200)
+  @Post('forgot')
+  async forgot(@Body(zod(z.object({ email: z.email().transform((v) => v.toLowerCase().trim()) }))) body: { email: string }, @Req() req: Request) {
+    await this.auth.requestPasswordReset(body.email, meta(req));
+    return { ok: true };
+  }
+
+  @Public()
+  @RateLimit({ key: 'auth-reset', limit: 10, windowSec: 900, by: 'ip' })
+  @HttpCode(200)
+  @Post('reset')
+  reset(@Body(zod(z.object({ token: z.string().min(20).max(100), password: passwordSchema }))) body: { token: string; password: string }, @Req() req: Request) {
+    return this.auth.resetPassword(body.token, body.password, meta(req));
   }
 
   @Public()

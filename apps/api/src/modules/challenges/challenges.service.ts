@@ -23,6 +23,7 @@ import { GamificationService, POINTS } from '../gamification/gamification.servic
 import { MediaService } from '../media/media.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { userSummary, userSummaryInclude } from '../users/user.mapper';
+import { PlansService } from '../billing/plans.service';
 
 const include = {
   fixture: { include: { league: true, homeClub: { include: clubInclude }, awayClub: { include: clubInclude } } },
@@ -60,6 +61,7 @@ export class ChallengesService {
     private readonly gamification: GamificationService,
     private readonly notifications: NotificationsService,
     private readonly audit: AuditService,
+    private readonly plans: PlansService,
   ) {}
 
   private async dto(c: Row, viewerId: string | null): Promise<ChallengeDto> {
@@ -151,6 +153,9 @@ export class ChallengesService {
       const m = await this.prisma.communityMember.findUnique({ where: { communityId_userId: { communityId: input.communityId, userId: actor.id } } });
       const staff = actor.role !== 'USER';
       if (!staff && (!m || m.role === 'MEMBER')) throw forbidden('Only community admins can start battles here.');
+      if (!staff && (await this.plans.effective(actor.id)).plan.code !== 'community') {
+        throw new AppError(402, 'plan_limit', 'Running your own community battles is part of the Community plan.');
+      }
     } else if (actor.role === 'USER') {
       throw forbidden('Only staff can create platform-wide battles.');
     }

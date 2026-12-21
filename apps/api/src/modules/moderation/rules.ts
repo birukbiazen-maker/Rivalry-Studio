@@ -65,7 +65,9 @@ const RULES: { category: ModerationCategory; severity: 'block' | 'review'; reaso
     reason: 'sharing private contact or location details',
     patterns: [
       /(\+?251[\s-]?|\b0)9\d{2}[\s-]?\d{3}[\s-]?\d{3}\b/,
-      /\+?\d{1,3}[\s-]?\(?\d{3}\)?[\s-]?\d{3}[\s-]?\d{4}\b/,
+      // International numbers need a leading + or visible separators, so plain long numbers (scores, years, IDs) pass.
+      /\+\d{1,3}[\s-]?\(?\d{2,4}\)?[\s-]?\d{3}[\s-]?\d{3,4}\b/,
+      /\(?\b\d{3}\)?[\s-]\d{3}[\s-]\d{4}\b/,
       /\b(lives|living|stays) (at|on) [\w\s]{3,40}(street|road|st|rd|avenue|apartment|kebele|woreda)\b/,
       /\b(home )?address is\b/,
       /[\w.+-]+@[\w-]+\.[\w.]+/,

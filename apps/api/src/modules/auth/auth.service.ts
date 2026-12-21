@@ -1,5 +1,8 @@
 import { Injectable } from '@nestjs/common';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { env } from '../../config/env';
+import { logger } from '../../common/logger';
+import { Mailer } from '../mail/mailer';
 import type { LoginInput, RegisterInput } from '@rivalry/shared';
 import { AuditService } from '../../common/audit.service';
 import { AppError, conflict, tooManyRequests, unauthorized } from '../../common/errors';
@@ -31,7 +34,48 @@ export class AuthService {
     private readonly redis: RedisService,
     private readonly audit: AuditService,
     private readonly moderation: ModerationService,
+    private readonly mailer: Mailer,
   ) {}
+
+  /** Always succeeds from the caller's view so it can't be used to discover accounts. */
+  async requestPasswordReset(email: string, meta: SessionMeta) {
+    if (await hitLimit(this.redis, `forgot:${email}`, 3, 3600)) return;
+    if (meta.ip && (await hitLimit(this.redis, `forgot-ip:${meta.ip}`, 20, 3600))) return;
+    const user = await this.prisma.user.findUnique({ where: { email } });
+    if (!user || user.deletedAt || user.suspendedAt) return;
+    const token = randomBytes(32).toString('base64url');
+    await this.prisma.passwordReset.create({
+      data: { userId: user.id, tokenHash: createHash('sha256').update(token).digest('hex'), expiresAt: new Date(Date.now() + 30 * 60_000) },
+    });
+    const link = `${env.APP_URL}/reset-password?token=${token}`;
+    try {
+      await this.mailer.send({
+        to: user.email,
+        subject: 'Reset your Rivalry password',
+        text: `Hi ${user.displayName},\n\nReset your password here (valid for 30 minutes): ${link}\n\nIf you didn't ask for this, ignore this email.`,
+        html: `<p>Hi ${user.displayName.replace(/[<>&]/g, '')},</p><p><a href="${link}">Reset your Rivalry password</a> — valid for 30 minutes.</p><p>If you didn't ask for this, ignore this email.</p>`,
+      });
+    } catch (err) {
+      logger.error({ err }, 'password reset email failed');
+    }
+    await this.audit.log({ actorId: user.id, action: 'auth.password_reset_requested', targetType: 'user', targetId: user.id, ip: meta.ip });
+  }
+
+  async resetPassword(token: string, newPassword: string, meta: SessionMeta) {
+    const tokenHash = createHash('sha256').update(token).digest('hex');
+    const reset = await this.prisma.passwordReset.findUnique({ where: { tokenHash } });
+    if (!reset || reset.usedAt || reset.expiresAt < new Date()) {
+      throw new AppError(400, 'invalid_token', 'This reset link has expired or was already used. Request a new one.');
+    }
+    await this.prisma.$transaction(async (tx) => {
+      const claimed = await tx.passwordReset.updateMany({ where: { id: reset.id, usedAt: null }, data: { usedAt: new Date() } });
+      if (claimed.count !== 1) throw new AppError(400, 'invalid_token', 'This reset link was already used.');
+      await tx.user.update({ where: { id: reset.userId }, data: { passwordHash: await hashPassword(newPassword) } });
+      await tx.session.updateMany({ where: { userId: reset.userId, revokedAt: null }, data: { revokedAt: new Date() } });
+      await this.audit.log({ actorId: reset.userId, action: 'auth.password_reset', targetType: 'user', targetId: reset.userId, ip: meta.ip }, tx);
+    });
+    return { ok: true };
+  }
 
   async register(input: Omit<RegisterInput, 'acceptTerms'> & { username: string }, meta: SessionMeta): Promise<IssuedTokens> {
     if (meta.ip && (await hitLimit(this.redis, `register:${meta.ip}`, 10, 3600))) throw tooManyRequests(3600);
