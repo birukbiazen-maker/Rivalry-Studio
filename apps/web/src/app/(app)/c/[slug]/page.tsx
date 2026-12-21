@@ -117,7 +117,8 @@ export default function CommunityPage() {
         )}
       </div>
 
-      <div className="max-w-2xl">
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
+      <div className="min-w-0">
         {tab === 'posts' && (
           <div className="space-y-4">
             {com.isMember && <Composer c={com} />}
@@ -166,6 +167,29 @@ export default function CommunityPage() {
               ))}
             </Card>
           ))}
+      </div>
+      <aside className="hidden space-y-4 lg:block">
+        <Card className="p-5">
+          <h2 className="text-[15px] font-bold text-ink">About</h2>
+          <p className="mt-2 text-[13.5px] leading-relaxed text-ink-2">{com.description || 'A Rivalry fan community.'}</p>
+          <dl className="mt-4 space-y-1.5 border-t border-line pt-4 text-[13px]">
+            <div className="flex justify-between"><dt className="text-ink-3">Founded</dt><dd className="font-semibold text-ink">{new Date(com.createdAt).toLocaleDateString('en-GB', { month: 'short', year: 'numeric' })}</dd></div>
+            <div className="flex justify-between"><dt className="text-ink-3">Members</dt><dd className="font-semibold text-ink">{com.memberCount.toLocaleString()}</dd></div>
+            <div className="flex justify-between"><dt className="text-ink-3">Visibility</dt><dd className="font-semibold capitalize text-ink">{com.visibility}</dd></div>
+          </dl>
+        </Card>
+        <Card className="p-5">
+          <h2 className="text-[15px] font-bold text-ink">House rules</h2>
+          <ul className="mt-2 space-y-1.5 text-[13px] text-ink-2">
+            <li>Banter about football, never about people.</li>
+            <li>No threats, slurs or private info.</li>
+            <li>Report anything that crosses the line.</li>
+          </ul>
+          <ButtonLink href="/community-rules" variant="ghost" size="sm" className="mt-2 px-0">
+            Full community rules
+          </ButtonLink>
+        </Card>
+      </aside>
       </div>
       <CreateBattleDialog open={creating} onOpenChange={setCreating} communityId={com.id} />
     </div>

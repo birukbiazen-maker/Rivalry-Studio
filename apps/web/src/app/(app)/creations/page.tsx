@@ -37,7 +37,7 @@ function Thumb({ p }: { p: ProjectDto }) {
     return (
       <div className="relative">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={p.thumbnail.url} alt="" className={cn('w-full object-cover', p.kind === 'VIDEO' ? 'aspect-[4/5]' : 'aspect-square')} loading="lazy" />
+        <img src={p.thumbnail.url} alt="" className="aspect-square w-full object-cover" loading="lazy" />
         {p.kind === 'VIDEO' && <Clapperboard className="absolute bottom-2 right-2 size-6 rounded-md bg-ink/70 p-1 text-chalk" />}
       </div>
     );
@@ -45,7 +45,7 @@ function Thumb({ p }: { p: ProjectDto }) {
   if (p.meme) return <MemePreview spec={p.meme} className="aspect-square w-full" />;
   if (p.kind === 'VIDEO')
     return (
-      <div className="pitch-lines grid aspect-[4/5] place-items-center bg-pitch">
+      <div className="pitch-lines grid aspect-square place-items-center bg-pitch">
         <Clapperboard className="size-8 text-lime" />
       </div>
     );

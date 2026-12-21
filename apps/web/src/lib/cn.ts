@@ -1,3 +1,5 @@
 import clsx, { type ClassValue } from 'clsx';
+import { twMerge } from 'tailwind-merge';
 
-export const cn = (...v: ClassValue[]) => clsx(v);
+/** Joins classes and resolves Tailwind conflicts so callers can override component defaults. */
+export const cn = (...v: ClassValue[]) => twMerge(clsx(v));

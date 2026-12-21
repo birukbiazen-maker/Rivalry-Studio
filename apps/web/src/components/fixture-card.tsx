@@ -5,11 +5,11 @@ import { dayLabel, kickoff } from '@/lib/format';
 import { ClubCrest } from './club';
 import { Badge } from './ui/primitives';
 
-function Team({ name, club, align }: { name: string; club: FixtureDto['homeClub']; align: 'left' | 'right' }) {
+function Team({ name, club, align, compact }: { name: string; club: FixtureDto['homeClub']; align: 'left' | 'right'; compact?: boolean }) {
   return (
-    <div className={cn('flex min-w-0 flex-1 items-center gap-2.5', align === 'right' && 'flex-row-reverse text-right')}>
-      {club ? <ClubCrest club={club} size={34} /> : <span className="size-[34px] shrink-0 rounded-full bg-chalk-2" />}
-      <span className="truncate text-[14px] font-bold text-ink">{club?.shortName ? name : name}</span>
+    <div className={cn('flex min-w-0 flex-1 items-center gap-2.5', align === 'right' && 'flex-row-reverse text-right')} title={name}>
+      {club ? <ClubCrest club={club} size={compact ? 30 : 34} /> : <span className="size-[34px] shrink-0 rounded-full bg-chalk-2" />}
+      <span className="truncate text-[14px] font-bold text-ink">{compact && club ? club.shortName : name}</span>
     </div>
   );
 }
@@ -20,13 +20,18 @@ export function FixtureCard({ f, compact, className, action }: { f: FixtureDto; 
   return (
     <div className={cn('rounded-2xl bg-paper p-3.5 ring-1 ring-line', className)}>
       <div className="mb-2.5 flex items-center justify-between gap-2 text-[11.5px] font-semibold text-ink-3">
-        <span className="truncate">{f.leagueName}</span>
+        <span className="truncate">{compact ? f.leagueName.replace('Ethiopian Premier League', 'Ethiopian PL') : f.leagueName}</span>
         <span className="flex items-center gap-1.5">
-          {f.source.isSample && (
-            <Badge tone="gold" icon={<Database className="size-3" />}>
-              Sample data
-            </Badge>
-          )}
+          {f.source.isSample &&
+            (compact ? (
+              <span title="Sample data (development only)" aria-label="Sample data">
+                <Database className="size-3.5 text-gold" />
+              </span>
+            ) : (
+              <Badge tone="gold" icon={<Database className="size-3" />}>
+                Sample data
+              </Badge>
+            ))}
           {live ? (
             <Badge tone="flare" className="animate-pulse-soft">
               {f.status === 'HALFTIME' ? 'HT' : `LIVE ${f.minute ?? ''}'`}
@@ -41,7 +46,7 @@ export function FixtureCard({ f, compact, className, action }: { f: FixtureDto; 
         </span>
       </div>
       <div className="flex items-center gap-3">
-        <Team name={f.homeName} club={f.homeClub} align="left" />
+        <Team name={f.homeName} club={f.homeClub} align="left" compact={compact} />
         <div className="shrink-0 rounded-xl bg-chalk px-3 py-1.5 text-center">
           {live || done ? (
             <span className="display tabular text-[22px] text-ink">
@@ -51,7 +56,7 @@ export function FixtureCard({ f, compact, className, action }: { f: FixtureDto; 
             <span className="tabular text-[14px] font-bold text-ink">{kickoff(f.kickoffAt)}</span>
           )}
         </div>
-        <Team name={f.awayName} club={f.awayClub} align="right" />
+        <Team name={f.awayName} club={f.awayClub} align="right" compact={compact} />
       </div>
       {!compact && (
         <div className="mt-2.5 flex items-center justify-between gap-2 text-[11px] text-ink-4">

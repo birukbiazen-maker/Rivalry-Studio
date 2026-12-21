@@ -139,15 +139,19 @@ function Animatic({ project, selected, onSelect }: { project: VideoProjectDto; s
 
   useEffect(() => () => music.current?.pause(), []);
 
-  const ratio = s.aspectRatio === '9:16' ? 'aspect-[9/16] max-h-[64vh]' : s.aspectRatio === '1:1' ? 'aspect-square max-h-[64vh]' : 'aspect-video';
+  // Size from height for portrait/square (fits the screen), from width for landscape.
+  const frame =
+    s.aspectRatio === '16:9'
+      ? { width: '100%', aspectRatio: '16 / 9' }
+      : { height: 'min(62vh, 600px)', aspectRatio: s.aspectRatio === '9:16' ? '9 / 16' : '1 / 1', maxWidth: '100%' };
   const progress = scene ? (timeline.entries[selected]!.startMs + elapsed) / Math.max(1, timeline.totalMs) : 0;
   const kb = scene?.motion === 'zoom_out' ? 'scale(1.18)' : scene?.motion === 'pan_left' ? 'scale(1.18) translateX(6%)' : scene?.motion === 'pan_right' ? 'scale(1.18) translateX(-6%)' : 'scale(1)';
   const kbTo = scene?.motion === 'zoom_in' ? 'scale(1.18)' : scene?.motion === 'zoom_out' ? 'scale(1)' : scene?.motion === 'pan_left' ? 'scale(1.18) translateX(-6%)' : scene?.motion === 'pan_right' ? 'scale(1.18) translateX(6%)' : 'scale(1)';
 
   return (
     <div className="rounded-[28px] bg-ink p-3 sm:p-4">
-      <div className="mx-auto w-fit max-w-full">
-        <div className={cn('relative mx-auto overflow-hidden rounded-2xl bg-pitch-800 [container-type:inline-size]', ratio)} style={{ width: s.aspectRatio === '16:9' ? '100%' : undefined }}>
+      <div className="flex justify-center">
+        <div className="relative overflow-hidden rounded-2xl bg-pitch-800 [container-type:inline-size]" style={frame}>
           {scene?.image ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img
@@ -540,7 +544,7 @@ export default function VideoEditor() {
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 basis-full md:flex-1 md:basis-0">
           <Link href="/creations" className="text-[13px] font-semibold text-ink-3 hover:text-ink">
             ← My creations
           </Link>

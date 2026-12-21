@@ -219,7 +219,7 @@ function MemeEditor() {
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_400px]">
       <section aria-label="Canvas" className="min-w-0">
         <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
-          <div className="min-w-0 flex-1">
+          <div className="min-w-0 basis-full sm:flex-1 sm:basis-0">
             <div className="eyebrow text-pitch">Meme editor</div>
             <input value={meta.title} onChange={(e) => setMeta((m) => ({ ...m, title: e.target.value }))} aria-label="Title" maxLength={120} className="display display-normal mt-1 w-full bg-transparent text-[32px] text-ink outline-none focus:underline decoration-lime decoration-4" />
           </div>
