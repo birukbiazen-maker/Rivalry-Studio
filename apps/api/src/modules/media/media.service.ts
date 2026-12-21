@@ -99,7 +99,7 @@ export class MediaService {
    * type), strips metadata (EXIF/GPS) and re-encodes it.
    */
   async ingestImageUpload(ownerId: string, buffer: Buffer, opts: { maxEdge: number; square?: boolean }) {
-    let meta: sharp.Metadata;
+    let meta: Awaited<ReturnType<ReturnType<typeof sharp>["metadata"]>>;
     try {
       meta = await sharp(buffer, { limitInputPixels: 40_000_000 }).metadata();
     } catch {

@@ -15,7 +15,7 @@ import { MediaService } from '../media/media.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { AssetGenerator } from './media.processor';
 import { musicFile } from './music';
-import { extractThumbnail, render, type RenderScene } from './renderer';
+import { extractThumbnail, layout, render, type RenderScene } from './renderer';
 
 interface Snapshot {
   settings: VideoSettings;
@@ -123,7 +123,7 @@ export class RenderProcessor {
       }
       // Voice generation may have lengthened the scene; never cut a line short.
       const durationMs = Math.max(s.durationMs, row.durationMs);
-      scenes.push({ imagePath, voicePath, durationMs, motion: s.motion, transition: i === 0 ? 'fade' : s.transition, caption: s.caption });
+      scenes.push({ imagePath, voicePath, voiceDurationMs: row.voice?.durationMs ?? null, durationMs, motion: s.motion, transition: i === 0 ? 'fade' : s.transition, caption: s.caption });
     }
 
     // Stage 3 — compose with FFmpeg.
@@ -154,7 +154,7 @@ export class RenderProcessor {
     const thumbPath = path.join(workDir, 'thumb.jpg');
     await extractThumbnail(outPath, thumbPath).catch((err) => logger.warn({ err }, 'thumbnail failed'));
     const video = await readFile(outPath);
-    const durationMs = scenes.reduce((a, s) => a + s.durationMs, 0);
+    const durationMs = layout(scenes).totalMs;
     const out = await this.media.put({ ownerId: job.userId, kind: 'VIDEO', source: 'RENDER', body: video, mime: 'video/mp4', width, height, durationMs, provider: 'ffmpeg' });
     let thumbId: string | null = null;
     try {

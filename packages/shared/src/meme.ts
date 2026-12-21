@@ -94,9 +94,13 @@ function styleOverlay(style: string, w: number, h: number, accent: string): stri
   }
 }
 
-function watermark(w: number, h: number, dark: boolean): string {
+function watermark(w: number, h: number, dark: boolean, position: 'top' | 'bottom'): string {
   const fill = dark ? '#FFFFFF' : '#14161A';
-  return `<g opacity="0.78"><rect x="${w - 238}" y="${h - 62}" width="214" height="40" rx="20" fill="${dark ? '#14161A' : '#F6F3EC'}" opacity="0.72"/><text x="${w - 131}" y="${h - 35}" text-anchor="middle" font-family="'Archivo Black', sans-serif" font-size="17" fill="${fill}" letter-spacing="2">MADE WITH RIVALRY</text></g>`;
+  const pw = 250;
+  const ph = 40;
+  const x = w - pw - 24;
+  const y = position === 'top' ? 24 : h - ph - 24;
+  return `<g opacity="0.82"><rect x="${x}" y="${y}" width="${pw}" height="${ph}" rx="${ph / 2}" fill="${dark ? '#14161A' : '#F6F3EC'}" opacity="0.72"/><text x="${x + pw / 2}" y="${y + 26}" text-anchor="middle" font-family="'Archivo Black', sans-serif" font-size="15" fill="${fill}" letter-spacing="2.4">MADE WITH RIVALRY</text></g>`;
 }
 
 /** Composes a meme as a standalone SVG document string. */
@@ -207,6 +211,6 @@ export function renderMemeSvg(spec: MemeSpec, ctx: MemeRenderContext = {}): stri
     }
   }
 
-  if (spec.watermark) parts.push(watermark(w, h, darkBg));
+  if (spec.watermark) parts.push(watermark(w, h, darkBg, spec.template === 'headline' ? 'top' : 'bottom'));
   return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}">${parts.join('')}</svg>`;
 }

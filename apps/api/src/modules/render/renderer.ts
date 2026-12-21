@@ -8,6 +8,7 @@ import { type CaptionCue, buildAss } from './ass';
 export interface RenderScene {
   imagePath: string;
   voicePath: string | null;
+  voiceDurationMs: number | null;
   durationMs: number;
   motion: string;
   transition: string;
@@ -73,12 +74,16 @@ export function buildFfmpegArgs(plan: RenderPlan, assPath: string) {
   // Inputs: one still per scene.
   scenes.forEach((sc) => args.push('-i', sc.imagePath));
   let inputIdx = scenes.length;
-  const voiceInputs: { idx: number; startMs: number }[] = [];
+  const voiceInputs: { idx: number; startMs: number; tempo: number; maxMs: number }[] = [];
   if (s.voiceEnabled) {
     scenes.forEach((sc, i) => {
       if (sc.voicePath) {
         args.push('-i', sc.voicePath);
-        voiceInputs.push({ idx: inputIdx++, startMs: entries[i]!.startMs + (i === 0 ? 150 : entries[i]!.transitionMs) });
+        const startMs = entries[i]!.startMs + (i === 0 ? 150 : entries[i]!.transitionMs);
+        // Keep each line inside its scene: speed up long lines (max 1.5x), then trim with a fade.
+        const available = Math.max(800, entries[i]!.endMs - startMs - 200);
+        const tempo = sc.voiceDurationMs && sc.voiceDurationMs > available ? Math.min(1.5, sc.voiceDurationMs / available) : 1;
+        voiceInputs.push({ idx: inputIdx++, startMs, tempo, maxMs: available });
       }
     });
   }
@@ -107,7 +112,11 @@ export function buildFfmpegArgs(plan: RenderPlan, assPath: string) {
   // Audio: voices placed on the timeline, music bed ducked under the voices.
   const totalSec = (totalMs / 1000).toFixed(3);
   const voiceLabels = voiceInputs.map((v, k) => {
-    filters.push(`[${v.idx}:a]aresample=44100,aformat=channel_layouts=stereo,volume=${s.voiceVolume.toFixed(2)},adelay=${v.startMs}|${v.startMs}[vo${k}]`);
+    const tempo = v.tempo > 1.001 ? `atempo=${v.tempo.toFixed(3)},` : '';
+    const cut = (v.maxMs / 1000).toFixed(3);
+    filters.push(
+      `[${v.idx}:a]aresample=44100,aformat=channel_layouts=stereo,${tempo}atrim=0:${cut},afade=t=out:st=${Math.max(0, v.maxMs / 1000 - 0.15).toFixed(3)}:d=0.15,volume=${s.voiceVolume.toFixed(2)},adelay=${v.startMs}|${v.startMs}[vo${k}]`,
+    );
     return `[vo${k}]`;
   });
   if (voiceLabels.length) filters.push(`${voiceLabels.join('')}amix=inputs=${voiceLabels.length}:normalize=0:dropout_transition=0,apad[vox]`);

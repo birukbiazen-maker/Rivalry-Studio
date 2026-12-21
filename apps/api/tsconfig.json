@@ -10,7 +10,7 @@
     "emitDecoratorMetadata": true,
     "strictPropertyInitialization": false,
     "noUncheckedIndexedAccess": true,
-    "types": ["node"]
+    "types": ["node", "multer"]
   },
   "include": ["src"],
   "exclude": ["dist", "node_modules"]

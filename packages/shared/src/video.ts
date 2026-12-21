@@ -16,7 +16,7 @@ export function defaultVideoSettings(language: Language, aspectRatio: AspectRati
     captionsEnabled: true,
     captionFont: language === 'am' ? 'noto_ethiopic' : 'anton',
     captionPosition: 'bottom',
-    captionSize: 72,
+    captionSize: 100,
     captionColor: '#FFFFFF',
     captionHighlight: '#C6F432',
     backgroundColor: '#0E5C3A',

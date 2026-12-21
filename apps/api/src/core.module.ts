@@ -1,0 +1,38 @@
+import { Global, Module } from '@nestjs/common';
+import { AuditService } from './common/audit.service';
+import { PrismaService } from './common/prisma.service';
+import { RedisService } from './common/redis.service';
+import { AiModule } from './modules/ai/ai.module';
+import { CreditsService } from './modules/billing/credits.service';
+import { PlansService } from './modules/billing/plans.service';
+import { FootballService } from './modules/football/football.service';
+import { GamificationService } from './modules/gamification/gamification.service';
+import { JobsService } from './modules/jobs/jobs.service';
+import { MediaService } from './modules/media/media.service';
+import { ModerationService } from './modules/moderation/moderation.service';
+import { NotificationsService } from './modules/notifications/notifications.service';
+import { PostsService } from './modules/community/posts.service';
+import { ChallengesService } from './modules/challenges/challenges.service';
+import { StudioService } from './modules/studio/studio.service';
+
+const shared = [
+  PrismaService,
+  RedisService,
+  AuditService,
+  MediaService,
+  ModerationService,
+  NotificationsService,
+  GamificationService,
+  PlansService,
+  CreditsService,
+  JobsService,
+  FootballService,
+  PostsService,
+  ChallengesService,
+  StudioService,
+];
+
+/** Services shared by the HTTP app and the media worker. */
+@Global()
+@Module({ imports: [AiModule], providers: shared, exports: shared })
+export class CoreModule {}

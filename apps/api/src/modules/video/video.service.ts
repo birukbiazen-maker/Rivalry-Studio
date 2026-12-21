@@ -104,7 +104,7 @@ export class VideoService {
     if (clubIds.length && (await this.prisma.club.count({ where: { id: { in: clubIds } } })) !== clubIds.length) throw badRequest('Unknown club.');
     const facts = input.fixtureId ? await this.football.contextFacts(input.fixtureId) : [];
     const cost = await this.plans.cost('video_storyboard');
-    const settings: VideoSettings = { ...defaultVideoSettings(input.language, input.aspectRatio as VideoSettings['aspectRatio']), watermark: !limits.watermarkRemoval };
+    const settings: VideoSettings = { ...defaultVideoSettings(input.language, input.aspectRatio as '9:16' | '1:1' | '16:9'), watermark: !limits.watermarkRemoval };
 
     const { project, job } = await this.prisma.$transaction(async (tx) => {
       const project = await tx.contentProject.create({

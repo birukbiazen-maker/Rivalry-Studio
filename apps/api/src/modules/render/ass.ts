@@ -49,7 +49,7 @@ export function buildAss(cues: CaptionCue[], s: VideoSettings, width: number, he
     '[V4+ Styles]',
     'Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding',
     style('Caption', latinFont, size, 0),
-    style('CaptionAm', 'Noto Sans Ethiopic', Math.round(size * 0.8), 1),
+    style('CaptionAm', 'Noto Sans Ethiopic', Math.round(size * 0.92), 1),
     `Style: Watermark,Archivo Black,${Math.round(26 * scale)},${assColor('#FFFFFF', 0x50)},${assColor('#FFFFFF')},${assColor('#14161A', 0x60)},${assColor('#000000', 0xff)},0,0,0,0,100,100,3,0,1,2,0,9,${Math.round(40 * scale)},${Math.round(40 * scale)},${Math.round(50 * scale)},1`,
     '',
     '[Events]',

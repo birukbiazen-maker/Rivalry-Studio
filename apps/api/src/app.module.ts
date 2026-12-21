@@ -1,0 +1,58 @@
+import { Module } from '@nestjs/common';
+import { APP_FILTER, APP_GUARD } from '@nestjs/core';
+import { AllExceptionsFilter } from './common/http-exception.filter';
+import { RateLimitGuard } from './common/rate-limit';
+import { CoreModule } from './core.module';
+import { AdminController } from './modules/admin/admin.controller';
+import { AdminService } from './modules/admin/admin.service';
+import { AuthController } from './modules/auth/auth.controller';
+import { AuthGuard } from './modules/auth/auth.guard';
+import { AuthService } from './modules/auth/auth.service';
+import { BillingController } from './modules/billing/billing.controller';
+import { BillingService } from './modules/billing/billing.service';
+import { ChallengesController } from './modules/challenges/challenges.controller';
+import { CommunitiesService } from './modules/community/communities.service';
+import { CommunityController } from './modules/community/community.controller';
+import { FootballController } from './modules/football/football.controller';
+import { HealthController, MetricsController } from './modules/health/health.controller';
+import { JobsController } from './modules/jobs/jobs.controller';
+import { MediaController } from './modules/media/media.controller';
+import { NotificationsController } from './modules/notifications/notifications.controller';
+import { StudioController } from './modules/studio/studio.controller';
+import { UsersController } from './modules/users/users.controller';
+import { UsersService } from './modules/users/users.service';
+import { VideoController } from './modules/video/video.controller';
+import { VideoService } from './modules/video/video.service';
+
+@Module({
+  imports: [CoreModule],
+  controllers: [
+    HealthController,
+    MetricsController,
+    AuthController,
+    UsersController,
+    FootballController,
+    MediaController,
+    StudioController,
+    VideoController,
+    JobsController,
+    CommunityController,
+    ChallengesController,
+    NotificationsController,
+    BillingController,
+    AdminController,
+  ],
+  providers: [
+    AuthService,
+    UsersService,
+    VideoService,
+    CommunitiesService,
+    BillingService,
+    AdminService,
+    // Order matters: authenticate first, then rate-limit per user.
+    { provide: APP_GUARD, useClass: AuthGuard },
+    { provide: APP_GUARD, useClass: RateLimitGuard },
+    { provide: APP_FILTER, useClass: AllExceptionsFilter },
+  ],
+})
+export class AppModule {}

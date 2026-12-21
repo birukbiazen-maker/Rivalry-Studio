@@ -92,12 +92,17 @@ export class AssetGenerator {
       provider: res.info.name,
       prompt: `${settings.voiceId}|${scene.narration}`,
     });
-    // Make room for the full line if the voiceover runs longer than the scene.
+    // Lengthen the scene for a long line only while the cut stays within the requested length;
+    // the renderer time-compresses whatever still overruns.
     const needed = Math.min(20000, res.durationMs + 600);
-    await this.prisma.contentScene.update({
-      where: { id: scene.id },
-      data: { voiceAssetId: asset.id, ...(needed > scene.durationMs ? { durationMs: needed } : {}) },
-    });
+    let durationMs = scene.durationMs;
+    if (needed > scene.durationMs) {
+      const all = await this.prisma.contentScene.findMany({ where: { projectId: project.id }, select: { id: true, durationMs: true } });
+      const others = all.filter((s) => s.id !== scene.id).reduce((a, s) => a + s.durationMs, 0);
+      const budget = (project.durationSec ?? 60) * 1000 + all.length * 400;
+      durationMs = Math.max(scene.durationMs, Math.min(needed, budget - others));
+    }
+    await this.prisma.contentScene.update({ where: { id: scene.id }, data: { voiceAssetId: asset.id, durationMs } });
     return { asset, cost: res.usage.costMicrosUsd, provider: res.info };
   }
 }
