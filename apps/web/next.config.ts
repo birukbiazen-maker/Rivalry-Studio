@@ -5,6 +5,7 @@ const API_URL = process.env.API_URL ?? 'http://localhost:4000';
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   agentRules: false,
+  experimental: { agentUpgrade: false },
   poweredByHeader: false,
   turbopack: {
     rules: {

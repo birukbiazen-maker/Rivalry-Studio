@@ -1,0 +1,147 @@
+import { expect, test } from '@playwright/test';
+import { signIn, uniq } from './helpers';
+
+test.describe('core journeys', () => {
+  test('sign up, onboard with club & rivals, land on a personalised feed', async ({ page }) => {
+    const name = uniq('e2e');
+    await page.goto('/signup');
+    await page.getByLabel('Display name').fill('Abebe Kebede');
+    await page.getByLabel('Username').fill(name);
+    await page.getByLabel('Email').fill(`${name}@example.test`);
+    await page.getByLabel('Password').fill('Derby-day-2026');
+    await page.getByText('I’ll keep it to football banter').click();
+    await page.getByRole('button', { name: 'Create account' }).click();
+
+    await expect(page).toHaveURL(/\/onboarding/);
+    await page.getByRole('button', { name: /Saint George/ }).first().click();
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await page.getByRole('button', { name: /Ethiopian Coffee/ }).first().click();
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await page.getByRole('button', { name: /አማርኛ · Amharic/ }).click();
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await page.getByRole('button', { name: 'Let’s go' }).click();
+
+    await expect(page).toHaveURL(/\/home/);
+    await expect(page.getByRole('button', { name: 'Write matchday banter' }).or(page.getByRole('link', { name: /Write matchday banter|Open the Studio/ }))).toBeVisible();
+    // Fresh Free-plan account gets its monthly credits.
+    await expect(page.getByRole('link', { name: /40 credits/ }).first()).toBeVisible();
+  });
+
+  test('generate Amharic banter, customise as a meme, save and publish', async ({ page }) => {
+    await signIn(page, 'yonas@rivalry.local');
+    await page.goto('/studio');
+    await page.getByRole('radio', { name: 'አማርኛ' }).click();
+    await page.getByRole('button', { name: 'Generate ideas' }).first().click();
+    const firstIdea = page.locator('article, div').filter({ has: page.getByRole('button', { name: 'Customise' }) }).first();
+    await expect(page.getByRole('button', { name: 'Customise' }).first()).toBeVisible();
+    await expect(page.getByText(/takes on/)).toBeVisible();
+    void firstIdea;
+
+    await page.getByRole('button', { name: 'Customise' }).first().click();
+    await expect(page).toHaveURL(/\/studio\/meme\?from=idea/);
+    await page.getByLabel('Bottom line', { exact: true }).fill('ፈረሰኞቹ ለዘላለም');
+    await page.getByRole('button', { name: 'Save' }).click();
+    await expect(page.getByText('Saved to My creations').first()).toBeVisible();
+    await expect(page).toHaveURL(/project=/);
+
+    await page.getByRole('button', { name: 'Publish' }).first().click();
+    await page.getByLabel('Caption').fill('የደርቢ ሳምንት ደረሰ!');
+    await page.getByRole('dialog').getByRole('button', { name: 'Publish' }).click();
+    await expect(page.getByText('Posted! +10 points').first()).toBeVisible();
+
+    await page.goto('/u/kidus_yonas');
+    await expect(page.getByText('የደርቢ ሳምንት ደረሰ!').first()).toBeVisible();
+  });
+
+  test('video: wizard → storyboard → editor → render → watch', async ({ page }) => {
+    test.setTimeout(240_000);
+    await signIn(page, 'dawit@rivalry.local');
+    await page.goto('/studio/video/new');
+    await page.getByLabel('Your idea').fill('Arsenal fans sip buna calmly while Spurs fans draw up a ridiculous derby plan');
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await page.getByRole('button', { name: '15s' }).click();
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await page.getByRole('button', { name: /Write my script/ }).click();
+
+    await expect(page).toHaveURL(/\/studio\/video\/[a-z0-9]+$/, { timeout: 60_000 });
+    await expect(page.getByText(/Timeline · 4 scenes/)).toBeVisible();
+    // Edit a caption and confirm it persists.
+    await page.getByLabel('On-screen caption').fill('BUNA FIRST, PANIC LATER');
+    await page.getByLabel('On-screen caption').blur();
+    await expect(page.getByText('BUNA FIRST, PANIC LATER').first()).toBeVisible();
+
+    await page.getByRole('button', { name: /^Render/ }).click();
+    await expect(page).toHaveURL(/\/render\//);
+    await expect(page.getByText('That’s a wrap.')).toBeVisible({ timeout: 180_000 });
+    await expect(page.locator('video')).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Download MP4' })).toBeVisible();
+  });
+
+  test('battle: vote once, second vote is refused by the server', async ({ page }) => {
+    await signIn(page, 'selam@rivalry.local');
+    await page.goto('/battles');
+    await page.getByRole('link', { name: /Funniest North London Derby meme/ }).first().click();
+    await expect(page.getByRole('heading', { name: 'Entries' })).toBeVisible();
+    const slug = page.url().split('/').pop()!;
+    const voteButtons = page.getByRole('button', { name: /^Vote for/ });
+    // Re-runnable: vote if this fan hasn't yet, otherwise verify the existing vote is shown.
+    if (await voteButtons.count()) {
+      await voteButtons.first().click();
+      await expect(page.getByText('Vote counted').first()).toBeVisible();
+    }
+    await expect(page.getByRole('button', { name: 'Your vote' })).toBeVisible();
+    // Replaying a vote for a different entry straight at the API is rejected by the server.
+    const entries = (await (await page.request.get(`/api/challenges/${slug}/entries`)).json()) as { id: string; isMine: boolean }[];
+    const res = await page.request.post(`/api/challenges/${slug}/votes`, { headers: { 'X-Requested-With': 'rivalry' }, data: { entryId: entries[entries.length - 1]!.id } });
+    expect(res.status()).toBe(409);
+    expect((await res.json()).code).toBe('already_voted');
+  });
+
+  test('billing is honest when payments are not configured', async ({ page }) => {
+    await signIn(page, 'hanna@rivalry.local');
+    await page.goto('/billing');
+    await page.getByRole('button', { name: 'Get Creator Pro' }).click();
+    await expect(page.getByText('Payments aren’t switched on for this server yet')).toBeVisible();
+    await expect(page.getByRole('button', { name: /Pay in Birr/ })).toBeDisabled();
+  });
+
+  test('report → moderator queue → dismiss restores', async ({ browser, playwright }) => {
+    // Fresh target post each run so the test is repeatable.
+    const api = await playwright.request.newContext({ baseURL: 'http://localhost:3000', extraHTTPHeaders: { 'X-Requested-With': 'rivalry' } });
+    await api.post('/api/auth/login', { data: { email: 'nahom@rivalry.local', password: 'Rivalry-demo-2026' } });
+    const marker = uniq('report-target-');
+    const post = await (await api.post('/api/posts', { data: { body: `Spurs will win the league. ${marker}`, language: 'en' } })).json();
+    await api.dispose();
+
+    const fanCtx = await browser.newContext();
+    const fan = await fanCtx.newPage();
+    await signIn(fan, 'betty@rivalry.local');
+    await fan.goto(`/p/${post.id}`);
+    await fan.getByRole('button', { name: 'Post options' }).click();
+    await fan.getByRole('menuitem', { name: 'Report' }).click();
+    await fan.getByRole('radio', { name: 'Spam' }).click();
+    await fan.getByRole('button', { name: 'Send report' }).click();
+    await expect(fan.getByText('Thanks — report sent').first()).toBeVisible();
+
+    const modCtx = await browser.newContext();
+    const mod = await modCtx.newPage();
+    await signIn(mod, 'meron@rivalry.local');
+    await mod.goto('/admin');
+    await mod.getByRole('tab', { name: 'Moderation' }).click();
+    const card = mod.locator('div').filter({ hasText: marker }).filter({ has: mod.getByRole('button', { name: 'Dismiss' }) }).last();
+    await expect(card).toBeVisible();
+    await card.getByRole('button', { name: 'Dismiss' }).click();
+    await expect(mod.getByText('Report resolved').first()).toBeVisible();
+    await expect(mod.getByText(marker)).toHaveCount(0);
+    await fanCtx.close();
+    await modCtx.close();
+  });
+
+  test('public post link works signed out', async ({ page, request }) => {
+    const feed = await request.get('/api/feed?tab=latest');
+    const id = (await feed.json()).items[0].id as string;
+    await page.goto(`/p/${id}`);
+    await expect(page.getByRole('link', { name: 'Join free' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /Comments/ })).toBeVisible();
+  });
+});
