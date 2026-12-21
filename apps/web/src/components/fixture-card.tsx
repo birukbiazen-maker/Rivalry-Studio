@@ -1,0 +1,67 @@
+import type { FixtureDto } from '@rivalry/shared';
+import { Database } from 'lucide-react';
+import { cn } from '@/lib/cn';
+import { dayLabel, kickoff } from '@/lib/format';
+import { ClubCrest } from './club';
+import { Badge } from './ui/primitives';
+
+function Team({ name, club, align }: { name: string; club: FixtureDto['homeClub']; align: 'left' | 'right' }) {
+  return (
+    <div className={cn('flex min-w-0 flex-1 items-center gap-2.5', align === 'right' && 'flex-row-reverse text-right')}>
+      {club ? <ClubCrest club={club} size={34} /> : <span className="size-[34px] shrink-0 rounded-full bg-chalk-2" />}
+      <span className="truncate text-[14px] font-bold text-ink">{club?.shortName ? name : name}</span>
+    </div>
+  );
+}
+
+export function FixtureCard({ f, compact, className, action }: { f: FixtureDto; compact?: boolean; className?: string; action?: React.ReactNode }) {
+  const live = f.status === 'LIVE' || f.status === 'HALFTIME';
+  const done = f.status === 'FINISHED';
+  return (
+    <div className={cn('rounded-2xl bg-paper p-3.5 ring-1 ring-line', className)}>
+      <div className="mb-2.5 flex items-center justify-between gap-2 text-[11.5px] font-semibold text-ink-3">
+        <span className="truncate">{f.leagueName}</span>
+        <span className="flex items-center gap-1.5">
+          {f.source.isSample && (
+            <Badge tone="gold" icon={<Database className="size-3" />}>
+              Sample data
+            </Badge>
+          )}
+          {live ? (
+            <Badge tone="flare" className="animate-pulse-soft">
+              {f.status === 'HALFTIME' ? 'HT' : `LIVE ${f.minute ?? ''}'`}
+            </Badge>
+          ) : done ? (
+            <Badge>FT</Badge>
+          ) : f.status === 'POSTPONED' || f.status === 'CANCELLED' ? (
+            <Badge tone="danger">{f.status.toLowerCase()}</Badge>
+          ) : (
+            <span>{dayLabel(f.kickoffAt)}</span>
+          )}
+        </span>
+      </div>
+      <div className="flex items-center gap-3">
+        <Team name={f.homeName} club={f.homeClub} align="left" />
+        <div className="shrink-0 rounded-xl bg-chalk px-3 py-1.5 text-center">
+          {live || done ? (
+            <span className="display tabular text-[22px] text-ink">
+              {f.homeScore ?? 0}–{f.awayScore ?? 0}
+            </span>
+          ) : (
+            <span className="tabular text-[14px] font-bold text-ink">{kickoff(f.kickoffAt)}</span>
+          )}
+        </div>
+        <Team name={f.awayName} club={f.awayClub} align="right" />
+      </div>
+      {!compact && (
+        <div className="mt-2.5 flex items-center justify-between gap-2 text-[11px] text-ink-4">
+          <span>
+            {f.venue ? `${f.venue} · ` : ''}Source: {f.source.label}
+            {f.source.stale ? ' · may be out of date' : ''}
+          </span>
+          {action}
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,110 @@
+'use client';
+
+import type { ApiErrorBody } from '@rivalry/shared';
+
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+    message: string,
+    readonly details?: unknown,
+  ) {
+    super(message);
+  }
+}
+
+type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+interface Options {
+  method?: Method;
+  body?: unknown;
+  idempotencyKey?: string;
+  signal?: AbortSignal;
+  /** Skip the automatic session refresh (used by auth endpoints). */
+  noRefresh?: boolean;
+}
+
+let refreshing: Promise<boolean> | null = null;
+
+/** Refreshes the session once, even if many requests 401 at the same time. */
+function refreshSession(): Promise<boolean> {
+  refreshing ??= fetch('/api/auth/refresh', { method: 'POST', credentials: 'same-origin', headers: { 'X-Requested-With': 'rivalry' } })
+    .then((r) => r.ok)
+    .catch(() => false)
+    .finally(() => setTimeout(() => (refreshing = null), 0));
+  return refreshing;
+}
+
+async function toError(res: Response): Promise<ApiError> {
+  let body: Partial<ApiErrorBody> = {};
+  try {
+    body = (await res.json()) as ApiErrorBody;
+  } catch {
+    /* non-JSON error */
+  }
+  const fallback =
+    res.status >= 500
+      ? 'Something went wrong on our side. Please try again in a moment.'
+      : res.status === 404
+        ? 'We could not find that.'
+        : 'That did not work. Please try again.';
+  return new ApiError(res.status, body.code ?? 'http_error', body.message ?? fallback, body.details);
+}
+
+export async function api<T>(path: string, opts: Options = {}): Promise<T> {
+  const doFetch = () =>
+    fetch(`/api${path}`, {
+      method: opts.method ?? 'GET',
+      credentials: 'same-origin',
+      signal: opts.signal,
+      headers: {
+        'X-Requested-With': 'rivalry',
+        ...(opts.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+        ...(opts.idempotencyKey ? { 'Idempotency-Key': opts.idempotencyKey } : {}),
+      },
+      body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+    });
+  let res: Response;
+  try {
+    res = await doFetch();
+  } catch (err) {
+    if ((err as Error).name === 'AbortError') throw err;
+    throw new ApiError(0, 'network_error', "You're offline or our servers can't be reached. Check your connection and try again.");
+  }
+  if (res.status === 401 && !opts.noRefresh && (await refreshSession())) res = await doFetch();
+  if (!res.ok) throw await toError(res);
+  if (res.status === 204) return undefined as T;
+  const type = res.headers.get('content-type') ?? '';
+  return (type.includes('application/json') ? await res.json() : await res.text()) as T;
+}
+
+export async function upload<T>(path: string, file: File): Promise<T> {
+  const form = new FormData();
+  form.append('file', file);
+  const send = () => fetch(`/api${path}`, { method: 'POST', credentials: 'same-origin', headers: { 'X-Requested-With': 'rivalry' }, body: form });
+  let res = await send();
+  if (res.status === 401 && (await refreshSession())) res = await send();
+  if (!res.ok) throw await toError(res);
+  return (await res.json()) as T;
+}
+
+/** Downloads a binary API response as a file. */
+export async function download(path: string, filename: string, init?: { method?: Method; body?: unknown }) {
+  const res = await fetch(`/api${path}`, {
+    method: init?.method ?? 'GET',
+    credentials: 'same-origin',
+    headers: { 'X-Requested-With': 'rivalry', ...(init?.body ? { 'Content-Type': 'application/json' } : {}) },
+    body: init?.body ? JSON.stringify(init.body) : undefined,
+  });
+  if (!res.ok) throw await toError(res);
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+export const newKey = () => (crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`).replace(/[^A-Za-z0-9_-]/g, '');
