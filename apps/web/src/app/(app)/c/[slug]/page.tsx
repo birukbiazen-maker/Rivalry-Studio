@@ -1,0 +1,173 @@
+'use client';
+
+import type { ChallengeDto, CommunityDto, Paginated, PostDto, UserSummaryDto } from '@rivalry/shared';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Plus, Users } from 'lucide-react';
+import Link from 'next/link';
+import { useParams } from 'next/navigation';
+import { useState } from 'react';
+import { ChallengeCard } from '@/components/challenge-card';
+import { ClubCrest } from '@/components/club';
+import { JoinButton } from '@/components/community-card';
+import { CreateBattleDialog } from '@/components/create-battle-dialog';
+import { CrowdArt, MegaphoneArt } from '@/components/illustrations';
+import { PostCard } from '@/components/post-card';
+import { Button, ButtonLink } from '@/components/ui/button';
+import { Segmented, Textarea } from '@/components/ui/form';
+import { Avatar, Badge, Card, Skeleton } from '@/components/ui/primitives';
+import { EmptyState, ErrorState, ListSkeleton } from '@/components/ui/states';
+import { errorMessage, useToast } from '@/components/ui/toast';
+import { api } from '@/lib/api';
+import { useMe } from '@/lib/hooks';
+
+function Composer({ c }: { c: CommunityDto }) {
+  const [body, setBody] = useState('');
+  const me = useMe();
+  const toast = useToast();
+  const qc = useQueryClient();
+  const m = useMutation({
+    mutationFn: () => api<PostDto>('/posts', { method: 'POST', body: { body, communityId: c.id, language: me.data?.language ?? 'en', projectId: null, fixtureId: null } }),
+    onSuccess: () => {
+      setBody('');
+      qc.invalidateQueries({ queryKey: ['community-posts', c.slug] });
+      toast({ tone: 'success', title: 'Posted to the community' });
+    },
+    onError: (e) => toast({ tone: 'error', title: 'Not posted', description: errorMessage(e) }),
+  });
+  return (
+    <Card className="p-4">
+      <div className="flex gap-3">
+        <Avatar src={me.data?.avatarUrl} name={me.data?.displayName ?? 'You'} size={40} />
+        <div className="flex-1">
+          <Textarea value={body} onChange={(e) => setBody(e.target.value)} maxLength={1000} placeholder={`Say something to ${c.name}…`} aria-label="Write a post" className="min-h-20" />
+          <div className="mt-2 flex items-center justify-between gap-2">
+            <ButtonLink href="/studio" variant="ghost" size="sm">
+              Make a meme instead
+            </ButtonLink>
+            <Button size="sm" disabled={!body.trim()} loading={m.isPending} onClick={() => m.mutate()}>
+              Post
+            </Button>
+          </div>
+        </div>
+      </div>
+    </Card>
+  );
+}
+
+export default function CommunityPage() {
+  const { slug } = useParams<{ slug: string }>();
+  const me = useMe();
+  const [tab, setTab] = useState<'posts' | 'battles' | 'members'>('posts');
+  const [creating, setCreating] = useState(false);
+  const c = useQuery({ queryKey: ['community', slug], queryFn: () => api<CommunityDto>(`/communities/${slug}`) });
+  const posts = useInfiniteQuery({
+    queryKey: ['community-posts', slug],
+    queryFn: ({ pageParam }) => api<Paginated<PostDto>>(`/communities/${slug}/posts${pageParam ? `?cursor=${pageParam}` : ''}`),
+    initialPageParam: '',
+    getNextPageParam: (l) => l.nextCursor ?? undefined,
+    enabled: tab === 'posts' && !!c.data,
+  });
+  const battles = useQuery({ queryKey: ['challenges', 'community', c.data?.id], queryFn: () => api<ChallengeDto[]>(`/challenges?communityId=${c.data!.id}`), enabled: tab === 'battles' && !!c.data });
+  const members = useQuery({ queryKey: ['members', slug], queryFn: () => api<(UserSummaryDto & { role: string })[]>(`/communities/${slug}/members`), enabled: tab === 'members' });
+
+  if (c.isLoading) return <Skeleton className="h-64 rounded-[28px]" />;
+  if (c.error) return <ErrorState title="Community not found" error={c.error} />;
+  const com = c.data!;
+  const isAdmin = com.myRole === 'OWNER' || com.myRole === 'ADMIN' || me.data?.role === 'ADMIN';
+  const all = posts.data?.pages.flatMap((p) => p.items) ?? [];
+
+  return (
+    <div className="space-y-6">
+      <div className="overflow-hidden rounded-[28px] bg-paper ring-1 ring-line">
+        <div className="relative h-36 sm:h-44" style={{ background: com.club ? `linear-gradient(120deg, ${com.club.primaryColor}, ${com.club.secondaryColor})` : com.coverColor }}>
+          <div className="pitch-lines absolute inset-0 opacity-60" />
+        </div>
+        <div className="relative px-5 pb-5 sm:px-7">
+          <div className="-mt-10 flex flex-wrap items-end justify-between gap-4">
+            {com.club ? <ClubCrest club={com.club} size={84} className="drop-shadow-xl" /> : <span className="grid size-20 place-items-center rounded-full bg-ink text-lime ring-4 ring-paper"><Users className="size-8" /></span>}
+            <JoinButton c={com} size="md" />
+          </div>
+          <h1 className="display mt-3 text-[36px] text-ink sm:text-[44px]">{com.name}</h1>
+          <p className="mt-1 max-w-2xl text-[15px] text-ink-2">{com.description}</p>
+          <div className="mt-3 flex flex-wrap gap-2 text-[13px] font-semibold text-ink-3">
+            <span>{com.memberCount.toLocaleString()} members</span>
+            <span>·</span>
+            <span>{com.postCount} posts</span>
+            {com.club && <Badge tone="pitch">{com.club.name}</Badge>}
+            {com.visibility === 'private' && <Badge>Private</Badge>}
+          </div>
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Segmented
+          ariaLabel="Community sections"
+          value={tab}
+          onChange={setTab}
+          options={[
+            { value: 'posts', label: 'Posts' },
+            { value: 'battles', label: 'Battles' },
+            { value: 'members', label: 'Members' },
+          ]}
+        />
+        {tab === 'battles' && isAdmin && (
+          <Button size="sm" icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>
+            New community battle
+          </Button>
+        )}
+      </div>
+
+      <div className="max-w-2xl">
+        {tab === 'posts' && (
+          <div className="space-y-4">
+            {com.isMember && <Composer c={com} />}
+            {posts.isLoading ? (
+              <ListSkeleton rows={2} />
+            ) : all.length === 0 ? (
+              <EmptyState art={<MegaphoneArt />} title="Quiet in here" body={com.isMember ? 'Kick things off with the first post.' : 'Join to post and see the banter in your feed.'} />
+            ) : (
+              all.map((p) => <PostCard key={p.id} post={p} />)
+            )}
+            {posts.hasNextPage && (
+              <Button variant="secondary" className="w-full" loading={posts.isFetchingNextPage} onClick={() => posts.fetchNextPage()}>
+                Load more
+              </Button>
+            )}
+          </div>
+        )}
+        {tab === 'battles' &&
+          (battles.isLoading ? (
+            <Skeleton className="h-52" />
+          ) : !battles.data?.length ? (
+            <EmptyState title="No community battles yet" body={isAdmin ? 'Community admins on the Community plan can run their own battles.' : 'Admins can start battles just for this community.'} />
+          ) : (
+            <div className="grid gap-4 sm:grid-cols-2">
+              {battles.data.map((b) => (
+                <ChallengeCard key={b.id} c={b} />
+              ))}
+            </div>
+          ))}
+        {tab === 'members' &&
+          (members.isLoading ? (
+            <Skeleton className="h-52" />
+          ) : !members.data?.length ? (
+            <EmptyState art={<CrowdArt />} title="No members yet" body="Be the first to join." />
+          ) : (
+            <Card className="divide-y divide-line">
+              {members.data.map((m) => (
+                <Link key={m.id} href={`/u/${m.username}`} className="flex items-center gap-3 px-4 py-3 hover:bg-chalk">
+                  <Avatar src={m.avatarUrl} name={m.displayName} size={36} ring={m.favoriteClub?.primaryColor} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[14px] font-bold text-ink">{m.displayName}</span>
+                    <span className="block text-[12px] text-ink-3">@{m.username}</span>
+                  </span>
+                  {m.role !== 'MEMBER' && <Badge tone={m.role === 'OWNER' ? 'ink' : 'pitch'}>{m.role.toLowerCase()}</Badge>}
+                </Link>
+              ))}
+            </Card>
+          ))}
+      </div>
+      <CreateBattleDialog open={creating} onOpenChange={setCreating} communityId={com.id} />
+    </div>
+  );
+}

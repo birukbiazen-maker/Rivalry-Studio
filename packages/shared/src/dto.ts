@@ -140,6 +140,7 @@ export interface ProjectDto {
   body: string | null;
   humorStyle: HumorStyle | null;
   meme: MemeSpec | null;
+  memeBackground: MediaRef | null;
   status: 'DRAFT' | 'GENERATING' | 'READY' | 'RENDERING' | 'RENDERED' | 'FAILED';
   club: ClubDto | null;
   rivalClub: ClubDto | null;

@@ -1,0 +1,131 @@
+'use client';
+
+import type { RenderJobDto, VideoProjectDto } from '@rivalry/shared';
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { Check, Clapperboard, Download, Loader2, Pencil, Send, X } from 'lucide-react';
+import { useParams, useRouter } from 'next/navigation';
+import { useState } from 'react';
+import { PublishDialog } from '@/components/publish-dialog';
+import { Button, ButtonLink } from '@/components/ui/button';
+import { Card, ProgressBar, Skeleton } from '@/components/ui/primitives';
+import { ErrorState } from '@/components/ui/states';
+import { errorMessage, useToast } from '@/components/ui/toast';
+import { api, newKey } from '@/lib/api';
+import { cn } from '@/lib/cn';
+import { useMe } from '@/lib/hooks';
+import { useJob } from '@/lib/use-job';
+
+const STAGES = [
+  { key: 'queued', label: 'In the queue' },
+  { key: 'assets', label: 'Preparing scenes, visuals & voice' },
+  { key: 'compose', label: 'Cutting scenes, captions & sound' },
+  { key: 'publish', label: 'Uploading your video' },
+] as const;
+
+export default function RenderPage() {
+  const { id, jobId } = useParams<{ id: string; jobId: string }>();
+  const router = useRouter();
+  const toast = useToast();
+  const me = useMe();
+  const [publishing, setPublishing] = useState(false);
+  const project = useQuery({ queryKey: ['video', id], queryFn: () => api<VideoProjectDto>(`/video/projects/${id}`) });
+  const initial = useQuery({ queryKey: ['job', jobId], queryFn: () => api<RenderJobDto>(`/jobs/${jobId}`) });
+  const live = useJob<RenderJobDto>(jobId, () => me.refetch());
+  const job = live ?? initial.data;
+
+  const cancel = useMutation({
+    mutationFn: () => api<RenderJobDto>(`/jobs/${jobId}/cancel`, { method: 'POST' }),
+    onSuccess: () => toast({ tone: 'info', title: 'Stopping the render', description: 'Credits are refunded automatically.' }),
+    onError: (e) => toast({ tone: 'error', title: 'Could not cancel', description: errorMessage(e) }),
+  });
+  const retry = useMutation({
+    mutationFn: () => api<RenderJobDto>(`/video/projects/${id}/render`, { method: 'POST', idempotencyKey: newKey() }),
+    onSuccess: (r) => router.replace(`/studio/video/${id}/render/${r.id}`),
+    onError: (e) => toast({ tone: 'error', title: 'Could not start the render', description: errorMessage(e) }),
+  });
+
+  if (initial.error) return <ErrorState error={initial.error} onRetry={() => initial.refetch()} />;
+  if (!job) return <Skeleton className="mx-auto h-96 max-w-3xl rounded-[28px]" />;
+
+  const stageIdx = Math.max(0, STAGES.findIndex((s) => s.key === job.stage));
+  const done = job.status === 'SUCCEEDED';
+  const failed = job.status === 'FAILED' || job.status === 'CANCELLED';
+  const output = job.output;
+  const vertical = project.data?.settings.aspectRatio === '9:16';
+
+  return (
+    <div className="mx-auto max-w-4xl">
+      <div className="mb-6">
+        <div className="eyebrow text-pitch">{done ? 'Ready to post' : failed ? 'Render stopped' : 'Rendering'}</div>
+        <h1 className="display mt-1 text-[44px] text-ink sm:text-[56px]">{done ? 'That’s a wrap.' : failed ? (job.status === 'CANCELLED' ? 'Render cancelled.' : 'That render failed.') : 'Rolling the cameras…'}</h1>
+        {project.data && <p className="mt-1 text-[15px] text-ink-3">{project.data.title}</p>}
+      </div>
+
+      {done && output ? (
+        <div className={cn('grid gap-6', vertical && 'md:grid-cols-[340px_1fr]')}>
+          <div className="overflow-hidden rounded-[24px] bg-ink">
+            <video src={output.url} controls playsInline className={cn('w-full', vertical ? 'aspect-[9/16]' : '')} poster={project.data?.thumbnail?.url} />
+          </div>
+          <Card className="h-fit space-y-4 p-6">
+            <div className="flex items-center gap-2 text-[15px] font-bold text-ink">
+              <Check className="size-5 text-pitch" strokeWidth={3} /> {output.width}×{output.height} · {Math.round((output.durationMs ?? 0) / 100) / 10}s · MP4
+            </div>
+            <p className="text-[14px] text-ink-3">Post it on Rivalry, then download it for TikTok, Reels, Shorts or your group chats.</p>
+            <div className="flex flex-col gap-2">
+              <Button variant="accent" size="lg" icon={<Send className="size-5" />} onClick={() => setPublishing(true)}>
+                Publish to Rivalry
+              </Button>
+              <a href={output.url} download={`rivalry-${id}.mp4`} className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-paper px-5 text-sm font-semibold text-ink ring-1 ring-line-2 hover:ring-ink-3">
+                <Download className="size-4" /> Download MP4
+              </a>
+              <ButtonLink href={`/studio/video/${id}`} variant="ghost" icon={<Pencil className="size-4" />}>
+                Back to the editor
+              </ButtonLink>
+            </div>
+            <p className="text-[12px] text-ink-4">Credits used: {job.creditsCharged}. Original illustrations, voices and music — safe to share.</p>
+          </Card>
+        </div>
+      ) : failed ? (
+        <Card className="p-8 text-center">
+          <X className="mx-auto size-10 text-danger" />
+          <p className="mt-3 text-[16px] font-semibold text-ink">{job.error ?? job.message ?? 'The render stopped.'}</p>
+          <p className="mt-1 text-[14px] text-ink-3">Any credits for this render have been refunded.</p>
+          <div className="mt-6 flex justify-center gap-2">
+            <ButtonLink href={`/studio/video/${id}`} variant="secondary">
+              Back to the editor
+            </ButtonLink>
+            <Button onClick={() => retry.mutate()} loading={retry.isPending} icon={<Clapperboard className="size-4" />}>
+              Render again
+            </Button>
+          </div>
+        </Card>
+      ) : (
+        <Card className="p-6 sm:p-8" aria-live="polite">
+          <div className="flex items-center justify-between gap-4">
+            <span className="display tabular text-[56px] text-ink">{job.progress}%</span>
+            <Button variant="ghost" loading={cancel.isPending} disabled={job.status === 'CANCEL_REQUESTED'} onClick={() => cancel.mutate()}>
+              {job.status === 'CANCEL_REQUESTED' ? 'Stopping…' : 'Cancel render'}
+            </Button>
+          </div>
+          <ProgressBar value={Math.max(3, job.progress)} className="mt-3 h-3" />
+          <p className="mt-3 text-[15px] font-semibold text-ink-2">{job.message ?? 'Working…'}</p>
+          <ol className="mt-6 space-y-3">
+            {STAGES.map((s, i) => {
+              const state = i < stageIdx ? 'done' : i === stageIdx ? 'active' : 'todo';
+              return (
+                <li key={s.key} className="flex items-center gap-3">
+                  <span className={cn('grid size-7 place-items-center rounded-full', state === 'done' ? 'bg-pitch text-chalk' : state === 'active' ? 'bg-lime text-ink' : 'bg-chalk-2 text-ink-4')}>
+                    {state === 'done' ? <Check className="size-4" strokeWidth={3} /> : state === 'active' ? <Loader2 className="size-4 animate-spin" /> : <span className="text-[12px] font-bold">{i + 1}</span>}
+                  </span>
+                  <span className={cn('text-[14.5px] font-semibold', state === 'todo' ? 'text-ink-4' : 'text-ink')}>{s.label}</span>
+                </li>
+              );
+            })}
+          </ol>
+          <p className="mt-6 rounded-2xl bg-chalk p-4 text-[13px] text-ink-3">You can leave this page. Rendering continues on our servers and you’ll get a notification when it’s ready — it’ll also be in My creations.</p>
+        </Card>
+      )}
+      <PublishDialog open={publishing} onOpenChange={setPublishing} ensureProject={async () => id} defaultBody={project.data?.logline ?? ''} language={project.data?.language ?? 'en'} fixtureId={project.data?.fixtureId} />
+    </div>
+  );
+}

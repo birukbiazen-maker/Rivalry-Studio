@@ -39,6 +39,11 @@ export class StudioController {
     return this.studio.requestImage(user.id, body, idemKey(key));
   }
 
+  @Get('images/:id')
+  imageJob(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.studio.imageJob(user.id, id);
+  }
+
   /** Server-side render of an unsaved meme (exact export preview). */
   @RateLimit({ key: 'meme-render', limit: 60, windowSec: 60 })
   @Post('memes/render')

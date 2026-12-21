@@ -194,6 +194,7 @@ export class StudioService {
       body: p.body,
       humorStyle: p.humorStyle as ProjectDto['humorStyle'],
       meme: (p.memeSpec as MemeSpec | null) ?? null,
+      memeBackground: await this.memeBackground(p.memeSpec as MemeSpec | null, p.ownerId),
       status: p.status,
       club: p.club ? clubDto(p.club) : null,
       rivalClub: p.rivalClub ? clubDto(p.rivalClub) : null,
@@ -206,6 +207,23 @@ export class StudioService {
       createdAt: p.createdAt.toISOString(),
       updatedAt: p.updatedAt.toISOString(),
     };
+  }
+
+  private async memeBackground(spec: MemeSpec | null, ownerId: string) {
+    if (!spec?.backgroundAssetId) return null;
+    const asset = await this.prisma.mediaAsset.findUnique({ where: { id: spec.backgroundAssetId } });
+    if (!asset || (asset.ownerId && asset.ownerId !== ownerId && !asset.isPublic)) return null;
+    return this.media.ref(asset);
+  }
+
+  /** Status of an illustration job, including a signed URL for the finished image. */
+  async imageJob(userId: string, jobId: string) {
+    const job = await this.prisma.generationJob.findUnique({ where: { id: jobId } });
+    if (!job || job.userId !== userId || job.type !== 'IMAGE') throw notFound('That job');
+    const out = job.output as { assetId?: string } | null;
+    const asset = out?.assetId ? await this.prisma.mediaAsset.findUnique({ where: { id: out.assetId } }) : null;
+    const ref = await this.media.ref(asset);
+    return { ...jobDto(job), output: ref ? { assetId: ref.id, url: ref.url } : null };
   }
 
   async owned(userId: string, id: string) {

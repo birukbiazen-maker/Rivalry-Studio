@@ -146,6 +146,38 @@ export class VideoService {
     return { project: await this.dto(userId, project.id), job: jobDto(job) };
   }
 
+  /** Rewrites the script and storyboard for an existing project (replaces scenes). */
+  async regenerateStoryboard(userId: string, projectId: string, idempotencyKey: string): Promise<JobDto> {
+    const existing = await this.prisma.generationJob.findUnique({ where: { userId_idempotencyKey: { userId, idempotencyKey } } });
+    if (existing) return jobDto(existing);
+    const p = await this.ownedVideo(userId, projectId);
+    await this.assertNoActiveAssetJob(projectId);
+    const facts = p.fixtureId ? await this.football.contextFacts(p.fixtureId) : [];
+    const input = {
+      idea: p.idea ?? p.title,
+      format: p.videoFormat ?? 'football_comedy',
+      durationSec: p.durationSec ?? 30,
+      language: p.language,
+      humorStyle: p.humorStyle ?? 'funny',
+      aspectRatio: videoSettingsSchema.parse(p.settings ?? defaultVideoSettings(p.language)).aspectRatio,
+      clubId: p.clubId,
+      rivalClubId: p.rivalClubId,
+      fixtureId: p.fixtureId,
+      facts,
+    };
+    const cost = await this.plans.cost('video_storyboard');
+    const job = await this.prisma.$transaction(async (tx) => {
+      const j = await tx.generationJob.create({
+        data: { userId, projectId, type: 'STORYBOARD', status: 'QUEUED', idempotencyKey, input: input as unknown as Prisma.InputJsonValue, creditsCharged: cost, stage: 'queued', message: 'Back to the writers’ room…' },
+      });
+      await this.credits.charge(userId, cost, `gen:${j.id}`, 'Video script rewrite', { type: 'generation', id: j.id }, tx);
+      await tx.contentProject.update({ where: { id: projectId }, data: { status: 'GENERATING' } });
+      return j;
+    });
+    await this.jobs.enqueueMedia(job.id);
+    return jobDto(job);
+  }
+
   async updateProject(userId: string, id: string, input: { title?: string; settings?: Partial<VideoSettings> }) {
     const p = await this.ownedVideo(userId, id);
     const limits = await this.plans.limits(userId);

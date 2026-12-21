@@ -1,0 +1,299 @@
+'use client';
+
+import { COUNTRIES, HUMOR_STYLE_META, HUMOR_STYLES, type HumorStyle, INTENSITY_META, type MeDto, type MediaRef } from '@rivalry/shared';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { Camera, Download, LogOut, ShieldAlert } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { ClubCrest, ClubPicker } from '@/components/club';
+import { Button } from '@/components/ui/button';
+import { Field, Input, Segmented, Select, Switch, Textarea } from '@/components/ui/form';
+import { Dialog } from '@/components/ui/overlay';
+import { Avatar, Card, Skeleton } from '@/components/ui/primitives';
+import { errorMessage, useToast } from '@/components/ui/toast';
+import { api, download, upload } from '@/lib/api';
+import { cn } from '@/lib/cn';
+import { useClubs, useMe } from '@/lib/hooks';
+
+function Section({ id, title, description, children }: { id: string; title: string; description?: string; children: ReactNode }) {
+  return (
+    <section id={id} className="scroll-mt-24 grid gap-4 md:grid-cols-[240px_1fr]">
+      <div>
+        <h2 className="text-[17px] font-bold text-ink">{title}</h2>
+        {description && <p className="mt-1 text-[13.5px] text-ink-3">{description}</p>}
+      </div>
+      <Card className="space-y-4 p-5">{children}</Card>
+    </section>
+  );
+}
+
+const NOTIF: { key: string; label: string; description: string }[] = [
+  { key: 'comments', label: 'Comments', description: 'When someone comments on your posts' },
+  { key: 'reactions', label: 'Reactions', description: 'When someone reacts to your posts' },
+  { key: 'follows', label: 'New followers', description: 'When a fan follows you' },
+  { key: 'challenges', label: 'Battles & badges', description: 'Results, badges and battle updates' },
+  { key: 'renders', label: 'Video renders', description: 'When your video is ready or fails' },
+  { key: 'matchReminders', label: 'Match reminders', description: 'Before your club plays' },
+];
+
+export default function SettingsPage() {
+  const me = useMe();
+  const clubs = useClubs();
+  const toast = useToast();
+  const qc = useQueryClient();
+  const router = useRouter();
+  const file = useRef<HTMLInputElement>(null);
+  const [displayName, setDisplayName] = useState('');
+  const [bio, setBio] = useState('');
+  const [country, setCountry] = useState('ET');
+  const [picking, setPicking] = useState<'club' | 'rivals' | null>(null);
+  const [rivals, setRivals] = useState<string[]>([]);
+  const [pw, setPw] = useState({ current: '', next: '' });
+  const [deleting, setDeleting] = useState(false);
+  const [del, setDel] = useState({ password: '', confirm: '' });
+
+  useEffect(() => {
+    if (!me.data) return;
+    setDisplayName(me.data.displayName);
+    setBio(me.data.bio ?? '');
+    setCountry(me.data.country ?? 'ET');
+    setRivals(me.data.rivalClubs.map((r) => r.id));
+  }, [me.data]);
+
+  const onOk = (data: MeDto, title = 'Saved') => {
+    qc.setQueryData(['me'], data);
+    toast({ tone: 'success', title });
+  };
+  const onErr = (e: unknown) => toast({ tone: 'error', title: 'Not saved', description: errorMessage(e) });
+  const profile = useMutation({ mutationFn: (body: object) => api<MeDto>('/me/profile', { method: 'PATCH', body }), onSuccess: (d) => onOk(d), onError: onErr });
+  const prefs = useMutation({ mutationFn: (body: object) => api<MeDto>('/me/preferences', { method: 'PATCH', body }), onSuccess: (d) => onOk(d), onError: onErr });
+  const avatar = useMutation({
+    mutationFn: async (f: File) => {
+      const ref = await upload<MediaRef>('/media/upload?purpose=avatar', f);
+      return api<MeDto>('/me/profile', { method: 'PATCH', body: { avatarAssetId: ref.id } });
+    },
+    onSuccess: (d) => onOk(d, 'Photo updated'),
+    onError: onErr,
+  });
+  const password = useMutation({
+    mutationFn: () => api('/auth/password', { method: 'POST', body: { currentPassword: pw.current, newPassword: pw.next } }),
+    onSuccess: () => {
+      setPw({ current: '', next: '' });
+      toast({ tone: 'success', title: 'Password changed', description: 'Other devices were signed out.' });
+    },
+    onError: onErr,
+  });
+  const logoutAll = useMutation({ mutationFn: () => api('/auth/logout-all', { method: 'POST' }), onSuccess: () => router.replace('/login'), onError: onErr });
+  const logout = useMutation({ mutationFn: () => api('/auth/logout', { method: 'POST', noRefresh: true }), onSuccess: () => { qc.clear(); router.replace('/'); } });
+  const remove = useMutation({
+    mutationFn: () => api('/me', { method: 'DELETE', body: del }),
+    onSuccess: () => {
+      qc.clear();
+      router.replace('/');
+    },
+    onError: onErr,
+  });
+
+  if (!me.data) return <Skeleton className="h-96 rounded-[28px]" />;
+  const u = me.data;
+  const notifications = u.notifications;
+  const club = clubs.data?.find((c) => c.id === u.favoriteClub?.id);
+
+  return (
+    <div className="space-y-8">
+      <div>
+        <div className="eyebrow text-pitch">Account</div>
+        <h1 className="display mt-1 text-[44px] text-ink">Settings</h1>
+      </div>
+
+      <Section id="profile" title="Profile" description="How other fans see you.">
+        <div className="flex items-center gap-4">
+          <Avatar src={u.avatarUrl} name={u.displayName} size={72} ring={u.favoriteClub?.primaryColor} />
+          <input ref={file} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={(e) => e.target.files?.[0] && avatar.mutate(e.target.files[0])} />
+          <Button variant="secondary" size="sm" icon={<Camera className="size-4" />} loading={avatar.isPending} onClick={() => file.current?.click()}>
+            Change photo
+          </Button>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Display name" htmlFor="s-name">
+            <Input id="s-name" value={displayName} maxLength={40} onChange={(e) => setDisplayName(e.target.value)} />
+          </Field>
+          <Field label="Country" htmlFor="s-country">
+            <Select id="s-country" value={country} onChange={(e) => setCountry(e.target.value)}>
+              {COUNTRIES.map((c) => (
+                <option key={c.code} value={c.code}>
+                  {c.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        </div>
+        <Field label="Bio" htmlFor="s-bio" hint={`${bio.length}/240`}>
+          <Textarea id="s-bio" rows={3} className="min-h-0" value={bio} maxLength={240} onChange={(e) => setBio(e.target.value)} />
+        </Field>
+        <div className="flex justify-end">
+          <Button loading={profile.isPending} onClick={() => profile.mutate({ displayName, bio, country })}>
+            Save profile
+          </Button>
+        </div>
+      </Section>
+
+      <Section id="football" title="Your football" description="Shapes your feed and the Studio’s defaults.">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <button type="button" onClick={() => setPicking('club')} className="flex items-center gap-3 rounded-2xl bg-white p-3 text-left ring-1 ring-line-2 hover:ring-ink">
+            {club ? <ClubCrest club={club} size={40} /> : <span className="size-10 rounded-full bg-chalk-2" />}
+            <span>
+              <span className="block text-[11px] font-bold uppercase tracking-wider text-ink-4">Your club</span>
+              <span className="block text-[15px] font-bold text-ink">{club?.name ?? 'Choose'}</span>
+            </span>
+          </button>
+          <button type="button" onClick={() => setPicking('rivals')} className="flex items-center gap-3 rounded-2xl bg-white p-3 text-left ring-1 ring-line-2 hover:ring-ink">
+            <span className="flex -space-x-2">
+              {u.rivalClubs.map((r) => (
+                <ClubCrest key={r.id} club={r} size={34} />
+              ))}
+            </span>
+            <span>
+              <span className="block text-[11px] font-bold uppercase tracking-wider text-ink-4">Rivals</span>
+              <span className="block text-[15px] font-bold text-ink">{u.rivalClubs.map((r) => r.shortName).join(', ') || 'Choose'}</span>
+            </span>
+          </button>
+        </div>
+        <div>
+          <div className="mb-2 text-[13px] font-semibold text-ink-2">Default language</div>
+          <Segmented
+            ariaLabel="Language"
+            value={u.language}
+            onChange={(v) => prefs.mutate({ language: v })}
+            options={[
+              { value: 'en', label: 'English' },
+              { value: 'am', label: 'አማርኛ' },
+            ]}
+          />
+        </div>
+      </Section>
+
+      <Section id="studio" title="Studio defaults">
+        <div>
+          <div className="mb-2 text-[13px] font-semibold text-ink-2">Favourite styles (up to 3)</div>
+          <div className="flex flex-wrap gap-1.5">
+            {HUMOR_STYLES.map((h) => {
+              const on = u.humorStyles.includes(h);
+              return (
+                <button
+                  key={h}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => {
+                    const next: HumorStyle[] = on ? u.humorStyles.filter((x) => x !== h) : [...u.humorStyles, h].slice(-3);
+                    if (next.length) prefs.mutate({ humorStyles: next });
+                  }}
+                  className={cn('rounded-full px-3 py-1.5 text-[13px] font-semibold ring-1 transition', on ? 'bg-pitch text-chalk ring-pitch' : 'bg-white text-ink-2 ring-line hover:ring-ink-3')}
+                >
+                  {HUMOR_STYLE_META[h].label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+        <div>
+          <div className="mb-2 text-[13px] font-semibold text-ink-2">Default intensity</div>
+          <Segmented ariaLabel="Intensity" value={u.defaultIntensity} onChange={(v) => prefs.mutate({ defaultIntensity: v })} options={([1, 2, 3] as const).map((i) => ({ value: i, label: INTENSITY_META[i].label }))} />
+        </div>
+      </Section>
+
+      <Section id="notifications" title="Notifications" description="Choose what pings you.">
+        <div className="divide-y divide-line">
+          {NOTIF.map((n) => (
+            <Switch key={n.key} label={n.label} description={n.description} checked={notifications[n.key] !== false} onCheckedChange={(v) => prefs.mutate({ notifications: { [n.key]: v } })} />
+          ))}
+        </div>
+      </Section>
+
+      <Section id="privacy" title="Privacy & data">
+        <Switch label="Followers-only profile" description="Only fans who follow you can see your posts on your profile." checked={u.profileVisibility === 'followers'} onCheckedChange={(v) => prefs.mutate({ profileVisibility: v ? 'followers' : 'public' })} />
+        <Switch label="Show my club on my profile" checked={u.showClubOnProfile} onCheckedChange={(v) => prefs.mutate({ showClubOnProfile: v })} />
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
+          <p className="text-[13.5px] text-ink-3">Download a copy of your account data as JSON.</p>
+          <Button variant="secondary" size="sm" icon={<Download className="size-4" />} onClick={() => download('/me/export', 'rivalry-data-export.json').catch(onErr)}>
+            Export my data
+          </Button>
+        </div>
+      </Section>
+
+      <Section id="security" title="Security">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Current password" htmlFor="pw-cur">
+            <Input id="pw-cur" type="password" autoComplete="current-password" value={pw.current} onChange={(e) => setPw((p) => ({ ...p, current: e.target.value }))} />
+          </Field>
+          <Field label="New password" htmlFor="pw-new" hint="10+ characters, letters and numbers">
+            <Input id="pw-new" type="password" autoComplete="new-password" value={pw.next} onChange={(e) => setPw((p) => ({ ...p, next: e.target.value }))} />
+          </Field>
+        </div>
+        <div className="flex flex-wrap justify-between gap-2">
+          <div className="flex gap-2">
+            <Button variant="ghost" size="sm" icon={<LogOut className="size-4" />} loading={logout.isPending} onClick={() => logout.mutate()}>
+              Sign out
+            </Button>
+            <Button variant="ghost" size="sm" loading={logoutAll.isPending} onClick={() => logoutAll.mutate()}>
+              Sign out everywhere
+            </Button>
+          </div>
+          <Button size="sm" disabled={!pw.current || pw.next.length < 10} loading={password.isPending} onClick={() => password.mutate()}>
+            Change password
+          </Button>
+        </div>
+      </Section>
+
+      <Section id="danger" title="Delete account" description="This can’t be undone.">
+        <p className="text-[14px] text-ink-2">Your profile is anonymised and your posts, creations and media are removed. Payment and credit records are kept only as long as accounting rules require.</p>
+        <div>
+          <Button variant="danger" icon={<ShieldAlert className="size-4" />} onClick={() => setDeleting(true)}>
+            Delete my account
+          </Button>
+        </div>
+      </Section>
+
+      <Dialog open={picking !== null} onOpenChange={(o) => !o && setPicking(null)} title={picking === 'club' ? 'Your club' : 'Your rivals (up to 3)'} size="lg" footer={picking === 'rivals' ? <Button disabled={!rivals.length} loading={prefs.isPending} onClick={() => prefs.mutateAsync({ rivalClubIds: rivals }).then(() => setPicking(null))}>Save rivals</Button> : undefined}>
+        <div className="pb-4">
+          {clubs.data && picking === 'club' && (
+            <ClubPicker
+              clubs={clubs.data}
+              selected={u.favoriteClub ? [u.favoriteClub.id] : []}
+              exclude={u.rivalClubs.map((r) => r.id)}
+              onToggle={(id) => prefs.mutateAsync({ favoriteClubId: id }).then(() => setPicking(null))}
+            />
+          )}
+          {clubs.data && picking === 'rivals' && <ClubPicker clubs={clubs.data} selected={rivals} max={3} exclude={u.favoriteClub ? [u.favoriteClub.id] : []} onToggle={(id) => setRivals((r) => (r.includes(id) ? r.filter((x) => x !== id) : r.length >= 3 ? r : [...r, id]))} />}
+        </div>
+      </Dialog>
+
+      <Dialog
+        open={deleting}
+        onOpenChange={setDeleting}
+        title="Delete your account?"
+        description="Enter your password and type DELETE to confirm."
+        size="sm"
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setDeleting(false)}>
+              Cancel
+            </Button>
+            <Button variant="danger" disabled={del.confirm !== 'DELETE' || !del.password} loading={remove.isPending} onClick={() => remove.mutate()}>
+              Delete forever
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-3 pb-4">
+          <Field label="Password" htmlFor="d-pw">
+            <Input id="d-pw" type="password" autoComplete="current-password" value={del.password} onChange={(e) => setDel((d) => ({ ...d, password: e.target.value }))} />
+          </Field>
+          <Field label="Type DELETE" htmlFor="d-confirm">
+            <Input id="d-confirm" value={del.confirm} onChange={(e) => setDel((d) => ({ ...d, confirm: e.target.value }))} />
+          </Field>
+        </div>
+      </Dialog>
+    </div>
+  );
+}
