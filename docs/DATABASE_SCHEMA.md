@@ -1,0 +1,43 @@
+# Database schema
+
+PostgreSQL 16 via Prisma 7 (`apps/api/prisma/schema.prisma`, migrations in `apps/api/prisma/migrations`). Ids are cuid strings; table names are snake_case plurals.
+
+## Domains and tables
+
+| Domain | Tables | Notes |
+|---|---|---|
+| Identity | `users`, `user_preferences`, `user_rival_clubs`, `sessions`, `password_resets` | Unique email/username; `deletedAt` soft delete + anonymisation; refresh tokens and reset tokens stored only as hashes; sessions grouped in rotation families |
+| Football | `leagues`, `clubs`, `fixtures`, `match_events`, `standings`, `provider_syncs` | `fixtures` unique on `(provider, externalId)`; every row has `retrievedAt`; `isSample` flags development data |
+| Community | `communities`, `community_members`, `posts`, `comments`, `reactions`, `follows` | Reaction PK `(postId, userId)` = one reaction per fan per post; follow PK `(followerId, followingId)`; denormalised counters on posts/communities |
+| Creation | `content_projects`, `content_scenes`, `media_assets`, `generation_jobs`, `render_jobs` | Jobs unique on `(userId, idempotencyKey)`; cost/tokens/provider recorded per job; project holds the full editable video definition (settings JSON + ordered scenes) |
+| Competition | `challenges`, `challenge_entries`, `votes`, `point_events`, `leaderboard_entries`, `badges`, `user_badges` | Entry unique `(challengeId, userId)` and `(challengeId, postId)`; vote unique `(challengeId, voterId)`; point event unique `(userId, kind, refId)`; leaderboard unique `(period, periodKey, scope, userId)` |
+| Monetization | `plans`, `credit_packs`, `credit_costs`, `subscriptions`, `credit_accounts`, `credit_ledger`, `payment_transactions`, `webhook_events`, `usage_counters` | Ledger `idempotencyKey` unique; payment `providerRef` unique; webhook `(provider, eventId)` unique |
+| Trust & safety | `moderation_reports`, `notifications`, `audit_logs` | Report unique `(reporterId, targetType, targetId)`; notification `dedupeKey` unique |
+
+## Integrity rules enforced in the database
+
+Defined in the `init` migration (raw SQL Prisma can't express):
+
+- `credit_ledger_no_update` trigger: `UPDATE`/`DELETE` on `credit_ledger` raise an error — the ledger is append-only; corrections are reversing entries.
+- `credit_accounts_balance_non_negative` CHECK.
+- `challenge_entries_vote_count_non_negative` CHECK.
+- `challenges_windows_ordered` CHECK: submissions close after opening; voting closes after submissions.
+
+## Concurrency-sensitive paths
+
+| Operation | Mechanism |
+|---|---|
+| Credit charge/refund/grant | Row lock on `credit_accounts` + unique idempotency key + CHECK |
+| Daily text quota | `INSERT … ON CONFLICT … DO UPDATE … RETURNING` then compensating decrement |
+| Voting | Unique `(challengeId, voterId)` inside a transaction that also increments counters |
+| Battle finalisation | Conditional `UPDATE … WHERE status='ACTIVE'` — only one finaliser wins |
+| Payment fulfilment | Conditional `PENDING → SUCCEEDED` update; ledger keys per transaction |
+| Refresh rotation | Conditional revoke of the presented session; reuse revokes the family |
+
+## Indexes
+
+Feeds: `posts(createdAt)`, `posts(authorId, createdAt)`, `posts(communityId, createdAt)`. Fixtures: `(kickoffAt)`, `(homeClubId, kickoffAt)`, `(awayClubId, kickoffAt)`. Jobs: `(userId, createdAt)`, `(status, updatedAt)`. Leaderboards: `(period, periodKey, scope, points)`. Moderation: `(status, createdAt)`. Audit: `(action, createdAt)`, `(targetType, targetId)`.
+
+## Retention & deletion
+
+Account deletion anonymises `users`, revokes sessions, soft-deletes posts/comments/projects/media (and removes stored files), deletes follows, reactions, memberships, notifications and rival links. `credit_ledger` and `payment_transactions` are retained for accounting.

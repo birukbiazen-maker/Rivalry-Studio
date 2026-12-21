@@ -1,0 +1,48 @@
+# Design system
+
+Rivalry should feel like a matchday programme crossed with a creator tool: warm chalk paper, ink-black type, a pitch-green and electric-lime brand pair, condensed terrace-poster headlines, and generous, calm layouts. Tokens live in `apps/web/src/app/globals.css` (`@theme`); components in `apps/web/src/components`.
+
+## Colour
+
+| Token | Hex | Use |
+|---|---|---|
+| `chalk` / `chalk-2` | `#F6F3EC` / `#EFEADF` | App background, quiet fills |
+| `paper` | `#FFFDF8` | Cards, sheets, inputs |
+| `line` / `line-2` | `#E5DFD2` / `#D6CFBF` | Hairlines, control borders |
+| `ink` → `ink-4` | `#14161A` `#3A3F47` `#6B7079` `#9A9EA6` | Text hierarchy; `ink` is also the primary button |
+| `pitch` | `#0E5C3A` | Brand green: headers, selected styles, success |
+| `lime` | `#C6F432` | Electric accent: the Create action, highlights, focus ring, progress |
+| `flare` | `#FF5A1F` | Heat: live/voting states, unread dots |
+| `sky`, `gold`, `danger` | `#2F6FED`, `#E9A800`, `#D7263D` | Facts/info, points & sample-data, errors |
+
+Rules: lime is reserved for the one most important action on a screen and for "live/creating" signals; never put lime text on chalk (contrast). Club colours appear only inside crests, banners and meme art — never as UI chrome.
+
+## Type
+
+- **Archivo** (variable `wdth` 62–125, `wght` 100–900) for everything. `.display` = 62% width, weight 850, uppercase, tight leading — used for page titles, numbers and scores. Body runs at normal width.
+- **Noto Sans Ethiopic** for Amharic (`lang="am"` / `.am` raises line-height to 1.6 and never uppercases). Fonts are self-hosted from `/public/fonts` with exact family names so browser previews match the server meme and video renderers.
+- **Anton / Archivo Black** for meme and caption text only.
+
+Scale: display 104/88/56/44/36/30; body 15.5–17; meta 11–13. Numbers use `tabular-nums`.
+
+## Shape, depth, motion
+
+Radius: controls `rounded-xl` (12px), cards `--radius-card` (20px), hero panels 28px, pills full. Shadows: `--shadow-card` (hairline), `--shadow-lift` (hover/selected), `--shadow-pop` (dialogs, hero demo). Motion: 150 ms ease-out for state, `animate-rise` (8 px fade-up) for entering content, `active:scale-[0.97]` press feedback; all motion is disabled under `prefers-reduced-motion`.
+
+## Components
+
+`Button` (primary · accent · secondary · ghost · danger · inverse; sm/md/lg; loading), `IconButton` (always labelled), `Card`, `Badge` (tones), `Avatar` (club-colour ring), `ProgressBar`, `Skeleton`, `Stat`, `SectionTitle`, `Field` + `Input`/`Textarea`/`Select`, `Switch`, `Slider`, `Segmented`, `ChoiceCard`, `Checkbox`, `Dialog` (bottom sheet on phones), `Menu`, `Tooltip`, toasts, `EmptyState`/`ErrorState`/`ListSkeleton`, original spot illustrations, `ClubCrest` (generated, never official), `ClubPicker`, `MemePreview`, `PostCard`, `FixtureCard`, `ChallengeCard`, `CommunityCard`, `PublishDialog`, `ReportDialog`.
+
+Class conflicts are resolved with `tailwind-merge` inside `cn()`, so callers can override component defaults safely (e.g. responsive `hidden sm:inline-flex`).
+
+## Layout & navigation
+
+Desktop: 264 px sidebar (logo, prominent lime **Create**, primary nav, account nav, profile card) + content (max 1180 px) + optional right rail. Mobile: sticky top bar (logo, credits, notifications) and bottom tab bar (Home, Explore, raised **Create**, Battles, Profile). Create opens a sheet: Banter & memes · Meme editor · Short video.
+
+## States
+
+Every list has a skeleton, an illustrated empty state with a next action, and an error state with retry. Errors are human sentences from the API's `message`; raw exceptions never reach users. Development/sample data is badged ("Sample data", "Development writer").
+
+## Accessibility
+
+Visible lime focus ring with ink halo on every interactive element; labelled icon buttons; `aria-pressed`/`aria-checked`/`aria-current` on toggles, radios and nav; `aria-live` on generation progress and results; dialogs trap focus (Radix); contrast pairs chosen for ≥4.5:1 body text; `lang="am"` on Amharic text for correct screen-reader voices.

@@ -1,1 +1,72 @@
-# Rivalry-Studio
+# Rivalry
+
+**Your football rivalry. Your creativity. Your entertainment.**
+
+Rivalry is an AI-powered football entertainment platform for fans in Ethiopia and the diaspora. Fans pick their club and their rivals, then create memes, banter and short videos in **Amharic or English**, publish them to a ranked social feed, and battle rival fans in derby competitions for points and badges (never money).
+
+| | |
+|---|---|
+| **Rivalry Studio** | AI ideas for memes, captions, jokes, comparisons, posters and social posts; meme editor with server-identical export |
+| **Video Studio** | Idea → AI script & storyboard → scene editor → AI visuals & voiceover → FFmpeg render (15–60 s, 9:16 / 1:1 / 16:9) |
+| **Community** | Ranked feed, comments, reactions, follows, club communities, reporting & moderation |
+| **Derby battles** | Score predictions and community-voted content battles with server-enforced windows, one vote per fan, points, badges, leaderboards |
+| **Monetization** | Plans, immutable credit ledger, Chapa (ETB) and Stripe (USD) adapters, admin pricing |
+
+## Monorepo
+
+```
+apps/api        NestJS modular monolith (REST + SSE), Prisma/PostgreSQL, BullMQ media worker
+apps/web        Next.js 16 App Router, Tailwind v4, Radix primitives, TanStack Query
+packages/shared Zod contracts & DTOs, meme compositor, crest generator, pricing, timeline maths
+assets/fonts    OFL fonts (Archivo, Anton, Archivo Black, Noto Sans Ethiopic) used by web, meme and video renderers
+docs/           Architecture, PRD, schema, API, AI, design system, setup, testing, progress, release readiness
+infra/docker    Container images; docker-compose.yml at the root
+```
+
+## Quick start (local, no external credentials)
+
+Requires Node 22, pnpm 10, PostgreSQL 16, Redis 7, FFmpeg (with libass) and espeak-ng. Full instructions: [docs/ENVIRONMENT_SETUP.md](docs/ENVIRONMENT_SETUP.md).
+
+```bash
+pnpm install
+```
+
+```bash
+cp .env.example .env   # then set the three secrets (see the file)
+```
+
+```bash
+pnpm -F @rivalry/shared build && pnpm -F @rivalry/api build && pnpm db:migrate
+```
+
+```bash
+pnpm -F @rivalry/api db:seed:demo
+```
+
+Run each in its own terminal:
+
+```bash
+pnpm dev:api
+```
+
+```bash
+pnpm dev:worker
+```
+
+```bash
+pnpm dev:web
+```
+
+Open http://localhost:3000 and sign in as `admin@rivalry.local` / `Rivalry-demo-2026` (development seed only), or create an account.
+
+Without credentials the app runs on clearly labelled **development providers**: an offline bilingual comedy engine, a procedural illustrator, espeak-ng voices and sample football data. They are refused when `NODE_ENV=production`. Connecting real providers is a configuration change — see [docs/AI_ORCHESTRATION.md](docs/AI_ORCHESTRATION.md).
+
+## Status
+
+See [docs/PROGRESS.md](docs/PROGRESS.md) for what is fully implemented, what is mocked or pending credentials, and test results, and [docs/RELEASE_READINESS.md](docs/RELEASE_READINESS.md) for the prioritised release report.
+
+## Documents
+
+[Architecture](docs/ARCHITECTURE.md) · [PRD](docs/PRD.md) · [Implementation plan](docs/IMPLEMENTATION_PLAN.md) · [Database schema](docs/DATABASE_SCHEMA.md) · [API](docs/API_SPECIFICATION.md) · [AI orchestration](docs/AI_ORCHESTRATION.md) · [Design system](docs/DESIGN_SYSTEM.md) · [Environment setup](docs/ENVIRONMENT_SETUP.md) · [Testing](docs/TESTING.md) · [Progress](docs/PROGRESS.md) · [Release readiness](docs/RELEASE_READINESS.md)
+
+> Rivalry is an independent fan platform, not affiliated with the Premier League, the Ethiopian Football Federation or any club. Crests are generated artwork; AI jokes are fiction, not statements of fact.

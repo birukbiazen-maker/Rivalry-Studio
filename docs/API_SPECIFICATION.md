@@ -1,0 +1,68 @@
+# API specification
+
+Base path `/api`. JSON over HTTPS. Auth via `rv_at` access cookie (15 min JWT) with `rv_rt` refresh cookie (30 days, path `/api/auth`, rotated); a `Bearer` header is also accepted. All mutating requests must send `X-Requested-With: rivalry` (except signed webhooks). Generation endpoints accept `Idempotency-Key` (8–80 chars `[A-Za-z0-9_-]`).
+
+Errors: `{ "statusCode": 4xx|5xx, "code": "snake_case", "message": "user-safe text", "details"?: … }`. Notable codes: `validation_failed`, `unauthorized`, `forbidden`, `not_found`, `already_exists`, `email_taken`, `username_taken`, `insufficient_credits` (402), `plan_limit` (402), `project_limit` (402), `quota_exceeded` (429), `rate_limited` (429 + `Retry-After`), `moderation_blocked` (422), `window_closed` (409), `already_voted`, `already_entered`, `payments_unavailable` (503), `invalid_signature`.
+
+Request/response shapes are the Zod schemas and DTOs in `packages/shared/src/schemas.ts` and `dto.ts`.
+
+## Auth — `/auth`
+| Method | Path | Notes |
+|---|---|---|
+| POST | `/register` | `registerSchema`; sets cookies. 5/5 min per IP |
+| POST | `/login` | `loginSchema`; 20/5 min per IP, 8/15 min per email |
+| POST | `/refresh` | Rotates refresh token; reuse revokes the session family |
+| POST | `/logout`, `/logout-all` | |
+| POST | `/password` | Change password; signs out other sessions |
+| POST | `/forgot` | Always 200; emails a 30-minute single-use link |
+| POST | `/reset` | `{ token, password }` |
+
+## Users
+| GET | `/me` | `MeDto` (grants monthly credits lazily) |
+|---|---|---|
+| POST | `/me/onboarding` | `onboardingSchema` |
+| PATCH | `/me/profile`, `/me/preferences` | |
+| GET | `/me/export` | JSON data export |
+| DELETE | `/me` | `{ password, confirm: "DELETE" }` |
+| GET | `/users/search?q=`, `/users/:username`, `/users/:username/followers`, `/users/:username/following`, `/users/:username/posts` | public |
+| POST/DELETE | `/users/:username/follow` | |
+
+## Football — `/football` (public)
+`GET /leagues`, `/clubs?leagueId=`, `/clubs/:slug`, `/fixtures?clubId=&leagueId=&window=upcoming|recent|live|all&limit=`, `/fixtures/:id`, `/leagues/:id/standings`; `POST /sync` (admin). Responses carry `source { provider, label, retrievedAt, isSample, stale }` and `availability`.
+
+## Studio — `/studio`
+| POST | `/ideas` | `generateIdeasSchema` → `GenerationResultDto` (daily quota) |
+|---|---|---|
+| POST | `/images` | Queues an illustration (credits) → `JobDto` |
+| GET | `/images/:id` | Job + signed URL of the result |
+| POST | `/memes/render` | `MemeSpec` → PNG (plan watermark rules applied) |
+| GET/POST | `/projects` | List (cursor) / create text or meme project |
+| GET/PUT/DELETE | `/projects/:id` | |
+| GET | `/projects/:id/export` | PNG / MP4 / TXT download |
+
+## Video — `/video`
+`GET /music/:track` (public preview) · `POST /projects` (storyboard job, credits) · `GET/PATCH /projects/:id` · `GET /projects/:id/estimate` · `PATCH /projects/:id/scenes/:sceneId` · `POST /projects/:id/scenes` (add) · `POST /projects/:id/scenes/reorder` · `POST /projects/:id/scenes/:sceneId/duplicate` · `DELETE /projects/:id/scenes/:sceneId` · `POST /projects/:id/storyboard` (rewrite) · `POST /projects/:id/assets` · `POST /projects/:id/scenes/:sceneId/regenerate` `{ what: image|voice }` · `POST /projects/:id/render` · `GET /projects/:id/renders`.
+
+## Jobs — `/jobs`
+`GET /:id` (generation or render), `POST /:id/cancel`, `GET /:id/events` (SSE stream of `JobDto`).
+
+## Media — `/media`
+`POST /upload?purpose=avatar|background|scene` (multipart `file`, ≤8 MB, decoded and re-encoded) · `GET /:id?exp=&sig=` (local driver, HMAC-signed, Range support).
+
+## Community
+`GET /feed?tab=for_you|following|latest|trending&cursor=` · `POST /posts` · `GET /posts/search?q=` · `GET/DELETE /posts/:id` · `POST /posts/:id/share` · `POST/DELETE /posts/:id/reactions` · `GET/POST /posts/:id/comments` · `DELETE /comments/:id` · `POST /reports` · `GET/POST /communities` · `GET /communities/:slug`, `/communities/:slug/posts`, `/communities/:slug/members` · `POST /communities/:slug/join|leave|roles`.
+
+## Battles
+`GET/POST /challenges` · `GET /challenges/:slug` · `GET/POST /challenges/:slug/entries` · `POST /challenges/:slug/votes` · `POST /challenges/:slug/cancel` (staff) · `GET /leaderboards?period=week|month|all&clubId=`.
+
+## Notifications — `/notifications`
+`GET /`, `GET /unread-count`, `POST /read` `{ ids: string[] | "all" }`.
+
+## Billing — `/billing`
+`GET /plans` (public) · `GET /overview` · `POST /checkout` `checkoutSchema` → `{ checkoutUrl }` · `POST /confirm?ref=` (server-to-server verification on return) · `POST /cancel` · `POST /webhooks/chapa|stripe` (signature-verified, deduplicated, re-verified with the provider, idempotent fulfilment).
+
+## Admin — `/admin` (MODERATOR+; some ADMIN-only)
+`GET /stats`, `GET /reports?status=`, `POST /reports/:id/resolve` `{ action: dismiss|remove_content|suspend_user }`, `GET /users`, `PATCH /users/:id` (admin), `POST /credits` (admin), `GET /pricing`, `PATCH /plans/:code`, `PATCH /costs/:action`, `GET /jobs`, `GET /payments`, `POST /payments/:id/refund`, `GET /audit`.
+
+## Health
+`GET /health` (liveness), `GET /health/ready` (DB, Redis, queue depth; 503 when degraded), `GET /metrics` (Prometheus text; `Authorization: Bearer $METRICS_TOKEN` when configured).

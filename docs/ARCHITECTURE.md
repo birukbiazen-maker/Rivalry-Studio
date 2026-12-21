@@ -1,0 +1,65 @@
+# Architecture
+
+## Shape
+
+A **modular monolith** with an isolated media worker — no premature microservices.
+
+```
+ Browser ──HTTPS──▶ Next.js web (apps/web)
+                     │  /api/* rewrite (same origin, first-party cookies)
+                     ▼
+                  NestJS API (apps/api, main.ts) ───────────┐
+                     │  Prisma            │ BullMQ enqueue   │ Redis pub/sub (job progress → SSE)
+                     ▼                    ▼                  │
+                 PostgreSQL            Redis ◀──────────────┘
+                     ▲                    │
+                     │                    ▼
+                  Media worker (apps/api, worker.ts)
+                     │  AI providers (text / image / speech) via adapters
+                     │  FFmpeg render pipeline
+                     ▼
+                 Object storage (local disk in dev, S3/R2/MinIO in prod)
+```
+
+The API and worker share one codebase and one `CoreModule` of services; they differ only in entry point. Heavy work (illustrations, voiceovers, storyboards, renders, football sync, battle finalisation) never runs on the request path except quick, bounded text generation for ideas.
+
+## Modules (apps/api/src/modules)
+
+| Module | Responsibility |
+|---|---|
+| `auth` | Registration, login, refresh rotation with reuse detection, logout/logout-all, password change & reset, global `AuthGuard` (cookie or bearer JWT + CSRF header + role + session revocation) |
+| `users` | `/me`, onboarding, profile, preferences, follows, search, data export, account deletion (anonymise) |
+| `football` | Provider abstraction (API-Football, football-data.org, dev sample), sync into cache tables, fixtures/standings, **context facts with source + retrieval time** for AI grounding |
+| `ai` | Provider-independent interfaces and adapters: text (Claude / dev engine), image (OpenAI / procedural illustrator), speech (Azure / espeak-ng), video clips (none wired); resilience helpers |
+| `moderation` | Deterministic rules (EN + AM) + optional model classifier; `assertAllowed` used on every user and AI text surface |
+| `studio` | Idea generation (quota, grounding, validation, idempotency), illustration jobs, meme rendering, saved projects, export |
+| `video` | Video projects, scene CRUD, estimates, asset generation, storyboard rewrites, render requests |
+| `render` | Worker processors: `MediaProcessor` (storyboard, scene assets, illustrations), `RenderProcessor` (FFmpeg), `MaintenanceProcessor` (football sync, battle ticks, stale-job reaper), music synthesis, ASS captions |
+| `jobs` | BullMQ queues, job status, cancellation, SSE stream |
+| `media` | Storage drivers, signed URLs, hardened uploads (decode + re-encode + EXIF strip) |
+| `community` | Posts, comments, reactions, shares, reports (auto-hide), ranked feed, communities |
+| `challenges` | Battles with server-enforced phases, entries, votes, prediction settlement, idempotent finalisation, leaderboards |
+| `gamification` | Idempotent points with daily caps, denormalised leaderboards, badges |
+| `billing` | Plans, credit ledger, quotas, Chapa/Stripe adapters, checkout, webhooks, refunds |
+| `notifications` | In-app notifications honouring per-type preferences |
+| `admin` | Stats, moderation queue, users, pricing, jobs, payments, audit log |
+| `mail` | Transactional email adapter (Resend / dev log) |
+| `health` | Liveness, readiness (DB, Redis, queue depth), Prometheus metrics |
+
+## Key decisions
+
+1. **Shared contracts.** Zod schemas and DTO types live in `packages/shared` and are used by both the API (validation pipe) and the web (forms, typed fetch). The meme compositor is also shared, so the browser preview and the server PNG export are produced by the same code.
+2. **Same-origin API.** The web app rewrites `/api/*` to the API, so auth cookies are first-party `httpOnly`, `SameSite=Lax`. Mutations additionally require an `X-Requested-With: rivalry` header (CSRF defence). Payment webhooks are exempt and authenticated by signature.
+3. **Money-like state is transactional.** Credits move only through `CreditsService.apply`, which locks the account row (`SELECT … FOR UPDATE`), is idempotent per key (and refuses cross-account key reuse), never goes negative (also a DB `CHECK`), and appends to an immutable ledger (DB trigger blocks `UPDATE`/`DELETE`).
+4. **Idempotent generation.** Every generation/render request carries an `Idempotency-Key`; jobs are unique per `(user, key)`, BullMQ jobs reuse the DB id, and charges use `charge:<jobId>` keys. Failed/cancelled jobs refund automatically (partial refunds for partly-completed batches).
+5. **Honest data.** Football facts are only ever stated from provider data with source and retrieval time. AI output must cite fact ids it uses; unknown ids are rejected. Sample data is flagged end-to-end and refused in production.
+6. **Video pipeline is hybrid.** Scenes are AI stills animated with Ken Burns motion, crossfades/slides/wipes, libass captions (Ethiopic-aware), per-scene voiceover time-fitted to the scene, and original procedurally-synthesised music ducked under the voice. Generative video clips are behind an adapter (none wired by default).
+7. **Observability.** Structured pino logs with request ids and redaction; OpenTelemetry (HTTP, Express, pg, ioredis) when an OTLP endpoint is configured; Sentry envelope forwarding when a DSN is set; Prometheus-format metrics for HTTP, AI jobs, renders, moderation decisions, payment webhooks and queue depth; per-job AI cost accounting in `generation_jobs`.
+
+## Request lifecycle
+
+`pino-http` (request id) → `helmet` → `cookie-parser` → `AuthGuard` (session, CSRF, roles) → `RateLimitGuard` (Redis fixed window, per user or IP) → controller → `ZodPipe` validation → service → `AllExceptionsFilter` (stable `{ statusCode, code, message, details }`, no stack traces).
+
+## Job lifecycle
+
+`QUEUED` → `RUNNING` → (`SUCCEEDED` | `FAILED` | `CANCELLED`), with `CANCEL_REQUESTED` checked at checkpoints and during FFmpeg progress. Retryable provider errors are retried by BullMQ with exponential backoff; on the final attempt the job fails and refunds. A maintenance reaper fails and refunds jobs orphaned by a crashed worker. Progress updates are written to the DB and published on Redis; `/api/jobs/:id/events` streams them as SSE and the client falls back to polling.
