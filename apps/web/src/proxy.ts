@@ -9,18 +9,35 @@ import { type NextRequest, NextResponse } from 'next/server';
  * Styles keep 'unsafe-inline': React `style` attributes (meme previews, crests,
  * progress bars) can't carry a nonce, and style injection is far lower risk.
  */
+/**
+ * Where the browser loads stored media from when it isn't this site and isn't
+ * HTTPS — e.g. the local S3 emulator in Docker (http://localhost:9010). Only a
+ * plain http(s) origin is accepted, so the setting can't add other directives.
+ */
+function mediaOrigin(): string {
+  const raw = process.env.MEDIA_PUBLIC_ORIGIN?.trim();
+  if (!raw) return '';
+  try {
+    const url = new URL(raw);
+    return url.protocol === 'http:' || url.protocol === 'https:' ? ` ${url.origin}` : '';
+  } catch {
+    return '';
+  }
+}
+
 export function proxy(request: NextRequest) {
   const nonce = btoa(crypto.randomUUID());
   const dev = process.env.NODE_ENV === 'development';
+  const media = mediaOrigin();
   const https = request.nextUrl.protocol === 'https:' || request.headers.get('x-forwarded-proto') === 'https';
   const csp = [
     "default-src 'self'",
     // Dev needs eval for React's error overlay and fast refresh; production never does.
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${dev ? " 'unsafe-eval'" : ''}`,
     "style-src 'self' 'unsafe-inline'",
-    // Media may come from S3/R2 presigned URLs.
-    "img-src 'self' data: blob: https:",
-    "media-src 'self' blob: https:",
+    // Media may come from S3/R2 presigned URLs (and, locally, an http storage emulator).
+    `img-src 'self' data: blob: https:${media}`,
+    `media-src 'self' blob: https:${media}`,
     "font-src 'self'",
     "connect-src 'self'",
     // 'strict-dynamic' makes browsers ignore 'self' for scripts, so allow our own service worker explicitly.
