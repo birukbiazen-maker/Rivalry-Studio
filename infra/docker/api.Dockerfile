@@ -2,6 +2,12 @@
 # The worker needs FFmpeg (libass/harfbuzz), espeak-ng and Ethiopic fonts.
 FROM node:22-bookworm-slim AS base
 ENV PNPM_HOME=/pnpm PATH=/pnpm:$PATH
+# Prisma picks its migration engine by the OpenSSL it detects. Without the
+# openssl binary the build fetches the 1.1.x engine, then the runtime asks for
+# 3.0.x and tries to download it into root-owned node_modules.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends openssl \
+ && rm -rf /var/lib/apt/lists/*
 RUN corepack enable
 
 FROM base AS build
