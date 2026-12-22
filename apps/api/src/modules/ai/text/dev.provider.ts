@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
-import type { AiIdea, AiStoryboard, ContentType, HumorStyle, Language, VideoFormat } from '@rivalry/shared';
+import { type AiIdea, type AiStoryboard, type ContentType, type HumorStyle, type Language, PITCH_MOMENTS, type VideoFormat } from '@rivalry/shared';
+import { MOMENT_BEATS, momentFromText } from '../../video/moments';
 import type { StructuredRequest, StructuredResult, TextProvider } from '../types';
 
 /**
@@ -207,16 +208,21 @@ function buildStoryboard(input: StoryboardInput): AiStoryboard {
   const transitions = ['fade', 'slide', 'zoom', 'wipe'] as const;
   const sub = (t: string) =>
     fill(t, club, rival, lang).replaceAll('{clubColors}', 'home-colour').replaceAll('{rivalColors}', 'away-colour');
+  // Movement first: the middle scene is the pitch moment the idea is about (or one picked for it).
+  const moment = momentFromText(input.idea) ?? PITCH_MOMENTS[Math.floor(rand() * PITCH_MOMENTS.length)]!;
+  const action = Math.floor(chosen.length / 2);
+  const strike = MOMENT_BEATS[moment][1];
   return {
     title: lang === 'am' ? `${nameOf(club, lang)} ከ${nameOf(rival, lang)}፦ የደርቢ ታሪክ` : `${club.name} vs ${rival.name}: A Derby Tale`,
     logline: input.idea.slice(0, 240),
     scenes: chosen.map((b, i) => ({
-      narration: i === 0 && input.idea ? `${sub(b.narration)}` : sub(b.narration),
-      caption: sub(b.caption).slice(0, 160),
-      visualPrompt: `${sub(b.visual)}. Original flat illustration, bold shapes, no real logos or real people.`,
+      narration: i === action ? strike.narration[lang] : sub(b.narration),
+      caption: (i === action ? strike.caption[lang] : sub(b.caption)).slice(0, 160),
+      visualPrompt: i === action ? strike.visualPrompt : `${sub(b.visual)}. Original flat illustration, bold shapes, no real logos or real people.`,
       durationSec: Math.min(15, Math.max(2, per)),
       motion: motions[i % motions.length]!,
       transition: i === 0 ? 'fade' : transitions[i % transitions.length]!,
+      pitchMoment: i === action ? moment : null,
     })),
     factRefs: [],
   };

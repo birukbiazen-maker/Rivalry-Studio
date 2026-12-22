@@ -1,12 +1,16 @@
 import type { INestApplication, INestApplicationContext } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { lookBrand, PITCH_MOMENTS } from '@rivalry/shared';
+import { lookBrand, MOMENT_BEAT_MS, PITCH_MOMENTS, stickerBox } from '@rivalry/shared';
+import { execFileSync } from 'node:child_process';
 import type { PrismaService } from '../src/common/prisma.service';
+import { MediaService } from '../src/modules/media/media.service';
 import { MediaProcessor } from '../src/modules/render/media.processor';
-import { MOMENT_BEATS, momentSvg } from '../src/modules/video/moments';
+import { RenderProcessor } from '../src/modules/render/render.processor';
+import { layout } from '../src/modules/render/renderer';
+import { makeRoomForMoments, MOMENT_BEATS, momentFromText, momentSvg } from '../src/modules/video/moments';
 import { WorkerModule } from '../src/worker.module';
-import { bootApp, clubId, fan, shutdown } from './helpers';
+import { bootApp, clubId, fan, grant, shutdown } from './helpers';
 
 let app: INestApplication;
 let worker: INestApplicationContext;
@@ -46,16 +50,20 @@ describe('pitch moments', () => {
     const id = await video(f.a, 'en');
     const before = (await f.a.get(`/api/video/projects/${id}`)).body;
     const credits = (await f.a.get('/api/me')).body.credits;
+    const posters = await prisma.mediaAsset.count({ where: { ownerId: f.id, provider: 'moment-illustrator' } });
     const res = await f.a.post(`/api/video/projects/${id}/moments`, { moment: 'penalty_miss', afterSceneId: before.scenes[0].id }).expect(201);
-    const scenes = res.body.scenes as { id: string; caption: string; narration: string; image: { url: string } | null; transition: string }[];
+    const scenes = res.body.scenes as { id: string; caption: string; narration: string; image: { url: string } | null; transition: string; durationMs: number; simulation: unknown }[];
     expect(scenes).toHaveLength(before.scenes.length + 3);
     expect(scenes[0]!.id).toBe(before.scenes[0].id);
     expect(scenes.slice(1, 4).map((s) => s.caption)).toEqual(MOMENT_BEATS.penalty_miss.map((b) => b.caption.en));
     expect(scenes.slice(1, 4).every((s) => s.image && s.narration)).toBe(true);
     expect(scenes.slice(2, 4).map((s) => s.transition)).toEqual(['cut', 'cut']);
     expect(scenes[4]!.id).toBe(before.scenes[1].id); // the rest moved along
-    const assets = await prisma.mediaAsset.findMany({ where: { ownerId: f.id, provider: 'moment-illustrator' } });
-    expect(assets).toHaveLength(3);
+    // The three new scenes are animations (their picture is the poster frame), each beat its own length.
+    expect(scenes.slice(1, 4).map((s) => s.simulation)).toEqual([0, 1, 2].map((beat) => ({ moment: 'penalty_miss', beat })));
+    expect(scenes.slice(1, 4).map((s) => s.durationMs)).toEqual([...MOMENT_BEAT_MS]);
+    expect(scenes[0]!.simulation).toBeNull();
+    expect(await prisma.mediaAsset.count({ where: { ownerId: f.id, provider: 'moment-illustrator' } })).toBe(posters + 3);
     expect((await f.a.get('/api/me')).body.credits).toBe(credits);
   });
 
@@ -70,11 +78,81 @@ describe('pitch moments', () => {
     await f.a.post(`/api/video/projects/${id}/moments`, { moment: 'not_a_moment', afterSceneId: null }).expect(400);
   });
 
+  it('keeps a duplicated beat animated, and a redrawn one becomes a picture', async () => {
+    const f = await fan(app, prisma);
+    const id = await video(f.a, 'en');
+    const added = (await f.a.post(`/api/video/projects/${id}/moments`, { moment: 'tackle', afterSceneId: null }).expect(201)).body.scenes;
+    const kick = added[added.length - 2];
+    const dup = (await f.a.post(`/api/video/projects/${id}/scenes/${kick.id}/duplicate`).expect(201)).body.scenes;
+    expect(dup[dup.length - 2].simulation).toEqual({ moment: 'tackle', beat: 1 });
+    const job = await f.a.post(`/api/video/projects/${id}/scenes/${kick.id}/regenerate`, { what: 'image' }).set('Idempotency-Key', `redraw-${kick.id}`).expect(201);
+    await worker.get(MediaProcessor).process(job.body.id, 1, 3);
+    const after = (await f.a.get(`/api/video/projects/${id}`)).body.scenes.find((s: { id: string }) => s.id === kick.id);
+    expect(after.simulation).toBeNull();
+    expect(after.imageAssetId).not.toBe(kick.imageAssetId);
+    // Using one's own picture does the same.
+    const save = added[added.length - 1];
+    await f.a.patch(`/api/video/projects/${id}/scenes/${save.id}`, { imageAssetId: after.imageAssetId }).expect(200);
+    expect((await f.a.get(`/api/video/projects/${id}`)).body.scenes.find((s: { id: string }) => s.id === save.id).simulation).toBeNull();
+  });
+
+  it('renders the moment as real animation, and picture scenes move too', async () => {
+    const f = await fan(app, prisma);
+    await grant(prisma, f.id, 50);
+    const id = await video(f.a, 'en');
+    const added = (await f.a.post(`/api/video/projects/${id}/moments`, { moment: 'penalty_miss', afterSceneId: (await f.a.get(`/api/video/projects/${id}`)).body.scenes[0].id }).expect(201)).body.scenes as { id: string }[];
+    // Keep it within the free plan's 15 s: the first picture, then the moment.
+    for (const s of added.slice(4)) await f.a.delete(`/api/video/projects/${id}/scenes/${s.id}`).expect(200);
+    expect((await f.a.get(`/api/video/projects/${id}`)).body.scenes).toHaveLength(4);
+    const r = await f.a.post(`/api/video/projects/${id}/render`).set('Idempotency-Key', `render-moment-${id}`).expect(201);
+    await worker.get(RenderProcessor).process(r.body.id, 1, 2);
+    const job = (await f.a.get(`/api/jobs/${r.body.id}`)).body;
+    expect(job.status).toBe('SUCCEEDED');
+    const file = `/tmp/rivalry-test-moment-${id}.mp4`;
+    await worker.get(MediaService).downloadTo(await prisma.mediaAsset.findUniqueOrThrow({ where: { id: job.output.id } }), file);
+
+    // Voice-overs may have lengthened scenes while rendering: lay out what was rendered.
+    const scenes = (await f.a.get(`/api/video/projects/${id}`)).body.scenes as { durationMs: number; transition: string }[];
+    const probe = JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-count_frames', '-select_streams', 'v', '-show_entries', 'stream=width,height,nb_read_frames', '-of', 'json', file]).toString()).streams[0];
+    const { entries, totalMs } = layout(scenes.map((s, i) => ({ ...s, transition: i === 0 ? 'fade' : s.transition })));
+    expect(Math.abs(Number(probe.nb_read_frames) - Math.round((totalMs / 1000) * 30))).toBeLessThanOrEqual(2); // every frame there
+    // Measure movement inside the sticker (away from captions and labels): mean pixel change between two moments.
+    const box = stickerBox(probe.width, probe.height);
+    const crop = `crop=${Math.round(box.w * 0.6)}:${Math.round(box.h * 0.6)}:${Math.round(box.x + box.w * 0.2)}:${Math.round(box.y + box.h * 0.2)},format=gray`;
+    const frame = (ms: number) => execFileSync('ffmpeg', ['-v', 'error', '-ss', (ms / 1000).toFixed(3), '-i', file, '-frames:v', '1', '-vf', crop, '-f', 'rawvideo', '-']);
+    const change = (a: number, b: number) => {
+      const [x, y] = [frame(a), frame(b)];
+      return x.reduce((sum, v, i) => sum + Math.abs(v - y[i]!), 0) / x.length;
+    };
+    const kick = entries[2]!; // the moment's second beat: run-up, strike, dive
+    const picture = entries[0]!;
+    const animated = change(kick.startMs + 500, kick.startMs + 1500);
+    const floating = change(picture.startMs + 700, picture.startMs + 1900);
+    expect(animated).toBeGreaterThan(8); // players, ball and camera really move
+    expect(floating).toBeGreaterThan(0.5); // the picture card floats
+  }, 240_000);
+
   it('only for the video’s owner', async () => {
     const owner = await fan(app, prisma);
     const other = await fan(app, prisma);
     const id = await video(owner.a, 'en');
     await other.a.post(`/api/video/projects/${id}/moments`, { moment: 'tackle', afterSceneId: null }).expect(403);
+  });
+
+  it('makes room for a beat by taking time from the longest picture scene, keeping the total', () => {
+    expect(makeRoomForMoments([3750, 3750, 3750, 3750], [null, 2600, null, null])).toEqual([3750, 3750, 3750, 3750]);
+    const out = makeRoomForMoments([2000, 2000, 5000, 2000], [null, 2600, null, null]);
+    expect(out).toEqual([2000, 2600, 4400, 2000]);
+    expect(out.reduce((a, b) => a + b)).toBe(11000);
+    expect(makeRoomForMoments([1500, 1500], [2600, null])).toEqual([2600, 1500]); // nothing to take: runs long rather than cut the action
+  });
+
+  it('guesses the moment an idea is about (offline templates)', () => {
+    expect(momentFromText('Their striker skies a penalty again')).toBe('penalty_miss');
+    expect(momentFromText('VAR rules it offside, obviously')).toBe('var_offside');
+    expect(momentFromText('Our keeper saves everything')).toBe('keeper_save');
+    expect(momentFromText('ፍፁም ቅጣት ምቱን ሳተው')).toBe('penalty_miss');
+    expect(momentFromText('Fans sip buna calmly')).toBeNull();
   });
 
   it('draws original cartoon players only, badged as a simulation, with the same cast in every beat', () => {

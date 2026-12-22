@@ -1,6 +1,6 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import sharp from 'sharp';
-import { CAPTION_FONTS, type CaptionFont, containsEthiopic, LOOK_COLOURS, LOOK_WORDS, type LookBrand, type LookClub, lookBrand, splitLine, stickerBox, stickerTilt, type VideoSettings } from '@rivalry/shared';
+import { CAPTION_FONTS, type CaptionFont, containsEthiopic, LOOK_COLOURS, LOOK_WORDS, type LookBrand, type LookClub, lookBrand, splitLine, stickerBox, stickerHole, stickerTilt, type VideoSettings } from '@rivalry/shared';
 import { assColor, assTime, type CaptionCue } from './ass';
 
 /**
@@ -20,33 +20,53 @@ const { ink: INK, lime: LIME, varOrange: VAR_ORANGE } = LOOK_COLOURS;
 
 export { lookBrand, stickerBox, type LookBrand, type LookClub };
 
-/** Builds one scene's poster: the club split, the slash, and the picture as a tilted sticker. */
-export async function buildPlate(imagePath: string, outPath: string, brand: LookBrand, W: number, H: number, sceneIndex: number) {
-  const box = stickerBox(W, H);
-  const u = Math.min(W, H) / 1080; // one unit at 1080 px
-  const border = Math.round(22 * u);
-  const innerW = Math.round(box.w - border * 2);
-  const innerH = Math.round(box.h - border * 2);
-  const picture = await sharp(await readFile(imagePath)).resize(innerW, innerH, { fit: 'cover' }).png().toBuffer();
-  const tilt = stickerTilt(sceneIndex);
-  const cx = box.x + box.w / 2;
-  const cy = box.y + box.h / 2;
-  // The split runs along the slash: top edge at 62% of the width, bottom edge at 30% (portrait).
+/** The club split and the slash, without a sticker: the stage behind every matchday scene. */
+function backgroundSvg(brand: LookBrand, W: number, H: number) {
+  const u = Math.min(W, H) / 1080;
   const [topX, botX] = splitLine(W, H);
   const slashW = Math.round(46 * u);
-  const ink = Math.round(9 * u);
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
-<defs><clipPath id="pic"><rect x="${box.x + border}" y="${box.y + border}" width="${innerW}" height="${innerH}" rx="${Math.round(18 * u)}"/></clipPath></defs>
-<rect width="${W}" height="${H}" fill="${brand.home}"/>
+  return `<rect width="${W}" height="${H}" fill="${brand.home}"/>
 <polygon points="${topX},0 ${W},0 ${W},${H} ${botX},${H}" fill="${brand.away}"/>
-<polygon points="${topX - slashW / 2},-10 ${topX + slashW / 2},-10 ${botX + slashW / 2},${H + 10} ${botX - slashW / 2},${H + 10}" fill="${LIME}" stroke="${INK}" stroke-width="${ink}"/>
-<g transform="rotate(${tilt} ${cx} ${cy})">
-<rect x="${box.x + 14 * u}" y="${box.y + 18 * u}" width="${box.w}" height="${box.h}" rx="${Math.round(30 * u)}" fill="${INK}" fill-opacity="0.38"/>
-<rect x="${box.x}" y="${box.y}" width="${box.w}" height="${box.h}" rx="${Math.round(30 * u)}" fill="#FFFFFF" stroke="${INK}" stroke-width="${ink}"/>
-<image x="${box.x + border}" y="${box.y + border}" width="${innerW}" height="${innerH}" clip-path="url(#pic)" preserveAspectRatio="xMidYMid slice" xlink:href="data:image/png;base64,${picture.toString('base64')}"/>
-</g>
+<polygon points="${topX - slashW / 2},-10 ${topX + slashW / 2},-10 ${botX + slashW / 2},${H + 10} ${botX - slashW / 2},${H + 10}" fill="${LIME}" stroke="${INK}" stroke-width="${Math.round(9 * u)}"/>`;
+}
+
+export async function buildBackground(brand: LookBrand, W: number, H: number, outPath: string) {
+  await writeFile(outPath, await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${backgroundSvg(brand, W, H)}</svg>`)).png().toBuffer());
+}
+
+/** Sticker geometry: the card, its border, the picture's hole (even sizes, for video) and the padding for the shadow. */
+export function stickerGeometry(W: number, H: number) {
+  const box = stickerBox(W, H);
+  const u = Math.min(W, H) / 1080;
+  return { box, u, ...stickerHole(W, H), pad: Math.round(40 * u), radius: Math.round(30 * u), ink: Math.round(9 * u) };
+}
+
+/**
+ * The sticker card (shadow, white card and, for a picture scene, the picture) upright on a
+ * transparent canvas; the renderer animates it. With no picture the hole stays transparent
+ * and a simulation clip plays through it.
+ */
+export async function buildSticker(imagePath: string | null, outPath: string, W: number, H: number) {
+  const g = stickerGeometry(W, H);
+  const cw = Math.round(g.box.w + g.pad * 2);
+  const ch = Math.round(g.box.h + g.pad * 2);
+  const hx = g.pad + g.border;
+  const hy = g.pad + g.border;
+  const r = Math.round(18 * g.u);
+  const hole = `M${hx + r} ${hy} H${hx + g.innerW - r} Q${hx + g.innerW} ${hy} ${hx + g.innerW} ${hy + r} V${hy + g.innerH - r} Q${hx + g.innerW} ${hy + g.innerH} ${hx + g.innerW - r} ${hy + g.innerH} H${hx + r} Q${hx} ${hy + g.innerH} ${hx} ${hy + g.innerH - r} V${hy + r} Q${hx} ${hy} ${hx + r} ${hy} Z`;
+  const card = `M${g.pad + g.radius} ${g.pad} H${g.pad + g.box.w - g.radius} Q${g.pad + g.box.w} ${g.pad} ${g.pad + g.box.w} ${g.pad + g.radius} V${g.pad + g.box.h - g.radius} Q${g.pad + g.box.w} ${g.pad + g.box.h} ${g.pad + g.box.w - g.radius} ${g.pad + g.box.h} H${g.pad + g.radius} Q${g.pad} ${g.pad + g.box.h} ${g.pad} ${g.pad + g.box.h - g.radius} V${g.pad + g.radius} Q${g.pad} ${g.pad} ${g.pad + g.radius} ${g.pad} Z`;
+  const picture = imagePath
+    ? `<image x="${hx}" y="${hy}" width="${g.innerW}" height="${g.innerH}" clip-path="url(#pic)" preserveAspectRatio="xMidYMid slice" xlink:href="data:image/png;base64,${(await sharp(await readFile(imagePath)).resize(g.innerW, g.innerH, { fit: 'cover' }).png().toBuffer()).toString('base64')}"/>`
+    : '';
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${cw}" height="${ch}" viewBox="0 0 ${cw} ${ch}">
+<defs><clipPath id="pic"><path d="${hole}"/></clipPath></defs>
+<path d="M${g.pad + 14 * g.u} ${g.pad + 18 * g.u} h${g.box.w} v${g.box.h} h${-g.box.w} Z ${imagePath ? '' : hole}" fill="${INK}" fill-opacity="0.38" fill-rule="evenodd"/>
+<path d="${card} ${imagePath ? '' : hole}" fill="#FFFFFF" fill-rule="evenodd" stroke="${INK}" stroke-width="${g.ink}"/>
+${imagePath ? '' : `<path d="${hole}" fill="none" stroke="${INK}" stroke-opacity="0.25" stroke-width="${Math.max(2, Math.round(3 * g.u))}"/>`}
+${picture}
 </svg>`;
   await writeFile(outPath, await sharp(Buffer.from(svg)).png().toBuffer());
+  return { cx: g.box.x + g.box.w / 2, cy: g.box.y + g.box.h / 2, holeX: hx, holeY: hy, canvasW: cw, canvasH: ch, innerW: g.innerW, innerH: g.innerH };
 }
 
 /** How long the "VAR check" card holds before the punchline. */

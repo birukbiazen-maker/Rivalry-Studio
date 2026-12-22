@@ -20,3 +20,9 @@ export function svgToPng(svg: string, width?: number): Buffer {
   });
   return resvg.render().asPng();
 }
+
+/** Rasterises an SVG document to raw RGBA pixels at its own size (for streaming video frames). */
+export function svgToRgba(svg: string): Buffer {
+  const resvg = new Resvg(svg, { fitTo: { mode: 'original' }, font: { fontFiles: fonts(), loadSystemFonts: false, defaultFontFamily: 'Archivo' }, background: 'rgba(0,0,0,0)' });
+  return Buffer.from(resvg.render().pixels);
+}

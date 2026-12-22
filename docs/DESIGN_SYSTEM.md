@@ -57,5 +57,17 @@ The default look for rendered videos (`settings.look = 'matchday'`; `classic` is
 - **Slash:** lime `#C6F432` with an ink edge, 4.3% of the short side wide.
 - **Sticker:** white card, ink edge, 38% ink shadow, tilted −3.5° / +3° alternately; 80% of the width in portrait.
 - **Captions:** the caption font at 120% of the set size, ink outline and shadow; words appear 140 ms apart; the last word in the highlight colour.
+- **Motion:** each scene's sticker pops in (60 % → 110 % → 100 % in 0.32 s), then floats: a bob of 0.65 % and a sideways drift of 0.55 % of the short side (2.4 s and 3.1 s cycles). One formula in `look.ts` (`stickerMotion` for the preview, `STICKER_MOTION_EXPR` for FFmpeg); a test checks they agree.
 - **Overlays:** "CHEWIE AI" + "● LIVE BANTER" label and the clubs' short names (top left), watermark (top right), progress bars (top), ticker (bottom), "VAR CHECK" card (orange `#FF5A36`) before the last scene's caption when there are three scenes or more, "TAG A RIVAL" on the sticker's top edge for the last 1.7 s.
+
+## Simulations: animated pitch action
+
+Animated scenes are acted by **original cartoon players** (never real people, faces, names or crests), drawn by `packages/shared/src/sim.ts` from scripts in `moment-scripts.ts`:
+
+- **Players:** ink-outlined figures in the club's kit (light shirts get ink shorts and numbers, dark shirts white), skin tones picked per video so the cast stays the same across a moment's beats; faces that read on every skin tone (eyes always have whites). Poses: stand, crouch, run, wind-up, kick, slide, dive, fall, hands on head, on their knees, celebrate. Keyframes blend one pose into the next (a wind-up into a kick swings the leg); running, celebrating and despair are live cycles.
+- **Ball:** follows curved flights with spin and a dotted trail, a ground shadow that shrinks and fades with height, or sticks to a dribbler's feet.
+- **Camera and effects:** zoom and pan keyframes, shake on impact, lime or white impact bursts, a "?" for a miss, a white flash for a goal.
+- **Crowd:** the two clubs' halves bob when idle, jump with arms up to cheer, slump to groan.
+- **Honesty:** every frame is badged SIMULATION (ምናባዊ ትዕይንት in Amharic videos).
+- **Matchday look:** the animation plays inside the sticker; classic: it fills the frame.
 

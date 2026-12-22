@@ -48,7 +48,9 @@ Request/response shapes are the Zod schemas and DTOs in `packages/shared/src/sch
 | GET | `/projects/:id/export` | PNG / MP4 / TXT download |
 
 ## Video — `/video`
-`GET /music/:track` (public preview) · `POST /projects` (storyboard job, credits) · `GET/PATCH /projects/:id` · `GET /projects/:id/estimate` · `PATCH /projects/:id/scenes/:sceneId` · `POST /projects/:id/moments` `{ moment: penalty_miss|screamer|tackle|keeper_save|open_goal_miss|var_offside, afterSceneId }` (three drawn cartoon scenes, free; 400 past 12 scenes) · `POST /projects/:id/scenes` (add) · `POST /projects/:id/scenes/reorder` · `POST /projects/:id/scenes/:sceneId/duplicate` · `DELETE /projects/:id/scenes/:sceneId` · `POST /projects/:id/storyboard` (rewrite) · `POST /projects/:id/assets` · `POST /projects/:id/scenes/:sceneId/regenerate` `{ what: image|voice }` · `POST /projects/:id/render` · `GET /projects/:id/renders`.
+`GET /music/:track` (public preview) · `POST /projects` (storyboard job, credits) · `GET/PATCH /projects/:id` · `GET /projects/:id/estimate` · `PATCH /projects/:id/scenes/:sceneId` · `POST /projects/:id/moments` `{ moment: penalty_miss|screamer|tackle|keeper_save|open_goal_miss|var_offside, afterSceneId }` (three animated cartoon scenes with poster frames, free; 400 past 12 scenes) · `POST /projects/:id/scenes` (add) · `POST /projects/:id/scenes/reorder` · `POST /projects/:id/scenes/:sceneId/duplicate` · `DELETE /projects/:id/scenes/:sceneId` · `POST /projects/:id/storyboard` (rewrite) · `POST /projects/:id/assets` · `POST /projects/:id/scenes/:sceneId/regenerate` `{ what: image|voice }` · `POST /projects/:id/render` · `GET /projects/:id/renders`.
+
+Each scene carries `simulation`: `null` for a picture scene, or `{ moment, beat }` (beat 0 set-up, 1 the action, 2 the reaction) for an animated one, whose `image` is its poster frame. Pitch moments and the storyboard's on-pitch scene are animated; duplicating keeps the animation; redrawing a scene or setting your own picture (`PATCH … { imageAssetId }`) turns it into a picture scene.
 
 ## Jobs — `/jobs`
 `GET /:id` (generation or render), `POST /:id/cancel`, `GET /:id/events` (SSE stream of `JobDto`).
