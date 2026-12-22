@@ -54,10 +54,10 @@ import { api, ApiError, newKey, upload } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { useMe } from '@/lib/hooks';
 import { useJob } from '@/lib/use-job';
+import { useFormat, useT } from '@/i18n/provider';
+import { serverText } from '@/i18n/data';
 
 type SceneView = VideoProjectDto['scenes'][number];
-const MOTION_LABELS: Record<(typeof MOTIONS)[number], string> = { zoom_in: 'Slow zoom in', zoom_out: 'Slow zoom out', pan_left: 'Pan left', pan_right: 'Pan right', still: 'Hold still' };
-const TRANSITION_LABELS: Record<(typeof TRANSITIONS)[number], string> = { cut: 'Hard cut', fade: 'Crossfade', slide: 'Slide', zoom: 'Zoom', wipe: 'Wipe' };
 
 /* -------------------------------------------------------------- animatic */
 
@@ -86,6 +86,7 @@ function Caption({ text, s, small }: { text: string; s: VideoSettings; small?: b
 }
 
 function Animatic({ project, selected, onSelect }: { project: VideoProjectDto; selected: number; onSelect: (i: number) => void }) {
+  const t = useT();
   const s = project.settings;
   const [playing, setPlaying] = useState(false);
   const [elapsed, setElapsed] = useState(0);
@@ -165,8 +166,8 @@ function Animatic({ project, selected, onSelect }: { project: VideoProjectDto; s
             <div className="pitch-lines grid size-full place-items-center bg-pitch p-6 text-center">
               <div>
                 <Clapperboard className="mx-auto size-8 text-lime" />
-                <p className="mt-3 text-[13px] font-semibold text-chalk/80">{scene?.visualPrompt ?? 'No scenes yet'}</p>
-                <p className="mt-1 text-[11px] text-chalk/50">Visual not generated yet</p>
+                <p className="mt-3 text-[13px] font-semibold text-chalk/80">{scene?.visualPrompt ?? t.videoEditor.noScenes}</p>
+                <p className="mt-1 text-[11px] text-chalk/50">{t.videoEditor.visualPending}</p>
               </div>
             </div>
           )}
@@ -175,13 +176,13 @@ function Animatic({ project, selected, onSelect }: { project: VideoProjectDto; s
         </div>
       </div>
       <div className="mt-3 flex items-center gap-3 px-1 text-chalk">
-        <IconButton label="Previous scene" size="sm" className="text-chalk hover:bg-white/10" onClick={() => { setElapsed(0); onSelect(Math.max(0, selected - 1)); }}>
+        <IconButton label={t.videoEditor.previousScene} size="sm" className="text-chalk hover:bg-white/10" onClick={() => { setElapsed(0); onSelect(Math.max(0, selected - 1)); }}>
           <SkipBack className="size-4" />
         </IconButton>
-        <button type="button" onClick={() => setPlaying((p) => !p)} className="grid size-11 place-items-center rounded-full bg-lime text-ink" aria-label={playing ? 'Pause preview' : 'Play preview'}>
+        <button type="button" onClick={() => setPlaying((p) => !p)} className="grid size-11 place-items-center rounded-full bg-lime text-ink" aria-label={playing ? t.videoEditor.pausePreview : t.videoEditor.playPreview}>
           {playing ? <Pause className="size-5 fill-ink" /> : <Play className="ml-0.5 size-5 fill-ink" />}
         </button>
-        <IconButton label="Next scene" size="sm" className="text-chalk hover:bg-white/10" onClick={() => { setElapsed(0); onSelect(Math.min(project.scenes.length - 1, selected + 1)); }}>
+        <IconButton label={t.videoEditor.nextScene} size="sm" className="text-chalk hover:bg-white/10" onClick={() => { setElapsed(0); onSelect(Math.min(project.scenes.length - 1, selected + 1)); }}>
           <SkipForward className="size-4" />
         </IconButton>
         <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/15">
@@ -189,7 +190,7 @@ function Animatic({ project, selected, onSelect }: { project: VideoProjectDto; s
         </div>
         <span className="tabular text-[12px] font-semibold text-chalk/70">{formatDuration(timeline.totalMs)}</span>
       </div>
-      <p className="mt-2 px-1 text-[11px] text-chalk/40">Animatic preview — the final render adds motion, transitions, ducked music and burned-in captions.</p>
+      <p className="mt-2 px-1 text-[11px] text-chalk/40">{t.videoEditor.animaticNote}</p>
     </div>
   );
 }
@@ -197,15 +198,16 @@ function Animatic({ project, selected, onSelect }: { project: VideoProjectDto; s
 /* -------------------------------------------------------------- timeline */
 
 function Timeline({ project, selected, onSelect, onReorder, onAdd, busy }: { project: VideoProjectDto; selected: number; onSelect: (i: number) => void; onReorder: (ids: string[]) => void; onAdd: () => void; busy: boolean }) {
+  const t = useT();
   const [dragId, setDragId] = useState<string | null>(null);
   const total = Math.max(1, project.scenes.reduce((a, s) => a + s.durationMs, 0));
   return (
     <div>
       <div className="mb-2 flex items-center justify-between">
-        <h2 className="text-[14px] font-bold text-ink">Timeline · {project.scenes.length} scenes</h2>
-        <span className="text-[12px] text-ink-3">Drag to reorder</span>
+        <h2 className="text-[14px] font-bold text-ink">{t.videoEditor.timeline(project.scenes.length)}</h2>
+        <span className="text-[12px] text-ink-3">{t.videoEditor.dragToReorder}</span>
       </div>
-      <ol className="no-scrollbar flex gap-2 overflow-x-auto pb-2" aria-label="Scenes">
+      <ol className="no-scrollbar flex gap-2 overflow-x-auto pb-2" aria-label={t.videoEditor.scenes}>
         {project.scenes.map((s, i) => (
           <li
             key={s.id}
@@ -232,14 +234,14 @@ function Timeline({ project, selected, onSelect, onReorder, onAdd, busy }: { pro
                 )}
                 <span className="absolute left-1.5 top-1.5 grid size-5 place-items-center rounded-full bg-ink text-[10px] font-bold text-chalk">{i + 1}</span>
                 <span className="absolute bottom-1.5 right-1.5 rounded bg-ink/80 px-1 text-[10px] font-bold text-chalk tabular">{formatDuration(s.durationMs)}</span>
-                {!s.voice && s.narration.trim() && project.settings.voiceEnabled && <Mic className="absolute right-1.5 top-1.5 size-3.5 text-flare" aria-label="No voiceover yet" />}
+                {!s.voice && s.narration.trim() && project.settings.voiceEnabled && <Mic className="absolute right-1.5 top-1.5 size-3.5 text-flare" aria-label={t.videoEditor.noVoiceYet} />}
               </div>
-              <div className="truncate bg-paper px-2 py-1 text-[11px] font-semibold text-ink-2">{s.caption || 'No caption'}</div>
+              <div className="truncate bg-paper px-2 py-1 text-[11px] font-semibold text-ink-2">{s.caption || t.videoEditor.noCaption}</div>
             </button>
           </li>
         ))}
         <li className="shrink-0">
-          <button type="button" onClick={onAdd} disabled={busy || project.scenes.length >= 12} className="grid h-[104px] w-20 place-items-center rounded-xl border-2 border-dashed border-line-2 text-ink-3 transition hover:border-ink hover:text-ink disabled:opacity-40" aria-label="Add scene">
+          <button type="button" onClick={onAdd} disabled={busy || project.scenes.length >= 12} className="grid h-[104px] w-20 place-items-center rounded-xl border-2 border-dashed border-line-2 text-ink-3 transition hover:border-ink hover:text-ink disabled:opacity-40" aria-label={t.videoEditor.addScene}>
             <Plus className="size-5" />
           </button>
         </li>
@@ -262,6 +264,7 @@ function SceneInspector({ project, scene, index, onPatch, onMove, onDuplicate, o
   onReplace: (file: File) => void;
   busy: boolean;
 }) {
+  const t = useT();
   const [narration, setNarration] = useState(scene.narration);
   const [caption, setCaption] = useState(scene.caption);
   const [prompt, setPrompt] = useState(scene.visualPrompt);
@@ -275,82 +278,82 @@ function SceneInspector({ project, scene, index, onPatch, onMove, onDuplicate, o
   }, [scene.id, scene.narration, scene.caption, scene.visualPrompt, scene.durationMs]);
   useEffect(() => {
     if (duration === scene.durationMs) return;
-    const t = setTimeout(() => onPatch({ durationMs: duration }), 500);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => onPatch({ durationMs: duration }), 500);
+    return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [duration]);
   const am = project.language === 'am';
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <h3 className="text-[15px] font-bold text-ink">Scene {index + 1}</h3>
+        <h3 className="text-[15px] font-bold text-ink">{t.videoEditor.scene(index + 1)}</h3>
         <div className="flex gap-1">
-          <IconButton label="Move scene earlier" size="sm" variant="secondary" disabled={index === 0 || busy} onClick={() => onMove(-1)}>
+          <IconButton label={t.videoEditor.moveEarlier} size="sm" variant="secondary" disabled={index === 0 || busy} onClick={() => onMove(-1)}>
             <ArrowLeft className="size-4" />
           </IconButton>
-          <IconButton label="Move scene later" size="sm" variant="secondary" disabled={index === project.scenes.length - 1 || busy} onClick={() => onMove(1)}>
+          <IconButton label={t.videoEditor.moveLater} size="sm" variant="secondary" disabled={index === project.scenes.length - 1 || busy} onClick={() => onMove(1)}>
             <ArrowRight className="size-4" />
           </IconButton>
-          <IconButton label="Duplicate scene" size="sm" variant="secondary" disabled={busy || project.scenes.length >= 12} onClick={onDuplicate}>
+          <IconButton label={t.videoEditor.duplicate} size="sm" variant="secondary" disabled={busy || project.scenes.length >= 12} onClick={onDuplicate}>
             <Copy className="size-4" />
           </IconButton>
-          <IconButton label="Delete scene" size="sm" variant="secondary" disabled={busy || project.scenes.length <= 2} onClick={onDelete}>
+          <IconButton label={t.videoEditor.deleteScene} size="sm" variant="secondary" disabled={busy || project.scenes.length <= 2} onClick={onDelete}>
             <Trash2 className="size-4 text-danger" />
           </IconButton>
         </div>
       </div>
-      <Field label="Voiceover script" htmlFor="narration" hint="Changing the words clears this scene’s voiceover until you regenerate it.">
+      <Field label={t.videoEditor.narration} htmlFor="narration" hint={t.videoEditor.narrationHint}>
         <Textarea id="narration" lang={project.language} className={cn('min-h-20', am && 'am')} value={narration} maxLength={400} onChange={(e) => setNarration(e.target.value)} onBlur={() => narration !== scene.narration && onPatch({ narration })} />
       </Field>
-      <Field label="On-screen caption" htmlFor="caption">
+      <Field label={t.videoEditor.caption} htmlFor="caption">
         <Textarea id="caption" lang={project.language} rows={2} className={cn('min-h-0', am && 'am')} value={caption} maxLength={160} onChange={(e) => setCaption(e.target.value)} onBlur={() => caption !== scene.caption && onPatch({ caption })} />
       </Field>
-      <Slider label="Duration" value={duration} min={1500} max={20000} step={100} onChange={setDuration} format={(v) => formatDuration(v)} />
+      <Slider label={t.videoEditor.duration} value={duration} min={1500} max={20000} step={100} onChange={setDuration} format={(v) => formatDuration(v)} />
       <div className="grid grid-cols-2 gap-3">
-        <Field label="Camera" htmlFor="motion">
+        <Field label={t.videoEditor.camera} htmlFor="motion">
           <Select id="motion" value={scene.motion} onChange={(e) => onPatch({ motion: e.target.value as Scene['motion'] })}>
             {MOTIONS.map((m) => (
               <option key={m} value={m}>
-                {MOTION_LABELS[m]}
+                {t.videoEditor.motion[m]}
               </option>
             ))}
           </Select>
         </Field>
-        <Field label="Transition in" htmlFor="transition">
+        <Field label={t.videoEditor.transitionIn} htmlFor="transition">
           <Select id="transition" value={scene.transition} disabled={index === 0} onChange={(e) => onPatch({ transition: e.target.value as Scene['transition'] })}>
-            {TRANSITIONS.map((t) => (
-              <option key={t} value={t}>
-                {TRANSITION_LABELS[t]}
+            {TRANSITIONS.map((tr) => (
+              <option key={tr} value={tr}>
+                {t.videoEditor.transition[tr]}
               </option>
             ))}
           </Select>
         </Field>
       </div>
       <div className="space-y-3 rounded-2xl bg-chalk p-3.5">
-        <Field label="Visual description" htmlFor="vprompt" hint="Used when you regenerate this scene’s illustration.">
+        <Field label={t.videoEditor.visualDescription} htmlFor="vprompt" hint={t.videoEditor.visualHint}>
           <Textarea id="vprompt" rows={3} className="min-h-0" value={prompt} maxLength={600} onChange={(e) => setPrompt(e.target.value)} onBlur={() => prompt !== scene.visualPrompt && onPatch({ visualPrompt: prompt })} />
         </Field>
         <div className="flex flex-wrap gap-2">
           <Button size="sm" variant="primary" icon={<Wand2 className="size-4" />} disabled={busy} onClick={() => onRegenerate('image')}>
-            {scene.image ? 'Redraw' : 'Draw'} · 3 cr
+            {scene.image ? t.videoEditor.redraw : t.videoEditor.draw}
           </Button>
           <input ref={file} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={(e) => e.target.files?.[0] && onReplace(e.target.files[0])} />
           <Button size="sm" variant="secondary" icon={<ImageUp className="size-4" />} disabled={busy} onClick={() => file.current?.click()}>
-            Use my image
+            {t.videoEditor.useMyImage}
           </Button>
         </div>
       </div>
       {project.settings.voiceEnabled && (
         <div className="flex flex-wrap items-center gap-2 rounded-2xl bg-chalk p-3.5">
           <Mic className="size-4 text-ink-3" />
-          <span className="flex-1 text-[13px] font-semibold text-ink-2">{scene.voice ? `Voiceover · ${formatDuration(scene.voice.durationMs ?? 0)}` : 'No voiceover yet'}</span>
+          <span className="flex-1 text-[13px] font-semibold text-ink-2">{scene.voice ? t.videoEditor.voiceover(formatDuration(scene.voice.durationMs ?? 0)) : t.videoEditor.noVoiceYet}</span>
           {scene.voice && (
             <Button size="sm" variant="ghost" icon={<Play className="size-4" />} onClick={() => void new Audio(scene.voice!.url).play()}>
-              Play
+              {t.videoEditor.play}
             </Button>
           )}
           <Button size="sm" variant="secondary" icon={<RefreshCw className="size-4" />} disabled={busy || !scene.narration.trim()} onClick={() => onRegenerate('voice')}>
-            {scene.voice ? 'Re-record' : 'Record'} · 1 cr
+            {scene.voice ? t.videoEditor.rerecord : t.videoEditor.record}
           </Button>
         </div>
       )}
@@ -359,6 +362,7 @@ function SceneInspector({ project, scene, index, onPatch, onMove, onDuplicate, o
 }
 
 function ProjectSettings({ project, onChange, premiumVoices, canRemoveWatermark }: { project: VideoProjectDto; onChange: (s: Partial<VideoSettings>) => void; premiumVoices: boolean; canRemoveWatermark: boolean }) {
+  const t = useT();
   const s = project.settings;
   const [musicPreview, setMusicPreview] = useState<HTMLAudioElement | null>(null);
   useEffect(() => () => musicPreview?.pause(), [musicPreview]);
@@ -367,39 +371,39 @@ function ProjectSettings({ project, onChange, premiumVoices, canRemoveWatermark 
     <div className="space-y-5">
       <section className="space-y-3">
         <h3 className="flex items-center gap-2 text-[14px] font-bold text-ink">
-          <Mic className="size-4" /> Voice
+          <Mic className="size-4" /> {t.videoEditor.voiceTitle}
         </h3>
-        <Switch label="Voiceover" checked={s.voiceEnabled} onCheckedChange={(v) => onChange({ voiceEnabled: v })} />
-        <Field label="Narrator" htmlFor="voice" hint="Changing the narrator clears existing voiceovers.">
+        <Switch label={t.videoEditor.voiceoverSwitch} checked={s.voiceEnabled} onCheckedChange={(v) => onChange({ voiceEnabled: v })} />
+        <Field label={t.videoEditor.narrator} htmlFor="voice" hint={t.videoEditor.narratorHint}>
           <Select id="voice" value={s.voiceId} onChange={(e) => onChange({ voiceId: e.target.value })} disabled={!s.voiceEnabled}>
             {voices.map((v) => (
               <option key={v} value={v} disabled={VOICES[v].premium && !premiumVoices}>
-                {VOICES[v].label}
-                {VOICES[v].premium ? (premiumVoices ? ' · Pro' : ' · Creator Pro only') : ''}
+                {(t.videoEditor.voice as Record<string, string>)[v] ?? VOICES[v].label}
+                {VOICES[v].premium ? (premiumVoices ? t.videoEditor.pro : t.videoEditor.proOnly) : ''}
               </option>
             ))}
           </Select>
         </Field>
-        <Slider label="Voice volume" value={s.voiceVolume} min={0} max={1.5} step={0.05} onChange={(v) => onChange({ voiceVolume: v })} format={(v) => `${Math.round(v * 100)}%`} />
+        <Slider label={t.videoEditor.voiceVolume} value={s.voiceVolume} min={0} max={1.5} step={0.05} onChange={(v) => onChange({ voiceVolume: v })} format={(v) => `${Math.round(v * 100)}%`} />
       </section>
       <section className="space-y-3 border-t border-line pt-4">
         <h3 className="flex items-center gap-2 text-[14px] font-bold text-ink">
-          <Music className="size-4" /> Music
+          <Music className="size-4" /> {t.videoEditor.musicTitle}
         </h3>
         <div className="flex items-end gap-2">
           <div className="flex-1">
-            <Field label="Track" htmlFor="music">
+            <Field label={t.videoEditor.track} htmlFor="music">
               <Select id="music" value={s.musicTrack} onChange={(e) => onChange({ musicTrack: e.target.value })}>
                 {MUSIC_TRACK_KEYS.map((m) => (
                   <option key={m} value={m}>
-                    {MUSIC_TRACKS[m].label} — {MUSIC_TRACKS[m].mood}
+                    {(t.videoEditor.music as Record<string, { label: string; mood: string }>)[m]?.label ?? MUSIC_TRACKS[m].label} — {(t.videoEditor.music as Record<string, { label: string; mood: string }>)[m]?.mood ?? MUSIC_TRACKS[m].mood}
                   </option>
                 ))}
               </Select>
             </Field>
           </div>
           <IconButton
-            label={musicPreview ? 'Stop preview' : 'Preview track'}
+            label={musicPreview ? t.videoEditor.stopPreview : t.videoEditor.previewTrack}
             variant="secondary"
             disabled={s.musicTrack === 'none'}
             onClick={() => {
@@ -417,14 +421,14 @@ function ProjectSettings({ project, onChange, premiumVoices, canRemoveWatermark 
             {musicPreview ? <Pause className="size-4" /> : <Play className="size-4" />}
           </IconButton>
         </div>
-        <Slider label="Music volume" value={s.musicVolume} min={0} max={1} step={0.02} onChange={(v) => onChange({ musicVolume: v })} format={(v) => `${Math.round(v * 100)}%`} />
-        <p className="text-[11.5px] text-ink-4">Original tracks made for Rivalry. Music ducks automatically under the voice.</p>
+        <Slider label={t.videoEditor.musicVolume} value={s.musicVolume} min={0} max={1} step={0.02} onChange={(v) => onChange({ musicVolume: v })} format={(v) => `${Math.round(v * 100)}%`} />
+        <p className="text-[11.5px] text-ink-4">{t.videoEditor.musicNote}</p>
       </section>
       <section className="space-y-3 border-t border-line pt-4">
-        <h3 className="text-[14px] font-bold text-ink">Captions</h3>
-        <Switch label="Burn in captions" checked={s.captionsEnabled} onCheckedChange={(v) => onChange({ captionsEnabled: v })} />
+        <h3 className="text-[14px] font-bold text-ink">{t.videoEditor.captions}</h3>
+        <Switch label={t.videoEditor.burnIn} checked={s.captionsEnabled} onCheckedChange={(v) => onChange({ captionsEnabled: v })} />
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Font" htmlFor="cfont">
+          <Field label={t.videoEditor.font} htmlFor="cfont">
             <Select id="cfont" value={s.captionFont} onChange={(e) => onChange({ captionFont: e.target.value })}>
               {CAPTION_FONT_KEYS.map((f) => (
                 <option key={f} value={f}>
@@ -433,32 +437,32 @@ function ProjectSettings({ project, onChange, premiumVoices, canRemoveWatermark 
               ))}
             </Select>
           </Field>
-          <Field label="Position" htmlFor="cpos">
+          <Field label={t.videoEditor.positionLabel} htmlFor="cpos">
             <Select id="cpos" value={s.captionPosition} onChange={(e) => onChange({ captionPosition: e.target.value as VideoSettings['captionPosition'] })}>
               {CAPTION_POSITIONS.map((p) => (
                 <option key={p} value={p}>
-                  {p[0]!.toUpperCase() + p.slice(1)}
+                  {t.videoEditor.position[p]}
                 </option>
               ))}
             </Select>
           </Field>
         </div>
-        <Slider label="Caption size" value={s.captionSize} min={36} max={120} step={2} onChange={(v) => onChange({ captionSize: v })} />
+        <Slider label={t.videoEditor.captionSize} value={s.captionSize} min={36} max={120} step={2} onChange={(v) => onChange({ captionSize: v })} />
         <div className="grid grid-cols-2 gap-3">
           <label className="flex items-center justify-between gap-2 rounded-xl bg-white px-3 py-2 text-[13px] font-semibold text-ink-2 ring-1 ring-line">
-            Text
-            <input type="color" value={s.captionColor} onChange={(e) => onChange({ captionColor: e.target.value.toUpperCase() })} className="size-7 cursor-pointer rounded" aria-label="Caption colour" />
+            {t.videoEditor.text}
+            <input type="color" value={s.captionColor} onChange={(e) => onChange({ captionColor: e.target.value.toUpperCase() })} className="size-7 cursor-pointer rounded" aria-label={t.videoEditor.captionColour} />
           </label>
           <label className="flex items-center justify-between gap-2 rounded-xl bg-white px-3 py-2 text-[13px] font-semibold text-ink-2 ring-1 ring-line">
-            Highlight
-            <input type="color" value={s.captionHighlight} onChange={(e) => onChange({ captionHighlight: e.target.value.toUpperCase() })} className="size-7 cursor-pointer rounded" aria-label="Highlight colour" />
+            {t.videoEditor.highlight}
+            <input type="color" value={s.captionHighlight} onChange={(e) => onChange({ captionHighlight: e.target.value.toUpperCase() })} className="size-7 cursor-pointer rounded" aria-label={t.videoEditor.highlightColour} />
           </label>
         </div>
       </section>
       <section className="space-y-3 border-t border-line pt-4">
-        <h3 className="text-[14px] font-bold text-ink">Look</h3>
+        <h3 className="text-[14px] font-bold text-ink">{t.videoEditor.look}</h3>
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Shape" htmlFor="aspect">
+          <Field label={t.videoEditor.shape} htmlFor="aspect">
             <Select id="aspect" value={s.aspectRatio} onChange={(e) => onChange({ aspectRatio: e.target.value })}>
               {ASPECT_RATIO_KEYS.map((a) => (
                 <option key={a} value={a}>
@@ -467,17 +471,17 @@ function ProjectSettings({ project, onChange, premiumVoices, canRemoveWatermark 
               ))}
             </Select>
           </Field>
-          <Field label="Illustration style" htmlFor="style">
+          <Field label={t.videoEditor.illustrationStyle} htmlFor="style">
             <Select id="style" value={s.visualStyle} onChange={(e) => onChange({ visualStyle: e.target.value })}>
               {VISUAL_STYLE_KEYS.map((v) => (
                 <option key={v} value={v}>
-                  {VISUAL_STYLES[v].label}
+                  {t.meme.visualStyle[v]}
                 </option>
               ))}
             </Select>
           </Field>
         </div>
-        <Switch label="Watermark" description={canRemoveWatermark ? undefined : 'Creator plan removes it'} checked={s.watermark || !canRemoveWatermark} disabled={!canRemoveWatermark} onCheckedChange={(v) => onChange({ watermark: v })} />
+        <Switch label={t.videoEditor.watermark} description={canRemoveWatermark ? undefined : t.videoEditor.creatorRemoves} checked={s.watermark || !canRemoveWatermark} disabled={!canRemoveWatermark} onCheckedChange={(v) => onChange({ watermark: v })} />
       </section>
     </div>
   );
@@ -489,6 +493,8 @@ export default function VideoEditor() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const toast = useToast();
+  const t = useT();
+  const fmt = useFormat();
   const qc = useQueryClient();
   const me = useMe();
   const [selected, setSelected] = useState(0);
@@ -506,13 +512,13 @@ export default function VideoEditor() {
     setJobId(null);
     qc.invalidateQueries({ queryKey: key });
     me.refetch();
-    if (j.status === 'FAILED') toast({ tone: 'error', title: 'Generation failed', description: j.error ?? 'Credits were refunded.' });
-    else if (j.status === 'SUCCEEDED') toast({ tone: 'success', title: j.message ?? 'Done' });
+    if (j.status === 'FAILED') toast({ tone: 'error', title: t.videoEditor.generationFailed, description: serverText(j.error, fmt.locale) ?? t.videoEditor.creditsRefunded });
+    else if (j.status === 'SUCCEEDED') toast({ tone: 'success', title: serverText(j.message, fmt.locale) ?? t.videoEditor.done });
   });
 
   const onError = (e: unknown) => {
     const upgrade = e instanceof ApiError && (e.code === 'insufficient_credits' || e.code === 'plan_limit');
-    toast({ tone: 'error', title: 'That didn’t work', description: errorMessage(e), action: upgrade ? { label: 'Get credits', onClick: () => router.push('/billing') } : undefined });
+    toast({ tone: 'error', title: t.videoEditor.didntWork, description: errorMessage(e), action: upgrade ? { label: t.videoEditor.getCredits, onClick: () => router.push('/billing') } : undefined });
   };
   const apply = (p: VideoProjectDto) => qc.setQueryData(key, p);
   const patchScene = useMutation({ mutationFn: ({ sceneId, patch }: { sceneId: string; patch: Partial<Scene> }) => api<VideoProjectDto>(`/video/projects/${id}/scenes/${sceneId}`, { method: 'PATCH', body: patch }), onSuccess: apply, onError });
@@ -546,34 +552,34 @@ export default function VideoEditor() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0 basis-full md:flex-1 md:basis-0">
           <Link href="/creations" className="text-[13px] font-semibold text-ink-3 hover:text-ink">
-            ← My creations
+            {t.videoEditor.backToCreations}
           </Link>
           <input
             defaultValue={project.title}
             key={project.title}
-            aria-label="Video title"
+            aria-label={t.videoEditor.videoTitle}
             maxLength={120}
             onBlur={(e) => e.target.value.trim() && e.target.value !== project.title && patchProject.mutate({ title: e.target.value.trim() })}
             className={cn('display display-normal mt-1 block w-full bg-transparent text-[30px] text-ink outline-none decoration-lime decoration-4 focus:underline', project.language === 'am' && 'am font-bold')}
           />
           <div className="mt-1 flex flex-wrap gap-1.5">
-            <Badge tone="ink">{project.durationSec}s target</Badge>
+            <Badge tone="ink">{t.videoEditor.target(project.durationSec)}</Badge>
             <Badge>{project.settings.aspectRatio}</Badge>
-            <Badge>{project.language === 'am' ? 'Amharic' : 'English'}</Badge>
-            <Badge tone={project.isFictional ? 'neutral' : 'sky'}>{project.isFictional ? 'Fiction' : 'Uses match facts'}</Badge>
+            <Badge>{project.language === 'am' ? t.videoEditor.amharic : t.videoEditor.english}</Badge>
+            <Badge tone={project.isFictional ? 'neutral' : 'sky'}>{project.isFictional ? t.videoEditor.fiction : t.videoEditor.usesFacts}</Badge>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button variant="ghost" size="sm" icon={<RefreshCw className="size-4" />} disabled={busy} onClick={() => setRewriteOpen(true)}>
-            Rewrite script
+            {t.videoEditor.rewriteScript}
           </Button>
           {estimate.data && (estimate.data.missingImages > 0 || estimate.data.missingVoices > 0) && (
             <Button variant="secondary" icon={<Wand2 className="size-4" />} loading={assets.isPending} disabled={busy} onClick={() => assets.mutate()}>
-              Visuals & voice · {estimate.data.assetCredits} cr
+              {t.videoEditor.visualsVoice(estimate.data.assetCredits)}
             </Button>
           )}
           <Button variant="accent" icon={<Clapperboard className="size-4" />} loading={render.isPending} disabled={busy || project.scenes.length < 2} onClick={() => render.mutate()}>
-            Render{estimate.data ? ` · ${estimate.data.totalCredits} cr` : ''}
+            {estimate.data ? t.videoEditor.renderCost(estimate.data.totalCredits) : t.videoEditor.render}
           </Button>
         </div>
       </div>
@@ -584,38 +590,38 @@ export default function VideoEditor() {
             <Wand2 className="size-5 animate-pulse-soft text-ink" />
           </div>
           <div className="min-w-0 flex-1">
-            <div className="text-[14px] font-bold text-ink">{job?.message ?? 'Working on it…'}</div>
-            <ProgressBar value={Math.max(5, job?.progress ?? 5)} label="Render progress" className="mt-2" />
+            <div className="text-[14px] font-bold text-ink">{serverText(job?.message, fmt.locale) ?? t.videoEditor.workingOnIt}</div>
+            <ProgressBar value={Math.max(5, job?.progress ?? 5)} label={t.videoEditor.progress} className="mt-2" />
           </div>
           {jobId && (
-            <Button size="sm" variant="ghost" onClick={() => api(`/jobs/${jobId}/cancel`, { method: 'POST' }).then(() => toast({ tone: 'info', title: 'Stopping…', description: 'Anything not generated is refunded.' }))}>
-              Cancel
+            <Button size="sm" variant="ghost" onClick={() => api(`/jobs/${jobId}/cancel`, { method: 'POST' }).then(() => toast({ tone: 'info', title: t.videoEditor.stopping, description: t.videoEditor.stoppingBody }))}>
+              {t.common.cancel}
             </Button>
           )}
         </Card>
       )}
       {project.status === 'FAILED' && !busy && (
         <Card className="flex flex-wrap items-center justify-between gap-3 bg-danger-50 p-4 ring-danger/30">
-          <p className="text-[14px] font-semibold text-danger">The script couldn’t be written. Credits were refunded.</p>
+          <p className="text-[14px] font-semibold text-danger">{t.videoEditor.scriptFailed}</p>
           <Button size="sm" variant="danger" onClick={() => rewrite.mutate()} loading={rewrite.isPending}>
-            Try again
+            {t.common.tryAgain}
           </Button>
         </Card>
       )}
 
       {project.latestRender?.status === 'SUCCEEDED' && project.latestRender.output && (
         <Card className="flex flex-wrap items-center gap-3 p-3 pr-4">
-          <Badge tone="lime">Rendered</Badge>
-          <span className="flex-1 text-[13.5px] text-ink-2">Your last render is ready. Edits apply to the next render.</span>
+          <Badge tone="lime">{t.videoEditor.rendered}</Badge>
+          <span className="flex-1 text-[13.5px] text-ink-2">{t.videoEditor.lastRenderReady}</span>
           <ButtonLink href={`/studio/video/${id}/render/${project.latestRender.id}`} size="sm" variant="secondary">
-            Watch & share
+            {t.videoEditor.watchShare}
           </ButtonLink>
         </Card>
       )}
 
       {project.scenes.length === 0 ? (
         <Card className="p-10 text-center">
-          <p className="font-semibold text-ink">{busy ? 'Your storyboard is being written…' : 'No scenes yet.'}</p>
+          <p className="font-semibold text-ink">{busy ? t.videoEditor.storyboardWriting : t.videoEditor.noScenesDot}</p>
         </Card>
       ) : (
         <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_420px]">
@@ -624,15 +630,15 @@ export default function VideoEditor() {
             <Timeline project={project} selected={selected} onSelect={setSelected} onReorder={(ids) => reorder.mutate(ids)} onAdd={() => add.mutate(scene?.id ?? null)} busy={busy} />
             {estimate.data && (
               <p className="text-[12.5px] text-ink-3">
-                Cut length {formatDuration(estimate.data.durationMs)} · {estimate.data.missingImages} visuals and {estimate.data.missingVoices} voiceovers still to make · render total {estimate.data.totalCredits} credits · you have {estimate.data.balance}
+                {t.videoEditor.summary(formatDuration(estimate.data.durationMs), estimate.data.missingImages, estimate.data.missingVoices, estimate.data.totalCredits, estimate.data.balance)}
               </p>
             )}
           </div>
           <Card className="p-4 sm:p-5">
             <div className="mb-4 flex gap-1 rounded-full bg-ink/[0.06] p-1" role="tablist">
-              {(['scene', 'project'] as const).map((t) => (
-                <button key={t} role="tab" aria-selected={tab === t} type="button" onClick={() => setTab(t)} className={cn('flex-1 rounded-full py-2 text-[13px] font-bold transition', tab === t ? 'bg-paper text-ink shadow-[var(--shadow-card)]' : 'text-ink-3')}>
-                  {t === 'scene' ? 'Scene' : 'Voice, music & captions'}
+              {(['scene', 'project'] as const).map((tb) => (
+                <button key={tb} role="tab" aria-selected={tab === tb} type="button" onClick={() => setTab(tb)} className={cn('flex-1 rounded-full py-2 text-[13px] font-bold transition', tab === tb ? 'bg-paper text-ink shadow-[var(--shadow-card)]' : 'text-ink-3')}>
+                  {tb === 'scene' ? t.videoEditor.sceneTab : t.videoEditor.projectTab}
                 </button>
               ))}
             </div>
@@ -665,16 +671,16 @@ export default function VideoEditor() {
       <Dialog
         open={rewriteOpen}
         onOpenChange={setRewriteOpen}
-        title="Rewrite the script?"
-        description="The AI writes a fresh script and storyboard from your original idea. Current scenes and their visuals will be replaced."
+        title={t.videoEditor.rewriteTitle}
+        description={t.videoEditor.rewriteBody}
         size="sm"
         footer={
           <>
             <Button variant="ghost" onClick={() => setRewriteOpen(false)}>
-              Keep current
+              {t.videoEditor.keepCurrent}
             </Button>
             <Button variant="primary" loading={rewrite.isPending} onClick={() => rewrite.mutate()}>
-              Rewrite · 2 credits
+              {t.videoEditor.rewriteCost}
             </Button>
           </>
         }

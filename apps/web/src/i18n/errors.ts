@@ -4,7 +4,7 @@ import type { Locale } from './core';
  * Amharic for API error codes. The API's English message is used as-is in
  * English, and as the fallback for codes not listed here.
  */
-const AM: Record<string, string> = {
+export const ERRORS_AM: Record<string, string> = {
   network_error: 'ከመስመር ውጭ ነዎት ወይም አገልጋዮቻችን አይገኙም። ግንኙነትዎን አረጋግጠው እንደገና ይሞክሩ።',
   http_error: 'የሆነ ችግር ተፈጥሯል። እባክዎ እንደገና ይሞክሩ።',
   internal_error: 'በእኛ በኩል ችግር ተፈጥሯል። እባክዎ ትንሽ ቆይተው እንደገና ይሞክሩ።',
@@ -45,14 +45,14 @@ const AM: Record<string, string> = {
   service_unavailable: 'ይህ አገልግሎት ለጊዜው አይገኝም። እባክዎ ትንሽ ቆይተው ይሞክሩ።',
 };
 
-export const AMHARIC_ERROR_CODES = () => Object.keys(AM);
+export const AMHARIC_ERROR_CODES = () => Object.keys(ERRORS_AM);
 
 export function localizeError(code: string, serverMessage: string, locale: Locale) {
-  return locale === 'am' ? (AM[code] ?? serverMessage) : serverMessage;
+  return locale === 'am' ? (ERRORS_AM[code] ?? serverMessage) : serverMessage;
 }
 
 /** Amharic for the shared form-validation messages (the schemas are English). */
-const VALIDATION_AM: Record<string, string> = {
+export const VALIDATION_AM: Record<string, string> = {
   'Enter a valid email': 'ትክክለኛ ኢሜይል ያስገቡ',
   'Mix letters and numbers': 'ፊደሎችንና ቁጥሮችን ያቀላቅሉ',
   'Please accept the community rules': 'እባክዎ የማህበረሰብ ደንቦቹን ይቀበሉ',

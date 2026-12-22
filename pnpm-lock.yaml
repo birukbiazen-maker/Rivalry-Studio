@@ -164,6 +164,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@fontsource/abyssinica-sil':
+        specifier: ^5.3.1
+        version: 5.3.1
       '@hookform/resolvers':
         specifier: ^7.0.24
         version: 7.0.24(@standard-schema/spec@1.1.0)(ajv@8.20.0)(react-hook-form@7.94.0(@types/react@19.3.4)(react@19.3.1))(valibot@1.4.2(typescript@5.9.3))(zod@4.6.7)
@@ -249,6 +252,9 @@ importers:
       typescript:
         specifier: ~5.9.3
         version: 5.9.3
+      vite-node:
+        specifier: 3.2.4
+        version: 3.2.4(@types/node@22.20.8)(jiti@2.7.0)(lightningcss@1.33.0)(yaml@2.9.1)
       vitest:
         specifier: ^3.2.7
         version: 3.2.7(@types/node@22.20.8)(jiti@2.7.0)(lightningcss@1.33.0)(yaml@2.9.1)
@@ -564,6 +570,9 @@ packages:
 
   '@floating-ui/utils@0.2.13':
     resolution: {integrity: sha512-5dSoJ3TQsGLtUbvINWs/cpQv8VIzMF7s3axJYsYdhE7D8CFVwT60c3RTEuXZVCmwlIp36dqaeBQ5mvy4c0A2jg==}
+
+  '@fontsource/abyssinica-sil@5.3.1':
+    resolution: {integrity: sha512-wlFtgnWHU3KAUpRK8jLazQPKZPyNiB8EYrAvNIXQX70iHjATGwBHtKIFKA+lh4Dlp0AnebTNT3HQhvgfQx4P9Q==}
 
   '@grpc/grpc-js@1.14.7':
     resolution: {integrity: sha512-W4W/fcBMGRVtG6dW2c7cw2mnpS3hvbBd+oQXjh2iYFTZDk1JJmcNqkM5KSaPubQpamlUUurrlb7G1s9NJeERmQ==}
@@ -5007,6 +5016,8 @@ snapshots:
       react-dom: 19.3.1(react@19.3.1)
 
   '@floating-ui/utils@0.2.13': {}
+
+  '@fontsource/abyssinica-sil@5.3.1': {}
 
   '@grpc/grpc-js@1.14.7':
     dependencies:

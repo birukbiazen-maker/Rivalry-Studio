@@ -8,6 +8,8 @@ import { dict } from '@/i18n/dict';
 import { I18nProvider } from '@/i18n/provider';
 import { requestLocale } from '@/i18n/server';
 import { QueryProvider } from '@/lib/query';
+// Amharic interface font (SIL Open Font License), self-hosted from the bundle: Ethiopic glyphs only.
+import '@fontsource/abyssinica-sil/ethiopic-400.css';
 import './globals.css';
 
 export async function generateMetadata(): Promise<Metadata> {

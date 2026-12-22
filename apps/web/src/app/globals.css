@@ -44,8 +44,9 @@
   --color-danger-50: #fdecee;
 
   /* Type */
-  --font-sans: 'Archivo', 'Noto Sans Ethiopic', ui-sans-serif, system-ui, sans-serif;
-  --font-ethiopic: 'Noto Sans Ethiopic', 'Archivo', sans-serif;
+  --font-sans: 'Archivo', 'Abyssinica SIL', 'Noto Sans Ethiopic', ui-sans-serif, system-ui, sans-serif;
+  /* Amharic interface text. Meme and video captions keep Noto (--font-meme), matching exported media. */
+  --font-ethiopic: 'Abyssinica SIL', 'Noto Sans Ethiopic', 'Archivo', sans-serif;
   --font-meme: 'Anton', 'Noto Sans Ethiopic', sans-serif;
 
   /* Shape & depth */
@@ -114,7 +115,7 @@
 @layer utilities {
   /* Condensed sports display type from Archivo's width axis. */
   .display {
-    font-family: 'Archivo', 'Noto Sans Ethiopic', sans-serif;
+    font-family: 'Archivo', 'Abyssinica SIL', 'Noto Sans Ethiopic', sans-serif;
     font-variation-settings: 'wdth' 62;
     font-weight: 850;
     letter-spacing: -0.01em;

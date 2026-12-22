@@ -45,6 +45,7 @@ _Last updated: 2026-12-22_
 | Observability: logs, metrics, OTel, Sentry seam | Implemented; OTel/Sentry not integration-tested | API metrics at `/api/metrics`, worker metrics at `:9464/metrics`; queue age, AI spend (24 h) and football freshness gauges; metrics endpoint tested |
 | Alerting | Implemented & tested | 11 Prometheus rules (`infra/monitoring/alerts.yml`) with promtool unit tests, run in CI; not yet deployed to a Prometheus/Alertmanager |
 | Amharic evaluation kit | Implemented & tested (dev provider only) | 100-case set (core, fictional-fixture context, fan briefs, safety probes), `eval:amharic run/sheet/score`, blind grading CSV, scorecard; **no real model evaluated yet** |
+| Amharic interface | Implemented & tested; **Amharic not yet reviewed by native speakers** | Language switch (cookie, browser, profile), every fan-facing screen, API errors/validation/job messages, notifications and their emails in the recipient's language, Abyssinica SIL font; admin and legal text stay English. docs/LOCALIZATION.md |
 | API capacity | Measured | `pnpm -F @rivalry/api load:test` on 20k posts; feed 5× faster after fixes; results and sizing in docs/API_CAPACITY.md |
 | Render capacity | Measured | `render-bench` script; results and sizing in docs/RENDER_CAPACITY.md |
 | Accessibility (WCAG 2.1 AA, automated) | Implemented & tested | axe on 26 screens plus dialogs, desktop and mobile, in CI; manual screen-reader pass not done |
@@ -59,6 +60,10 @@ Landing · Sign-up/Login (+ forgot/reset) · Onboarding · Home feed · Explore 
 ## Changes on 2026-12-22
 
 Built email verification, notification emails (outbox) and a draft terms page; added Playwright and Docker jobs to CI. Fixed while doing so: the API image could not write its storage/music cache as the `node` user; the web image ran pnpm through corepack at container start (network download); the Prisma CLI was a dev dependency, so `migrate deploy` in the image would have fetched an unpinned version; development logs were pretty-printed even into files (now JSON when not a terminal); Docker Compose ignored most provider settings. The first CI runs then caught three more, all fixed: `next build` refused the job-level `NODE_ENV=development`; `minio/minio` is no longer on Docker Hub (replaced by moto plus an `ensure-bucket` script); and the API image's build and runtime stages detected different OpenSSL versions, so `prisma migrate deploy` tried to download an engine at runtime.
+
+## Amharic interface (2026-12-22)
+
+The whole fan-facing web app now runs in Amharic or English (docs/LOCALIZATION.md); 1,377 strings, exportable as a CSV for native-speaker review. Notifications, push and notification emails follow the recipient's language. Interface font is Abyssinica SIL; captions keep Noto so exports don't change. Found and fixed along the way: Zod's eval probe ran before its no-eval setting in the production bundle, a CSP violation on sign-in caught by CI (now set by an inline nonce'd script before any bundle); the Amharic font rule was forced on every descendant and overrode meme-preview fonts; a battle entry without a vote count showed "null votes"; the logo's accessible name lost its visible word in Amharic (axe).
 
 ## Push notifications (2026-12-22)
 
@@ -96,7 +101,8 @@ H4, H6 and H7 from RELEASE_READINESS.md. Found and fixed on the way: job, render
 `init` (all domains + ledger trigger + CHECKs), `payment_external_ids`, `user_points`, `password_resets`.
 
 ## Known issues
-- Amharic comedy quality unverified by native speakers.
+- Amharic comedy quality and the Amharic interface text are unverified by native speakers.
+- Sign-up, password-reset and email-change emails are English only.
 - Prediction battles settle only when the provider reports a final result; with the sample provider this happens on its synthetic schedule.
 - Feed ranking scores up to 400 recent candidates in memory — fine for launch scale, needs a precomputed score table later.
 - Account-existence is revealed on registration ("email already exists") — accepted UX trade-off, rate limited.

@@ -16,6 +16,7 @@ import { useMe, useRefreshMe } from '@/lib/hooks';
 import { ResendVerificationButton } from '@/components/verify-email';
 import { useFormat, useT } from '@/i18n/provider';
 import type { AppMessages } from '@/i18n/dict';
+import { serverText } from '@/i18n/data';
 
 type Product = { kind: 'plan'; plan: PlanDto } | { kind: 'credit_pack'; pack: BillingOverviewDto['packs'][number] };
 
@@ -278,7 +279,7 @@ function BillingInner() {
               {b.ledger.map((l) => (
                 <li key={l.id} className="flex items-center justify-between gap-3 px-5 py-2.5 text-[13.5px]">
                   <span className="min-w-0">
-                    <span className="block truncate font-semibold text-ink">{l.description}</span>
+                    <span className="block truncate font-semibold text-ink">{serverText(l.description, fmt.locale)}</span>
                     <span className="text-[12px] text-ink-4">{fmt.dateTime(l.createdAt)}</span>
                   </span>
                   <span className={cn('shrink-0 font-bold tabular', l.amount > 0 ? 'text-pitch' : 'text-ink')}>{l.amount > 0 ? `+${l.amount}` : l.amount}</span>
@@ -296,7 +297,7 @@ function BillingInner() {
               {b.payments.map((p) => (
                 <li key={p.id} className="flex items-center justify-between gap-3 px-5 py-2.5 text-[13.5px]">
                   <span className="min-w-0">
-                    <span className="block truncate font-semibold text-ink">{p.description}</span>
+                    <span className="block truncate font-semibold text-ink">{serverText(p.description, fmt.locale)}</span>
                     <span className="text-[12px] text-ink-4">
                       {p.provider} · {fmt.shortDate(p.createdAt)}
                     </span>

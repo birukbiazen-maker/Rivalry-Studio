@@ -6,6 +6,7 @@ import { useMemo, useState } from 'react';
 import { MemePreview } from '@/components/meme-preview';
 import { Segmented } from '@/components/ui/form';
 import { cn } from '@/lib/cn';
+import { useLocale, useT } from '@/i18n/provider';
 
 /**
  * Marketing demo: composes a meme live with the real compositor from a small
@@ -35,9 +36,12 @@ const LINES = {
 } as const;
 
 export function HeroDemo() {
+  const t = useT();
+  const { locale } = useLocale();
   const [club, setClub] = useState<(typeof CLUBS)[number]['id']>('sge');
   const [rival, setRival] = useState<(typeof CLUBS)[number]['id']>('bun');
-  const [lang, setLang] = useState<'en' | 'am'>('en');
+  // The demo meme starts in the interface language; the toggle below changes only the meme.
+  const [lang, setLang] = useState<'en' | 'am'>(locale);
   const [i, setI] = useState(0);
   const c = CLUBS.find((x) => x.id === club)!;
   const r = CLUBS.find((x) => x.id === rival)!;
@@ -71,12 +75,12 @@ export function HeroDemo() {
     <div className="relative min-w-0 rounded-[28px] bg-ink p-3 shadow-[var(--shadow-pop)] sm:p-4">
       <div className="relative overflow-hidden rounded-[20px]">
         <MemePreview spec={spec} className="aspect-square w-full" />
-        <span className="absolute bottom-3 left-3 rounded-full bg-ink/80 px-2.5 py-1 text-[10.5px] font-bold uppercase tracking-wider text-lime backdrop-blur">Live preview</span>
+        <span className="absolute bottom-3 left-3 rounded-full bg-ink/80 px-2.5 py-1 text-[10.5px] font-bold uppercase tracking-wider text-lime backdrop-blur">{t.landing.demo.live}</span>
       </div>
       <div className="space-y-3 px-1 pb-1 pt-4 text-chalk">
         {(['club', 'rival'] as const).map((which) => (
           <div key={which}>
-            <div className="eyebrow mb-1.5 text-chalk/60">{which === 'club' ? 'Your club' : 'Your rival'}</div>
+            <div className="eyebrow mb-1.5 text-chalk/60">{which === 'club' ? t.landing.demo.yourClub : t.landing.demo.yourRival}</div>
             <div className="no-scrollbar -mx-1 flex gap-1.5 overflow-x-auto px-1">
               {CLUBS.map((x) => {
                 const on = (which === 'club' ? club : rival) === x.id;
@@ -98,7 +102,7 @@ export function HeroDemo() {
         ))}
         <div className="flex items-center justify-between gap-2 pt-1">
           <Segmented
-            ariaLabel="Language"
+            ariaLabel={t.landing.demo.language}
             size="sm"
             value={lang}
             onChange={(v) => {
@@ -112,10 +116,10 @@ export function HeroDemo() {
             className="bg-white/10 [&_[aria-checked=false]]:text-chalk/70"
           />
           <button type="button" onClick={() => setI((n) => n + 1)} className="inline-flex items-center gap-1.5 rounded-full bg-lime px-4 py-2 text-[13px] font-bold text-ink transition hover:bg-lime-600 active:scale-95">
-            <RefreshCw className="size-4" /> Another one
+            <RefreshCw className="size-4" /> {t.landing.demo.another}
           </button>
         </div>
-        <p className="text-[11px] text-chalk/50">Sample lines for this demo. Inside Rivalry, AI writes fresh ones for your exact rivalry.</p>
+        <p className="text-[11px] text-chalk/50">{t.landing.demo.note}</p>
       </div>
     </div>
   );

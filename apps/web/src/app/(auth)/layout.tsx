@@ -22,7 +22,7 @@ export default async function AuthLayout({ children }: { children: ReactNode }) 
           <div className="mx-auto w-[min(420px,80%)] -rotate-3 rounded-[28px] bg-ink p-3 shadow-[var(--shadow-pop)]">
             <MemePreview
               className="aspect-square overflow-hidden rounded-[20px]"
-              spec={{ ...DEFAULT_MEME_SPEC, template: 'split_derby', topText: 'Rivals in August', bottomText: '"This is our year"', primaryColor: '#F2B705', secondaryColor: '#6B3E26', homeLabel: 'SGE', awayLabel: 'BUN' }}
+              spec={{ ...DEFAULT_MEME_SPEC, template: 'split_derby', topText: t.auth.demoTop, bottomText: t.auth.demoBottom, primaryColor: '#F2B705', secondaryColor: '#6B3E26', homeLabel: 'SGE', awayLabel: 'BUN', font: locale === 'am' ? 'noto_ethiopic' : DEFAULT_MEME_SPEC.font }}
             />
           </div>
           <blockquote className="mx-auto mt-10 max-w-md text-center">

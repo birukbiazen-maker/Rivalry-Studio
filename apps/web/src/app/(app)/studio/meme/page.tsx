@@ -29,15 +29,9 @@ import { cn } from '@/lib/cn';
 import { MEME_DRAFT_KEY } from '@/lib/drafts';
 import { useClubs, useMe } from '@/lib/hooks';
 import { useJob } from '@/lib/use-job';
+import { useFormat, useT } from '@/i18n/provider';
+import { clubName, serverText } from '@/i18n/data';
 
-const TEMPLATE_LABELS: Record<MemeTemplate, string> = {
-  split_derby: 'Split derby',
-  headline: 'Breaking news',
-  scoreboard: 'Scoreboard',
-  reaction: 'Reaction',
-  quote_card: 'Quote card',
-  versus: 'Them vs us',
-};
 const SWATCHES = ['#FFFFFF', '#14161A', '#C6F432', '#F2B705', '#FF5A1F', '#2F6FED', '#0E5C3A', '#D7263D'];
 
 interface Draft {
@@ -54,6 +48,7 @@ interface Draft {
 }
 
 function Swatches({ value, onChange, label }: { value: string; onChange: (c: string) => void; label: string }) {
+  const t = useT();
   return (
     <div>
       <div className="mb-1.5 text-[13px] font-semibold text-ink-2">{label}</div>
@@ -61,8 +56,8 @@ function Swatches({ value, onChange, label }: { value: string; onChange: (c: str
         {SWATCHES.map((c) => (
           <button key={c} type="button" role="radio" aria-checked={value.toUpperCase() === c} aria-label={c} onClick={() => onChange(c)} className={cn('size-8 rounded-full ring-1 ring-line-2 transition', value.toUpperCase() === c && 'ring-[3px] ring-ink ring-offset-2')} style={{ background: c }} />
         ))}
-        <label className="relative grid size-8 cursor-pointer place-items-center overflow-hidden rounded-full bg-[conic-gradient(red,yellow,lime,cyan,blue,magenta,red)] ring-1 ring-line-2" title="Custom colour">
-          <input type="color" value={value} onChange={(e) => onChange(e.target.value.toUpperCase())} className="absolute inset-0 cursor-pointer opacity-0" aria-label={`${label} custom colour`} />
+        <label className="relative grid size-8 cursor-pointer place-items-center overflow-hidden rounded-full bg-[conic-gradient(red,yellow,lime,cyan,blue,magenta,red)] ring-1 ring-line-2" title={t.meme.customColour}>
+          <input type="color" value={value} onChange={(e) => onChange(e.target.value.toUpperCase())} className="absolute inset-0 cursor-pointer opacity-0" aria-label={t.meme.customColourFor(label)} />
         </label>
       </div>
     </div>
@@ -72,12 +67,14 @@ function Swatches({ value, onChange, label }: { value: string; onChange: (c: str
 function MemeEditor() {
   const params = useSearchParams();
   const toast = useToast();
+  const t = useT();
+  const fmt = useFormat();
   const me = useMe();
   const clubs = useClubs();
   const projectParam = params.get('project');
   const [projectId, setProjectId] = useState<string | null>(projectParam);
   const [spec, setSpec] = useState<MemeSpec>(DEFAULT_MEME_SPEC);
-  const [meta, setMeta] = useState<Omit<Draft, 'spec'>>({ title: 'Untitled meme', body: '', clubId: null, rivalClubId: null, fixtureId: null, language: 'en', humorStyle: null, contentType: 'meme', sourceGenerationId: null });
+  const [meta, setMeta] = useState<Omit<Draft, 'spec'>>({ title: t.meme.untitled, body: '', clubId: null, rivalClubId: null, fixtureId: null, language: 'en', humorStyle: null, contentType: 'meme', sourceGenerationId: null });
   const [bgUrl, setBgUrl] = useState<string | null>(null);
   const [panel, setPanel] = useState<'text' | 'template' | 'background' | 'format'>('text');
   const [publishing, setPublishing] = useState(false);
@@ -132,7 +129,7 @@ function MemeEditor() {
   const canRemoveWatermark = me.data?.plan.code !== 'free';
 
   const saveBody = () => ({
-    title: meta.title.trim() || 'Untitled meme',
+    title: meta.title.trim() || t.meme.untitled,
     contentType: meta.contentType,
     language: meta.language,
     body: meta.body || `${spec.topText} / ${spec.bottomText}`,
@@ -150,12 +147,12 @@ function MemeEditor() {
       window.history.replaceState(null, '', `/studio/meme?project=${p.id}`);
       return p.id;
     },
-    onError: (e) => toast({ tone: 'error', title: 'Not saved', description: errorMessage(e) }),
+    onError: (e) => toast({ tone: 'error', title: t.meme.notSaved, description: errorMessage(e) }),
   });
 
   const dl = useMutation({
     mutationFn: () => download('/studio/memes/render', `rivalry-${Date.now()}.png`, { method: 'POST', body: spec }),
-    onError: (e) => toast({ tone: 'error', title: 'Download failed', description: errorMessage(e) }),
+    onError: (e) => toast({ tone: 'error', title: t.meme.downloadFailed, description: errorMessage(e) }),
   });
 
   const uploadBg = useMutation({
@@ -164,9 +161,9 @@ function MemeEditor() {
       set('backgroundAssetId', ref.id);
       setBgUrl(ref.url);
       if (spec.template === 'split_derby' || spec.template === 'versus') set('template', 'reaction');
-      toast({ tone: 'success', title: 'Background added' });
+      toast({ tone: 'success', title: t.meme.backgroundAdded });
     },
-    onError: (e) => toast({ tone: 'error', title: 'Upload failed', description: errorMessage(e) }),
+    onError: (e) => toast({ tone: 'error', title: t.meme.uploadFailed, description: errorMessage(e) }),
   });
 
   const aiImage = useMutation({
@@ -180,7 +177,7 @@ function MemeEditor() {
       setJobId(j.id);
       me.refetch();
     },
-    onError: (e) => toast({ tone: 'error', title: 'Could not start', description: errorMessage(e) }),
+    onError: (e) => toast({ tone: 'error', title: t.meme.couldNotStart, description: errorMessage(e) }),
   });
   const job = useJob(jobId);
   // When the illustration job finishes, fetch the generated asset via the job output.
@@ -192,7 +189,7 @@ function MemeEditor() {
         set('backgroundAssetId', details.output.assetId);
         setBgUrl(details.output.url);
         if (spec.template === 'split_derby' || spec.template === 'versus' || spec.template === 'scoreboard') set('template', 'reaction');
-        toast({ tone: 'success', title: 'Illustration ready', description: 'Added as your background.' });
+        toast({ tone: 'success', title: t.meme.illustrationReady, description: t.meme.addedAsBackground });
       }
       setJobId(null);
     })();
@@ -200,7 +197,7 @@ function MemeEditor() {
   }, [job?.status]);
   useEffect(() => {
     if (job?.status === 'FAILED') {
-      toast({ tone: 'error', title: 'Illustration failed', description: job.error ?? 'Credits were refunded.' });
+      toast({ tone: 'error', title: t.meme.illustrationFailed, description: serverText(job.error, fmt.locale) ?? t.meme.creditsRefunded });
       setJobId(null);
       me.refetch();
     }
@@ -217,21 +214,21 @@ function MemeEditor() {
 
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_400px]">
-      <section aria-label="Canvas" className="min-w-0">
+      <section aria-label={t.meme.canvas} className="min-w-0">
         <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
           <div className="min-w-0 basis-full sm:flex-1 sm:basis-0">
-            <div className="eyebrow text-pitch">Meme editor</div>
-            <input value={meta.title} onChange={(e) => setMeta((m) => ({ ...m, title: e.target.value }))} aria-label="Title" maxLength={120} className="display display-normal mt-1 w-full bg-transparent text-[32px] text-ink outline-none focus:underline decoration-lime decoration-4" />
+            <div className="eyebrow text-pitch">{t.meme.eyebrow}</div>
+            <input value={meta.title} onChange={(e) => setMeta((m) => ({ ...m, title: e.target.value }))} aria-label={t.meme.title} maxLength={120} className="display display-normal mt-1 w-full bg-transparent text-[32px] text-ink outline-none focus:underline decoration-lime decoration-4" />
           </div>
           <div className="flex flex-wrap gap-2">
             <Button variant="secondary" icon={<Download className="size-4" />} loading={dl.isPending} onClick={() => dl.mutate()}>
               PNG
             </Button>
-            <Button variant="secondary" icon={<Save className="size-4" />} loading={save.isPending} onClick={() => save.mutateAsync().then(() => toast({ tone: 'success', title: 'Saved to My creations' }))}>
-              Save
+            <Button variant="secondary" icon={<Save className="size-4" />} loading={save.isPending} onClick={() => save.mutateAsync().then(() => toast({ tone: 'success', title: t.studio.savedToCreations }))}>
+              {t.common.save}
             </Button>
             <Button variant="accent" icon={<Send className="size-4" />} onClick={() => setPublishing(true)}>
-              Publish
+              {t.common.publish}
             </Button>
           </div>
         </div>
@@ -242,30 +239,30 @@ function MemeEditor() {
         </div>
       </section>
 
-      <aside aria-label="Edit" className="space-y-4">
+      <aside aria-label={t.meme.edit} className="space-y-4">
         <Segmented
-          ariaLabel="Editor panel"
+          ariaLabel={t.meme.panel}
           className="w-full justify-between"
           value={panel}
           onChange={setPanel}
           options={[
-            { value: 'text', label: 'Text' },
-            { value: 'template', label: 'Layout' },
-            { value: 'background', label: 'Background' },
-            { value: 'format', label: 'Format' },
+            { value: 'text', label: t.meme.text },
+            { value: 'template', label: t.meme.layout },
+            { value: 'background', label: t.meme.background },
+            { value: 'format', label: t.meme.format },
           ]}
         />
         <Card className="space-y-5 p-4 sm:p-5">
           {panel === 'text' && (
             <>
-              <Field label="Top line" htmlFor="top">
+              <Field label={t.meme.topLine} htmlFor="top">
                 <Textarea id="top" lang={meta.language} rows={2} className="min-h-0" value={spec.topText} maxLength={140} onChange={(e) => set('topText', e.target.value)} />
               </Field>
-              <Field label="Bottom line" htmlFor="bottom">
+              <Field label={t.meme.bottomLine} htmlFor="bottom">
                 <Textarea id="bottom" lang={meta.language} rows={2} className="min-h-0" value={spec.bottomText} maxLength={140} onChange={(e) => set('bottomText', e.target.value)} />
               </Field>
               <div className="grid grid-cols-2 gap-3">
-                <Field label="Font" htmlFor="font">
+                <Field label={t.meme.font} htmlFor="font">
                   <Select id="font" value={spec.font} onChange={(e) => set('font', e.target.value)}>
                     {CAPTION_FONT_KEYS.map((f) => (
                       <option key={f} value={f}>
@@ -275,7 +272,7 @@ function MemeEditor() {
                   </Select>
                 </Field>
                 <div>
-                  <div className="mb-1.5 text-[13px] font-semibold text-ink-2">Align</div>
+                  <div className="mb-1.5 text-[13px] font-semibold text-ink-2">{t.meme.align}</div>
                   <div className="flex gap-1">
                     {(
                       [
@@ -284,28 +281,28 @@ function MemeEditor() {
                         ['right', AlignRight],
                       ] as const
                     ).map(([a, I]) => (
-                      <IconButton key={a} label={`Align ${a}`} variant={spec.align === a ? 'primary' : 'secondary'} size="sm" onClick={() => set('align', a)} aria-pressed={spec.align === a}>
+                      <IconButton key={a} label={t.meme.alignTo[a]} variant={spec.align === a ? 'primary' : 'secondary'} size="sm" onClick={() => set('align', a)} aria-pressed={spec.align === a}>
                         <I className="size-4" />
                       </IconButton>
                     ))}
                   </div>
                 </div>
               </div>
-              <Slider label="Text size" value={spec.fontScale} min={0.5} max={1.8} step={0.05} onChange={(v) => set('fontScale', v)} format={(v) => `${Math.round(v * 100)}%`} />
-              <Slider label="Top line position" value={spec.topY} min={0} max={0.6} step={0.01} onChange={(v) => set('topY', v)} format={(v) => `${Math.round(v * 100)}%`} />
-              <Slider label="Bottom line position" value={spec.bottomY} min={0.4} max={1} step={0.01} onChange={(v) => set('bottomY', v)} format={(v) => `${Math.round(v * 100)}%`} />
-              <Swatches label="Text colour" value={spec.textColor} onChange={(c) => set('textColor', c)} />
-              <Swatches label="Outline" value={spec.strokeColor} onChange={(c) => set('strokeColor', c)} />
-              <Switch label="ALL CAPS" description="Latin text only — Amharic is never capitalised" checked={spec.uppercase} onCheckedChange={(v) => set('uppercase', v)} />
+              <Slider label={t.meme.textSize} value={spec.fontScale} min={0.5} max={1.8} step={0.05} onChange={(v) => set('fontScale', v)} format={(v) => `${Math.round(v * 100)}%`} />
+              <Slider label={t.meme.topPosition} value={spec.topY} min={0} max={0.6} step={0.01} onChange={(v) => set('topY', v)} format={(v) => `${Math.round(v * 100)}%`} />
+              <Slider label={t.meme.bottomPosition} value={spec.bottomY} min={0.4} max={1} step={0.01} onChange={(v) => set('bottomY', v)} format={(v) => `${Math.round(v * 100)}%`} />
+              <Swatches label={t.meme.textColour} value={spec.textColor} onChange={(c) => set('textColor', c)} />
+              <Swatches label={t.meme.outline} value={spec.strokeColor} onChange={(c) => set('strokeColor', c)} />
+              <Switch label={t.meme.allCaps} description={t.meme.allCapsHint} checked={spec.uppercase} onCheckedChange={(v) => set('uppercase', v)} />
             </>
           )}
 
           {panel === 'template' && (
             <div className="grid grid-cols-2 gap-3">
-              {MEME_TEMPLATES.map((t) => (
-                <button key={t} type="button" aria-pressed={spec.template === t} onClick={() => set('template', t)} className={cn('overflow-hidden rounded-2xl text-left ring-1 transition', spec.template === t ? 'ring-[3px] ring-ink' : 'ring-line hover:ring-ink-3')}>
-                  <MemePreview spec={{ ...spec, template: t, format: 'square', watermark: false }} backgroundHref={bgUrl} className="aspect-square w-full" />
-                  <span className="block bg-paper px-3 py-2 text-[13px] font-bold text-ink">{TEMPLATE_LABELS[t]}</span>
+              {MEME_TEMPLATES.map((tpl) => (
+                <button key={tpl} type="button" aria-pressed={spec.template === tpl} onClick={() => set('template', tpl)} className={cn('overflow-hidden rounded-2xl text-left ring-1 transition', spec.template === tpl ? 'ring-[3px] ring-ink' : 'ring-line hover:ring-ink-3')}>
+                  <MemePreview spec={{ ...spec, template: tpl, format: 'square', watermark: false }} backgroundHref={bgUrl} className="aspect-square w-full" />
+                  <span className="block bg-paper px-3 py-2 text-[13px] font-bold text-ink">{t.meme.template[tpl]}</span>
                 </button>
               ))}
             </div>
@@ -314,10 +311,10 @@ function MemeEditor() {
           {panel === 'background' && (
             <>
               <div>
-                <div className="mb-2 text-[13px] font-semibold text-ink-2">Club colours</div>
+                <div className="mb-2 text-[13px] font-semibold text-ink-2">{t.meme.clubColours}</div>
                 <div className="grid grid-cols-2 gap-2">
-                  <Swatches label="Primary" value={spec.primaryColor} onChange={(c) => set('primaryColor', c)} />
-                  <Swatches label="Secondary" value={spec.secondaryColor} onChange={(c) => set('secondaryColor', c)} />
+                  <Swatches label={t.meme.primary} value={spec.primaryColor} onChange={(c) => set('primaryColor', c)} />
+                  <Swatches label={t.meme.secondary} value={spec.secondaryColor} onChange={(c) => set('secondaryColor', c)} />
                 </div>
                 {club && rival && (
                   <Button
@@ -331,28 +328,28 @@ function MemeEditor() {
                 )}
               </div>
               <div className="grid grid-cols-2 gap-3">
-                <Field label="Home label" htmlFor="home">
+                <Field label={t.meme.homeLabel} htmlFor="home">
                   <Input id="home" value={spec.homeLabel} maxLength={24} onChange={(e) => set('homeLabel', e.target.value)} />
                 </Field>
-                <Field label="Away label" htmlFor="away">
+                <Field label={t.meme.awayLabel} htmlFor="away">
                   <Input id="away" value={spec.awayLabel} maxLength={24} onChange={(e) => set('awayLabel', e.target.value)} />
                 </Field>
               </div>
-              <Field label="Visual style" htmlFor="vstyle">
+              <Field label={t.meme.visualStyleLabel} htmlFor="vstyle">
                 <Select id="vstyle" value={spec.visualStyle} onChange={(e) => set('visualStyle', e.target.value)}>
                   {VISUAL_STYLE_KEYS.map((k) => (
                     <option key={k} value={k}>
-                      {VISUAL_STYLES[k].label}
+                      {t.meme.visualStyle[k]}
                     </option>
                   ))}
                 </Select>
               </Field>
               <div className="space-y-3 rounded-2xl bg-chalk p-3.5">
-                <div className="text-[13px] font-bold text-ink">Image background</div>
+                <div className="text-[13px] font-bold text-ink">{t.meme.imageBackground}</div>
                 <div className="flex flex-wrap gap-2">
                   <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={(e) => e.target.files?.[0] && uploadBg.mutate(e.target.files[0])} />
                   <Button size="sm" variant="secondary" icon={<ImageUp className="size-4" />} loading={uploadBg.isPending} onClick={() => fileRef.current?.click()}>
-                    Upload image
+                    {t.meme.upload}
                   </Button>
                   {spec.backgroundAssetId && (
                     <Button
@@ -364,33 +361,33 @@ function MemeEditor() {
                         setBgUrl(null);
                       }}
                     >
-                      Remove
+                      {t.meme.remove}
                     </Button>
                   )}
                 </div>
-                <p className="text-[11.5px] text-ink-3">Use images you have the rights to. No broadcast footage or official crests.</p>
+                <p className="text-[11.5px] text-ink-3">{t.meme.rightsNote}</p>
                 <div className="border-t border-line pt-3">
-                  <Field label="Or describe an AI illustration" htmlFor="ai-prompt" hint="Costs 3 credits. Original art only — no real people or logos.">
-                    <Textarea id="ai-prompt" rows={2} className="min-h-0" value={aiPrompt} maxLength={600} onChange={(e) => setAiPrompt(e.target.value)} placeholder="A nervous fan hiding behind a scarf as the penalty is taken" />
+                  <Field label={t.meme.aiLabel} htmlFor="ai-prompt" hint={t.meme.aiHint}>
+                    <Textarea id="ai-prompt" rows={2} className="min-h-0" value={aiPrompt} maxLength={600} onChange={(e) => setAiPrompt(e.target.value)} placeholder={t.meme.aiPlaceholder} />
                   </Field>
                   <div className="mt-2 flex items-center gap-2">
-                    <Select aria-label="Illustration style" value={aiStyle} onChange={(e) => setAiStyle(e.target.value)} className="h-10">
+                    <Select aria-label={t.meme.illustrationStyle} value={aiStyle} onChange={(e) => setAiStyle(e.target.value)} className="h-10">
                       {VISUAL_STYLE_KEYS.map((k) => (
                         <option key={k} value={k}>
-                          {VISUAL_STYLES[k].label}
+                          {t.meme.visualStyle[k]}
                         </option>
                       ))}
                     </Select>
                     <Button size="sm" variant="primary" icon={<Wand2 className="size-4" />} disabled={aiPrompt.trim().length < 3 || !!jobId} loading={aiImage.isPending} onClick={() => aiImage.mutate()}>
-                      Generate
+                      {t.meme.generate}
                     </Button>
                   </div>
                   {job && job.status !== 'SUCCEEDED' && job.status !== 'FAILED' && (
                     <div className="mt-3 space-y-1.5" aria-live="polite">
-                      <ProgressBar value={Math.max(8, job.progress)} label="Illustration progress" />
+                      <ProgressBar value={Math.max(8, job.progress)} label={t.meme.progress} />
                       <p className="flex items-center gap-1.5 text-[12px] text-ink-3">
                         <Sparkles className="size-3.5 text-pitch" />
-                        {job.message ?? 'Illustrating…'}
+                        {serverText(job.message, fmt.locale) ?? t.meme.illustrating}
                       </p>
                     </div>
                   )}
@@ -402,29 +399,29 @@ function MemeEditor() {
           {panel === 'format' && (
             <>
               <div>
-                <div className="mb-2 text-[13px] font-semibold text-ink-2">Size</div>
+                <div className="mb-2 text-[13px] font-semibold text-ink-2">{t.meme.size}</div>
                 <Segmented
-                  ariaLabel="Size"
+                  ariaLabel={t.meme.size}
                   value={spec.format}
                   onChange={(v) => set('format', v)}
                   options={[
-                    { value: 'square', label: 'Square 1:1' },
-                    { value: 'portrait', label: 'Portrait 4:5' },
-                    { value: 'story', label: 'Story 9:16' },
+                    { value: 'square', label: t.meme.square },
+                    { value: 'portrait', label: t.meme.portrait },
+                    { value: 'story', label: t.meme.story },
                   ]}
                 />
               </div>
               <Switch
-                label="“Made with Rivalry” watermark"
-                description={canRemoveWatermark ? 'Your plan can remove it.' : 'Removing it needs Creator or higher.'}
+                label={t.meme.watermark}
+                description={canRemoveWatermark ? t.meme.canRemove : t.meme.needsCreator}
                 checked={spec.watermark || !canRemoveWatermark}
                 disabled={!canRemoveWatermark}
                 onCheckedChange={(v) => set('watermark', v)}
               />
               <div className="flex flex-wrap gap-2">
-                <Badge>{meta.language === 'am' ? 'Amharic' : 'English'}</Badge>
-                {club && <Badge tone="pitch">{club.name}</Badge>}
-                {rival && <Badge tone="flare">vs {rival.name}</Badge>}
+                <Badge>{meta.language === 'am' ? t.meme.amharic : t.meme.english}</Badge>
+                {club && <Badge tone="pitch">{clubName(club, club.name, fmt.locale)}</Badge>}
+                {rival && <Badge tone="flare">{t.meme.versus(clubName(rival, rival.name, fmt.locale))}</Badge>}
               </div>
             </>
           )}

@@ -5,6 +5,8 @@ export const auth = {
   currentPassword: ['Current password', 'የአሁኑ የይለፍ ቃል'],
   passwordHint: ['At least 10 characters with letters and numbers.', 'ቢያንስ 10 ፊደላት፣ ፊደሎችና ቁጥሮች የተቀላቀሉበት።'],
   sideQuote: ['Every match is a new meme.', 'እያንዳንዱ ጨዋታ አዲስ ቀልድ ነው።'],
+  demoTop: ['Rivals in August', 'ተቀናቃኞች በነሐሴ'],
+  demoBottom: ['"This is our year"', '“ዘንድሮ የእኛ ዓመት ነው”'],
   login: {
     title: ['Welcome back.', 'እንኳን ደህና መጡ።'],
     subtitle: ['Your rivals have been busy. Time to answer back.', 'ተቀናቃኞችዎ ሥራ ላይ ናቸው። መልስ የሚሰጡበት ጊዜ ደርሷል።'],

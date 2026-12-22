@@ -15,7 +15,8 @@ export const clubs = {
 } as const;
 
 export const brand = {
-  home: ['Rivalry home', 'የራይቫልሪ መነሻ'],
+  // Keeps the visible wordmark ("Rivalry") in the name, for voice control.
+  home: ['Rivalry home', 'Rivalry — መነሻ'],
 } as const;
 
 export const community = {

@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page } from '@playwright/test';
 
 export const DEMO_PASSWORD = 'Rivalry-demo-2026';
@@ -13,9 +14,10 @@ export async function chooseLanguage(page: Page, locale: 'en' | 'am') {
 export async function signIn(page: Page, email: string, password = DEMO_PASSWORD, locale: 'en' | 'am' = 'en') {
   await chooseLanguage(page, locale);
   await page.goto('/login');
-  await page.getByLabel('Email').fill(email);
-  await page.getByLabel('Password').fill(password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
+  const am = locale === 'am';
+  await page.getByLabel(am ? 'ኢሜይል' : 'Email').fill(email);
+  await page.getByLabel(am ? 'የይለፍ ቃል' : 'Password').fill(password);
+  await page.getByRole('button', { name: am ? 'ግባ' : 'Sign in' }).click();
   await expect(page).toHaveURL(/\/home/);
 }
 
@@ -89,4 +91,16 @@ export async function freshFan(page: Page, opts: { club?: string; rival?: string
 export async function mailMark(): Promise<number> {
   const { stat } = await import('node:fs/promises');
   return (await stat(process.env.E2E_API_LOG!)).size;
+}
+
+/** Fails with the rule, count and first elements of every WCAG 2.1 A/AA violation. */
+export async function audit(page: Page, name: string) {
+  await page.waitForLoadState('networkidle');
+  // Measure settled colours: mid-fade elements would read as low contrast.
+  await page.waitForFunction(() =>
+    document.getAnimations().every((a) => a.playState !== 'running' || a.effect?.getComputedTiming().iterations === Infinity),
+  );
+  const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+  const summary = violations.map((v) => `${v.id} ×${v.nodes.length}: ${v.nodes.slice(0, 3).map((n) => n.target.join(' ')).join(' | ')}`);
+  expect(summary, `accessibility violations on ${name}`).toEqual([]);
 }

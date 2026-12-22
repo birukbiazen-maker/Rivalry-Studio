@@ -3,7 +3,7 @@
 import type { FixtureDto } from '@rivalry/shared';
 import { Database } from 'lucide-react';
 import { cn } from '@/lib/cn';
-import { clubName, leagueName } from '@/i18n/data';
+import { clubName, leagueName, serverText } from '@/i18n/data';
 import { useFormat, useT } from '@/i18n/provider';
 import { ClubCrest } from './club';
 import { Badge } from './ui/primitives';
@@ -70,7 +70,7 @@ export function FixtureCard({ f, compact, className, action }: { f: FixtureDto; 
         <div className="mt-2.5 flex items-center justify-between gap-2 text-[11px] text-ink-4">
           <span>
             {f.venue ? `${f.venue} · ` : ''}
-            {t.fixture.source(f.source.label)}
+            {t.fixture.source(serverText(f.source.label, fmt.locale)!)}
             {f.source.stale ? ` · ${t.fixture.stale}` : ''}
           </span>
           {action}

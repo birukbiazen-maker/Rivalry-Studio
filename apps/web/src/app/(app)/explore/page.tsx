@@ -78,7 +78,7 @@ function SourceLine({ source }: { source: DataSource | null }) {
   return (
     <p className="mt-2 flex items-center gap-1.5 text-[11.5px] text-ink-4">
       {source.isSample && <Database className="size-3 text-gold" />}
-      {t.fixture.source(source.label)}
+      {t.fixture.source(serverText(source.label, fmt.locale)!)}
       {source.retrievedAt ? ` · ${t.explore.updated(fmt.dateTime(source.retrievedAt))}` : ''}
       {source.stale ? ` · ${t.fixture.stale}` : ''}
     </p>

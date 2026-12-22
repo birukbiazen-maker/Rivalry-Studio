@@ -5,6 +5,7 @@ import { type Dict, type Entry, fromAcceptLanguage, pick } from './core';
 import { dict } from './dict';
 import { AMHARIC_ERROR_CODES, localizeError, localizeValidation } from './errors';
 import { countdown, kickoff, money, timeAgo } from './format';
+import { hasServerText } from './data';
 
 const ETHIOPIC = /[\u1200-\u137F]/;
 /** Amharic strings that are fine without Ethiopic script (brand names, symbols). */
@@ -89,6 +90,29 @@ describe('errors and validation', () => {
     expect(codes.size).toBeGreaterThan(15);
     const known = new Set(AMHARIC_ERROR_CODES());
     expect([...codes].filter((c) => !known.has(c))).toEqual([]);
+  });
+
+  it('has Amharic for every job progress and failure message the API shows', () => {
+    const root = join(__dirname, '../../../api/src');
+    const files = (function walk(dir: string): string[] {
+      return readdirSync(dir).flatMap((f) => {
+        const p = join(dir, f);
+        return statSync(p).isDirectory() ? (f === 'generated' ? [] : walk(p)) : p.endsWith('.ts') && !p.endsWith('.test.ts') ? [p] : [];
+      });
+    })(root);
+    const texts = new Set<string>();
+    for (const f of files) {
+      const src = readFileSync(f, 'utf8');
+      // Job progress (`message: '…'`), job errors (`error: '…'`) and provider errors shown to people.
+      for (const m of src.matchAll(/\b(?:message|error): '([^']{4,})'/g)) texts.add(m[1]!);
+      for (const m of src.matchAll(/new ProviderError\([^;]*?'([A-Z][^']{8,})'/g)) texts.add(m[1]!);
+      for (const m of src.matchAll(/message: `(Preparing scene \$\{[^}]+\}…)`/g)) texts.add(m[1]!.replace(/\$\{[^}]+\}/, '3'));
+    }
+    // Messages that only reach logs, operators or other services, never the job panels.
+    const internal = (s: string) => /^(Unsupported job\.|That already exists\.|That could not be found\.|Something went wrong on our side)/.test(s) || !/[a-z]/.test(s);
+    const shown = [...texts].filter((s) => !internal(s));
+    expect(shown.length).toBeGreaterThan(20);
+    expect(shown.filter((s) => !hasServerText(s))).toEqual([]);
   });
 
   it('translates API errors only in Amharic', () => {

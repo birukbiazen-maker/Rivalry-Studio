@@ -1,18 +1,5 @@
-import AxeBuilder from '@axe-core/playwright';
 import { devices, expect, type Page, test } from '@playwright/test';
-import { freshFan, lastMailLink, signIn, uniq } from './helpers';
-
-/** Fails with the rule, count and first elements of every WCAG 2.1 A/AA violation. */
-async function audit(page: Page, name: string) {
-  await page.waitForLoadState('networkidle');
-  // Measure settled colours: mid-fade elements would read as low contrast.
-  await page.waitForFunction(() =>
-    document.getAnimations().every((a) => a.playState !== 'running' || a.effect?.getComputedTiming().iterations === Infinity),
-  );
-  const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
-  const summary = violations.map((v) => `${v.id} ×${v.nodes.length}: ${v.nodes.slice(0, 3).map((n) => n.target.join(' ')).join(' | ')}`);
-  expect(summary, `accessibility violations on ${name}`).toEqual([]);
-}
+import { audit, freshFan, lastMailLink, signIn, uniq } from './helpers';
 
 const api = (page: Page, path: string) => page.evaluate(async (p) => (await fetch(p)).json(), path);
 /** First item of a list endpoint (plain array or `{ items }`). */

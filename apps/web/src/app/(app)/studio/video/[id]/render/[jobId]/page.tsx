@@ -14,18 +14,17 @@ import { api, newKey } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { useMe } from '@/lib/hooks';
 import { useJob } from '@/lib/use-job';
+import { useFormat, useT } from '@/i18n/provider';
+import { serverText } from '@/i18n/data';
 
-const STAGES = [
-  { key: 'queued', label: 'In the queue' },
-  { key: 'assets', label: 'Preparing scenes, visuals & voice' },
-  { key: 'compose', label: 'Cutting scenes, captions & sound' },
-  { key: 'publish', label: 'Uploading your video' },
-] as const;
+const STAGES = [{ key: 'queued' }, { key: 'assets' }, { key: 'compose' }, { key: 'publish' }] as const;
 
 export default function RenderPage() {
   const { id, jobId } = useParams<{ id: string; jobId: string }>();
   const router = useRouter();
   const toast = useToast();
+  const t = useT();
+  const fmt = useFormat();
   const me = useMe();
   const [publishing, setPublishing] = useState(false);
   const project = useQuery({ queryKey: ['video', id], queryFn: () => api<VideoProjectDto>(`/video/projects/${id}`) });
@@ -35,13 +34,13 @@ export default function RenderPage() {
 
   const cancel = useMutation({
     mutationFn: () => api<RenderJobDto>(`/jobs/${jobId}/cancel`, { method: 'POST' }),
-    onSuccess: () => toast({ tone: 'info', title: 'Stopping the render', description: 'Credits are refunded automatically.' }),
-    onError: (e) => toast({ tone: 'error', title: 'Could not cancel', description: errorMessage(e) }),
+    onSuccess: () => toast({ tone: 'info', title: t.renderPage.stopping, description: t.renderPage.refundedAuto }),
+    onError: (e) => toast({ tone: 'error', title: t.renderPage.couldNotCancel, description: errorMessage(e) }),
   });
   const retry = useMutation({
     mutationFn: () => api<RenderJobDto>(`/video/projects/${id}/render`, { method: 'POST', idempotencyKey: newKey() }),
     onSuccess: (r) => router.replace(`/studio/video/${id}/render/${r.id}`),
-    onError: (e) => toast({ tone: 'error', title: 'Could not start the render', description: errorMessage(e) }),
+    onError: (e) => toast({ tone: 'error', title: t.renderPage.couldNotStart, description: errorMessage(e) }),
   });
 
   if (initial.error) return <ErrorState error={initial.error} onRetry={() => initial.refetch()} />;
@@ -56,8 +55,8 @@ export default function RenderPage() {
   return (
     <div className="mx-auto max-w-4xl">
       <div className="mb-6">
-        <div className="eyebrow text-pitch">{done ? 'Ready to post' : failed ? 'Render stopped' : 'Rendering'}</div>
-        <h1 className="display mt-1 text-[44px] text-ink sm:text-[56px]">{done ? 'That’s a wrap.' : failed ? (job.status === 'CANCELLED' ? 'Render cancelled.' : 'That render failed.') : 'Rolling the cameras…'}</h1>
+        <div className="eyebrow text-pitch">{done ? t.renderPage.readyToPost : failed ? t.renderPage.stopped : t.renderPage.rendering}</div>
+        <h1 className="display mt-1 text-[44px] text-ink sm:text-[56px]">{done ? t.renderPage.wrap : failed ? (job.status === 'CANCELLED' ? t.renderPage.cancelled : t.renderPage.failed) : t.renderPage.rolling}</h1>
         {project.data && <p className="mt-1 text-[15px] text-ink-3">{project.data.title}</p>}
       </div>
 
@@ -70,32 +69,32 @@ export default function RenderPage() {
             <div className="flex items-center gap-2 text-[15px] font-bold text-ink">
               <Check className="size-5 text-pitch" strokeWidth={3} /> {output.width}×{output.height} · {Math.round((output.durationMs ?? 0) / 100) / 10}s · MP4
             </div>
-            <p className="text-[14px] text-ink-3">Post it on Rivalry, then download it for TikTok, Reels, Shorts or your group chats.</p>
+            <p className="text-[14px] text-ink-3">{t.renderPage.postIt}</p>
             <div className="flex flex-col gap-2">
               <Button variant="accent" size="lg" icon={<Send className="size-5" />} onClick={() => setPublishing(true)}>
-                Publish to Rivalry
+                {t.renderPage.publish}
               </Button>
               <a href={output.url} download={`rivalry-${id}.mp4`} className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-paper px-5 text-sm font-semibold text-ink ring-1 ring-line-2 hover:ring-ink-3">
-                <Download className="size-4" /> Download MP4
+                <Download className="size-4" /> {t.renderPage.download}
               </a>
               <ButtonLink href={`/studio/video/${id}`} variant="ghost" icon={<Pencil className="size-4" />}>
-                Back to the editor
+                {t.renderPage.backToEditor}
               </ButtonLink>
             </div>
-            <p className="text-[12px] text-ink-4">Credits used: {job.creditsCharged}. Original illustrations, voices and music — safe to share.</p>
+            <p className="text-[12px] text-ink-4">{t.renderPage.creditsUsed(job.creditsCharged)}</p>
           </Card>
         </div>
       ) : failed ? (
         <Card className="p-8 text-center">
           <X className="mx-auto size-10 text-danger" />
-          <p className="mt-3 text-[16px] font-semibold text-ink">{job.error ?? job.message ?? 'The render stopped.'}</p>
-          <p className="mt-1 text-[14px] text-ink-3">Any credits for this render have been refunded.</p>
+          <p className="mt-3 text-[16px] font-semibold text-ink">{serverText(job.error ?? job.message, fmt.locale) ?? t.renderPage.stoppedGeneric}</p>
+          <p className="mt-1 text-[14px] text-ink-3">{t.renderPage.refunded}</p>
           <div className="mt-6 flex justify-center gap-2">
             <ButtonLink href={`/studio/video/${id}`} variant="secondary">
-              Back to the editor
+              {t.renderPage.backToEditor}
             </ButtonLink>
             <Button onClick={() => retry.mutate()} loading={retry.isPending} icon={<Clapperboard className="size-4" />}>
-              Render again
+              {t.renderPage.again}
             </Button>
           </div>
         </Card>
@@ -104,11 +103,11 @@ export default function RenderPage() {
           <div className="flex items-center justify-between gap-4">
             <span className="display tabular text-[56px] text-ink">{job.progress}%</span>
             <Button variant="ghost" loading={cancel.isPending} disabled={job.status === 'CANCEL_REQUESTED'} onClick={() => cancel.mutate()}>
-              {job.status === 'CANCEL_REQUESTED' ? 'Stopping…' : 'Cancel render'}
+              {job.status === 'CANCEL_REQUESTED' ? t.renderPage.stoppingShort : t.renderPage.cancelRender}
             </Button>
           </div>
-          <ProgressBar value={Math.max(3, job.progress)} label="Render progress" className="mt-3 h-3" />
-          <p className="mt-3 text-[15px] font-semibold text-ink-2">{job.message ?? 'Working…'}</p>
+          <ProgressBar value={Math.max(3, job.progress)} label={t.renderPage.progress} className="mt-3 h-3" />
+          <p className="mt-3 text-[15px] font-semibold text-ink-2">{serverText(job.message, fmt.locale) ?? t.renderPage.working}</p>
           <ol className="mt-6 space-y-3">
             {STAGES.map((s, i) => {
               const state = i < stageIdx ? 'done' : i === stageIdx ? 'active' : 'todo';
@@ -117,12 +116,12 @@ export default function RenderPage() {
                   <span className={cn('grid size-7 place-items-center rounded-full', state === 'done' ? 'bg-pitch text-chalk' : state === 'active' ? 'bg-lime text-ink' : 'bg-chalk-2 text-ink-4')}>
                     {state === 'done' ? <Check className="size-4" strokeWidth={3} /> : state === 'active' ? <Loader2 className="size-4 animate-spin" /> : <span className="text-[12px] font-bold">{i + 1}</span>}
                   </span>
-                  <span className={cn('text-[14.5px] font-semibold', state === 'todo' ? 'text-ink-4' : 'text-ink')}>{s.label}</span>
+                  <span className={cn('text-[14.5px] font-semibold', state === 'todo' ? 'text-ink-4' : 'text-ink')}>{t.renderPage.stage[s.key]}</span>
                 </li>
               );
             })}
           </ol>
-          <p className="mt-6 rounded-2xl bg-chalk p-4 text-[13px] text-ink-3">You can leave this page. Rendering continues on our servers and you’ll get a notification when it’s ready — it’ll also be in My creations.</p>
+          <p className="mt-6 rounded-2xl bg-chalk p-4 text-[13px] text-ink-3">{t.renderPage.canLeave}</p>
         </Card>
       )}
       <PublishDialog open={publishing} onOpenChange={setPublishing} ensureProject={async () => id} defaultBody={project.data?.logline ?? ''} language={project.data?.language ?? 'en'} fixtureId={project.data?.fixtureId} />

@@ -105,7 +105,7 @@ function Feed({ tab }: { tab: Tab }) {
       ))}
       {q.hasNextPage && (
         <Button variant="secondary" className="w-full" loading={q.isFetchingNextPage} onClick={() => q.fetchNextPage()}>
-          Load more
+          {t.common.loadMore}
         </Button>
       )}
       {!q.hasNextPage && <p className="py-6 text-center text-[13px] font-semibold text-ink-4">{t.home.caughtUp}</p>}
@@ -134,7 +134,7 @@ function RightRail() {
           <div className="space-y-2">
             {fixtures.data.fixtures.slice(0, 3).map((f) => (
               <Link key={f.id} href={`/studio?fixture=${f.id}`} className="block transition hover:-translate-y-0.5">
-                <span className="sr-only">Create banter for {f.homeName} v {f.awayName}: </span>
+                <span className="sr-only">{(({ home, away }) => t.home.createBanterFor(home, away))(fixtureSides(f, fmt.locale))}</span>
                 <FixtureCard f={f} compact />
               </Link>
             ))}
