@@ -127,7 +127,8 @@ function RightRail() {
         ) : (
           <div className="space-y-2">
             {fixtures.data.fixtures.slice(0, 3).map((f) => (
-              <Link key={f.id} href={`/studio?fixture=${f.id}`} className="block transition hover:-translate-y-0.5" aria-label={`Create banter for ${f.homeName} v ${f.awayName}`}>
+              <Link key={f.id} href={`/studio?fixture=${f.id}`} className="block transition hover:-translate-y-0.5">
+                <span className="sr-only">Create banter for {f.homeName} v {f.awayName}: </span>
                 <FixtureCard f={f} compact />
               </Link>
             ))}

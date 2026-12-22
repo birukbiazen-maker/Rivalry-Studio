@@ -183,7 +183,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         {/* Desktop utility bar */}
         <div className="sticky top-0 z-20 hidden items-center justify-end gap-3 bg-chalk/85 px-8 py-3 backdrop-blur-md lg:flex">
           <CreditPill me={user} />
-          <Link href="/notifications" className="relative grid size-10 place-items-center rounded-full bg-paper text-ink-2 ring-1 ring-line hover:text-ink" aria-label="Notifications">
+          <Link href="/notifications" className="relative grid size-10 place-items-center rounded-full bg-paper text-ink-2 ring-1 ring-line hover:text-ink" aria-label={user.unreadNotifications ? `Notifications, ${user.unreadNotifications} unread` : 'Notifications'}>
             <Bell className="size-[18px]" />
             {user.unreadNotifications > 0 && <span className="absolute -right-0.5 -top-0.5 min-w-5 rounded-full bg-flare px-1 text-center text-[10px] font-bold leading-5 text-white">{user.unreadNotifications}</span>}
           </Link>

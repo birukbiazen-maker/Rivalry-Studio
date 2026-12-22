@@ -103,13 +103,15 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
-      - name: Media toolchain (FFmpeg with libass, espeak-ng, Ethiopic fonts)
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg espeak-ng fonts-noto-core
+      - name: Media toolchain (FFmpeg with libass, espeak-ng, Ethiopic fonts) and PostgreSQL client
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg espeak-ng fonts-noto-core postgresql-client-16
       - run: pnpm install --frozen-lockfile
       - name: Build shared contracts and API
         run: pnpm -F @rivalry/shared build && pnpm -F @rivalry/api build
       - name: Migrate and seed demo data
         run: pnpm -F @rivalry/api db:migrate && pnpm -F @rivalry/api db:seed:demo
+      - name: Backup → restore drill on the seeded database
+        run: PATH="/usr/lib/postgresql/16/bin:$PATH" infra/backup/restore-drill.sh
       - name: Build web (production)
         run: pnpm -F @rivalry/web build
       - name: Install Chromium for Playwright

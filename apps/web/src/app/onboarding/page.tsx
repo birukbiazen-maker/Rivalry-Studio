@@ -67,7 +67,7 @@ export default function Onboarding() {
         <div className="mx-auto flex max-w-5xl items-center gap-4 px-5 py-3">
           <Logo href="/" />
           <div className="ml-auto hidden w-56 sm:block">
-            <ProgressBar value={((step + 1) / STEPS.length) * 100} />
+            <ProgressBar value={((step + 1) / STEPS.length) * 100} label="Onboarding step" />
           </div>
           <span className="text-[12px] font-bold text-ink-3">
             {step + 1} / {STEPS.length}

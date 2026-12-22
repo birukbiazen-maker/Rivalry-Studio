@@ -96,7 +96,7 @@ export default function NewVideo() {
         <ClapperArt className="mx-auto w-48" />
         <h1 className="display mt-4 text-[44px] text-ink">{failed ? 'The script didn’t land' : 'Writing your script'}</h1>
         <p className="mt-2 text-[15px] text-ink-3">{failed ? (job?.error ?? 'Credits were refunded.') : (job?.message ?? 'Warming up the writers’ room…')}</p>
-        {!failed && <ProgressBar value={Math.max(6, job?.progress ?? 6)} className="mt-6" />}
+        {!failed && <ProgressBar value={Math.max(6, job?.progress ?? 6)} label="Storyboard progress" className="mt-6" />}
         <p className="mt-4 text-[12.5px] text-ink-4">You can leave this page — the storyboard keeps writing and will be waiting in My creations.</p>
         {failed && (
           <div className="mt-6 flex justify-center gap-2">
@@ -120,7 +120,7 @@ export default function NewVideo() {
           <h1 className="display mt-1 text-[44px] text-ink sm:text-[52px]">{['What’s the bit?', 'Shape the cut', 'Ready to roll'][step]}</h1>
         </div>
         <div className="hidden w-48 sm:block">
-          <ProgressBar value={((step + 1) / 3) * 100} />
+          <ProgressBar value={((step + 1) / 3) * 100} label="Wizard step" />
         </div>
       </div>
 

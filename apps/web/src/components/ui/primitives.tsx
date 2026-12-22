@@ -48,9 +48,10 @@ export function Skeleton({ className }: { className?: string }) {
   return <div className={cn('animate-pulse rounded-xl bg-ink/[0.07]', className)} aria-hidden />;
 }
 
-export function ProgressBar({ value, className, tone = 'lime' }: { value: number; className?: string; tone?: 'lime' | 'pitch' }) {
+/** `label` names the bar for screen readers (e.g. "Render progress"). */
+export function ProgressBar({ value, label, className, tone = 'lime' }: { value: number; label: string; className?: string; tone?: 'lime' | 'pitch' }) {
   return (
-    <div className={cn('h-2.5 w-full overflow-hidden rounded-full bg-ink/[0.08]', className)} role="progressbar" aria-valuenow={Math.round(value)} aria-valuemin={0} aria-valuemax={100}>
+    <div className={cn('h-2.5 w-full overflow-hidden rounded-full bg-ink/[0.08]', className)} role="progressbar" aria-label={label} aria-valuenow={Math.round(value)} aria-valuemin={0} aria-valuemax={100}>
       <div
         className={cn('h-full rounded-full transition-[width] duration-500 ease-out', tone === 'lime' ? 'bg-[linear-gradient(90deg,#a9d61a,#c6f432)]' : 'bg-pitch')}
         style={{ width: `${Math.max(2, Math.min(100, value))}%` }}

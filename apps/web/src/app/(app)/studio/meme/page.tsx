@@ -387,7 +387,7 @@ function MemeEditor() {
                   </div>
                   {job && job.status !== 'SUCCEEDED' && job.status !== 'FAILED' && (
                     <div className="mt-3 space-y-1.5" aria-live="polite">
-                      <ProgressBar value={Math.max(8, job.progress)} />
+                      <ProgressBar value={Math.max(8, job.progress)} label="Illustration progress" />
                       <p className="flex items-center gap-1.5 text-[12px] text-ink-3">
                         <Sparkles className="size-3.5 text-pitch" />
                         {job.message ?? 'Illustrating…'}

@@ -34,8 +34,8 @@ _Assessment date: 2026-12-21 · Scope: full platform (API, worker, web, data, in
 - Feed ranking computes scores over 400 recent candidates per request — add a precomputed score table at scale.
 - Registration reveals whether an email exists (rate limited) — consider an email-first flow.
 - Push notifications (email notifications are implemented).
-- Accessibility audit with a screen reader (keyboard, focus and labels have been designed in, not audited).
-- Backups and point-in-time recovery for PostgreSQL; lifecycle rules for media storage.
+- Manual screen-reader pass (NVDA, VoiceOver, TalkBack). Automated WCAG 2.1 AA checks (axe) now pass on every screen and run in CI.
+- Turn on point-in-time recovery at the database provider, schedule `infra/backup/backup-db.sh` nightly to separate storage, and enable media bucket versioning (runbook and tested restore drill: docs/BACKUP_AND_RESTORE.md).
 
 ## Areas examined
 

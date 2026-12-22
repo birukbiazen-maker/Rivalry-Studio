@@ -178,7 +178,7 @@ function BillingInner() {
                 {b.usage.textGenerationsToday} / {b.usage.textGenerationLimit}
               </span>
             </div>
-            <ProgressBar value={usagePct} tone={usagePct > 85 ? 'lime' : 'pitch'} />
+            <ProgressBar value={usagePct} label="Credits used this month" tone={usagePct > 85 ? 'lime' : 'pitch'} />
             <p className="mt-1 text-[12px] text-ink-4">Resets at midnight UTC.</p>
           </div>
         </Card>

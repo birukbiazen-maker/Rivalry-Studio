@@ -9,11 +9,11 @@ Rivalry should feel like a matchday programme crossed with a creator tool: warm 
 | `chalk` / `chalk-2` | `#F6F3EC` / `#EFEADF` | App background, quiet fills |
 | `paper` | `#FFFDF8` | Cards, sheets, inputs |
 | `line` / `line-2` | `#E5DFD2` / `#D6CFBF` | Hairlines, control borders |
-| `ink` → `ink-4` | `#14161A` `#3A3F47` `#6B7079` `#9A9EA6` | Text hierarchy; `ink` is also the primary button |
+| `ink` → `ink-4` | `#14161A` `#3A3F47` `#52575F` `#63686F` | Text hierarchy; `ink` is also the primary button. Every step passes 4.5:1 on `paper`, `chalk` and `chalk-2` (`ink-4` ≥ 4.7:1) |
 | `pitch` | `#0E5C3A` | Brand green: headers, selected styles, success |
 | `lime` | `#C6F432` | Electric accent: the Create action, highlights, focus ring, progress |
 | `flare` | `#FF5A1F` | Heat: live/voting states, unread dots |
-| `sky`, `gold`, `danger` | `#2F6FED`, `#E9A800`, `#D7263D` | Facts/info, points & sample-data, errors |
+| `sky`, `gold`, `danger` | `#2F6FED`, `#E9A800`, `#C21F35` | Facts/info, points & sample-data, errors. `danger` text passes 5.2:1 on `danger-50`; `gold` and `flare` are for icons and fills, not body text (under 3:1 on their tints) |
 
 Rules: lime is reserved for the one most important action on a screen and for "live/creating" signals; never put lime text on chalk (contrast). Club colours appear only inside crests, banners and meme art — never as UI chrome.
 
@@ -45,4 +45,6 @@ Every list has a skeleton, an illustrated empty state with a next action, and an
 
 ## Accessibility
 
-Visible lime focus ring with ink halo on every interactive element; labelled icon buttons; `aria-pressed`/`aria-checked`/`aria-current` on toggles, radios and nav; `aria-live` on generation progress and results; dialogs trap focus (Radix); contrast pairs chosen for ≥4.5:1 body text; `lang="am"` on Amharic text for correct screen-reader voices.
+Visible lime focus ring with ink halo on every interactive element; labelled icon buttons; `aria-pressed`/`aria-checked`/`aria-current` on toggles, radios and nav; `aria-live` on generation progress and results; dialogs trap focus (Radix); contrast ≥4.5:1 for all text; `lang="am"` on Amharic text for correct screen-reader voices; sliders and progress bars carry their own labels; link names include their visible text.
+
+**Audited 2026-12-22** with axe-core (WCAG 2.1 A/AA) on 26 screens plus dialogs, on desktop and a Pixel 7 — `apps/web/e2e/a11y.spec.ts`, run in CI. The first pass found low-contrast greys (`ink-3` 4.49:1, `ink-4` 2.4:1) and error red on most screens, unlabelled sliders and progress bars, and link names that hid their visible text; all fixed. Not yet done: a manual pass with a screen reader (NVDA/VoiceOver/TalkBack), which automated checks cannot replace.

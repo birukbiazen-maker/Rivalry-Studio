@@ -75,11 +75,11 @@ export function Slider({ value, onChange, min = 0, max = 100, step = 1, label, f
         <span>{label}</span>
         <span className="tabular text-ink-3">{format ? format(value) : value}</span>
       </div>
-      <RSlider.Root className="relative flex h-5 touch-none select-none items-center" value={[value]} min={min} max={max} step={step} onValueChange={(v) => onChange(v[0] ?? value)} aria-label={label}>
+      <RSlider.Root className="relative flex h-5 touch-none select-none items-center" value={[value]} min={min} max={max} step={step} onValueChange={(v) => onChange(v[0] ?? value)}>
         <RSlider.Track className="relative h-1.5 grow rounded-full bg-ink/10">
           <RSlider.Range className="absolute h-full rounded-full bg-ink" />
         </RSlider.Track>
-        <RSlider.Thumb className="block size-5 rounded-full bg-white shadow-[0_0_0_2px_#14161a,0_2px_6px_rgb(0_0_0/0.2)] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-lime" />
+        <RSlider.Thumb aria-label={label} aria-valuetext={format ? format(value) : String(value)} className="block size-5 rounded-full bg-white shadow-[0_0_0_2px_#14161a,0_2px_6px_rgb(0_0_0/0.2)] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-lime" />
       </RSlider.Root>
     </div>
   );

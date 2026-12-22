@@ -585,7 +585,7 @@ export default function VideoEditor() {
           </div>
           <div className="min-w-0 flex-1">
             <div className="text-[14px] font-bold text-ink">{job?.message ?? 'Working on it…'}</div>
-            <ProgressBar value={Math.max(5, job?.progress ?? 5)} className="mt-2" />
+            <ProgressBar value={Math.max(5, job?.progress ?? 5)} label="Render progress" className="mt-2" />
           </div>
           {jobId && (
             <Button size="sm" variant="ghost" onClick={() => api(`/jobs/${jobId}/cancel`, { method: 'POST' }).then(() => toast({ tone: 'info', title: 'Stopping…', description: 'Anything not generated is refunded.' }))}>

@@ -1,0 +1,96 @@
+import AxeBuilder from '@axe-core/playwright';
+import { devices, expect, type Page, test } from '@playwright/test';
+import { signIn, uniq } from './helpers';
+
+/** Fails with the rule, count and first elements of every WCAG 2.1 A/AA violation. */
+async function audit(page: Page, name: string) {
+  await page.waitForLoadState('networkidle');
+  // Measure settled colours: mid-fade elements would read as low contrast.
+  await page.waitForFunction(() =>
+    document.getAnimations().every((a) => a.playState !== 'running' || a.effect?.getComputedTiming().iterations === Infinity),
+  );
+  const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+  const summary = violations.map((v) => `${v.id} ×${v.nodes.length}: ${v.nodes.slice(0, 3).map((n) => n.target.join(' ')).join(' | ')}`);
+  expect(summary, `accessibility violations on ${name}`).toEqual([]);
+}
+
+const api = (page: Page, path: string) => page.evaluate(async (p) => (await fetch(p)).json(), path);
+/** First item of a list endpoint (plain array or `{ items }`). */
+const first = async <T>(page: Page, path: string) => {
+  const body = (await api(page, path)) as T[] | { items?: T[] };
+  return (Array.isArray(body) ? body : (body.items ?? []))[0];
+};
+
+test.describe('accessibility (axe, WCAG 2.1 AA)', () => {
+  test('public pages', async ({ page }) => {
+    for (const path of ['/', '/login', '/signup', '/forgot-password', `/reset-password?token=${'x'.repeat(43)}`, `/verify-email?token=${'x'.repeat(43)}`, '/terms', '/privacy', '/community-rules']) {
+      await page.goto(path);
+      await audit(page, path);
+    }
+  });
+
+  test('signed-in screens and dialogs', async ({ page }) => {
+    await signIn(page, 'admin@rivalry.local');
+    const me = (await api(page, '/api/me')) as { username: string };
+    const battle = (await first<{ slug: string }>(page, '/api/challenges?phase=active'))?.slug;
+    const community = (await first<{ slug: string }>(page, '/api/communities'))?.slug;
+    const video = (await first<{ id: string }>(page, '/api/studio/projects?kind=VIDEO'))?.id;
+    const post = (await first<{ id: string }>(page, '/api/feed?tab=latest'))?.id;
+    const paths = ['/home', '/explore', '/studio', '/studio/meme', '/studio/video/new', '/creations', '/battles', '/communities', `/u/${me.username}`, '/notifications', '/settings', '/billing', '/admin'];
+    if (battle) paths.push(`/battles/${battle}`);
+    if (community) paths.push(`/c/${community}`);
+    if (video) paths.push(`/studio/video/${video}`);
+    if (post) paths.push(`/p/${post}`);
+    for (const path of paths) {
+      await page.goto(path);
+      await expect(page.locator('main')).toBeVisible();
+      await audit(page, path);
+    }
+
+    await page.goto('/home');
+    await page.getByRole('button', { name: 'Create', exact: true }).click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await audit(page, 'create sheet');
+    await page.keyboard.press('Escape');
+
+    await page.goto('/studio');
+    await page.getByRole('button', { name: 'Generate ideas' }).first().click();
+    await expect(page.getByRole('button', { name: 'Customise' }).first()).toBeVisible();
+    await audit(page, 'studio with ideas');
+  });
+
+  test('report dialog', async ({ page }) => {
+    await signIn(page, 'yonas@rivalry.local');
+    const feed = (await api(page, '/api/feed?tab=latest')) as { items: { id: string; isMine: boolean }[] };
+    const theirs = feed.items.find((p) => !p.isMine);
+    expect(theirs, 'a post by someone else in the feed').toBeTruthy();
+    await page.goto(`/p/${theirs!.id}`);
+    await page.getByRole('button', { name: 'Post options' }).first().click();
+    await page.getByRole('menuitem', { name: 'Report' }).click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await audit(page, 'report dialog');
+  });
+
+  test('onboarding', async ({ page }) => {
+    const name = uniq('a11y');
+    const res = await page.request.post('/api/auth/register', {
+      headers: { 'X-Requested-With': 'rivalry' },
+      data: { email: `${name}@example.test`, username: name, displayName: 'Access Check', password: 'Derby-day-2026', acceptTerms: true },
+    });
+    expect(res.status()).toBe(201);
+    await page.goto('/onboarding');
+    await expect(page.getByRole('button', { name: 'Continue' })).toBeVisible();
+    await audit(page, '/onboarding');
+  });
+
+  test('mobile screens', async ({ browser }) => {
+    const ctx = await browser.newContext({ ...devices['Pixel 7'] });
+    const page = await ctx.newPage();
+    await signIn(page, 'admin@rivalry.local');
+    for (const path of ['/home', '/studio', '/studio/meme', '/battles', '/billing', '/settings']) {
+      await page.goto(path);
+      await audit(page, `mobile ${path}`);
+    }
+    await ctx.close();
+  });
+});

@@ -107,7 +107,7 @@ export default function RenderPage() {
               {job.status === 'CANCEL_REQUESTED' ? 'Stopping…' : 'Cancel render'}
             </Button>
           </div>
-          <ProgressBar value={Math.max(3, job.progress)} className="mt-3 h-3" />
+          <ProgressBar value={Math.max(3, job.progress)} label="Render progress" className="mt-3 h-3" />
           <p className="mt-3 text-[15px] font-semibold text-ink-2">{job.message ?? 'Working…'}</p>
           <ol className="mt-6 space-y-3">
             {STAGES.map((s, i) => {
