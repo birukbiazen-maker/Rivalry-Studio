@@ -35,7 +35,9 @@ test.describe('accessibility (axe, WCAG 2.1 AA)', () => {
     const battle = (await first<{ slug: string }>(page, '/api/challenges?phase=active'))?.slug;
     const community = (await first<{ slug: string }>(page, '/api/communities'))?.slug;
     const video = (await first<{ id: string }>(page, '/api/studio/projects?kind=VIDEO'))?.id;
-    const post = (await first<{ id: string }>(page, '/api/feed?tab=latest'))?.id;
+    // Prefer a post with a comment thread so nested comment markup is audited too.
+    const feed = ((await api(page, '/api/feed?tab=latest')) as { items: { id: string; commentCount: number }[] }).items;
+    const post = (feed.find((p) => p.commentCount > 0) ?? feed[0])?.id;
     const paths = ['/home', '/explore', '/studio', '/studio/meme', '/studio/video/new', '/creations', '/battles', '/communities', `/u/${me.username}`, '/notifications', '/settings', '/billing', '/admin'];
     if (battle) paths.push(`/battles/${battle}`);
     if (community) paths.push(`/c/${community}`);

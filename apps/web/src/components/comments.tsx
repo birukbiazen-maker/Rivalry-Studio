@@ -38,7 +38,7 @@ export function Comments({ postId, signedIn }: { postId: string; signedIn: boole
   const replies = (id: string) => (q.data ?? []).filter((c) => c.parentId === id);
 
   const Item = ({ c, nested }: { c: CommentDto; nested?: boolean }) => (
-    <li className={cn('flex gap-3', nested && 'ml-11')}>
+    <div className={cn('flex gap-3', nested && 'ml-11')}>
       <Avatar src={c.author.avatarUrl} name={c.author.displayName} size={32} ring={c.author.favoriteClub?.primaryColor} />
       <div className="min-w-0 flex-1">
         <div className="rounded-2xl bg-chalk px-3.5 py-2.5">
@@ -71,7 +71,7 @@ export function Comments({ postId, signedIn }: { postId: string; signedIn: boole
           </div>
         )}
       </div>
-    </li>
+    </div>
   );
 
   return (
@@ -115,12 +115,18 @@ export function Comments({ postId, signedIn }: { postId: string; signedIn: boole
       ) : (
         <ul className="space-y-4">
           {roots.map((c) => (
-            <div key={c.id} className="space-y-3">
+            <li key={c.id} className="space-y-3">
               <Item c={c} />
-              {replies(c.id).map((r) => (
-                <Item key={r.id} c={r} nested />
-              ))}
-            </div>
+              {replies(c.id).length > 0 && (
+                <ul className="space-y-3" aria-label={`Replies to ${c.author.displayName}`}>
+                  {replies(c.id).map((r) => (
+                    <li key={r.id}>
+                      <Item c={r} nested />
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </li>
           ))}
         </ul>
       )}
