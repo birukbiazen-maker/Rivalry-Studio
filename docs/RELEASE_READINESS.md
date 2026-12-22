@@ -14,7 +14,7 @@ _Assessment date: 2026-12-21 · Scope: full platform (API, worker, web, data, in
 | B4 | Payments | Chapa and Stripe never run against live/test accounts | External (merchant accounts) | Run Chapa test-mode checkout → webhook → verify → fulfil; confirm the webhook signature header format against current Chapa docs; confirm Stripe merchant eligibility before enabling |
 | B5 | Email | Resend adapter untested; production requires a mail provider | External | Configure domain + key; verify verification, password-reset and notification email delivery |
 | B6 | Storage | Only tested on local disk and the moto S3 emulator | External | Verify on the production bucket (R2/S3), including presigned playback of MP4 with Range requests |
-| B7 | Containers/CI | CI now builds both images, boots the compose stack and runs Playwright — confirm the first green run of the `e2e` and `docker` jobs | Ops | Keep them required checks |
+| ~~B7~~ | Containers/CI | **Cleared 2026-12-22:** CI builds both images, migrates and seeds inside the API image, boots the compose stack and smoke-tests it, and runs Playwright against the full stack — all green | Ops | Make `test`, `e2e` and `docker` required checks on `main` |
 | B8 | Legal | Privacy notice, community rules and terms of service are product drafts | Legal | Counsel review per launch market (operating entity, governing law, minimum age, refunds) |
 
 ## High priority (fix early in beta)
