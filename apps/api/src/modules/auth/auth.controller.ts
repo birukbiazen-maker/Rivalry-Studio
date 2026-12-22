@@ -8,6 +8,7 @@ import { zod } from '../../common/zod.pipe';
 import { type AuthUser, CurrentUser, Public } from './auth.decorators';
 import { AuthService, type IssuedTokens, type SessionMeta } from './auth.service';
 import { ACCESS_COOKIE, ACCESS_TTL_SEC, REFRESH_COOKIE, REFRESH_TTL_SEC } from './tokens';
+import { requestLanguage } from '../mail/auth-emails';
 
 const base: CookieOptions = { httpOnly: true, sameSite: 'lax', secure: env.COOKIE_SECURE };
 
@@ -21,7 +22,11 @@ export function clearAuthCookies(res: Response) {
   res.clearCookie(REFRESH_COOKIE, { ...base, path: '/api/auth' });
 }
 
-const meta = (req: Request): SessionMeta => ({ ip: req.ip ?? null, userAgent: req.headers['user-agent'] ?? null });
+const meta = (req: Request): SessionMeta => ({
+  ip: req.ip ?? null,
+  userAgent: req.headers['user-agent'] ?? null,
+  language: requestLanguage(req.cookies?.rv_lang, req.headers['accept-language']),
+});
 
 @Controller('auth')
 export class AuthController {

@@ -63,7 +63,7 @@ Built email verification, notification emails (outbox) and a draft terms page; a
 
 ## Amharic interface (2026-12-22)
 
-The whole fan-facing web app now runs in Amharic or English (docs/LOCALIZATION.md); 1,383 strings, exportable as a CSV for native-speaker review. Notifications, push and notification emails follow the recipient's language. Interface font is Abyssinica SIL; captions keep Noto so exports don't change. Found and fixed along the way: Zod's eval probe ran before its no-eval setting in the production bundle, a CSP violation on sign-in caught by CI (now set by an inline nonce'd script before any bundle); the Amharic font rule was forced on every descendant and overrode meme-preview fonts; a battle entry without a vote count showed "null votes"; the logo's accessible name lost its visible word in Amharic (axe).
+The whole fan-facing web app now runs in Amharic or English (docs/LOCALIZATION.md); 1,383 strings, exportable as a CSV for native-speaker review. Every email (sign-up confirmation, password reset, email change, notifications) and push message follows the recipient's language; sign-up records the language the person was using. Interface font is Abyssinica SIL; captions keep Noto so exports don't change. Found and fixed along the way: Zod's eval probe ran before its no-eval setting in the production bundle, a CSP violation on sign-in caught by CI (now set by an inline nonce'd script before any bundle); the Amharic font rule was forced on every descendant and overrode meme-preview fonts; a battle entry without a vote count showed "null votes"; the logo's accessible name lost its visible word in Amharic (axe).
 
 ## Push notifications (2026-12-22)
 
@@ -102,7 +102,6 @@ H4, H6 and H7 from RELEASE_READINESS.md. Found and fixed on the way: job, render
 
 ## Known issues
 - Amharic comedy quality and the Amharic interface text are unverified by native speakers.
-- Sign-up, password-reset and email-change emails are English only.
 - Prediction battles settle only when the provider reports a final result; with the sample provider this happens on its synthetic schedule.
 - Feed ranking scores up to 400 recent candidates in memory — fine for launch scale, needs a precomputed score table later.
 - Account-existence is revealed on registration ("email already exists") — accepted UX trade-off, rate limited.

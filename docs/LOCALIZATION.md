@@ -8,6 +8,11 @@ The web app is fully usable in **Amharic (አማርኛ)** and English. All Amhar
 2. With no cookie, the browser's language decides (`Accept-Language`: `am…` → Amharic).
 3. Signed in with no cookie, the app follows the profile language.
 4. A signed-in switch, the language choice in onboarding and the Language setting all also save the profile language, so there is one language setting. **Notifications, push messages and notification emails** are written in the profile language when they are created; older notifications stay in the language they were written in.
+5. **Sign-up stores the language the person was using** (switch cookie, else browser) as their profile language, so the confirmation email arrives in it.
+
+## Emails
+
+Every email goes out in the **recipient's profile language**: sign-up confirmation, "you already have an account", password reset, the email-change messages (to the old and the new address) and notification emails (`apps/api/src/modules/mail/auth-emails.ts`, `notifications/messages.ts`). A notice to an account's owner never follows the language of whoever triggered it — for example, someone signing up in English with an Amharic speaker's address sends that owner an Amharic notice. Names, usernames and masked addresses are inserted as they are.
 
 The **content language** is separate: the Studio, meme editor and video wizard each have their own "language of the banter/video" control (defaulting to the profile language), because fans often create in one language while using the app in the other.
 
@@ -24,7 +29,6 @@ The **content language** is separate: the Studio, meme editor and video wizard e
 - **Admin console** — staff tool, English only.
 - **Terms, privacy notice and community rules** — English only until a lawyer-reviewed Amharic version exists; Amharic visitors see a notice saying so.
 - **People's content** — posts, comments, names, community and battle titles stay as their authors wrote them.
-- **Sign-up, password-reset and email-change emails** — still English (they are sent before or outside the profile language). Next step if wanted.
 - Things the API writes as free text that are not in the fixed lists above (for example an admin's typed reason for a credit grant).
 
 ## Fonts

@@ -4,6 +4,7 @@ import { env } from '../../config/env';
 import { logger } from '../../common/logger';
 import { Mailer } from '../mail/mailer';
 import { transactional } from '../mail/templates';
+import { AUTH_EMAILS, type Lang } from '../mail/auth-emails';
 import type { LoginInput, RegisterInput } from '@rivalry/shared';
 import { AuditService } from '../../common/audit.service';
 import { AppError, conflict, tooManyRequests, unauthorized } from '../../common/errors';
@@ -18,6 +19,16 @@ import { hashRefreshToken, newRefreshToken, REFRESH_TTL_SEC, signAccessToken } f
 export interface SessionMeta {
   ip: string | null;
   userAgent: string | null;
+  /** Interface language of the request (switch cookie, else browser). Sign-up stores it on the profile. */
+  language?: Lang;
+}
+
+const PREF_LANG = { preference: { select: { language: true } } } as const;
+const langOf = (u: { preference: { language: Lang } | null }): Lang => u.preference?.language ?? 'en';
+
+/** A transactional email from one of the bilingual account templates. */
+function accountMail(to: string, name: string | null, lang: Lang, mail: { subject: string; lines: string[]; action?: string }, url?: string) {
+  return transactional({ to, subject: mail.subject, name, lines: mail.lines, lang, ...(mail.action && url ? { action: { label: mail.action, url } } : {}) });
 }
 
 export interface IssuedTokens {
@@ -42,7 +53,7 @@ export class AuthService {
   async requestPasswordReset(email: string, meta: SessionMeta) {
     if (await hitLimit(this.redis, `forgot:${email}`, 3, 3600)) return;
     if (meta.ip && (await hitLimit(this.redis, `forgot-ip:${meta.ip}`, 20, 3600))) return;
-    const user = await this.prisma.user.findUnique({ where: { email } });
+    const user = await this.prisma.user.findUnique({ where: { email }, include: PREF_LANG });
     if (!user || user.deletedAt || user.suspendedAt) return;
     const token = randomBytes(32).toString('base64url');
     await this.prisma.passwordReset.create({
@@ -50,15 +61,7 @@ export class AuthService {
     });
     const link = `${env.APP_URL}/reset-password?token=${token}`;
     try {
-      await this.mailer.send(
-        transactional({
-          to: user.email,
-          subject: 'Reset your Rivalry password',
-          name: user.displayName,
-          lines: ['Use the link below to choose a new password. It is valid for 30 minutes.', "If you didn't ask for this, you can ignore this email."],
-          action: { label: 'Reset your password', url: link },
-        }),
-      );
+      await this.mailer.send(accountMail(user.email, user.displayName, langOf(user), AUTH_EMAILS.reset(langOf(user)), link));
     } catch (err) {
       logger.error({ err }, 'password reset email failed');
     }
@@ -83,7 +86,7 @@ export class AuthService {
 
   /** Emails a single-use verification link (valid 48 hours). Best effort: failures are logged. */
   async sendVerification(userId: string, opts: { manual?: boolean } = {}) {
-    const user = await this.prisma.user.findUniqueOrThrow({ where: { id: userId } });
+    const user = await this.prisma.user.findUniqueOrThrow({ where: { id: userId }, include: PREF_LANG });
     if (user.emailVerifiedAt) throw new AppError(400, 'already_verified', 'Your email is already verified.');
     if (opts.manual && (await hitLimit(this.redis, `verify-resend:${userId}`, 3, 3600))) throw tooManyRequests(3600);
     const token = randomBytes(32).toString('base64url');
@@ -92,15 +95,7 @@ export class AuthService {
     });
     const link = `${env.APP_URL}/verify-email?token=${token}`;
     try {
-      await this.mailer.send(
-        transactional({
-          to: user.email,
-          subject: 'Confirm your email for Rivalry',
-          name: user.displayName,
-          lines: ['Confirm this is your email address so we can send you receipts, password resets and the notifications you choose.', 'The link is valid for 48 hours.'],
-          action: { label: 'Confirm my email', url: link },
-        }),
-      );
+      await this.mailer.send(accountMail(user.email, user.displayName, langOf(user), AUTH_EMAILS.verify(langOf(user)), link));
     } catch (err) {
       logger.error({ err }, 'verification email failed');
     }
@@ -149,7 +144,7 @@ export class AuthService {
    */
   async requestEmailChange(userId: string, newEmailRaw: string, password: string, meta: SessionMeta) {
     if (await hitLimit(this.redis, `email-change:${userId}`, 5, 3600)) throw tooManyRequests(3600);
-    const user = await this.prisma.user.findUniqueOrThrow({ where: { id: userId } });
+    const user = await this.prisma.user.findUniqueOrThrow({ where: { id: userId }, include: PREF_LANG });
     if (!(await verifyPassword(user.passwordHash, password))) throw new AppError(400, 'invalid_password', 'Your current password is not correct.');
     const newEmail = newEmailRaw.trim().toLowerCase();
     if (newEmail === user.email) throw new AppError(400, 'same_email', 'That is already your email address.');
@@ -163,46 +158,21 @@ export class AuthService {
       await this.audit.log({ actorId: userId, action: 'auth.email_change_requested', targetType: 'user', targetId: userId, ip: meta.ip }, tx);
     });
 
-    const inUse = await this.prisma.user.findUnique({ where: { email: newEmail }, select: { id: true } });
+    const inUse = await this.prisma.user.findUnique({ where: { email: newEmail }, select: { id: true, ...PREF_LANG } });
+    const lang = langOf(user);
     const sends: Promise<unknown>[] = [
-      this.mailer.send(
-        transactional({
-          to: user.email,
-          subject: 'Your Rivalry email is about to change',
-          name: user.displayName,
-          lines: [
-            `A change of your account email to ${maskEmail(newEmail)} was requested. It happens when the new address confirms it, within 24 hours.`,
-            "If this wasn't you, cancel it now — that also signs out every device — then reset your password.",
-          ],
-          action: { label: 'Cancel this change', url: `${env.APP_URL}/email-change/cancel?token=${cancelToken}` },
-        }),
-      ),
+      this.mailer.send(accountMail(user.email, user.displayName, lang, AUTH_EMAILS.changeRequested(lang, maskEmail(newEmail)), `${env.APP_URL}/email-change/cancel?token=${cancelToken}`)),
     ];
     if (inUse) {
       if (!(await hitLimit(this.redis, `email-in-use:${newEmail}`, 3, 3600))) {
         sends.push(
-          this.mailer.send(
-            transactional({
-              to: newEmail,
-              subject: 'This email already has a Rivalry account',
-              name: 'there',
-              lines: ['Someone asked to move a Rivalry account to this email address, but it already belongs to another account, so nothing was changed.', 'If you have two accounts, sign in to the one that uses this address.'],
-              action: { label: 'Sign in to Rivalry', url: `${env.APP_URL}/login` },
-            }),
-          ),
+          // Goes to another account's owner: their language, never the requester's.
+          this.mailer.send(accountMail(newEmail, null, langOf(inUse), AUTH_EMAILS.addressInUse(langOf(inUse)), `${env.APP_URL}/login`)),
         );
       }
     } else {
       sends.push(
-        this.mailer.send(
-          transactional({
-            to: newEmail,
-            subject: 'Confirm your new Rivalry email',
-            name: user.displayName,
-            lines: [`Confirm that this is the new email for your Rivalry account @${user.username}. The link is valid for 24 hours.`, "If you didn't ask for this, ignore this email."],
-            action: { label: 'Confirm new email', url: `${env.APP_URL}/email-change/confirm?token=${token}` },
-          }),
-        ),
+        this.mailer.send(accountMail(newEmail, user.displayName, lang, AUTH_EMAILS.confirmNewAddress(lang, user.username), `${env.APP_URL}/email-change/confirm?token=${token}`)),
       );
     }
     for (const r of await Promise.allSettled(sends)) if (r.status === 'rejected') logger.error({ err: r.reason }, 'email change mail failed');
@@ -211,7 +181,7 @@ export class AuthService {
 
   /** The new address confirms: switch the email, sign out everywhere, sign in here. */
   async confirmEmailChange(token: string, meta: SessionMeta): Promise<IssuedTokens> {
-    const row = await this.prisma.emailChange.findUnique({ where: { tokenHash: sha256(token) }, include: { user: true } });
+    const row = await this.prisma.emailChange.findUnique({ where: { tokenHash: sha256(token) }, include: { user: { include: PREF_LANG } } });
     if (!row || row.closedAt || row.expiresAt < new Date() || row.user.deletedAt) {
       throw new AppError(400, 'invalid_token', 'This link has expired, was cancelled or was already used. Request the change again from Settings.');
     }
@@ -235,14 +205,7 @@ export class AuthService {
       throw new AppError(409, 'email_unavailable', 'That email address is now used by another account, so your email was not changed.');
     }
     try {
-      await this.mailer.send(
-        transactional({
-          to: oldEmail,
-          subject: 'Your Rivalry email was changed',
-          name: row.user.displayName,
-          lines: [`Your account email is now ${maskEmail(row.newEmail)}, and every device was signed out.`, "If this wasn't you, reply to this email or contact support straight away."],
-        }),
-      );
+      await this.mailer.send(accountMail(oldEmail, row.user.displayName, langOf(row.user), AUTH_EMAILS.changed(langOf(row.user), maskEmail(row.newEmail))));
     } catch (err) {
       logger.error({ err }, 'email changed notice failed');
     }
@@ -300,7 +263,7 @@ export class AuthService {
             username: input.username,
             displayName: input.displayName,
             passwordHash,
-            preference: { create: { notifications: defaultNotificationSettings() } },
+            preference: { create: { notifications: defaultNotificationSettings(), language: meta.language ?? 'en' } },
             creditAccount: { create: { balance: 0 } },
             ...(free ? { subscription: { create: { planId: free.id, status: 'ACTIVE' } } } : {}),
           },
@@ -324,21 +287,10 @@ export class AuthService {
   /** Tells the owner of an address that someone tried to sign up with it. */
   private async sendAlreadyRegistered(userId: string) {
     if (await hitLimit(this.redis, `already-registered:${userId}`, 3, 3600)) return;
-    const user = await this.prisma.user.findUniqueOrThrow({ where: { id: userId } });
+    const user = await this.prisma.user.findUniqueOrThrow({ where: { id: userId }, include: PREF_LANG });
     try {
-      await this.mailer.send(
-        transactional({
-          to: user.email,
-          subject: 'You already have a Rivalry account',
-          name: user.displayName,
-          lines: [
-            `Someone, hopefully you, tried to create a new Rivalry account with this email. You already have one: @${user.username}.`,
-            'Sign in below. If you have forgotten your password, use "Forgot your password?" on the sign-in page.',
-            "If this wasn't you, you can ignore this email; nothing has changed on your account.",
-          ],
-          action: { label: 'Sign in to Rivalry', url: `${env.APP_URL}/login` },
-        }),
-      );
+      // The owner's language, never the requester's.
+      await this.mailer.send(accountMail(user.email, user.displayName, langOf(user), AUTH_EMAILS.alreadyRegistered(langOf(user), user.username), `${env.APP_URL}/login`));
     } catch (err) {
       logger.error({ err }, 'already-registered email failed');
     }
