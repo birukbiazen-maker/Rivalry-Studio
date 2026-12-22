@@ -2,6 +2,7 @@ import type { INestApplication } from '@nestjs/common';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { PrismaService } from '../src/common/prisma.service';
 import { RedisService } from '../src/common/redis.service';
+import { PostsService } from '../src/modules/community/posts.service';
 import { bootApp, fan, shutdown, type Agent } from './helpers';
 
 let app: INestApplication;
@@ -70,6 +71,45 @@ describe('feed ranking', () => {
     } finally {
       await prisma.post.deleteMany({ where: { authorId: { in: [crowd.id, friend.id] } } });
     }
+  });
+
+  it('keeps recent posts from people you follow in the feed when hundreds of fresher club posts compete', async () => {
+    const viewer = await fan(app, prisma); // Arsenal fan
+    const friend = await fan(app, prisma, { club: 'chelsea', rival: 'liverpool' });
+    // Four other Arsenal fans: their posts get the "fans of your club" boost, and with four
+    // authors the feed's "not the same author twice in a row" rule has no reason to reach down.
+    const crowd = await Promise.all(Array.from({ length: 4 }, () => fan(app, prisma)));
+    await viewer.a.post(`/api/users/${friend.username}/follow`).expect(201);
+    const hour = 3600000;
+    const recent = await prisma.post.create({ data: { authorId: friend.id, body: `Friend, yesterday ${Date.now()}`, createdAt: new Date(Date.now() - 40 * hour) } });
+    // 400 posts from the last hour, each scoring well above a 40-hour-old post even with the follow boost.
+    const t = Date.now() - hour;
+    await prisma.post.createMany({ data: Array.from({ length: 400 }, (_, i) => ({ authorId: crowd[i % 4]!.id, body: `Club crowd ${i}`, createdAt: new Date(t + i * 5000) })) });
+    await crowd[0]!.a.post('/api/posts', { body: `Club crowd ${Date.now()}`, language: 'en' }).expect(201); // refresh the shared candidates
+    try {
+      const { ids } = await allIds(viewer.a);
+      expect(ids.length).toBe(300);
+      expect(ids).toContain(recent.id); // within 48 h: always gets a place
+    } finally {
+      await prisma.post.deleteMany({ where: { authorId: { in: [...crowd.map((c) => c.id), friend.id] } } });
+    }
+  });
+
+  it('ages posts from people you follow more slowly than other posts', () => {
+    const posts = app.get(PostsService);
+    const now = Date.now();
+    type Row = Parameters<PostsService['score']>[0];
+    const row = (authorId: string, hoursAgo: number, club = 'other-club') =>
+      ({ id: authorId, authorId, createdAt: new Date(now - hoursAgo * 3600000), reactionCount: 0, commentCount: 0, shareCount: 0, communityId: null, community: null, project: null, fixture: null, author: { displayName: authorId, preference: { favoriteClubId: club } } }) as unknown as Row;
+    const viewer = { id: 'v', clubId: 'my-club', rivalIds: new Set<string>(), following: new Set(['friend']), communities: new Set<string>() };
+    const score = (r: Row) => posts.score(r, viewer, now).score;
+    // A day-old post from someone you follow beats a brand-new post from a stranger…
+    expect(score(row('friend', 20))).toBeGreaterThan(score(row('stranger', 0)));
+    // …and ranks with a ~6-hour-old post from a fan of your club, not below a fresh one.
+    expect(score(row('friend', 20))).toBeGreaterThan(score(row('club-fan', 8, 'my-club')));
+    expect(score(row('friend', 20))).toBeLessThan(score(row('club-fan', 4, 'my-club')));
+    // The reason shown stays "You follow …".
+    expect(posts.score(row('friend', 20), viewer, now).reason).toBe('You follow friend');
   });
 
   it('pages through one saved order: no repeats, even when new posts arrive mid-scroll', async () => {

@@ -52,6 +52,12 @@ const GLOBAL_CANDIDATES = 300;
 const PER_SOURCE = 60;
 /** A ranked feed is saved for paging: opening the feed ranks it, scrolling reads the saved order. */
 const SNAPSHOT_SIZE = 300;
+/** Posts from people a fan follows age more slowly (score halves in ~24 h instead of ~10 h)… */
+const FOLLOWED_DECAY_HOURS = 24;
+const DECAY_HOURS = 10;
+/** …and their latest ones, up to this many from the last 48 h, always make the ranked list. */
+const FOLLOWED_RESERVE = 30;
+const FOLLOWED_RESERVE_MS = 48 * 3600000;
 const SNAPSHOT_TTL_SEC = 600;
 const PAGE_SIZE = 15;
 type RankedTab = 'for_you' | 'trending';
@@ -352,11 +358,12 @@ export class PostsService {
       affinity += n;
       if (n >= 1.5 && (!reason || reason === 'Trending')) reason = r;
     };
+    const followed = !!v?.following.has(p.authorId);
     if (v) {
       const authorClub = p.author.preference?.favoriteClubId ?? null;
       const projectClubs = [p.project?.clubId, p.project?.rivalClubId].filter(Boolean) as string[];
       const fixtureClubs = [p.fixture?.homeClubId, p.fixture?.awayClubId].filter(Boolean) as string[];
-      if (v.following.has(p.authorId)) bump(2.5, `You follow ${p.author.displayName}`);
+      if (followed) bump(2.5, `You follow ${p.author.displayName}`);
       if (p.communityId && v.communities.has(p.communityId)) bump(1.6, `From ${p.community?.name}`);
       if (v.clubId && authorClub === v.clubId) bump(2, 'From fans of your club');
       if (v.clubId && projectClubs.includes(v.clubId)) bump(1.6, 'About your club');
@@ -364,7 +371,7 @@ export class PostsService {
       if (v.clubId && fixtureClubs.includes(v.clubId)) bump(1.2, 'Your matchday');
     }
     if (p.fixture && Math.abs(p.fixture.kickoffAt.getTime() - now) < 36 * 3600000) bump(1.2, 'Derby day');
-    const freshness = 1 / (1 + ageH / 10) ** 1.3;
+    const freshness = 1 / (1 + ageH / (followed ? FOLLOWED_DECAY_HOURS : DECAY_HOURS)) ** 1.3;
     return { score: (1 + engagement + affinity) * freshness, reason };
   }
 
@@ -526,17 +533,48 @@ export class PostsService {
             : this.score(p, v, now);
         return { p, ...s };
       })
-      .sort((a, b) => b.score - a.score)
-      .slice(0, SNAPSHOT_SIZE + 50);
+      .sort((a, b) => b.score - a.score);
+    const top = scored.slice(0, SNAPSHOT_SIZE + 50);
     // Diversity: avoid the same author twice in a row.
     const ordered: typeof scored = [];
-    const pool = [...scored];
+    const pool = [...top];
     while (pool.length && ordered.length < SNAPSHOT_SIZE) {
       const prev = ordered[ordered.length - 1];
       const idx = pool.findIndex((x) => !prev || x.p.authorId !== prev.p.authorId);
       ordered.push(pool.splice(idx < 0 ? 0 : idx, 1)[0]!);
     }
+    if (v && tab === 'for_you') this.keepFollowed(ordered, scored, v, now);
     return { key: randomBytes(6).toString('base64url'), ids: ordered.map((x) => x.p.id), reasons: ordered.map((x) => x.reason) };
+  }
+
+  /**
+   * A busy site can push even a recent post from someone the fan follows below the
+   * cut. Their latest ones (last 48 h, up to FOLLOWED_RESERVE) always get in: each
+   * missing one replaces the lowest-ranked post that isn't from someone they
+   * follow, at the place its own score puts it.
+   */
+  private keepFollowed<T extends { p: ScoreRow; score: number }>(ordered: T[], scored: T[], v: Viewer, now: number) {
+    const included = new Set(ordered.map((x) => x.p.id));
+    const missing = scored
+      .filter((x) => v.following.has(x.p.authorId) && now - x.p.createdAt.getTime() < FOLLOWED_RESERVE_MS)
+      .sort((a, b) => b.p.createdAt.getTime() - a.p.createdAt.getTime())
+      .slice(0, FOLLOWED_RESERVE)
+      .filter((x) => !included.has(x.p.id));
+    for (const m of missing) {
+      if (ordered.length >= SNAPSHOT_SIZE) {
+        let drop = -1;
+        for (let i = ordered.length - 1; i >= 0; i--) {
+          if (!v.following.has(ordered[i]!.p.authorId)) {
+            drop = i;
+            break;
+          }
+        }
+        if (drop < 0) return; // the whole list is already from people they follow
+        ordered.splice(drop, 1);
+      }
+      const at = ordered.findIndex((x) => x.score < m.score);
+      ordered.splice(at < 0 ? ordered.length : at, 0, m);
+    }
   }
 
   /** Where a signed-in fan's saved order lives; per fan, so one fan can't page through another's. */

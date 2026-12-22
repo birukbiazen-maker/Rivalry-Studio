@@ -62,6 +62,10 @@ Landing · Sign-up/Login (+ forgot/reset) · Onboarding · Home feed · Explore 
 
 Built email verification, notification emails (outbox) and a draft terms page; added Playwright and Docker jobs to CI. Fixed while doing so: the API image could not write its storage/music cache as the `node` user; the web image ran pnpm through corepack at container start (network download); the Prisma CLI was a dev dependency, so `migrate deploy` in the image would have fetched an unpinned version; development logs were pretty-printed even into files (now JSON when not a terminal); Docker Compose ignored most provider settings. The first CI runs then caught three more, all fixed: `next build` refused the job-level `NODE_ENV=development`; `minio/minio` is no longer on Docker Hub (replaced by moto plus an `ensure-bucket` script); and the API image's build and runtime stages detected different OpenSSL versions, so `prisma migrate deploy` tried to download an engine at runtime.
 
+## Followed posts keep their place (2026-12-22)
+
+On a busy feed, a post from someone you follow dropped below the ranked cut after about 15 hours, behind any brand-new post. Followed posts now age more slowly, and a fan's latest 30 from the last 48 hours always make the ranking. Also: OpenAI image errors now log OpenAI's reason and what to check (organisation verification, model name, key) instead of "The AI service is having a moment".
+
 ## Soak test (2026-12-22)
 
 300 different fans used the app for 30 minutes across three API processes (≈150 requests/s, 269,160 requests): no errors, no memory or Redis growth, steady response times (feed p95 31 ms). It found one real bug, now fixed: when a fan's 15-minute access token expired, public pages answered as if they were signed out until the next request, which made scrolling repeat posts; the API now asks the app to refresh first (`session_expired`). Details in docs/API_CAPACITY.md.
