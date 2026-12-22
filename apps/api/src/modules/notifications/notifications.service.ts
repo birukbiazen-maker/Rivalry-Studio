@@ -27,6 +27,11 @@ const PREF_KEY: Partial<Record<NotifyInput['type'], string>> = {
   match: 'matchReminders',
 };
 
+/** Account notices emailed to any verified address, regardless of the email opt-in. */
+const TRANSACTIONAL_EMAIL = new Set<NotifyInput['type']>(['billing', 'moderation']);
+/** Notices emailed only when the user turned on email notifications. Social activity stays in-app. */
+const OPT_IN_EMAIL = new Set<NotifyInput['type']>(['render', 'challenge']);
+
 @Injectable()
 export class NotificationsService {
   constructor(private readonly prisma: PrismaService) {}
@@ -34,15 +39,25 @@ export class NotificationsService {
   async create(input: NotifyInput, tx?: Tx) {
     if (input.actorId && input.actorId === input.userId) return null;
     const db = tx ?? this.prisma;
+    const recipient = await db.user.findUnique({ where: { id: input.userId }, select: { emailVerifiedAt: true, deletedAt: true, preference: { select: { notifications: true } } } });
+    if (!recipient || recipient.deletedAt) return null;
+    const settings = (recipient.preference?.notifications ?? {}) as Record<string, boolean>;
     const prefKey = PREF_KEY[input.type];
-    if (prefKey) {
-      const pref = await db.userPreference.findUnique({ where: { userId: input.userId }, select: { notifications: true } });
-      const settings = (pref?.notifications ?? {}) as Record<string, boolean>;
-      if (settings[prefKey] === false) return null;
-    }
+    if (prefKey && settings[prefKey] === false) return null;
+    // Written in the same transaction as the notification (an outbox); the worker sends it.
+    const email = !!recipient.emailVerifiedAt && (TRANSACTIONAL_EMAIL.has(input.type) || (OPT_IN_EMAIL.has(input.type) && settings.email === true));
     try {
       return await db.notification.create({
-        data: { userId: input.userId, type: input.type, title: input.title, body: input.body ?? '', href: input.href, actorId: input.actorId ?? null, dedupeKey: input.dedupeKey },
+        data: {
+          userId: input.userId,
+          type: input.type,
+          title: input.title,
+          body: input.body ?? '',
+          href: input.href,
+          actorId: input.actorId ?? null,
+          dedupeKey: input.dedupeKey,
+          emailStatus: email ? 'PENDING' : null,
+        },
       });
     } catch (err) {
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') return null;

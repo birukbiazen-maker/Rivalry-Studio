@@ -79,6 +79,21 @@ export class AuthController {
   }
 
   @Public()
+  @RateLimit({ key: 'auth-verify', limit: 20, windowSec: 900, by: 'ip' })
+  @HttpCode(200)
+  @Post('verify-email')
+  verifyEmail(@Body(zod(z.object({ token: z.string().min(20).max(100) }))) body: { token: string }) {
+    return this.auth.verifyEmail(body.token);
+  }
+
+  @RateLimit({ key: 'auth-verify-resend', limit: 3, windowSec: 3600 })
+  @HttpCode(200)
+  @Post('verify-email/resend')
+  resendVerification(@CurrentUser() user: AuthUser) {
+    return this.auth.sendVerification(user.id, { manual: true });
+  }
+
+  @Public()
   @HttpCode(200)
   @Post('logout')
   async logout(@Req() req: Request, @Res({ passthrough: true }) res: Response) {

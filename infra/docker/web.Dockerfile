@@ -17,7 +17,9 @@ RUN pnpm -F @rivalry/shared build && pnpm -F @rivalry/web build
 FROM base AS runtime
 WORKDIR /repo
 COPY --from=build /repo ./
+WORKDIR /repo/apps/web
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1
 USER node
 EXPOSE 3000
-CMD ["pnpm", "-F", "@rivalry/web", "start"]
+# Start Next directly: running pnpm here would make corepack download it at container start.
+CMD ["node", "node_modules/next/dist/bin/next", "start", "-p", "3000"]

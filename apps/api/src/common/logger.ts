@@ -8,5 +8,6 @@ export const logger = pino({
     paths: ['req.headers.authorization', 'req.headers.cookie', 'res.headers["set-cookie"]', '*.password', '*.passwordHash', '*.token'],
     censor: '[redacted]',
   },
-  transport: isProd || env.NODE_ENV === 'test' ? undefined : { target: 'pino-pretty', options: { singleLine: true, colorize: true } },
+  // Pretty output only for a developer's terminal; files and pipes get one JSON object per line.
+  transport: isProd || env.NODE_ENV === 'test' || !process.stdout.isTTY ? undefined : { target: 'pino-pretty', options: { singleLine: true, colorize: true } },
 });

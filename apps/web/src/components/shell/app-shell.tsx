@@ -12,6 +12,7 @@ import { Avatar } from '@/components/ui/primitives';
 import { ApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { useMe } from '@/lib/hooks';
+import { VerifyEmailBanner } from '@/components/verify-email';
 import { DISCLAIMER } from '@rivalry/shared';
 
 interface NavItem {
@@ -188,6 +189,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </Link>
         </div>
 
+        <VerifyEmailBanner me={user} />
         <main className="mx-auto w-full max-w-[1180px] px-4 pb-32 pt-4 sm:px-6 lg:px-8 lg:pb-16 lg:pt-2">{children}</main>
         <footer className="mx-auto hidden max-w-[1180px] px-8 pb-10 text-[11.5px] leading-relaxed text-ink-4 lg:block">{DISCLAIMER}</footer>
       </div>

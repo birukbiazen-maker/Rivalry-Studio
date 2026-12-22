@@ -25,7 +25,9 @@ COPY --from=build /repo/apps/api/dist ./dist
 COPY --from=build /repo/apps/api/prisma ./prisma
 COPY --from=build /repo/apps/api/prisma.config.ts ./prisma.config.ts
 COPY assets/fonts /assets/fonts
-ENV NODE_ENV=production FONTS_DIR=/assets/fonts API_PORT=4000
+# Local storage and the worker's music cache live here; the app runs as `node`.
+RUN mkdir -p /app/storage && chown node:node /app/storage
+ENV NODE_ENV=production FONTS_DIR=/assets/fonts STORAGE_LOCAL_DIR=/app/storage API_PORT=4000
 USER node
 EXPOSE 4000
 # `node dist/worker.js` for the media worker; run `npx prisma migrate deploy` as a release step.

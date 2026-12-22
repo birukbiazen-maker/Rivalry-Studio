@@ -68,6 +68,10 @@ export default function SignupPage() {
                 label={
                   <>
                     I’ll keep it to football banter — no hate, threats or harassment. I agree to the{' '}
+                    <Link href="/terms" target="_blank" className="font-semibold text-ink underline">
+                      terms
+                    </Link>
+                    ,{' '}
                     <Link href="/community-rules" target="_blank" className="font-semibold text-ink underline">
                       community rules
                     </Link>{' '}

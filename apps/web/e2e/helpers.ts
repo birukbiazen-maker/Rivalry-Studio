@@ -13,3 +13,25 @@ export async function signIn(page: Page, email: string, password = DEMO_PASSWORD
 export function uniq(prefix: string) {
   return `${prefix}${Date.now().toString(36)}${Math.floor(Math.random() * 1e4)}`;
 }
+
+/**
+ * Finds the newest link sent to `to` by the API's development mailer
+ * (MAIL_PROVIDER=log writes each message to the API log). Needs E2E_API_LOG
+ * to point at that log file; returns null when it isn't set.
+ */
+export async function lastMailLink(to: string, contains: string): Promise<string | null> {
+  const file = process.env.E2E_API_LOG;
+  if (!file) return null;
+  const { readFile } = await import('node:fs/promises');
+  for (let i = 0; i < 20; i++) {
+    const lines = (await readFile(file, 'utf8')).split('\n').reverse();
+    for (const line of lines) {
+      if (!line.includes('DEV MAIL') || !line.includes(to)) continue;
+      const text = (JSON.parse(line) as { text?: string }).text ?? '';
+      const url = text.split(/\s+/).find((w) => w.includes(contains));
+      if (url) return url;
+    }
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  throw new Error(`no email to ${to} containing ${contains} in ${file}`);
+}

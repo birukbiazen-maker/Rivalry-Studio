@@ -55,3 +55,109 @@ jobs:
         run: pnpm -F @rivalry/api test
       - name: Web production build
         run: pnpm -F @rivalry/web build
+
+  e2e:
+    name: e2e (Playwright on the full stack)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: rivalry
+          POSTGRES_PASSWORD: rivalry
+          POSTGRES_DB: rivalry
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U rivalry" --health-interval 5s --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:7
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      # CI-only throwaway values; development providers, no external services.
+      NODE_ENV: development
+      APP_URL: http://localhost:3000
+      DATABASE_URL: postgresql://rivalry:rivalry@localhost:5432/rivalry
+      REDIS_URL: redis://localhost:6379
+      JWT_ACCESS_SECRET: ci-only-access-secret-0123456789abcdef0123456789
+      JWT_REFRESH_SECRET: ci-only-refresh-secret-0123456789abcdef012345678
+      MEDIA_SIGNING_SECRET: ci-only-media-secret-0123456789abcdef0123456789a
+      RATE_LIMIT_MULTIPLIER: "50"
+      API_URL: http://localhost:4000
+      E2E_BASE_URL: http://localhost:3000
+      E2E_API_LOG: ${{ github.workspace }}/e2e-logs/api.log
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.28.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Media toolchain (FFmpeg with libass, espeak-ng, Ethiopic fonts)
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg espeak-ng fonts-noto-core
+      - run: pnpm install --frozen-lockfile
+      - name: Build shared contracts and API
+        run: pnpm -F @rivalry/shared build && pnpm -F @rivalry/api build
+      - name: Migrate and seed demo data
+        run: pnpm -F @rivalry/api db:migrate && pnpm -F @rivalry/api db:seed:demo
+      - name: Build web (production)
+        run: pnpm -F @rivalry/web build
+      - name: Install Chromium for Playwright
+        run: pnpm -F @rivalry/web exec playwright install --with-deps chromium
+      - name: Start API, worker and web
+        run: |
+          mkdir -p e2e-logs
+          (cd apps/api && nohup node dist/main.js > "$E2E_API_LOG" 2>&1 &)
+          (cd apps/api && nohup node dist/worker.js > ../../e2e-logs/worker.log 2>&1 &)
+          (cd apps/web && nohup node node_modules/next/dist/bin/next start -p 3000 > ../../e2e-logs/web.log 2>&1 &)
+          for i in $(seq 1 60); do
+            curl -sf http://localhost:4000/api/health/ready > /dev/null && curl -sf http://localhost:3000/ > /dev/null && exit 0
+            sleep 2
+          done
+          echo "stack did not become ready"; tail -50 e2e-logs/*.log; exit 1
+      - name: Playwright journeys
+        run: pnpm -F @rivalry/web test:e2e --trace off
+      - name: Upload logs and failure screenshots
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-artifacts
+          path: |
+            e2e-logs/
+            apps/web/test-results/
+          retention-days: 7
+
+  docker:
+    name: docker (build images, boot the compose stack)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build images
+        run: docker compose build api web
+      - name: Start data services
+        run: docker compose up -d --wait postgres redis minio
+      - name: Migrate and seed inside the API image
+        run: |
+          docker compose run --rm api node_modules/.bin/prisma migrate deploy
+          docker compose run --rm api node dist/seed/seed.js --demo
+      - name: Start API, worker and web
+        run: docker compose up -d api worker web
+      - name: Smoke test
+        run: |
+          for i in $(seq 1 60); do
+            curl -sf http://localhost:4000/api/health/ready && curl -sf -o /dev/null http://localhost:3000/ && break
+            sleep 2
+          done
+          curl -sf http://localhost:4000/api/health/ready
+          curl -sf -o /dev/null -w "web %{http_code}\n" http://localhost:3000/
+          curl -sf -w "\n" http://localhost:3000/api/health
+          docker compose exec -T worker sh -c 'ffmpeg -hide_banner -filters | grep -q subtitles && espeak-ng --version'
+          docker compose logs worker | grep -q "Rivalry worker ready"
+      - name: Service logs
+        if: always()
+        run: docker compose logs --no-color --tail 200

@@ -42,7 +42,7 @@ export async function clubId(prisma: PrismaService, slug: string) {
 }
 
 /** Registers and onboards a fan; returns their agent and id. */
-export async function fan(app: INestApplication, prisma: PrismaService, opts: { club?: string; rival?: string; language?: 'en' | 'am'; ageHours?: number } = {}) {
+export async function fan(app: INestApplication, prisma: PrismaService, opts: { club?: string; rival?: string; language?: 'en' | 'am'; ageHours?: number; verified?: boolean } = {}) {
   const n = `${Date.now().toString(36)}${counter++}`;
   const a = agent(app);
   const reg = await a.post('/api/auth/register', { email: `fan${n}@example.test`, username: `fan_${n}`, displayName: `Fan ${n}`, password: PASSWORD, acceptTerms: true });
@@ -57,6 +57,7 @@ export async function fan(app: INestApplication, prisma: PrismaService, opts: { 
     contentPreferences: ['memes'],
   });
   if (on.status !== 201) throw new Error(`onboarding failed: ${on.status} ${JSON.stringify(on.body)}`);
+  if (opts.verified !== false) await prisma.user.update({ where: { id }, data: { emailVerifiedAt: new Date() } });
   if (opts.ageHours) await prisma.user.update({ where: { id }, data: { createdAt: new Date(Date.now() - opts.ageHours * 3600000) } });
   return { a, id, username: `fan_${n}` };
 }

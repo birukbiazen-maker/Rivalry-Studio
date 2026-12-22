@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { COUNTRIES, HUMOR_STYLE_META, HUMOR_STYLES, type HumorStyle, INTENSITY_META, type MeDto, type MediaRef } from '@rivalry/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Camera, Download, LogOut, ShieldAlert } from 'lucide-react';
@@ -8,6 +9,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { ClubCrest, ClubPicker } from '@/components/club';
 import { Button } from '@/components/ui/button';
 import { Field, Input, Segmented, Select, Switch, Textarea } from '@/components/ui/form';
+import { ResendVerificationButton } from '@/components/verify-email';
 import { Dialog } from '@/components/ui/overlay';
 import { Avatar, Card, Skeleton } from '@/components/ui/primitives';
 import { errorMessage, useToast } from '@/components/ui/toast';
@@ -208,6 +210,24 @@ export default function SettingsPage() {
             <Switch key={n.key} label={n.label} description={n.description} checked={notifications[n.key] !== false} onCheckedChange={(v) => prefs.mutate({ notifications: { [n.key]: v } })} />
           ))}
         </div>
+        <div className="mt-4 rounded-2xl bg-paper p-4 ring-1 ring-line">
+          <Switch
+            label="Also email me"
+            description="Video renders and battle results, sent to your email. Receipts and account notices are always emailed once your address is confirmed."
+            checked={notifications.email === true}
+            disabled={!u.emailVerified}
+            onCheckedChange={(v) => prefs.mutate({ notifications: { email: v } })}
+          />
+          <p className="mt-2 text-[13px] text-ink-3">
+            {u.emailVerified ? (
+              <>Emails go to <span className="font-semibold text-ink-2">{u.email}</span> (confirmed).</>
+            ) : (
+              <>
+                Confirm <span className="font-semibold text-ink-2">{u.email}</span> to turn this on. <ResendVerificationButton />
+              </>
+            )}
+          </p>
+        </div>
       </Section>
 
       <Section id="privacy" title="Privacy & data">
@@ -219,6 +239,12 @@ export default function SettingsPage() {
             Export my data
           </Button>
         </div>
+        <p className="border-t border-line pt-4 text-[13px] text-ink-3">
+          Read the{' '}
+          <Link href="/terms" className="font-semibold text-ink underline">terms</Link>,{' '}
+          <Link href="/privacy" className="font-semibold text-ink underline">privacy notice</Link> and{' '}
+          <Link href="/community-rules" className="font-semibold text-ink underline">community rules</Link>.
+        </p>
       </Section>
 
       <Section id="security" title="Security">

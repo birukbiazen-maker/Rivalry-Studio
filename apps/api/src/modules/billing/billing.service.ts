@@ -66,6 +66,8 @@ export class BillingService {
       );
     }
     const user = await this.prisma.user.findUniqueOrThrow({ where: { id: userId } });
+    // Receipts and payment disputes go to this address, so it must be confirmed first.
+    if (!user.emailVerifiedAt) throw new AppError(403, 'email_unverified', 'Confirm your email address before buying. Check your inbox or send a new link from Settings.');
     let amountCents: number;
     let description: string;
     let productCode: string;

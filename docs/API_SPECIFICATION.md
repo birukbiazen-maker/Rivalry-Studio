@@ -2,7 +2,7 @@
 
 Base path `/api`. JSON over HTTPS. Auth via `rv_at` access cookie (15 min JWT) with `rv_rt` refresh cookie (30 days, path `/api/auth`, rotated); a `Bearer` header is also accepted. All mutating requests must send `X-Requested-With: rivalry` (except signed webhooks). Generation endpoints accept `Idempotency-Key` (8–80 chars `[A-Za-z0-9_-]`).
 
-Errors: `{ "statusCode": 4xx|5xx, "code": "snake_case", "message": "user-safe text", "details"?: … }`. Notable codes: `validation_failed`, `unauthorized`, `forbidden`, `not_found`, `already_exists`, `email_taken`, `username_taken`, `insufficient_credits` (402), `plan_limit` (402), `project_limit` (402), `quota_exceeded` (429), `rate_limited` (429 + `Retry-After`), `moderation_blocked` (422), `window_closed` (409), `already_voted`, `already_entered`, `payments_unavailable` (503), `invalid_signature`.
+Errors: `{ "statusCode": 4xx|5xx, "code": "snake_case", "message": "user-safe text", "details"?: … }`. Notable codes: `validation_failed`, `unauthorized`, `forbidden`, `not_found`, `already_exists`, `email_taken`, `username_taken`, `insufficient_credits` (402), `plan_limit` (402), `project_limit` (402), `quota_exceeded` (429), `rate_limited` (429 + `Retry-After`), `moderation_blocked` (422), `window_closed` (409), `already_voted`, `already_entered`, `payments_unavailable` (503), `email_unverified` (403), `already_verified`, `invalid_token`, `invalid_signature`.
 
 Request/response shapes are the Zod schemas and DTOs in `packages/shared/src/schemas.ts` and `dto.ts`.
 
@@ -15,13 +15,15 @@ Request/response shapes are the Zod schemas and DTOs in `packages/shared/src/sch
 | POST | `/logout`, `/logout-all` | |
 | POST | `/password` | Change password; signs out other sessions |
 | POST | `/forgot` | Always 200; emails a 30-minute single-use link |
+| POST | `/verify-email` | Public. `{ token }` → confirms the address (single use, 48 h); sign-up sends the first link |
+| POST | `/verify-email/resend` | Signed in; 3 per hour; `already_verified` if confirmed |
 | POST | `/reset` | `{ token, password }` |
 
 ## Users
 | GET | `/me` | `MeDto` (grants monthly credits lazily) |
 |---|---|---|
 | POST | `/me/onboarding` | `onboardingSchema` |
-| PATCH | `/me/profile`, `/me/preferences` | |
+| PATCH | `/me/profile`, `/me/preferences` | turning on `notifications.email` needs a verified email (403 `email_unverified`) |
 | GET | `/me/export` | JSON data export |
 | DELETE | `/me` | `{ password, confirm: "DELETE" }` |
 | GET | `/users/search?q=`, `/users/:username`, `/users/:username/followers`, `/users/:username/following`, `/users/:username/posts` | public |
@@ -59,7 +61,7 @@ Request/response shapes are the Zod schemas and DTOs in `packages/shared/src/sch
 `GET /`, `GET /unread-count`, `POST /read` `{ ids: string[] | "all" }`.
 
 ## Billing — `/billing`
-`GET /plans` (public) · `GET /overview` · `POST /checkout` `checkoutSchema` → `{ checkoutUrl }` · `POST /confirm?ref=` (server-to-server verification on return) · `POST /cancel` · `POST /webhooks/chapa|stripe` (signature-verified, deduplicated, re-verified with the provider, idempotent fulfilment).
+`GET /plans` (public) · `GET /overview` · `POST /checkout` `checkoutSchema` → `{ checkoutUrl }` (403 `email_unverified` until the email is confirmed) · `POST /confirm?ref=` (server-to-server verification on return) · `POST /cancel` · `POST /webhooks/chapa|stripe` (signature-verified, deduplicated, re-verified with the provider, idempotent fulfilment).
 
 ## Admin — `/admin` (MODERATOR+; some ADMIN-only)
 `GET /stats`, `GET /reports?status=`, `POST /reports/:id/resolve` `{ action: dismiss|remove_content|suspend_user }`, `GET /users`, `PATCH /users/:id` (admin), `POST /credits` (admin), `GET /pricing`, `PATCH /plans/:code`, `PATCH /costs/:action`, `GET /jobs`, `GET /payments`, `POST /payments/:id/refund`, `GET /audit`.

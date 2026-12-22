@@ -51,6 +51,7 @@ async function main() {
   await q.maintenance.upsertJobScheduler('football-sync', { every: 10 * 60_000 }, { name: 'football-sync' });
   await q.maintenance.upsertJobScheduler('challenge-tick', { every: 60_000 }, { name: 'challenge-tick' });
   await q.maintenance.upsertJobScheduler('reap-stale-jobs', { every: 5 * 60_000 }, { name: 'reap-stale-jobs' });
+  await q.maintenance.upsertJobScheduler('send-emails', { every: 60_000 }, { name: 'send-emails' });
   await q.maintenance.add('football-sync', {}, { jobId: `football-sync-boot-${Date.now()}` });
   logger.info({ renderConcurrency: env.RENDER_CONCURRENCY }, 'Rivalry worker ready');
 

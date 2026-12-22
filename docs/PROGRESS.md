@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: 2026-12-21_
+_Last updated: 2026-12-22_
 
 ## Status legend
 **Implemented & tested** — built and covered by automated tests that ran and passed. **Implemented, not integration-tested** — real adapter written against the vendor's documented API but never called live (no credentials here). **Development stand-in** — offline substitute used without credentials, flagged in the UI and refused in production. **Pending** — not built.
@@ -11,7 +11,7 @@ _Last updated: 2026-12-21_
 |---|---|---|
 | Registration, login, refresh rotation, logout(-all), CSRF, rate limits | Implemented & tested | argon2id; reuse detection; revoked sessions rejected immediately |
 | Password reset | Implemented & tested | Single-use hashed tokens; email via Resend adapter (**not integration-tested**) or dev log mailer |
-| Email verification | Pending | Needs the production mail provider |
+| Email verification | Implemented & tested | Single-use hashed 48 h links sent at sign-up, resend (3/h), `/verify-email` page and in-app banner; buying and email notifications require a verified address. Delivery via Resend **not integration-tested** |
 | Onboarding, profile, preferences, privacy, data export, account deletion | Implemented & tested | |
 | Football provider abstraction, sync, cache, attribution, context facts | Implemented & tested | with sample provider |
 | API-Football / football-data.org adapters | Implemented, not integration-tested | need API keys; provider IDs in seed should be re-verified |
@@ -30,7 +30,10 @@ _Last updated: 2026-12-21_
 | Reports, auto-hide, moderation queue, suspension | Implemented & tested | |
 | Model-based moderation (Claude) | Implemented, not integration-tested | rules layer always on and tested |
 | Battles, predictions, voting, finalisation, points, badges, leaderboards | Implemented & tested | |
-| Notifications (in-app) | Implemented & tested | email/push notifications pending |
+| Notifications (in-app) | Implemented & tested | |
+| Notification emails | Implemented & tested | Transactional outbox on `notifications`, drained by the worker every minute with up to 5 attempts. Receipts and moderation notices go to every verified address; renders and battle results only when the user opts in; social activity stays in-app. Delivery via Resend **not integration-tested** |
+| Push notifications | Pending | needs a web-push service and VAPID keys |
+| Terms of service | Draft | `/terms`, linked from sign-up, landing and Settings; needs counsel review like the privacy notice |
 | Plans, credits ledger, quotas, packs, admin pricing, refunds (ledger side) | Implemented & tested | |
 | Chapa checkout/webhook/verify/refund | Implemented, partly tested | our webhook + verification logic tested with stubbed HTTP; **never run against Chapa** |
 | Stripe checkout/webhook/refund | Implemented, partly tested | signature verification tested; **never run against Stripe**; merchant-country eligibility applies |
@@ -38,13 +41,17 @@ _Last updated: 2026-12-21_
 | S3-compatible storage | Implemented & tested against moto | not yet against AWS/R2/MinIO |
 | Admin dashboard | Implemented, E2E-tested (moderation) | |
 | Observability: logs, metrics, OTel, Sentry seam | Implemented; OTel/Sentry not integration-tested | |
-| Docker images & compose | Implemented, **not built** | no Docker daemon in this environment |
-| CI pipeline | Implemented | GitHub Actions: typecheck, unit + integration tests on Postgres/Redis service containers, web build. E2E not yet in CI |
+| Docker images & compose | Implemented; built in CI | no Docker daemon here. The API image build was rehearsed locally (install, `pnpm deploy`, migrate, seed, API and worker boot); CI builds both images and boots the compose stack |
+| CI pipeline | Implemented | GitHub Actions: `test` (typecheck, unit + integration tests on Postgres/Redis, web build), `e2e` (Playwright against API, worker and a production web build) and `docker` (image builds + compose smoke test) |
 
 ## Screens (20 required)
 Landing · Sign-up/Login (+ forgot/reset) · Onboarding · Home feed · Explore · Communities · Community detail · Battles · Battle detail · Profile · Rivalry Studio · Meme editor · Video wizard · Video editor · Render progress · My creations · Plan & credits · Notifications · Settings · Admin — **all implemented and wired to the API**, plus public post page, community rules, privacy, 404 and error pages.
 
-## Audit log (this milestone)
+## Changes on 2026-12-22
+
+Built email verification, notification emails (outbox) and a draft terms page; added Playwright and Docker jobs to CI. Fixed while doing so: the API image could not write its storage/music cache as the `node` user; the web image ran pnpm through corepack at container start (network download); the Prisma CLI was a dev dependency, so `migrate deploy` in the image would have fetched an unpinned version; development logs were pretty-printed even into files (now JSON when not a terminal); Docker Compose ignored most provider settings.
+
+## Audit log (2026-12-21 milestone)
 
 **Design quality gate** — reviewed every screen at 1440×900 and 390×844. Fixed: landing hero overflow on desktop and mobile (grid `min-w-0`), headline highlight spanning wrapped lines, live-preview badge covering meme text, responsive utility conflicts leaking desktop buttons onto phones (added `tailwind-merge` to `cn()`), animatic preview collapsing to zero height, cramped fixture cards in the right rail (short codes + icon sample marker), ragged creations grid (uniform thumbnails), half-empty community page (About + rules rail), crushed editor titles on mobile, meme watermark overflow and collision with the headline template, small video captions.
 

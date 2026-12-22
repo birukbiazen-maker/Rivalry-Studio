@@ -12,10 +12,10 @@ _Assessment date: 2026-12-21 · Scope: full platform (API, worker, web, data, in
 | B2 | Amharic quality | No native-speaker review of comedy output | Product | Build a ≥100-prompt evaluation set graded by Amharic editors; tune prompts; re-check moderation on real output |
 | B3 | Football data | Real providers never called; sample data refused in production | External (credentials) | Configure API-Football (covers Ethiopian PL) and verify league/team IDs in the seed; confirm sync and table accuracy |
 | B4 | Payments | Chapa and Stripe never run against live/test accounts | External (merchant accounts) | Run Chapa test-mode checkout → webhook → verify → fulfil; confirm the webhook signature header format against current Chapa docs; confirm Stripe merchant eligibility before enabling |
-| B5 | Email | Resend adapter untested; production requires a mail provider | External | Configure domain + key; verify password-reset delivery |
+| B5 | Email | Resend adapter untested; production requires a mail provider | External | Configure domain + key; verify verification, password-reset and notification email delivery |
 | B6 | Storage | Only tested on local disk and the moto S3 emulator | External | Verify on the production bucket (R2/S3), including presigned playback of MP4 with Range requests |
-| B7 | Containers/CI | Docker images and compose never built; CI runs typecheck, tests and the web build but not E2E or image builds | Ops | Add Docker builds and Playwright to CI |
-| B8 | Legal | Privacy notice and community rules are product drafts | Legal | Counsel review per launch market; add terms of service |
+| B7 | Containers/CI | CI now builds both images, boots the compose stack and runs Playwright — confirm the first green run of the `e2e` and `docker` jobs | Ops | Keep them required checks |
+| B8 | Legal | Privacy notice, community rules and terms of service are product drafts | Legal | Counsel review per launch market (operating entity, governing law, minimum age, refunds) |
 
 ## High priority (fix early in beta)
 
@@ -25,7 +25,7 @@ _Assessment date: 2026-12-21 · Scope: full platform (API, worker, web, data, in
 | H2 | Images | Procedural illustrator lacks variety | Configure OpenAI Images; adapter ready with guardrailed prompts |
 | H3 | Moderation | Model classifier not live; rules cover clear cases only | Enable `AI_MODERATION_PROVIDER=anthropic`; staff the moderation queue |
 | H4 | CSP | `'unsafe-inline'` scripts required by the current Next.js setup | Move to nonce-based CSP |
-| H5 | Email verification | Not implemented | Add after B5 |
+| H5 | Email verification | Implemented and tested with the log mailer | Verify delivery once B5 is configured |
 | H6 | Render capacity | No load test; render concurrency is static | Load-test a 60 s 1080p render; size worker CPU; add queue-depth autoscaling and alerting |
 | H7 | Observability | OTel and Sentry seams never pointed at real backends | Configure exporters; add alerts on job failure rate, webhook errors, queue depth, AI cost/day |
 
@@ -33,7 +33,7 @@ _Assessment date: 2026-12-21 · Scope: full platform (API, worker, web, data, in
 
 - Feed ranking computes scores over 400 recent candidates per request — add a precomputed score table at scale.
 - Registration reveals whether an email exists (rate limited) — consider an email-first flow.
-- Push/email notifications for battle results and renders.
+- Push notifications (email notifications are implemented).
 - Accessibility audit with a screen reader (keyboard, focus and labels have been designed in, not audited).
 - Backups and point-in-time recovery for PostgreSQL; lifecycle rules for media storage.
 

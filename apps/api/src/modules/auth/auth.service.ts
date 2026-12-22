@@ -3,6 +3,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { env } from '../../config/env';
 import { logger } from '../../common/logger';
 import { Mailer } from '../mail/mailer';
+import { transactional } from '../mail/templates';
 import type { LoginInput, RegisterInput } from '@rivalry/shared';
 import { AuditService } from '../../common/audit.service';
 import { AppError, conflict, tooManyRequests, unauthorized } from '../../common/errors';
@@ -49,12 +50,15 @@ export class AuthService {
     });
     const link = `${env.APP_URL}/reset-password?token=${token}`;
     try {
-      await this.mailer.send({
-        to: user.email,
-        subject: 'Reset your Rivalry password',
-        text: `Hi ${user.displayName},\n\nReset your password here (valid for 30 minutes): ${link}\n\nIf you didn't ask for this, ignore this email.`,
-        html: `<p>Hi ${user.displayName.replace(/[<>&]/g, '')},</p><p><a href="${link}">Reset your Rivalry password</a> — valid for 30 minutes.</p><p>If you didn't ask for this, ignore this email.</p>`,
-      });
+      await this.mailer.send(
+        transactional({
+          to: user.email,
+          subject: 'Reset your Rivalry password',
+          name: user.displayName,
+          lines: ['Use the link below to choose a new password. It is valid for 30 minutes.', "If you didn't ask for this, you can ignore this email."],
+          action: { label: 'Reset your password', url: link },
+        }),
+      );
     } catch (err) {
       logger.error({ err }, 'password reset email failed');
     }
@@ -73,6 +77,48 @@ export class AuthService {
       await tx.user.update({ where: { id: reset.userId }, data: { passwordHash: await hashPassword(newPassword) } });
       await tx.session.updateMany({ where: { userId: reset.userId, revokedAt: null }, data: { revokedAt: new Date() } });
       await this.audit.log({ actorId: reset.userId, action: 'auth.password_reset', targetType: 'user', targetId: reset.userId, ip: meta.ip }, tx);
+    });
+    return { ok: true };
+  }
+
+  /** Emails a single-use verification link (valid 48 hours). Best effort: failures are logged. */
+  async sendVerification(userId: string, opts: { manual?: boolean } = {}) {
+    const user = await this.prisma.user.findUniqueOrThrow({ where: { id: userId } });
+    if (user.emailVerifiedAt) throw new AppError(400, 'already_verified', 'Your email is already verified.');
+    if (opts.manual && (await hitLimit(this.redis, `verify-resend:${userId}`, 3, 3600))) throw tooManyRequests(3600);
+    const token = randomBytes(32).toString('base64url');
+    await this.prisma.emailVerification.create({
+      data: { userId, tokenHash: createHash('sha256').update(token).digest('hex'), expiresAt: new Date(Date.now() + 48 * 3600_000) },
+    });
+    const link = `${env.APP_URL}/verify-email?token=${token}`;
+    try {
+      await this.mailer.send(
+        transactional({
+          to: user.email,
+          subject: 'Confirm your email for Rivalry',
+          name: user.displayName,
+          lines: ['Confirm this is your email address so we can send you receipts, password resets and the notifications you choose.', 'The link is valid for 48 hours.'],
+          action: { label: 'Confirm my email', url: link },
+        }),
+      );
+    } catch (err) {
+      logger.error({ err }, 'verification email failed');
+    }
+    return { ok: true };
+  }
+
+  async verifyEmail(token: string) {
+    const tokenHash = createHash('sha256').update(token).digest('hex');
+    const row = await this.prisma.emailVerification.findUnique({ where: { tokenHash }, include: { user: true } });
+    if (!row || row.usedAt || row.expiresAt < new Date() || row.user.deletedAt) {
+      throw new AppError(400, 'invalid_token', 'This confirmation link has expired or was already used. Send a new one from your account.');
+    }
+    await this.prisma.$transaction(async (tx) => {
+      const claimed = await tx.emailVerification.updateMany({ where: { id: row.id, usedAt: null }, data: { usedAt: new Date() } });
+      if (claimed.count !== 1) throw new AppError(400, 'invalid_token', 'This confirmation link was already used.');
+      // An address only counts as verified if it is still the account's address.
+      await tx.user.updateMany({ where: { id: row.userId, email: row.user.email, emailVerifiedAt: null }, data: { emailVerifiedAt: new Date() } });
+      await this.audit.log({ actorId: row.userId, action: 'auth.email_verified', targetType: 'user', targetId: row.userId }, tx);
     });
     return { ok: true };
   }
@@ -100,6 +146,7 @@ export class AuthService {
         await this.audit.log({ actorId: u.id, action: 'auth.register', targetType: 'user', targetId: u.id, ip: meta.ip }, tx);
         return u;
       });
+      await this.sendVerification(user.id).catch((err) => logger.error({ err }, 'could not queue verification email'));
       return this.issue(user.id, user.role, meta);
     } catch (err) {
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {

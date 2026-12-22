@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { MeDto, OnboardingInput, ProfileDto, UpdatePreferencesInput, UpdateProfileInput, UserSummaryDto } from '@rivalry/shared';
 import { AuditService } from '../../common/audit.service';
-import { badRequest, conflict, notFound } from '../../common/errors';
+import { AppError, badRequest, conflict, notFound } from '../../common/errors';
 import { PrismaService } from '../../common/prisma.service';
 import type { Language } from '../../generated/prisma/client';
 import { verifyPassword } from '../auth/password';
@@ -110,6 +110,10 @@ export class UsersService {
 
   async updatePreferences(userId: string, input: UpdatePreferencesInput) {
     const current = await this.prisma.userPreference.findUnique({ where: { userId } });
+    if (input.notifications?.email === true) {
+      const u = await this.prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { emailVerifiedAt: true } });
+      if (!u.emailVerifiedAt) throw new AppError(403, 'email_unverified', 'Confirm your email address before turning on email notifications.');
+    }
     await this.assertClubs(input.favoriteClubId ?? current?.favoriteClubId ?? undefined, input.rivalClubIds);
     if (input.favoriteClubId && !input.rivalClubIds) {
       const rivals = await this.prisma.userRivalClub.findMany({ where: { userId } });

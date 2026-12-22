@@ -12,12 +12,14 @@ import { ErrorState } from '@/components/ui/states';
 import { errorMessage, useToast } from '@/components/ui/toast';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/cn';
-import { useRefreshMe } from '@/lib/hooks';
+import { useMe, useRefreshMe } from '@/lib/hooks';
+import { ResendVerificationButton } from '@/components/verify-email';
 
 type Product = { kind: 'plan'; plan: PlanDto } | { kind: 'credit_pack'; pack: BillingOverviewDto['packs'][number] };
 
 function Checkout({ product, providers, onOpenChange }: { product: Product | null; providers: BillingOverviewDto['providers']; onOpenChange: (o: boolean) => void }) {
   const toast = useToast();
+  const verified = useMe().data?.emailVerified ?? true;
   const m = useMutation({
     mutationFn: (provider: 'chapa' | 'stripe') =>
       api<{ checkoutUrl: string }>('/billing/checkout', {
@@ -34,10 +36,19 @@ function Checkout({ product, providers, onOpenChange }: { product: Product | nul
   const usd = product.kind === 'plan' ? product.plan.priceUsdCents : product.pack.priceUsdCents;
   const name = product.kind === 'plan' ? `${product.plan.name} — 1 month` : `${product.pack.name} — ${product.pack.credits} credits`;
   const none = !providers.chapa && !providers.stripe;
+  const blocked = !none && !verified;
   return (
     <Dialog open onOpenChange={onOpenChange} title={name} description="Choose how to pay. You’ll finish on the provider’s secure page.">
       <div className="space-y-3 pb-5">
-        <button type="button" disabled={!providers.chapa || m.isPending} onClick={() => m.mutate('chapa')} className="flex w-full items-center gap-4 rounded-2xl bg-chalk p-4 text-left ring-1 ring-line transition hover:ring-ink disabled:cursor-not-allowed disabled:opacity-50">
+        {blocked && (
+          <p className="flex gap-2 rounded-2xl bg-gold-50 p-3 text-[13px] text-ink-2">
+            <Info className="mt-0.5 size-4 shrink-0 text-gold" />
+            <span>
+              Confirm your email first — receipts go there. Check your inbox for our link. <ResendVerificationButton />
+            </span>
+          </p>
+        )}
+        <button type="button" disabled={!providers.chapa || blocked || m.isPending} onClick={() => m.mutate('chapa')} className="flex w-full items-center gap-4 rounded-2xl bg-chalk p-4 text-left ring-1 ring-line transition hover:ring-ink disabled:cursor-not-allowed disabled:opacity-50">
           <span className="grid size-11 place-items-center rounded-xl bg-pitch text-chalk">
             <Smartphone className="size-5" />
           </span>
@@ -47,7 +58,7 @@ function Checkout({ product, providers, onOpenChange }: { product: Product | nul
           </span>
           {!providers.chapa && <Badge>Not enabled</Badge>}
         </button>
-        <button type="button" disabled={!providers.stripe || m.isPending} onClick={() => m.mutate('stripe')} className="flex w-full items-center gap-4 rounded-2xl bg-chalk p-4 text-left ring-1 ring-line transition hover:ring-ink disabled:cursor-not-allowed disabled:opacity-50">
+        <button type="button" disabled={!providers.stripe || blocked || m.isPending} onClick={() => m.mutate('stripe')} className="flex w-full items-center gap-4 rounded-2xl bg-chalk p-4 text-left ring-1 ring-line transition hover:ring-ink disabled:cursor-not-allowed disabled:opacity-50">
           <span className="grid size-11 place-items-center rounded-xl bg-sky text-white">
             <CreditCard className="size-5" />
           </span>

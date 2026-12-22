@@ -6,6 +6,7 @@ import { ChallengesService } from '../challenges/challenges.service';
 import { FootballService } from '../football/football.service';
 import { JobsService } from '../jobs/jobs.service';
 import { getQueues, type MaintenanceJobName } from '../jobs/queues';
+import { EmailOutboxService } from '../notifications/email-outbox.service';
 
 const STALE_MS = 20 * 60 * 1000;
 
@@ -17,6 +18,7 @@ export class MaintenanceProcessor {
     private readonly challenges: ChallengesService,
     private readonly credits: CreditsService,
     private readonly jobs: JobsService,
+    private readonly emails: EmailOutboxService,
   ) {}
 
   async process(name: MaintenanceJobName) {
@@ -27,6 +29,8 @@ export class MaintenanceProcessor {
         return this.challenges.tick();
       case 'reap-stale-jobs':
         return this.reap();
+      case 'send-emails':
+        return this.emails.drain();
     }
   }
 

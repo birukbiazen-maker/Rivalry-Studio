@@ -345,6 +345,7 @@ export default function Landing() {
             <a href="#faq" className="hover:text-ink">FAQ</a>
             <Link href="/community-rules" className="hover:text-ink">Community rules</Link>
             <Link href="/privacy" className="hover:text-ink">Privacy</Link>
+            <Link href="/terms" className="hover:text-ink">Terms</Link>
           </nav>
         </div>
       </footer>
