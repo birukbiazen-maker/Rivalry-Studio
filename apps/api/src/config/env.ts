@@ -24,6 +24,9 @@ const optional = z
   .optional()
   .transform((v) => (v && v.trim() ? v.trim() : undefined));
 
+/** Optional non-negative number; blank means unset. */
+const optionalPrice = optional.pipe(z.union([z.undefined(), z.string().regex(/^\d+(\.\d+)?$/, 'must be a number').transform(Number)]));
+
 const schema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -48,16 +51,32 @@ const schema = z
     S3_SECRET_ACCESS_KEY: optional,
     S3_FORCE_PATH_STYLE: bool,
 
-    AI_TEXT_PROVIDER: z.enum(['anthropic', 'dev']).default('dev'),
+    /**
+     * anthropic: Claude. openai: OpenAI Chat Completions. openai-compatible: any
+     * server speaking that API (NVIDIA NIM / build.nvidia.com, vLLM, Together…).
+     * dev: offline templates, development only.
+     */
+    AI_TEXT_PROVIDER: z.enum(['anthropic', 'openai', 'openai-compatible', 'dev']).default('dev'),
     ANTHROPIC_API_KEY: optional,
-    AI_TEXT_MODEL: z.string().default('claude-opus-5-5'),
+    /** Defaults to claude-opus-5-5 for anthropic; required for openai and openai-compatible. */
+    AI_TEXT_MODEL: optional,
+    /** Base URL ending in /v1 for openai-compatible (optional override for openai). */
+    AI_TEXT_BASE_URL: optional.pipe(z.url().optional()),
+    /** API key for openai-compatible endpoints (openai uses OPENAI_API_KEY). Optional for keyless self-hosted servers. */
+    AI_TEXT_API_KEY: optional,
+    /** How to ask for JSON: json_schema (enforced schema), json_object (any JSON) or prompt (instructions only). */
+    AI_TEXT_JSON_MODE: z.enum(['json_schema', 'json_object', 'prompt']).default('json_schema'),
+    /** USD per million tokens, for cost accounting with openai / openai-compatible models. */
+    AI_TEXT_PRICE_INPUT_PER_MTOK: optionalPrice,
+    AI_TEXT_PRICE_OUTPUT_PER_MTOK: optionalPrice,
     AI_IMAGE_PROVIDER: z.enum(['openai', 'dev']).default('dev'),
     OPENAI_API_KEY: optional,
     OPENAI_IMAGE_MODEL: z.string().default('gpt-image-1'),
     AI_SPEECH_PROVIDER: z.enum(['azure', 'espeak']).default('espeak'),
     AZURE_SPEECH_KEY: optional,
     AZURE_SPEECH_REGION: optional,
-    AI_MODERATION_PROVIDER: z.enum(['rules', 'anthropic']).default('rules'),
+    /** model: add a classifier using the configured text provider on top of the rules. (`anthropic` is a legacy alias.) */
+    AI_MODERATION_PROVIDER: z.enum(['rules', 'model', 'anthropic']).default('rules'),
 
     FOOTBALL_PROVIDER: z.enum(['api-football', 'football-data', 'sample']).default('sample'),
     API_FOOTBALL_KEY: optional,
@@ -92,7 +111,10 @@ const schema = z
       if (cond) ctx.addIssue({ code: 'custom', path: [key], message: msg });
     };
     req(env.AI_TEXT_PROVIDER === 'anthropic' && !env.ANTHROPIC_API_KEY, 'ANTHROPIC_API_KEY', 'required when AI_TEXT_PROVIDER=anthropic');
-    req(env.AI_MODERATION_PROVIDER === 'anthropic' && !env.ANTHROPIC_API_KEY, 'ANTHROPIC_API_KEY', 'required when AI_MODERATION_PROVIDER=anthropic');
+    req(env.AI_TEXT_PROVIDER === 'openai' && !env.OPENAI_API_KEY, 'OPENAI_API_KEY', 'required when AI_TEXT_PROVIDER=openai');
+    req((env.AI_TEXT_PROVIDER === 'openai' || env.AI_TEXT_PROVIDER === 'openai-compatible') && !env.AI_TEXT_MODEL, 'AI_TEXT_MODEL', `required when AI_TEXT_PROVIDER=${env.AI_TEXT_PROVIDER} (the model id your endpoint serves)`);
+    req(env.AI_TEXT_PROVIDER === 'openai-compatible' && !env.AI_TEXT_BASE_URL, 'AI_TEXT_BASE_URL', 'required when AI_TEXT_PROVIDER=openai-compatible, e.g. https://integrate.api.nvidia.com/v1');
+    req(env.AI_MODERATION_PROVIDER !== 'rules' && env.AI_TEXT_PROVIDER === 'anthropic' && !env.ANTHROPIC_API_KEY, 'ANTHROPIC_API_KEY', 'required for model moderation with AI_TEXT_PROVIDER=anthropic');
     req(env.AI_IMAGE_PROVIDER === 'openai' && !env.OPENAI_API_KEY, 'OPENAI_API_KEY', 'required when AI_IMAGE_PROVIDER=openai');
     req(env.AI_SPEECH_PROVIDER === 'azure' && !(env.AZURE_SPEECH_KEY && env.AZURE_SPEECH_REGION), 'AZURE_SPEECH_KEY', 'AZURE_SPEECH_KEY and AZURE_SPEECH_REGION required when AI_SPEECH_PROVIDER=azure');
     req(env.FOOTBALL_PROVIDER === 'api-football' && !env.API_FOOTBALL_KEY, 'API_FOOTBALL_KEY', 'required when FOOTBALL_PROVIDER=api-football');
@@ -114,6 +136,8 @@ const schema = z
   });
 
 export type Env = z.infer<typeof schema>;
+/** Exported for tests of the validation rules. */
+export const envSchema = schema;
 
 function load(): Env {
   const parsed = schema.safeParse(process.env);

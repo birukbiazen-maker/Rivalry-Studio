@@ -25,11 +25,14 @@ All configuration is environment-based and validated at boot (`apps/api/src/conf
 
 | Variable | Values | Production requirement |
 |---|---|---|
-| `AI_TEXT_PROVIDER` | `anthropic` \| `dev` | `anthropic` (+ `ANTHROPIC_API_KEY`); `dev` is refused |
-| `AI_TEXT_MODEL` | default `claude-opus-5-5` | any Claude model id |
+| `AI_TEXT_PROVIDER` | `anthropic` \| `openai` \| `openai-compatible` \| `dev` | any real provider; `dev` is refused |
+| `AI_TEXT_MODEL` | blank = `claude-opus-5-5` for anthropic | required for `openai` / `openai-compatible` (the id your endpoint serves) |
+| `AI_TEXT_BASE_URL`, `AI_TEXT_API_KEY` | URL ending in `/v1`; key | required for `openai-compatible` (key optional for keyless self-hosted servers). `openai` uses `OPENAI_API_KEY` |
+| `AI_TEXT_JSON_MODE` | `json_schema` \| `json_object` \| `prompt` | match what the endpoint supports; replies are always validated |
+| `AI_TEXT_PRICE_INPUT_PER_MTOK`, `AI_TEXT_PRICE_OUTPUT_PER_MTOK` | USD per million tokens | set for `openai` / `openai-compatible` so AI spend is tracked |
 | `AI_IMAGE_PROVIDER` | `openai` \| `dev` | `openai` recommended (+ `OPENAI_API_KEY`) |
 | `AI_SPEECH_PROVIDER` | `azure` \| `espeak` | `azure` recommended (+ `AZURE_SPEECH_KEY`, `AZURE_SPEECH_REGION`) for natural am-ET voices |
-| `AI_MODERATION_PROVIDER` | `rules` \| `anthropic` | `anthropic` recommended (layers a model classifier over the rules) |
+| `AI_MODERATION_PROVIDER` | `rules` \| `model` | `model` recommended (layers a classifier over the rules, using the text provider; `anthropic` is accepted as a legacy alias) |
 | `FOOTBALL_PROVIDER` | `api-football` \| `football-data` \| `sample` | real provider + key; `sample` is refused |
 | `STORAGE_DRIVER` | `local` \| `s3` | `s3` (+ bucket/credentials); `local` is refused |
 | `S3_PUBLIC_ENDPOINT` | URL | set when the API reaches storage on an internal hostname |
@@ -65,7 +68,9 @@ Turn on one provider at a time so a failure points at one adapter. API logs are 
 | Provider | Set in `.env` | How to check it works |
 |---|---|---|
 | Claude (text) | `AI_TEXT_PROVIDER=anthropic`, `ANTHROPIC_API_KEY` | Studio → generate ideas in Amharic and English. Results should differ from the fixed dev templates, and the job should not fail with a schema error. |
-| Claude (moderation) | `AI_MODERATION_PROVIDER=anthropic` (same key) | Publish posts and comments. There should be no `moderation classifier unavailable` warning in the API log (that warning means it fell back to rules only). |
+| OpenAI (text) | `AI_TEXT_PROVIDER=openai`, `OPENAI_API_KEY`, `AI_TEXT_MODEL`, prices | As for Claude. If the model rejects `json_schema`, try `AI_TEXT_JSON_MODE=json_object`. |
+| NVIDIA / OpenAI-compatible (text) | `AI_TEXT_PROVIDER=openai-compatible`, `AI_TEXT_BASE_URL=https://integrate.api.nvidia.com/v1`, `AI_TEXT_API_KEY=nvapi-…`, `AI_TEXT_MODEL=<catalog id>`, `AI_TEXT_JSON_MODE` | As for Claude, in **both languages** — check the Amharic is in Ethiopic script and reads naturally (many open models are weak in Amharic). Look for `structured output invalid` warnings in the API log: occasional repairs are fine, frequent ones mean the model or JSON mode is a poor fit. |
+| Model moderation | `AI_MODERATION_PROVIDER=model` (uses the text provider) | Publish posts and comments. There should be no `moderation classifier unavailable` warning in the API log (that warning means it fell back to rules only). |
 | OpenAI (images) | `AI_IMAGE_PROVIDER=openai`, `OPENAI_API_KEY` | Meme editor → generate a background; Video → render. Images should be photographic rather than the procedural SVG style. |
 | Azure Speech | `AI_SPEECH_PROVIDER=azure`, `AZURE_SPEECH_KEY`, `AZURE_SPEECH_REGION` | Render a video with voice-over in Amharic (am-ET) and English; listen to the result. |
 | API-Football | `FOOTBALL_PROVIDER=api-football`, `API_FOOTBALL_KEY`, `FOOTBALL_SEASON` | Sign in as an admin and `POST /api/football/sync` (or use Admin). Check fixtures and tables on Home, and that the source label reads "API-Football". **Verify the league IDs** in `apps/api/src/seed/reference.ts` (Ethiopian Premier League is set to `363`, Premier League to `39`) and the season value against your API-Football dashboard; Ethiopian club names must match the seeded clubs for fixtures to attach. |

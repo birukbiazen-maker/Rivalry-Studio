@@ -8,7 +8,7 @@ _Assessment date: 2026-12-21 · Scope: full platform (API, worker, web, data, in
 
 | # | Area | Issue | Type | Action |
 |---|---|---|---|---|
-| B1 | AI text | Claude adapter never called live; production refuses the dev provider | External (credentials) | Set `AI_TEXT_PROVIDER=anthropic` + key; run a live smoke test of ideas and storyboards in both languages |
+| B1 | AI text | No text provider has been called live (Claude, OpenAI or an OpenAI-compatible endpoint such as NVIDIA); production refuses the dev provider | External (credentials) | Configure one provider (`AI_TEXT_PROVIDER` = `anthropic`, `openai` or `openai-compatible`) and smoke-test ideas and storyboards in both languages; compare Amharic quality across candidate models before choosing |
 | B2 | Amharic quality | No native-speaker review of comedy output | Product | Build a ≥100-prompt evaluation set graded by Amharic editors; tune prompts; re-check moderation on real output |
 | B3 | Football data | Real providers never called; sample data refused in production | External (credentials) | Configure API-Football (covers Ethiopian PL) and verify league/team IDs in the seed; confirm sync and table accuracy |
 | B4 | Payments | Chapa and Stripe never run against live/test accounts | External (merchant accounts) | Run Chapa test-mode checkout → webhook → verify → fulfil; confirm the webhook signature header format against current Chapa docs; confirm Stripe merchant eligibility before enabling |
@@ -23,7 +23,7 @@ _Assessment date: 2026-12-21 · Scope: full platform (API, worker, web, data, in
 |---|---|---|---|
 | H1 | Voices | espeak-ng voices are robotic | Configure Azure Speech (`am-ET` neural voices); adapter ready |
 | H2 | Images | Procedural illustrator lacks variety | Configure OpenAI Images; adapter ready with guardrailed prompts |
-| H3 | Moderation | Model classifier not live; rules cover clear cases only | Enable `AI_MODERATION_PROVIDER=anthropic`; staff the moderation queue |
+| H3 | Moderation | Model classifier not live; rules cover clear cases only | Enable `AI_MODERATION_PROVIDER=model` (uses whichever text provider is configured); check it on Amharic slurs and threats; staff the moderation queue |
 | ~~H4~~ | CSP | **Done 2026-12-22:** per-request nonce with `'strict-dynamic'` (`apps/web/src/proxy.ts`); no inline-script allowance; injected HTML and un-nonced scripts are refused (Playwright, dev and production builds). Styles keep `'unsafe-inline'` for React style attributes. Pages now render per request | Keep the CSP tests in CI |
 | H5 | Email verification | Implemented and tested with the log mailer | Verify delivery once B5 is configured |
 | ~~H6~~ | Render capacity | **Done 2026-12-22:** benchmarked (docs/RENDER_CAPACITY.md): about 55 CPU-s and 0.75 GB per 60 s 1080p render; concurrency = vCPUs/2; scale on `queue_oldest_waiting_seconds` | Re-run `render-bench` on the production machine type and wire the autoscaler to the queue-age metric |

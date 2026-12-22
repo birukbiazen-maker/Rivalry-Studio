@@ -19,7 +19,7 @@ const PRICING: Record<string, { input: number; output: number }> = {
  * Status: implemented; requires ANTHROPIC_API_KEY — not exercised in CI.
  */
 export class AnthropicTextProvider implements TextProvider {
-  readonly info = { name: 'anthropic', model: env.AI_TEXT_MODEL, isDevelopment: false };
+  readonly info = { name: 'anthropic', model: env.AI_TEXT_MODEL ?? 'claude-opus-5-5', isDevelopment: false };
   private readonly client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY, maxRetries: 2 });
   private readonly gate = new Semaphore(8);
 

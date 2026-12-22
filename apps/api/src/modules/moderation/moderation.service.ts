@@ -40,7 +40,7 @@ export class ModerationService {
       metrics.inc('moderation_decisions_total', { action: 'block', layer: 'rules', surface: opts.surface });
       return { action: 'block', categories: hits.map((h) => h.category), reason: block.reason, layer: 'rules' };
     }
-    if (env.AI_MODERATION_PROVIDER === 'anthropic') {
+    if (env.AI_MODERATION_PROVIDER !== 'rules') {
       try {
         const res = await this.text.generate({
           task: 'moderation',

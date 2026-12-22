@@ -18,6 +18,7 @@ _Last updated: 2026-12-22_
 | Sample football data | Development stand-in | badged "Sample data"; refused in production |
 | Rivalry Studio ideas (EN/AM), validation, grounding, quotas, idempotency | Implemented & tested | with the dev text provider |
 | Claude text provider (`claude-opus-5-5`, structured outputs, refusal fallbacks) | Implemented, not integration-tested | needs `ANTHROPIC_API_KEY` |
+| OpenAI / OpenAI-compatible text provider (OpenAI, NVIDIA NIM, vLLM…) | Implemented, tested against a stubbed server | JSON modes, Zod validation with one repair turn, retries, refusals, cost; Studio ideas and model moderation end to end. **Never run against OpenAI or NVIDIA** |
 | Dev comedy engine | Development stand-in | bilingual templates; Amharic awaiting native review |
 | Meme editor, compositor, server export, uploads, AI illustration jobs | Implemented & tested | |
 | OpenAI Images adapter | Implemented, not integration-tested | |
