@@ -9,7 +9,7 @@ export const metadata: Metadata = {
   title: { default: 'Rivalry — Your football rivalry. Your creativity. Your entertainment.', template: '%s · Rivalry' },
   description: 'Create AI football memes, banter and short videos in Amharic and English. Battle rival fans, climb the leaderboards, share everywhere.',
   applicationName: 'Rivalry',
-  icons: { icon: '/icon.svg' },
+  icons: { icon: '/icon.svg', apple: '/icon-192.png' },
 };
 
 export const viewport: Viewport = {

@@ -7,6 +7,7 @@ import { FootballService } from '../football/football.service';
 import { JobsService } from '../jobs/jobs.service';
 import { getQueues, type MaintenanceJobName } from '../jobs/queues';
 import { EmailOutboxService } from '../notifications/email-outbox.service';
+import { PushService } from '../notifications/push.service';
 
 const STALE_MS = 20 * 60 * 1000;
 
@@ -19,6 +20,7 @@ export class MaintenanceProcessor {
     private readonly credits: CreditsService,
     private readonly jobs: JobsService,
     private readonly emails: EmailOutboxService,
+    private readonly push: PushService,
   ) {}
 
   async process(name: MaintenanceJobName) {
@@ -31,6 +33,8 @@ export class MaintenanceProcessor {
         return this.reap();
       case 'send-emails':
         return this.emails.drain();
+      case 'send-push':
+        return this.push.drain();
     }
   }
 

@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import type { NotificationDto, Paginated } from '@rivalry/shared';
 import { logger } from '../../common/logger';
 import { PrismaService, type Tx } from '../../common/prisma.service';
+import { PushService } from './push.service';
 import { Prisma } from '../../generated/prisma/client';
 import { userSummary, userSummaryInclude } from '../users/user.mapper';
 import type { MediaService } from '../media/media.service';
@@ -31,6 +32,8 @@ const PREF_KEY: Partial<Record<NotifyInput['type'], string>> = {
 const TRANSACTIONAL_EMAIL = new Set<NotifyInput['type']>(['billing', 'moderation']);
 /** Notices emailed only when the user turned on email notifications. Social activity stays in-app. */
 const OPT_IN_EMAIL = new Set<NotifyInput['type']>(['render', 'challenge']);
+/** Pushed to the user's subscribed devices (reactions stay in-app: too noisy). */
+const PUSH_TYPES = new Set<NotifyInput['type']>(['render', 'challenge', 'badge', 'comment', 'follow', 'billing', 'moderation', 'match']);
 
 @Injectable()
 export class NotificationsService {
@@ -39,7 +42,10 @@ export class NotificationsService {
   async create(input: NotifyInput, tx?: Tx) {
     if (input.actorId && input.actorId === input.userId) return null;
     const db = tx ?? this.prisma;
-    const recipient = await db.user.findUnique({ where: { id: input.userId }, select: { emailVerifiedAt: true, deletedAt: true, preference: { select: { notifications: true } } } });
+    const recipient = await db.user.findUnique({
+      where: { id: input.userId },
+      select: { emailVerifiedAt: true, deletedAt: true, preference: { select: { notifications: true } }, _count: { select: { pushSubscriptions: true } } },
+    });
     if (!recipient || recipient.deletedAt) return null;
     const settings = (recipient.preference?.notifications ?? {}) as Record<string, boolean>;
     const prefKey = PREF_KEY[input.type];
@@ -57,6 +63,7 @@ export class NotificationsService {
           actorId: input.actorId ?? null,
           dedupeKey: input.dedupeKey,
           emailStatus: email ? 'PENDING' : null,
+          pushStatus: PUSH_TYPES.has(input.type) && recipient._count.pushSubscriptions > 0 && PushService.enabled() ? 'PENDING' : null,
         },
       });
     } catch (err) {

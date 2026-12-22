@@ -65,6 +65,9 @@ Request/response shapes are the Zod schemas and DTOs in `packages/shared/src/sch
 ## Notifications — `/notifications`
 `GET /`, `GET /unread-count`, `POST /read` `{ ids: string[] | "all" }`.
 
+## Push — `/push`
+`GET /config` (public) → `{ enabled, publicKey }` (VAPID public key; push is off unless the server has keys) · `POST /subscriptions` `{ endpoint, keys: { p256dh, auth } }` (signed in; endpoints must be HTTPS on a browser push service — FCM, Mozilla, Apple, Microsoft — else 400 `invalid_endpoint`; a device moves to whichever account subscribes it last; 503 `push_unavailable` when off) · `DELETE /subscriptions` `{ endpoint }` (removes your own device). Pushes are sent by the worker from the notification outbox: render, battle/badge, comment, follow, billing, moderation and match notices, subject to the per-type settings; reactions stay in-app.
+
 ## Billing — `/billing`
 `GET /plans` (public) · `GET /overview` · `POST /checkout` `checkoutSchema` → `{ checkoutUrl }` (403 `email_unverified` until the email is confirmed) · `POST /confirm?ref=` (server-to-server verification on return) · `POST /cancel` · `POST /webhooks/chapa|stripe` (signature-verified, deduplicated, re-verified with the provider, idempotent fulfilment).
 

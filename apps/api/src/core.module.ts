@@ -11,6 +11,7 @@ import { JobsService } from './modules/jobs/jobs.service';
 import { MediaService } from './modules/media/media.service';
 import { ModerationService } from './modules/moderation/moderation.service';
 import { NotificationsService } from './modules/notifications/notifications.service';
+import { PushService } from './modules/notifications/push.service';
 import { PostsService } from './modules/community/posts.service';
 import { ChallengesService } from './modules/challenges/challenges.service';
 import { StudioService } from './modules/studio/studio.service';
@@ -23,6 +24,7 @@ const shared = [
   MediaService,
   ModerationService,
   NotificationsService,
+  PushService,
   GamificationService,
   PlansService,
   CreditsService,

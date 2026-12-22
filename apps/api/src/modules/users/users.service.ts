@@ -282,6 +282,7 @@ export class UsersService {
       await tx.userRivalClub.deleteMany({ where: { userId } });
       // Pending email changes hold an address; verification and reset tokens are useless now.
       await tx.emailChange.deleteMany({ where: { userId } });
+      await tx.pushSubscription.deleteMany({ where: { userId } });
       await tx.emailVerification.deleteMany({ where: { userId } });
       await tx.passwordReset.deleteMany({ where: { userId } });
       await tx.mediaAsset.updateMany({ where: { ownerId: userId }, data: { deletedAt: now } });

@@ -34,7 +34,7 @@ _Last updated: 2026-12-22_
 | Battles, predictions, voting, finalisation, points, badges, leaderboards | Implemented & tested | |
 | Notifications (in-app) | Implemented & tested | |
 | Notification emails | Implemented & tested | Transactional outbox on `notifications`, drained by the worker every minute with up to 5 attempts. Receipts and moderation notices go to every verified address; renders and battle results only when the user opts in; social activity stays in-app. Delivery via Resend **not integration-tested** |
-| Push notifications | Pending | needs a web-push service and VAPID keys |
+| Push notifications | Implemented & tested | Web Push (VAPID, no vendor account): service worker, per-device opt-in in Settings, push outbox drained by the worker every 10 s, subscriptions limited to real push services (SSRF guard), dead ones pruned. Tested: real encrypted/signed delivery to a local push endpoint (decrypted in tests), the full Settings → follow → worker → push-service chain in Chromium, and the service worker displaying a pushed notification. **Not tested through Google/Mozilla/Apple push services** (needs a real device) |
 | Terms of service | Draft | `/terms`, linked from sign-up, landing and Settings; needs counsel review like the privacy notice |
 | Plans, credits ledger, quotas, packs, admin pricing, refunds (ledger side) | Implemented & tested | |
 | Chapa checkout/webhook/verify/refund | Implemented, partly tested | our webhook + verification logic tested with stubbed HTTP; **never run against Chapa** |
@@ -59,6 +59,10 @@ Landing · Sign-up/Login (+ forgot/reset) · Onboarding · Home feed · Explore 
 ## Changes on 2026-12-22
 
 Built email verification, notification emails (outbox) and a draft terms page; added Playwright and Docker jobs to CI. Fixed while doing so: the API image could not write its storage/music cache as the `node` user; the web image ran pnpm through corepack at container start (network download); the Prisma CLI was a dev dependency, so `migrate deploy` in the image would have fetched an unpinned version; development logs were pretty-printed even into files (now JSON when not a terminal); Docker Compose ignored most provider settings. The first CI runs then caught three more, all fixed: `next build` refused the job-level `NODE_ENV=development`; `minio/minio` is no longer on Docker Hub (replaced by moto plus an `ensure-bucket` script); and the API image's build and runtime stages detected different OpenSSL versions, so `prisma migrate deploy` tried to download an engine at runtime.
+
+## Push notifications (2026-12-22)
+
+Web Push for renders, battles, comments, follows, receipts and moderation notices. Found and fixed while building it: the strict CSP (`'strict-dynamic'`) would have blocked the service worker — browsers ignore `'self'` for workers under it — so the CSP now has an explicit `worker-src 'self'`; and subscription endpoints are client-supplied URLs the worker POSTs to, so they are restricted to the real browser push services; and the app had no web app manifest, which iPhones require (installed to the Home Screen as a standalone app) before they allow push — added, with 192/512 px icons.
 
 ## Amharic evaluation kit (2026-12-22)
 

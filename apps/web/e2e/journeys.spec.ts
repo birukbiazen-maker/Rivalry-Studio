@@ -83,7 +83,8 @@ test.describe('core journeys', () => {
 
   test('video: wizard → storyboard → editor → render → watch', async ({ page }) => {
     test.setTimeout(240_000);
-    await signIn(page, 'dawit@rivalry.local');
+    // A fresh fan, so the journey never depends on credits earlier runs spent.
+    await freshFan(page, { club: 'arsenal', rival: 'tottenham-hotspur', language: 'en' });
     await page.goto('/studio/video/new');
     await page.getByLabel('Your idea').fill('Arsenal fans sip buna calmly while Spurs fans draw up a ridiculous derby plan');
     await page.getByRole('button', { name: 'Continue' }).click();

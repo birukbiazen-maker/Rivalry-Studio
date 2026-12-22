@@ -92,6 +92,11 @@ const schema = z
     RESEND_API_KEY: optional,
     MAIL_FROM: z.string().default('Rivalry <no-reply@rivalry.local>'),
     METRICS_TOKEN: optional,
+    /** Web Push (VAPID) key pair; push is off unless both are set. Generate with `pnpm -F @rivalry/api push:keys`. */
+    WEB_PUSH_PUBLIC_KEY: optional,
+    WEB_PUSH_PRIVATE_KEY: optional,
+    /** Contact for push services: mailto:you@example.com or an https URL. */
+    WEB_PUSH_SUBJECT: optional,
     /** The worker serves its own metrics (job, render and AI counters) on this port. */
     WORKER_METRICS_PORT: z.coerce.number().int().min(0).max(65535).default(9464),
 
@@ -120,6 +125,8 @@ const schema = z
     req(env.FOOTBALL_PROVIDER === 'api-football' && !env.API_FOOTBALL_KEY, 'API_FOOTBALL_KEY', 'required when FOOTBALL_PROVIDER=api-football');
     req(env.FOOTBALL_PROVIDER === 'football-data' && !env.FOOTBALL_DATA_KEY, 'FOOTBALL_DATA_KEY', 'required when FOOTBALL_PROVIDER=football-data');
     req(env.STORAGE_DRIVER === 's3' && !env.S3_BUCKET, 'S3_BUCKET', 'required when STORAGE_DRIVER=s3');
+    req(!!env.WEB_PUSH_PUBLIC_KEY !== !!env.WEB_PUSH_PRIVATE_KEY, 'WEB_PUSH_PRIVATE_KEY', 'set both WEB_PUSH_PUBLIC_KEY and WEB_PUSH_PRIVATE_KEY, or neither');
+    req(!!env.WEB_PUSH_PUBLIC_KEY && !/^(mailto:|https:\/\/)/.test(env.WEB_PUSH_SUBJECT ?? ''), 'WEB_PUSH_SUBJECT', 'required with Web Push keys: mailto:you@example.com or an https:// URL');
     req(env.MAIL_PROVIDER === 'resend' && !env.RESEND_API_KEY, 'RESEND_API_KEY', 'required when MAIL_PROVIDER=resend');
     req(!!env.CHAPA_SECRET_KEY && !env.CHAPA_WEBHOOK_SECRET, 'CHAPA_WEBHOOK_SECRET', 'required when Chapa is enabled');
     req(!!env.STRIPE_SECRET_KEY && !env.STRIPE_WEBHOOK_SECRET, 'STRIPE_WEBHOOK_SECRET', 'required when Stripe is enabled');

@@ -23,6 +23,8 @@ export function proxy(request: NextRequest) {
     "media-src 'self' blob: https:",
     "font-src 'self'",
     "connect-src 'self'",
+    // 'strict-dynamic' makes browsers ignore 'self' for scripts, so allow our own service worker explicitly.
+    "worker-src 'self'",
     "object-src 'none'",
     "frame-ancestors 'none'",
     "base-uri 'self'",
@@ -43,7 +45,7 @@ export const config = {
   matcher: [
     {
       // Pages only: the API, static assets and fonts don't render HTML.
-      source: '/((?!api|_next/static|_next/image|fonts|icon.svg|favicon.ico).*)',
+      source: '/((?!api|_next/static|_next/image|fonts|icon.svg|icon-192.png|icon-512.png|manifest.webmanifest|sw.js|favicon.ico).*)',
       missing: [
         { type: 'header', key: 'next-router-prefetch' },
         { type: 'header', key: 'purpose', value: 'prefetch' },

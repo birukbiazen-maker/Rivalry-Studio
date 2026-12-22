@@ -10,6 +10,8 @@ import { ClubCrest, ClubPicker } from '@/components/club';
 import { Button } from '@/components/ui/button';
 import { Field, Input, Segmented, Select, Switch, Textarea } from '@/components/ui/form';
 import { EmailSettings } from '@/components/email-change';
+import { PushSettings } from '@/components/push-settings';
+import { disablePush } from '@/lib/push';
 import { ResendVerificationButton } from '@/components/verify-email';
 import { Dialog } from '@/components/ui/overlay';
 import { Avatar, Card, Skeleton } from '@/components/ui/primitives';
@@ -87,7 +89,17 @@ export default function SettingsPage() {
     onError: onErr,
   });
   const logoutAll = useMutation({ mutationFn: () => api('/auth/logout-all', { method: 'POST' }), onSuccess: () => router.replace('/login'), onError: onErr });
-  const logout = useMutation({ mutationFn: () => api('/auth/logout', { method: 'POST', noRefresh: true }), onSuccess: () => { qc.clear(); router.replace('/'); } });
+  const logout = useMutation({
+    mutationFn: async () => {
+      // Stop pushes to this device for the account that is signing out.
+      await disablePush().catch(() => undefined);
+      return api('/auth/logout', { method: 'POST', noRefresh: true });
+    },
+    onSuccess: () => {
+      qc.clear();
+      router.replace('/');
+    },
+  });
   const remove = useMutation({
     mutationFn: () => api('/me', { method: 'DELETE', body: del }),
     onSuccess: () => {
@@ -211,6 +223,7 @@ export default function SettingsPage() {
             <Switch key={n.key} label={n.label} description={n.description} checked={notifications[n.key] !== false} onCheckedChange={(v) => prefs.mutate({ notifications: { [n.key]: v } })} />
           ))}
         </div>
+        <PushSettings />
         <div className="mt-4 rounded-2xl bg-paper p-4 ring-1 ring-line">
           <Switch
             label="Also email me"

@@ -52,6 +52,7 @@ model User {
   passwordResets PasswordReset[]
   emailVerifications EmailVerification[]
   emailChanges  EmailChange[]
+  pushSubscriptions PushSubscription[]
   posts         Post[]
   comments      Comment[]
   reactions     Reaction[]
@@ -181,6 +182,24 @@ model EmailChange {
 
   @@index([userId, createdAt])
   @@map("email_changes")
+}
+
+/// A browser's Web Push subscription (one per device/browser profile).
+model PushSubscription {
+  id            String    @id @default(cuid())
+  userId        String
+  endpoint      String    @unique
+  p256dh        String
+  auth          String
+  userAgent     String?
+  failures      Int       @default(0)
+  lastSuccessAt DateTime?
+  createdAt     DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("push_subscriptions")
 }
 
 /* ===================================================== football context */
@@ -1004,6 +1023,10 @@ model Notification {
   emailStatus   String?
   emailAttempts Int       @default(0)
   emailedAt     DateTime?
+  /// Push outbox: null = no push; PENDING → SENDING → SENT | FAILED (worker drains it).
+  pushStatus    String?
+  pushAttempts  Int       @default(0)
+  pushedAt      DateTime?
   createdAt DateTime  @default(now())
 
   user  User  @relation("NotificationRecipient", fields: [userId], references: [id], onDelete: Cascade)
@@ -1011,6 +1034,7 @@ model Notification {
 
   @@index([userId, createdAt])
   @@index([emailStatus, createdAt])
+  @@index([pushStatus, createdAt])
   @@map("notifications")
 }
 

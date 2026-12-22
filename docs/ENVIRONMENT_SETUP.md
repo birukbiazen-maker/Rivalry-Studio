@@ -40,6 +40,7 @@ All configuration is environment-based and validated at boot (`apps/api/src/conf
 | `CHAPA_SECRET_KEY` / `CHAPA_WEBHOOK_SECRET` | | enables Birr payments |
 | `STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET` | | enables USD card payments (merchant eligibility applies) |
 | `METRICS_TOKEN` | | required in production; protects `/api/metrics` and the worker's `/metrics` |
+| `WEB_PUSH_PUBLIC_KEY`, `WEB_PUSH_PRIVATE_KEY`, `WEB_PUSH_SUBJECT` | key pair from `pnpm -F @rivalry/api push:keys`; `mailto:` or `https:` contact | optional; push is off unless both keys are set. Keep the private key secret and stable (changing it invalidates every device's subscription) |
 | `WORKER_METRICS_PORT` | default `9464`; `0` disables | the worker's metrics port; scrape it alongside the API (`infra/monitoring/prometheus.yml`) |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | | enables OpenTelemetry traces |
 | `SENTRY_DSN` | | enables error forwarding |
@@ -70,6 +71,7 @@ Turn on one provider at a time so a failure points at one adapter. API logs are 
 | Claude (text) | `AI_TEXT_PROVIDER=anthropic`, `ANTHROPIC_API_KEY` | Studio → generate ideas in Amharic and English. Results should differ from the fixed dev templates, and the job should not fail with a schema error. |
 | OpenAI (text) | `AI_TEXT_PROVIDER=openai`, `OPENAI_API_KEY`, `AI_TEXT_MODEL`, prices | As for Claude. If the model rejects `json_schema`, try `AI_TEXT_JSON_MODE=json_object`. |
 | NVIDIA / OpenAI-compatible (text) | `AI_TEXT_PROVIDER=openai-compatible`, `AI_TEXT_BASE_URL=https://integrate.api.nvidia.com/v1`, `AI_TEXT_API_KEY=nvapi-…`, `AI_TEXT_MODEL=<catalog id>`, `AI_TEXT_JSON_MODE` | As for Claude, in **both languages** — check the Amharic is in Ethiopic script and reads naturally (many open models are weak in Amharic). Look for `structured output invalid` warnings in the API log: occasional repairs are fine, frequent ones mean the model or JSON mode is a poor fit. |
+| Web Push | `WEB_PUSH_*` (generate locally; no vendor account) | Settings → Notifications → "Push notifications on this device", allow notifications, then have another account follow you: a notification should appear within ~10 s (the worker's push cycle). Try Chrome on Android and desktop; on iPhone, add the site to the Home Screen first (iOS 16.4+). Push needs HTTPS in production (localhost is exempt) |
 | Model moderation | `AI_MODERATION_PROVIDER=model` (uses the text provider) | Publish posts and comments. There should be no `moderation classifier unavailable` warning in the API log (that warning means it fell back to rules only). |
 | OpenAI (images) | `AI_IMAGE_PROVIDER=openai`, `OPENAI_API_KEY` | Meme editor → generate a background; Video → render. Images should be photographic rather than the procedural SVG style. |
 | Azure Speech | `AI_SPEECH_PROVIDER=azure`, `AZURE_SPEECH_KEY`, `AZURE_SPEECH_REGION` | Render a video with voice-over in Amharic (am-ET) and English; listen to the result. |

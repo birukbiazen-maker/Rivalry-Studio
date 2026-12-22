@@ -12,7 +12,7 @@ PostgreSQL 16 via Prisma 7 (`apps/api/prisma/schema.prisma`, migrations in `apps
 | Creation | `content_projects`, `content_scenes`, `media_assets`, `generation_jobs`, `render_jobs` | Jobs unique on `(userId, idempotencyKey)`; cost/tokens/provider recorded per job; project holds the full editable video definition (settings JSON + ordered scenes) |
 | Competition | `challenges`, `challenge_entries`, `votes`, `point_events`, `leaderboard_entries`, `badges`, `user_badges` | Entry unique `(challengeId, userId)` and `(challengeId, postId)`; vote unique `(challengeId, voterId)`; point event unique `(userId, kind, refId)`; leaderboard unique `(period, periodKey, scope, userId)` |
 | Monetization | `plans`, `credit_packs`, `credit_costs`, `subscriptions`, `credit_accounts`, `credit_ledger`, `payment_transactions`, `webhook_events`, `usage_counters` | Ledger `idempotencyKey` unique; payment `providerRef` unique; webhook `(provider, eventId)` unique |
-| Trust & safety | `moderation_reports`, `notifications`, `audit_logs` | Report unique `(reporterId, targetType, targetId)`; notification `dedupeKey` unique; `notifications.emailStatus` is an email outbox (`PENDING` → `SENDING` → `SENT`/`FAILED`, CHECK-constrained) |
+| Trust & safety | `moderation_reports`, `notifications`, `audit_logs` | Report unique `(reporterId, targetType, targetId)`; notification `dedupeKey` unique; `notifications.emailStatus` and `pushStatus` are email and push outboxes (`PENDING` → `SENDING` → `SENT`/`FAILED`, CHECK-constrained); `push_subscriptions` holds one browser endpoint + keys per device (endpoint unique), deleted on 404/410 or 5 consecutive failures |
 
 ## Integrity rules enforced in the database
 
@@ -40,4 +40,4 @@ Feeds: `posts(createdAt)`, `posts(authorId, createdAt)`, `posts(communityId, cre
 
 ## Retention & deletion
 
-Account deletion anonymises `users`, revokes sessions, deletes pending email changes and verification/reset tokens, soft-deletes posts/comments/projects/media (and removes stored files), deletes follows, reactions, memberships, notifications and rival links. `credit_ledger` and `payment_transactions` are retained for accounting.
+Account deletion anonymises `users`, revokes sessions, deletes pending email changes, verification/reset tokens and push subscriptions, soft-deletes posts/comments/projects/media (and removes stored files), deletes follows, reactions, memberships, notifications and rival links. `credit_ledger` and `payment_transactions` are retained for accounting.

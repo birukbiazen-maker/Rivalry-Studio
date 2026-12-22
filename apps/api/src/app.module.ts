@@ -18,6 +18,7 @@ import { HealthController, MetricsController } from './modules/health/health.con
 import { JobsController } from './modules/jobs/jobs.controller';
 import { MediaController } from './modules/media/media.controller';
 import { NotificationsController } from './modules/notifications/notifications.controller';
+import { PushController } from './modules/notifications/push.controller';
 import { StudioController } from './modules/studio/studio.controller';
 import { UsersController } from './modules/users/users.controller';
 import { UsersService } from './modules/users/users.service';
@@ -38,7 +39,7 @@ import { VideoService } from './modules/video/video.service';
     JobsController,
     CommunityController,
     ChallengesController,
-    NotificationsController,
+    NotificationsController, PushController,
     BillingController,
     AdminController,
   ],
