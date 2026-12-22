@@ -1,6 +1,7 @@
 import { Body, Controller, Delete, Get, Headers, Param, Patch, Post, Res } from '@nestjs/common';
 import type { Response } from 'express';
 import {
+  addMomentSchema,
   addSceneSchema,
   createVideoProjectSchema,
   type CreateVideoProjectInput,
@@ -63,6 +64,12 @@ export class VideoController {
   @Post('projects/:id/scenes/reorder')
   reorder(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body(zod(reorderScenesSchema)) body: { sceneIds: string[] }) {
     return this.video.reorder(user.id, id, body.sceneIds);
+  }
+
+  /** Adds a simulated pitch moment (three cartoon scenes) after a scene, or at the end. */
+  @Post('projects/:id/moments')
+  addMoment(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body(zod(addMomentSchema)) body: z.infer<typeof addMomentSchema>) {
+    return this.video.addMoment(user.id, id, body.moment, body.afterSceneId);
   }
 
   @Post('projects/:id/scenes')

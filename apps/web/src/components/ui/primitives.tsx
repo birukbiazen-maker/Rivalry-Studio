@@ -20,7 +20,7 @@ const tones: Record<Tone, string> = {
   pitch: 'bg-pitch-50 text-pitch',
   lime: 'bg-lime-50 text-[#4a6100] ring-1 ring-lime/60',
   flare: 'bg-flare-50 text-[#b33a0d]',
-  sky: 'bg-sky-50 text-sky',
+  sky: 'bg-sky-50 text-sky-700',
   gold: 'bg-gold-50 text-[#8a6200]',
   danger: 'bg-danger-50 text-danger',
   ink: 'bg-ink text-chalk',

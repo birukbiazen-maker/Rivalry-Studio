@@ -98,6 +98,10 @@ export const ASPECT_RATIOS = {
 export type AspectRatio = keyof typeof ASPECT_RATIOS;
 export const ASPECT_RATIO_KEYS = Object.keys(ASPECT_RATIOS) as AspectRatio[];
 
+/** Simulated pitch moments, acted out by original cartoon players (never real people). */
+export const PITCH_MOMENTS = ['penalty_miss', 'screamer', 'tackle', 'keeper_save', 'open_goal_miss', 'var_offside'] as const;
+export type PitchMoment = (typeof PITCH_MOMENTS)[number];
+
 /** Video looks: matchday (the default Chewie AI look) or classic (full-frame pictures, plain captions). */
 export const VIDEO_LOOKS = ['matchday', 'classic'] as const;
 export type VideoLook = (typeof VIDEO_LOOKS)[number];

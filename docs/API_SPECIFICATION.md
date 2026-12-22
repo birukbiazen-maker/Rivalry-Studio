@@ -48,7 +48,7 @@ Request/response shapes are the Zod schemas and DTOs in `packages/shared/src/sch
 | GET | `/projects/:id/export` | PNG / MP4 / TXT download |
 
 ## Video — `/video`
-`GET /music/:track` (public preview) · `POST /projects` (storyboard job, credits) · `GET/PATCH /projects/:id` · `GET /projects/:id/estimate` · `PATCH /projects/:id/scenes/:sceneId` · `POST /projects/:id/scenes` (add) · `POST /projects/:id/scenes/reorder` · `POST /projects/:id/scenes/:sceneId/duplicate` · `DELETE /projects/:id/scenes/:sceneId` · `POST /projects/:id/storyboard` (rewrite) · `POST /projects/:id/assets` · `POST /projects/:id/scenes/:sceneId/regenerate` `{ what: image|voice }` · `POST /projects/:id/render` · `GET /projects/:id/renders`.
+`GET /music/:track` (public preview) · `POST /projects` (storyboard job, credits) · `GET/PATCH /projects/:id` · `GET /projects/:id/estimate` · `PATCH /projects/:id/scenes/:sceneId` · `POST /projects/:id/moments` `{ moment: penalty_miss|screamer|tackle|keeper_save|open_goal_miss|var_offside, afterSceneId }` (three drawn cartoon scenes, free; 400 past 12 scenes) · `POST /projects/:id/scenes` (add) · `POST /projects/:id/scenes/reorder` · `POST /projects/:id/scenes/:sceneId/duplicate` · `DELETE /projects/:id/scenes/:sceneId` · `POST /projects/:id/storyboard` (rewrite) · `POST /projects/:id/assets` · `POST /projects/:id/scenes/:sceneId/regenerate` `{ what: image|voice }` · `POST /projects/:id/render` · `GET /projects/:id/renders`.
 
 ## Jobs — `/jobs`
 `GET /:id` (generation or render), `POST /:id/cancel`, `GET /:id/events` (SSE stream of `JobDto`).

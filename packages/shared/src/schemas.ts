@@ -8,6 +8,7 @@ import {
   HUMOR_STYLES,
   LANGUAGES,
   MUSIC_TRACK_KEYS,
+  PITCH_MOMENTS,
   REACTION_KINDS,
   REPORT_REASONS,
   TRANSITIONS,
@@ -278,6 +279,12 @@ export type AiStoryboard = z.infer<typeof aiStoryboardSchema>;
 export const updateVideoProjectSchema = z.object({
   title: z.string().trim().min(1).max(120).optional(),
   settings: videoSettingsSchema.partial().optional(),
+});
+
+/** Adds a simulated pitch moment (three scenes) after a scene, or at the end. */
+export const addMomentSchema = z.object({
+  moment: z.enum(PITCH_MOMENTS),
+  afterSceneId: id.nullable(),
 });
 
 export const updateSceneSchema = z.object({

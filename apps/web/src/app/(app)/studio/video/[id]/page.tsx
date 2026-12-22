@@ -19,6 +19,8 @@ import {
   MOTIONS,
   MUSIC_TRACK_KEYS,
   MUSIC_TRACKS,
+  PITCH_MOMENTS,
+  type PitchMoment,
   type RenderJobDto,
   type Scene,
   TRANSITIONS,
@@ -261,14 +263,14 @@ function Animatic({ project, selected, onSelect }: { project: VideoProjectDto; s
         </div>
         <span className="tabular text-[12px] font-semibold text-chalk/70">{formatDuration(timeline.totalMs)}</span>
       </div>
-      <p className="mt-2 px-1 text-[11px] text-chalk/40">{t.videoEditor.animaticNote}</p>
+      <p className="mt-2 px-1 text-[11px] text-chalk/65">{t.videoEditor.animaticNote}</p>
     </div>
   );
 }
 
 /* -------------------------------------------------------------- timeline */
 
-function Timeline({ project, selected, onSelect, onReorder, onAdd, busy }: { project: VideoProjectDto; selected: number; onSelect: (i: number) => void; onReorder: (ids: string[]) => void; onAdd: () => void; busy: boolean }) {
+function Timeline({ project, selected, onSelect, onReorder, onAdd, onMoment, busy }: { project: VideoProjectDto; selected: number; onSelect: (i: number) => void; onReorder: (ids: string[]) => void; onAdd: () => void; onMoment: () => void; busy: boolean }) {
   const t = useT();
   const [dragId, setDragId] = useState<string | null>(null);
   const total = Math.max(1, project.scenes.reduce((a, s) => a + s.durationMs, 0));
@@ -276,7 +278,12 @@ function Timeline({ project, selected, onSelect, onReorder, onAdd, busy }: { pro
     <div>
       <div className="mb-2 flex items-center justify-between">
         <h2 className="text-[14px] font-bold text-ink">{t.videoEditor.timeline(project.scenes.length)}</h2>
-        <span className="text-[12px] text-ink-3">{t.videoEditor.dragToReorder}</span>
+        <div className="flex items-center gap-3">
+          <span className="hidden text-[12px] text-ink-3 sm:inline">{t.videoEditor.dragToReorder}</span>
+          <Button size="sm" variant="secondary" onClick={onMoment} disabled={busy}>
+            {t.videoEditor.addMoment}
+          </Button>
+        </div>
       </div>
       <ol className="no-scrollbar flex gap-2 overflow-x-auto pb-2" aria-label={t.videoEditor.scenes}>
         {project.scenes.map((s, i) => (
@@ -583,6 +590,7 @@ export default function VideoEditor() {
   const [tab, setTab] = useState<'scene' | 'project'>('scene');
   const [jobId, setJobId] = useState<string | null>(null);
   const [rewriteOpen, setRewriteOpen] = useState(false);
+  const [momentOpen, setMomentOpen] = useState(false);
   const key = ['video', id];
   const q = useQuery({ queryKey: key, queryFn: () => api<VideoProjectDto>(`/video/projects/${id}`) });
   // The cost line ("N visuals … still to make · you have N"): refreshed whenever a scene,
@@ -614,6 +622,16 @@ export default function VideoEditor() {
   const patchScene = useMutation({ mutationFn: ({ sceneId, patch }: { sceneId: string; patch: Partial<Scene> }) => api<VideoProjectDto>(`/video/projects/${id}/scenes/${sceneId}`, { method: 'PATCH', body: patch }), onSuccess: apply, onError });
   const patchProject = useMutation({ mutationFn: (body: { title?: string; settings?: Partial<VideoSettings> }) => api<VideoProjectDto>(`/video/projects/${id}`, { method: 'PATCH', body }), onSuccess: apply, onError });
   const reorder = useMutation({ mutationFn: (sceneIds: string[]) => api<VideoProjectDto>(`/video/projects/${id}/scenes/reorder`, { method: 'POST', body: { sceneIds } }), onSuccess: apply, onError });
+  const moment = useMutation({
+    mutationFn: (m: PitchMoment) => api<VideoProjectDto>(`/video/projects/${id}/moments`, { method: 'POST', body: { moment: m, afterSceneId: q.data?.scenes[selected]?.id ?? null } }),
+    onSuccess: (p) => {
+      apply(p);
+      setMomentOpen(false);
+      setSelected((i) => Math.min(p.scenes.length - 1, i + 1));
+      toast({ tone: 'success', title: t.videoEditor.momentAdded });
+    },
+    onError,
+  });
   const add = useMutation({ mutationFn: (afterSceneId: string | null) => api<VideoProjectDto>(`/video/projects/${id}/scenes`, { method: 'POST', body: { afterSceneId } }), onSuccess: (p) => { apply(p); setSelected(Math.min(p.scenes.length - 1, selected + 1)); }, onError });
   const dup = useMutation({ mutationFn: (sceneId: string) => api<VideoProjectDto>(`/video/projects/${id}/scenes/${sceneId}/duplicate`, { method: 'POST' }), onSuccess: apply, onError });
   const del = useMutation({ mutationFn: (sceneId: string) => api<VideoProjectDto>(`/video/projects/${id}/scenes/${sceneId}`, { method: 'DELETE' }), onSuccess: (p) => { apply(p); setSelected((s) => Math.min(s, p.scenes.length - 1)); }, onError });
@@ -717,7 +735,7 @@ export default function VideoEditor() {
         <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_420px]">
           <div className="min-w-0 space-y-4">
             <Animatic project={project} selected={Math.min(selected, project.scenes.length - 1)} onSelect={setSelected} />
-            <Timeline project={project} selected={selected} onSelect={setSelected} onReorder={(ids) => reorder.mutate(ids)} onAdd={() => add.mutate(scene?.id ?? null)} busy={busy} />
+            <Timeline project={project} selected={selected} onSelect={setSelected} onReorder={(ids) => reorder.mutate(ids)} onAdd={() => add.mutate(scene?.id ?? null)} onMoment={() => setMomentOpen(true)} busy={busy} />
             {estimate.data && (
               <p className="text-[12.5px] text-ink-3">
                 {t.videoEditor.summary(formatDuration(estimate.data.durationMs), estimate.data.missingImages, estimate.data.missingVoices, estimate.data.totalCredits, estimate.data.balance)}
@@ -758,6 +776,22 @@ export default function VideoEditor() {
         </div>
       )}
 
+      <Dialog open={momentOpen} onOpenChange={setMomentOpen} title={t.videoEditor.momentTitle} description={t.videoEditor.momentIntro}>
+        <div className="grid gap-2 sm:grid-cols-2">
+          {PITCH_MOMENTS.map((m) => (
+            <button
+              key={m}
+              type="button"
+              disabled={moment.isPending}
+              onClick={() => moment.mutate(m)}
+              className="rounded-2xl border border-line bg-white p-4 text-left transition hover:border-ink hover:bg-chalk disabled:opacity-60"
+            >
+              <span className="block text-[15px] font-bold text-ink">{t.videoEditor.moments[m]}</span>
+              <span className="mt-1 block text-[13px] leading-snug text-ink-3">{t.videoEditor.momentBlurbs[m]}</span>
+            </button>
+          ))}
+        </div>
+      </Dialog>
       <Dialog
         open={rewriteOpen}
         onOpenChange={setRewriteOpen}

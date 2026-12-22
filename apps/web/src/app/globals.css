@@ -38,6 +38,8 @@
   --color-flare-50: #fff0e8;
   --color-sky: #2f6fed;
   --color-sky-50: #eaf1fe;
+  /* Sky text on sky-50 (badges): #2f6fed is only 4:1 there, this is 5.6:1. */
+  --color-sky-700: #1f55c4;
   --color-gold: #e9a800;
   --color-gold-50: #fdf5dc;
   --color-danger: #c21f35;

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { freshFan, lastMailLink, mailMark, signIn, uniq } from './helpers';
+import { audit, freshFan, lastMailLink, mailMark, signIn, uniq } from './helpers';
 
 test.describe('core journeys', () => {
   test('sign up, confirm the email, onboard with club & rivals, land on a personalised feed', async ({ page }) => {
@@ -144,6 +144,30 @@ test.describe('core journeys', () => {
     await page.getByRole('button', { name: /^Draw/ }).click();
     await expect(page.getByRole('button', { name: /^Redraw/ })).toBeVisible({ timeout: 60_000 });
     await expect.poll(read, { timeout: 15_000 }).toEqual({ visuals: before.visuals - 1, balance: before.balance - 3 });
+  });
+
+  test('video editor: a pitch moment adds three drawn scenes after the selected one', async ({ page }) => {
+    test.setTimeout(180_000);
+    await freshFan(page, { club: 'arsenal', rival: 'tottenham-hotspur', language: 'en' });
+    await page.goto('/studio/video/new');
+    await page.getByLabel('Your idea').fill('Arsenal fans sip buna calmly while Spurs fans draw up a ridiculous derby plan');
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await page.getByRole('button', { name: '15s' }).click();
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await page.getByRole('button', { name: /Write my script/ }).click();
+    await expect(page).toHaveURL(/\/studio\/video\/[a-z0-9]+$/, { timeout: 60_000 });
+    await expect(page.getByText(/Timeline · 4 scenes/)).toBeVisible();
+
+    await page.getByRole('button', { name: 'Pitch moment' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Add a pitch moment' });
+    await expect(dialog.getByText('Original cartoon players only')).toBeVisible();
+    await dialog.getByRole('button', { name: /Penalty miss/ }).click();
+    await expect(page.getByText('Pitch moment added').first()).toBeVisible();
+    await expect(page.getByText(/Timeline · 7 scenes/)).toBeVisible();
+    // The new scene after scene 1 is selected: its caption and its drawn picture.
+    await expect(page.getByLabel('On-screen caption')).toHaveValue('Penalty. Big moment.');
+    await expect(page.getByRole('button', { name: /^Redraw/ })).toBeVisible();
+    await audit(page, 'pitch moment');
   });
 
   test('battle: vote once, second vote is refused by the server', async ({ page }) => {
