@@ -422,6 +422,9 @@ model Post {
   commentCount  Int           @default(0)
   reactionCount Int           @default(0)
   shareCount    Int           @default(0)
+  /// Feed ranking: ln(1 + reactions + 2·comments + 3·shares) + hours since epoch / 12.
+  /// Kept up to date by the posts_hot_score trigger (migration feed_hot_score); never written by the app.
+  hotScore      Float         @default(0)
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
   deletedAt     DateTime?
@@ -439,6 +442,8 @@ model Post {
   @@index([authorId, createdAt])
   @@index([communityId, createdAt])
   @@index([fixtureId])
+  @@index([projectId])
+  @@index([hotScore(sort: Desc)])
   @@map("posts")
 }
 
@@ -571,6 +576,8 @@ model ContentProject {
   posts     Post[]
 
   @@index([ownerId, updatedAt])
+  @@index([clubId])
+  @@index([rivalClubId])
   @@map("content_projects")
 }
 

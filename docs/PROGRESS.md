@@ -28,7 +28,7 @@ _Last updated: 2026-12-22_
 | Azure Speech adapter (am-ET voices) | Implemented, not integration-tested | |
 | espeak-ng voices | Development stand-in | robotic but real audio in both languages |
 | Generative video clips | Pending (by design) | adapter interface only |
-| Feed ranking, posts, comments, reactions, shares, follows, search, communities | Implemented & tested | |
+| Feed ranking, posts, comments, reactions, shares, follows, search, communities | Implemented & tested | stored hot score (database trigger, indexed); per-fan candidates from follows, communities, clubs and rivals; saved order for stable paging across processes (docs/API_CAPACITY.md) |
 | Reports, auto-hide, moderation queue, suspension | Implemented & tested | |
 | Model-based moderation (Claude) | Implemented, not integration-tested | rules layer always on and tested |
 | Battles, predictions, voting, finalisation, points, badges, leaderboards | Implemented & tested | |
@@ -61,6 +61,10 @@ Landing · Sign-up/Login (+ forgot/reset) · Onboarding · Home feed · Explore 
 ## Changes on 2026-12-22
 
 Built email verification, notification emails (outbox) and a draft terms page; added Playwright and Docker jobs to CI. Fixed while doing so: the API image could not write its storage/music cache as the `node` user; the web image ran pnpm through corepack at container start (network download); the Prisma CLI was a dev dependency, so `migrate deploy` in the image would have fetched an unpinned version; development logs were pretty-printed even into files (now JSON when not a terminal); Docker Compose ignored most provider settings. The first CI runs then caught three more, all fixed: `next build` refused the job-level `NODE_ENV=development`; `minio/minio` is no longer on Docker Hub (replaced by moto plus an `ensure-bucket` script); and the API image's build and runtime stages detected different OpenSSL versions, so `prisma migrate deploy` tried to download an engine at runtime.
+
+## Feed ranking (2026-12-22)
+
+The feed no longer ranks only the 400 newest posts: a database-maintained, indexed hot score finds the best posts site-wide, each fan also gets the latest from people they follow, their communities, their club and rivals, and opening the feed saves the order so scrolling never repeats or skips (docs/API_CAPACITY.md has before/after figures). Found while load-testing it: the first version saved a new copy of the ranking on every open (≈1.5 GB in Redis per 10 minutes at full load) — now one copy per fan; and the "Latest" tab loaded each fan's follows and clubs without using them.
 
 ## Monitoring stack (2026-12-22)
 
@@ -108,10 +112,9 @@ H4, H6 and H7 from RELEASE_READINESS.md. Found and fixed on the way: job, render
 ## Known issues
 - Amharic comedy quality and the Amharic interface text are unverified by native speakers.
 - Prediction battles settle only when the provider reports a final result; with the sample provider this happens on its synthetic schedule.
-- Feed ranking scores up to 400 recent candidates in memory — fine for launch scale, needs a precomputed score table later.
 
 ## Next priorities
 1. Owner: provision credentials and run live checks for an AI text provider, API-Football, Chapa, Resend and S3/R2 (then Azure Speech and OpenAI Images).
 2. Owner: native-speaker review of the Amharic comedy (evaluation kit) and the Amharic interface (`pnpm -F @rivalry/web i18n:export`); legal review.
 3. Owner: add an alert receiver in `infra/monitoring/alertmanager.yml`.
-4. Engineering: precomputed feed scores and a soak/multi-process load test; render-worker autoscaling once hosting is chosen; OTel/Sentry backends.
+4. Engineering: a soak and multi-process load test (many distinct fans); render-worker autoscaling once hosting is chosen; OTel/Sentry backends.

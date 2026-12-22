@@ -39,6 +39,25 @@ Never point it at production: it writes reactions and signs in repeatedly.
 
 No errors in the final run. The "after" figures for unchanged endpoints are within run-to-run noise.
 
+## Feed ranking rebuilt (2026-12-22, second run)
+
+Same method, database recreated with the same seed, one API process.
+
+| Feed request | Before | **After** |
+|---|---|---|
+| "For you", signed out | 401 / 415 req/s | **419 / 435** |
+| "For you", signed in — opening the feed | 289 / 315 | **246 / 261** |
+| "For you", signed in — scrolling (page 2+) | 285 / 315 | **338 / 349** |
+| "Latest", signed in | 327 / 371 | **358 / 386** |
+
+(at 10 / 50 connections; no errors.) **What changed and why:** ranking used only the 400 newest posts, so on a busy site (here about 10 hours' worth) older posts from people you follow, your communities or your club could never appear, and pages were cut from a list that changed between requests and differed per API process. Now:
+
+- Each post has a stored `hotScore`, kept current by a database trigger; the site-wide candidates are an index scan on it, so a popular older post still competes.
+- Each fan also gets candidates from their own sources — people they follow, their communities, fans of their club and of their rivals, posts about those clubs, matches within 36 hours — each one indexed query capped at 60. Club-based sources are shared by every fan of that club (cached 15 s per process), and loaded score rows are reused for 15 s.
+- Opening the feed ranks once and saves the order in Redis for 10 minutes (one copy per fan per tab; signed-out visitors share one per process). Scrolling reads that order, so pages never repeat or skip and every API process agrees.
+
+Opening the feed costs about 16% more than before because it now does real per-fan work; scrolling — most feed requests — is faster, and "Latest" no longer loads the fan's follows and clubs it never used. The first attempt (per-fan queries without sharing, a new saved copy on every open) measured 141 req/s and would have stored about 150,000 copies (≈1.5 GB) in Redis per 10 minutes under the same load; both were fixed before measuring the figures above (3 saved copies, 3.4 MB used).
+
 ## What was fixed
 
 1. **Feed: two queries per post.** Building each post issued its own reaction-count query and "my reaction" query — 30 extra queries for a 15-post page. Now two queries per page (`dtoMany`), used by every post list (feed, profile, community, search).
@@ -58,4 +77,5 @@ One API process is **CPU-bound on a single core** (≈100% of one core under loa
 
 - Real AI providers (Studio requests are dominated by provider latency, not this API).
 - Multiple API processes and a separate database host.
+- Many distinct fans: the load test signs in one fan, so per-club sharing and score-row reuse are at their most effective; with thousands of different fans, opening the feed does more of its own queries (each a capped index scan).
 - Sustained soak tests (memory over hours) and mixed realistic traffic.

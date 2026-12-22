@@ -15,6 +15,7 @@
 | 10 Reach | Web Push notifications; confirm-before-sign-in and email change; API load test and feed speed-up; Amharic evaluation kit | Done (2026-12-22) |
 | 11 Amharic interface | Every fan-facing screen, errors, job messages, notifications and all emails in Amharic or English; Abyssinica SIL font; review export | Done (2026-12-22); needs native-speaker review |
 | 12 Monitoring | Process and latency metrics; one-command Prometheus + Alertmanager + Grafana with the Rivalry dashboard; 13 tested alert rules | Done (2026-12-22) |
+| 13 Feed at scale | Indexed hot score kept by a database trigger; per-fan candidate sources; saved rankings for stable paging; load-tested | Done (2026-12-22) |
 
 ## Feature dependency map
 
@@ -29,4 +30,4 @@ gamification ◀── posts, reactions, battles      notifications ◀── so
 ```
 
 ## Next priorities
-See RELEASE_READINESS.md. **Needs the owner:** live verification of an AI text provider, API-Football, Chapa/Stripe, Resend and S3/R2 with real keys; native-speaker review of the Amharic comedy and interface; legal review; an alert receiver (email, Telegram or Slack) in `infra/monitoring/alertmanager.yml`. **Engineering, no keys needed:** a precomputed feed score table and a soak/multi-process load test (scale beyond a few API processes); render-worker autoscaling on the queue-age signal once the hosting is chosen; OTel/Sentry backends; a manual screen-reader pass. **Credential-gated quality upgrades:** Azure voices, OpenAI images, model moderation (H1–H3).
+See RELEASE_READINESS.md. **Needs the owner:** live verification of an AI text provider, API-Football, Chapa/Stripe, Resend and S3/R2 with real keys; native-speaker review of the Amharic comedy and interface; legal review; an alert receiver (email, Telegram or Slack) in `infra/monitoring/alertmanager.yml`. **Engineering, no keys needed:** a soak and multi-process load test with many distinct fans; render-worker autoscaling on the queue-age signal once the hosting is chosen; OTel/Sentry backends; a manual screen-reader pass. **Credential-gated quality upgrades:** Azure voices, OpenAI images, model moderation (H1–H3).

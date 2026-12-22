@@ -57,7 +57,7 @@ Request/response shapes are the Zod schemas and DTOs in `packages/shared/src/sch
 `POST /upload?purpose=avatar|background|scene` (multipart `file`, ≤8 MB, decoded and re-encoded) · `GET /:id?exp=&sig=` (local driver, HMAC-signed, Range support).
 
 ## Community
-`GET /feed?tab=for_you|following|latest|trending&cursor=` · `POST /posts` · `GET /posts/search?q=` · `GET/DELETE /posts/:id` · `POST /posts/:id/share` · `POST/DELETE /posts/:id/reactions` · `GET/POST /posts/:id/comments` · `DELETE /comments/:id` · `POST /reports` · `GET/POST /communities` · `GET /communities/:slug`, `/communities/:slug/posts`, `/communities/:slug/members` · `POST /communities/:slug/join|leave|roles`.
+`GET /feed?tab=for_you|following|latest|trending&cursor=` (for `for_you` and `trending` the cursor is opaque — `<saved ranking>.<offset>` — and pages through the order saved when the feed was opened; pass back `nextCursor` as is) · `POST /posts` · `GET /posts/search?q=` · `GET/DELETE /posts/:id` · `POST /posts/:id/share` · `POST/DELETE /posts/:id/reactions` · `GET/POST /posts/:id/comments` · `DELETE /comments/:id` · `POST /reports` · `GET/POST /communities` · `GET /communities/:slug`, `/communities/:slug/posts`, `/communities/:slug/members` · `POST /communities/:slug/join|leave|roles`.
 
 ## Battles
 `GET/POST /challenges` · `GET /challenges/:slug` · `GET/POST /challenges/:slug/entries` · `POST /challenges/:slug/votes` · `POST /challenges/:slug/cancel` (staff) · `GET /leaderboards?period=week|month|all&clubId=`.

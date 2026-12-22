@@ -29,6 +29,8 @@ const scenarios = [
   { name: 'health', path: '/api/health' },
   { name: 'feed for-you (signed out)', path: '/api/feed?tab=for_you' },
   { name: 'feed for-you (signed in)', path: '/api/feed?tab=for_you', headers: auth },
+  // Scrolling: the cursor is taken just before the run (opening the feed replaces the saved order it points to).
+  { name: 'feed for-you page 2 (signed in)', path: async () => `/api/feed?tab=for_you&cursor=${(await (await fetch(`${BASE}/api/feed?tab=for_you`, { headers: auth })).json()).nextCursor}`, headers: auth },
   { name: 'feed latest (signed in)', path: '/api/feed?tab=latest', headers: auth },
   { name: 'me', path: '/api/me', headers: auth },
   { name: 'fixtures', path: '/api/football/fixtures?window=upcoming' },
@@ -41,7 +43,8 @@ const scenarios = [
 const rows = [];
 for (const s of scenarios) {
   for (const connections of levels) {
-    const r = await autocannon({ url: BASE + s.path, method: s.method ?? 'GET', headers: s.headers ?? {}, body: s.body, connections, duration });
+    const path = typeof s.path === 'function' ? await s.path() : s.path;
+    const r = await autocannon({ url: BASE + path, method: s.method ?? 'GET', headers: s.headers ?? {}, body: s.body, connections, duration });
     const bad = r.non2xx + r.errors + r.timeouts;
     rows.push({
       scenario: s.name,

@@ -19,6 +19,7 @@ PostgreSQL 16 via Prisma 7 (`apps/api/prisma/schema.prisma`, migrations in `apps
 Defined in the `init` migration (raw SQL Prisma can't express):
 
 - `credit_ledger_no_update` trigger: `UPDATE`/`DELETE` on `credit_ledger` raise an error — the ledger is append-only; corrections are reversing entries.
+- `posts_hot_score` trigger: sets `posts.hotScore` = ln(1 + reactions + 2·comments + 3·shares) + hours since 1970 / 12 on insert and whenever those counts change (the app never writes it). One unit of engagement equals 12 hours of freshness, so the order holds over time and is indexed; the feed's "top of the site" candidates are an index scan on it.
 - `credit_accounts_balance_non_negative` CHECK.
 - `challenge_entries_vote_count_non_negative` CHECK.
 - `challenges_windows_ordered` CHECK: submissions close after opening; voting closes after submissions.
@@ -36,7 +37,7 @@ Defined in the `init` migration (raw SQL Prisma can't express):
 
 ## Indexes
 
-Feeds: `posts(createdAt)`, `posts(authorId, createdAt)`, `posts(communityId, createdAt)`. Fixtures: `(kickoffAt)`, `(homeClubId, kickoffAt)`, `(awayClubId, kickoffAt)`. Jobs: `(userId, createdAt)`, `(status, updatedAt)`. Leaderboards: `(period, periodKey, scope, points)`. Moderation: `(status, createdAt)`. Audit: `(action, createdAt)`, `(targetType, targetId)`.
+Feeds: `posts(createdAt)`, `posts(authorId, createdAt)`, `posts(communityId, createdAt)`, `posts(hotScore DESC)`, `posts(projectId)`, `content_projects(clubId)`, `content_projects(rivalClubId)`. Fixtures: `(kickoffAt)`, `(homeClubId, kickoffAt)`, `(awayClubId, kickoffAt)`. Jobs: `(userId, createdAt)`, `(status, updatedAt)`. Leaderboards: `(period, periodKey, scope, points)`. Moderation: `(status, createdAt)`. Audit: `(action, createdAt)`, `(targetType, targetId)`.
 
 ## Retention & deletion
 

@@ -12,7 +12,9 @@ import {
 import { AuditService } from '../../common/audit.service';
 import { badRequest, conflict, forbidden, notFound } from '../../common/errors';
 import { PrismaService } from '../../common/prisma.service';
-import type { Language, Prisma } from '../../generated/prisma/client';
+import { randomBytes } from 'node:crypto';
+import { RedisService } from '../../common/redis.service';
+import { Prisma, type Language } from '../../generated/prisma/client';
 import { GamificationService, POINTS } from '../gamification/gamification.service';
 import { MediaService } from '../media/media.service';
 import { ModerationService } from '../moderation/moderation.service';
@@ -42,8 +44,22 @@ const scoreSelect = {
   fixture: { select: { homeClubId: true, awayClubId: true, kickoffAt: true } },
 } satisfies Prisma.PostSelect;
 type ScoreRow = Prisma.PostGetPayload<{ select: typeof scoreSelect }>;
-/** How stale the shared ranking candidates may be. New posts by this process clear it at once. */
+/** How stale the shared top-of-the-site candidates may be. New posts by this process clear it at once. */
 const CANDIDATE_TTL_MS = 15_000;
+/** Feed window, and how many posts each candidate source contributes. */
+const FEED_WINDOW_DAYS = 21;
+const GLOBAL_CANDIDATES = 300;
+const PER_SOURCE = 60;
+/** A ranked feed is saved for paging: opening the feed ranks it, scrolling reads the saved order. */
+const SNAPSHOT_SIZE = 300;
+const SNAPSHOT_TTL_SEC = 600;
+const PAGE_SIZE = 15;
+type RankedTab = 'for_you' | 'trending';
+interface Snapshot {
+  key: string;
+  ids: string[];
+  reasons: (string | null)[];
+}
 
 const AUTO_HIDE_REPORTS = 3;
 
@@ -64,6 +80,7 @@ export class PostsService {
     private readonly notifications: NotificationsService,
     private readonly gamification: GamificationService,
     private readonly audit: AuditService,
+    private readonly redis: RedisService,
   ) {}
 
   async dto(p: PostRow, viewerId: string | null, reason: string | null = null): Promise<PostDto> {
@@ -355,63 +372,217 @@ export class PostsService {
   private candidateLoad: Promise<ScoreRow[]> | null = null;
 
   /**
-   * The 400 newest visible posts, shared by every viewer and cached per process
-   * for CANDIDATE_TTL_MS (scoring stays per viewer). Concurrent misses share one
-   * query. Counts here only steer ranking; DTOs read live counts.
+   * The best posts site-wide by the stored hot score (an index scan), plus posts
+   * tied to a match within 36 hours. Shared by every viewer and cached per
+   * process for CANDIDATE_TTL_MS; concurrent misses share one query. Counts
+   * here only steer ranking; DTOs read live counts.
    */
-  private async rankingCandidates(): Promise<ScoreRow[]> {
+  private async globalCandidates(): Promise<ScoreRow[]> {
     if (this.candidateCache && Date.now() - this.candidateCache.at < CANDIDATE_TTL_MS) return this.candidateCache.rows;
-    this.candidateLoad ??= this.prisma.post
-      .findMany({ where: { ...this.visible(), createdAt: { gte: new Date(Date.now() - 21 * 86400000) } }, select: scoreSelect, orderBy: { createdAt: 'desc' }, take: 400 })
-      .then((rows) => {
-        this.candidateCache = { at: Date.now(), rows };
-        return rows;
-      })
-      .finally(() => {
-        this.candidateLoad = null;
-      });
+    this.candidateLoad ??= (async () => {
+      const since = new Date(Date.now() - FEED_WINDOW_DAYS * 86400000);
+      const near = { gte: new Date(Date.now() - 36 * 3600000), lte: new Date(Date.now() + 36 * 3600000) };
+      const [top, matchday] = await Promise.all([
+        this.prisma.post.findMany({ where: { ...this.visible(), createdAt: { gte: since } }, select: scoreSelect, orderBy: { hotScore: 'desc' }, take: GLOBAL_CANDIDATES }),
+        this.prisma.post.findMany({ where: { ...this.visible(), createdAt: { gte: since }, fixture: { kickoffAt: near } }, select: scoreSelect, orderBy: { createdAt: 'desc' }, take: PER_SOURCE }),
+      ]);
+      const seen = new Set(top.map((p) => p.id));
+      const rows = [...top, ...matchday.filter((p) => !seen.has(p.id))];
+      this.candidateCache = { at: Date.now(), rows };
+      return rows;
+    })().finally(() => {
+      this.candidateLoad = null;
+    });
     return this.candidateLoad;
   }
 
-  async feed(viewerId: string | null, tab: 'for_you' | 'following' | 'latest' | 'trending', cursor: string | undefined): Promise<Paginated<PostDto>> {
-    const offset = Math.max(0, Number(cursor ?? 0) || 0);
-    const pageSize = 15;
-    const v = viewerId ? await this.viewer(viewerId) : null;
-    const where: Prisma.PostWhereInput = { ...this.visible(), createdAt: { gte: new Date(Date.now() - 21 * 86400000) } };
-    if (tab === 'following') {
-      if (!v) return { items: [], nextCursor: null };
-      where.authorId = { in: [...v.following] };
+  /** Small per-process cache with one in-flight load per key (shared candidate sources, score rows). */
+  private sourceCache = new Map<string, { at: number; value: Promise<string[]> }>();
+  private cachedSource(key: string, load: () => Promise<string[]>): Promise<string[]> {
+    const hit = this.sourceCache.get(key);
+    if (hit && Date.now() - hit.at < CANDIDATE_TTL_MS) return hit.value;
+    if (this.sourceCache.size > 2000) this.sourceCache.clear();
+    const value = load().catch((err) => {
+      this.sourceCache.delete(key);
+      throw err;
+    });
+    this.sourceCache.set(key, { at: Date.now(), value });
+    return value;
+  }
+
+  private ids(from: Prisma.Sql, where: Prisma.Sql, limit = PER_SOURCE) {
+    const since = new Date(Date.now() - FEED_WINDOW_DAYS * 86400000);
+    return Prisma.sql`(SELECT p.id FROM ${from} WHERE ${where} AND p.status = 'PUBLISHED' AND p."deletedAt" IS NULL AND p."createdAt" >= ${since} ORDER BY p."createdAt" DESC LIMIT ${limit})`;
+  }
+
+  private async runIds(branches: Prisma.Sql[]): Promise<string[]> {
+    if (!branches.length) return [];
+    const rows = await this.prisma.$queryRaw<{ id: string }[]>(Prisma.sql`SELECT DISTINCT id FROM (${Prisma.join(branches, ' UNION ALL ')}) c`);
+    return rows.map((r) => r.id);
+  }
+
+  /**
+   * Per-club sources, the same for every fan of that club, so cached and shared:
+   * posts by its fans and posts made about it (a club or rival in the creation).
+   */
+  private clubSource(clubId: string, limit: number) {
+    return this.cachedSource(`club:${clubId}:${limit}`, () =>
+      this.runIds([
+        this.ids(Prisma.sql`posts p JOIN user_preferences up ON up."userId" = p."authorId"`, Prisma.sql`up."favoriteClubId" = ${clubId}`, limit),
+        // Projects first (indexed by club), then their posts: cheap even when few posts match.
+        this.ids(
+          Prisma.sql`posts p`,
+          Prisma.sql`p."projectId" = ANY(ARRAY(SELECT id FROM content_projects WHERE "clubId" = ${clubId} OR "rivalClubId" = ${clubId}))`,
+          limit,
+        ),
+      ]),
+    );
+  }
+
+  /**
+   * Posts this viewer is likely to care about however old they are within the
+   * window: their own recent posts, people they follow, their communities, and
+   * posts by and about fans of their club and rivals. Each source is one indexed
+   * query capped at PER_SOURCE, newest first.
+   */
+  private async personalCandidateIds(v: Viewer): Promise<string[]> {
+    const following = [...v.following];
+    const communities = [...v.communities];
+    const own = this.ids(Prisma.sql`posts p`, Prisma.sql`p."authorId" = ${v.id} AND p."createdAt" >= ${new Date(Date.now() - 86400000)}`, 10);
+    const mine = [own];
+    if (following.length) mine.push(this.ids(Prisma.sql`posts p`, Prisma.sql`p."authorId" = ANY(${following}::text[])`));
+    if (communities.length) mine.push(this.ids(Prisma.sql`posts p`, Prisma.sql`p."communityId" = ANY(${communities}::text[])`));
+    const lists = await Promise.all([
+      this.runIds(mine),
+      ...(v.clubId ? [this.clubSource(v.clubId, PER_SOURCE)] : []),
+      ...[...v.rivalIds].map((r) => this.clubSource(r, PER_SOURCE / 2)),
+    ]);
+    return [...new Set(lists.flat())];
+  }
+
+  /** Score rows by id, reused across viewers for CANDIDATE_TTL_MS. */
+  private scoreRows = new Map<string, { at: number; row: ScoreRow }>();
+  private async scoreRowsFor(ids: string[]): Promise<ScoreRow[]> {
+    const now = Date.now();
+    const out: ScoreRow[] = [];
+    const missing: string[] = [];
+    for (const id of ids) {
+      const hit = this.scoreRows.get(id);
+      if (hit && now - hit.at < CANDIDATE_TTL_MS) out.push(hit.row);
+      else missing.push(id);
     }
-    if (tab === 'latest' || tab === 'following') {
-      const rows = await this.prisma.post.findMany({ where, include: postInclude, orderBy: { createdAt: 'desc' }, skip: offset, take: pageSize + 1 });
-      const items = await this.dtoMany(rows.slice(0, pageSize), viewerId);
-      return { items, nextCursor: rows.length > pageSize ? String(offset + pageSize) : null };
+    if (missing.length) {
+      if (this.scoreRows.size > 20000) this.scoreRows.clear();
+      const rows = await this.prisma.post.findMany({ where: { id: { in: missing }, ...this.visible() }, select: scoreSelect });
+      for (const row of rows) this.scoreRows.set(row.id, { at: now, row });
+      out.push(...rows);
     }
-    // Score 400 recent candidates on the few fields ranking needs, then load full rows for one page only.
-    const candidates = await this.rankingCandidates();
+    return out;
+  }
+
+  /** Candidates for one viewer: the shared global set plus their personal ones. */
+  private async candidatesFor(v: Viewer | null): Promise<ScoreRow[]> {
+    const global = await this.globalCandidates();
+    if (!v) return global;
+    const have = new Set(global.map((p) => p.id));
+    const missing = (await this.personalCandidateIds(v)).filter((id) => !have.has(id));
+    if (!missing.length) return global;
+    return [...global, ...(await this.scoreRowsFor(missing))];
+  }
+
+  /** Signed-out visitors all see the same ranking: one saved copy per process and tab, refreshed like the candidates. */
+  private anonSnapshots = new Map<RankedTab, { at: number; snap: Promise<Snapshot> }>();
+
+  /**
+   * Ranks a tab and saves the order for paging. A signed-in fan has one saved
+   * order per tab (opening the feed again replaces it), so refreshing can't pile
+   * up copies in Redis; signed-out visitors share one per process.
+   */
+  private async rank(viewerId: string | null, tab: RankedTab): Promise<Snapshot> {
+    if (!viewerId) {
+      const hit = this.anonSnapshots.get(tab);
+      if (hit && Date.now() - hit.at < CANDIDATE_TTL_MS) return hit.snap;
+      const snap = this.computeRanking(null, tab).then(async (s) => {
+        await this.redis.client.set(`feed:snap:anon:${tab}:${s.key}`, JSON.stringify(s), 'EX', SNAPSHOT_TTL_SEC).catch(() => undefined);
+        return s;
+      });
+      snap.catch(() => this.anonSnapshots.delete(tab));
+      this.anonSnapshots.set(tab, { at: Date.now(), snap });
+      return snap;
+    }
+    const snap = await this.computeRanking(await this.viewer(viewerId), tab);
+    await this.redis.client.set(this.snapshotKey(viewerId, tab), JSON.stringify(snap), 'EX', SNAPSHOT_TTL_SEC).catch(() => undefined);
+    return snap;
+  }
+
+  private async computeRanking(v: Viewer | null, tab: RankedTab): Promise<Snapshot> {
+    const candidates = tab === 'trending' ? await this.globalCandidates() : await this.candidatesFor(v);
     const now = Date.now();
     const scored = candidates
       .map((p) => {
-        const s = tab === 'trending' ? { score: Math.log1p(p.reactionCount + p.commentCount * 2 + p.shareCount * 3) / (1 + (now - p.createdAt.getTime()) / 3600000 / 24), reason: 'Trending' } : this.score(p, v, now);
+        const s =
+          tab === 'trending'
+            ? { score: Math.log1p(p.reactionCount + p.commentCount * 2 + p.shareCount * 3) / (1 + (now - p.createdAt.getTime()) / 3600000 / 24), reason: 'Trending' }
+            : this.score(p, v, now);
         return { p, ...s };
       })
-      .sort((a, b) => b.score - a.score);
+      .sort((a, b) => b.score - a.score)
+      .slice(0, SNAPSHOT_SIZE + 50);
     // Diversity: avoid the same author twice in a row.
     const ordered: typeof scored = [];
     const pool = [...scored];
-    while (pool.length) {
+    while (pool.length && ordered.length < SNAPSHOT_SIZE) {
       const prev = ordered[ordered.length - 1];
       const idx = pool.findIndex((x) => !prev || x.p.authorId !== prev.p.authorId);
       ordered.push(pool.splice(idx < 0 ? 0 : idx, 1)[0]!);
     }
-    const page = ordered.slice(offset, offset + pageSize);
-    // Re-check visibility here: candidates may be up to CANDIDATE_TTL_MS old, but a
+    return { key: randomBytes(6).toString('base64url'), ids: ordered.map((x) => x.p.id), reasons: ordered.map((x) => x.reason) };
+  }
+
+  /** Where a signed-in fan's saved order lives; per fan, so one fan can't page through another's. */
+  private snapshotKey(viewerId: string, tab: RankedTab) {
+    return `feed:snap:${viewerId}:${tab}`;
+  }
+
+  /** The saved order a cursor refers to, if it still exists. */
+  private async savedRanking(viewerId: string | null, tab: RankedTab, key: string): Promise<Snapshot | null> {
+    const raw = await this.redis.client.get(viewerId ? this.snapshotKey(viewerId, tab) : `feed:snap:anon:${tab}:${key}`).catch(() => null);
+    if (!raw) return null;
+    const snap = JSON.parse(raw) as Snapshot;
+    // The fan opened the feed again since (a newer order replaced this one).
+    return snap.key === key ? snap : null;
+  }
+
+  async feed(viewerId: string | null, tab: 'for_you' | 'following' | 'latest' | 'trending', cursor: string | undefined): Promise<Paginated<PostDto>> {
+    if (tab === 'latest' || tab === 'following') {
+      const v = tab === 'following' && viewerId ? await this.viewer(viewerId) : null;
+      const offset = Math.max(0, Number(cursor ?? 0) || 0);
+      const where: Prisma.PostWhereInput = { ...this.visible(), createdAt: { gte: new Date(Date.now() - FEED_WINDOW_DAYS * 86400000) } };
+      if (tab === 'following') {
+        if (!v) return { items: [], nextCursor: null };
+        where.authorId = { in: [...v.following] };
+      }
+      const rows = await this.prisma.post.findMany({ where, include: postInclude, orderBy: { createdAt: 'desc' }, skip: offset, take: PAGE_SIZE + 1 });
+      const items = await this.dtoMany(rows.slice(0, PAGE_SIZE), viewerId);
+      return { items, nextCursor: rows.length > PAGE_SIZE ? String(offset + PAGE_SIZE) : null };
+    }
+
+    // Ranked tabs. Cursor "<snapshot>.<offset>" pages through the order saved when the feed
+    // was opened, so scrolling never repeats or skips posts and works across API processes.
+    // A missing or expired snapshot (or an old numeric cursor) ranks afresh.
+    const [key, rawOffset] = cursor?.includes('.') ? cursor.split('.', 2) : [null, cursor];
+    const offset = Math.max(0, Number(rawOffset ?? 0) || 0);
+    // The fan's follows, clubs and communities are only read when ranking, not for every page.
+    const ranked = (key && offset > 0 ? await this.savedRanking(viewerId, tab, key) : null) ?? (await this.rank(viewerId, tab));
+    const ids = ranked.ids.slice(offset, offset + PAGE_SIZE);
+    // Re-check visibility on every page: the saved order may be minutes old, but a
     // hidden or deleted post must drop out of the feed immediately.
-    const full = new Map((await this.prisma.post.findMany({ where: { id: { in: page.map((x) => x.p.id) }, ...this.visible() }, include: postInclude })).map((r) => [r.id, r]));
-    const rows = page.map((x) => full.get(x.p.id)).filter((r): r is PostRow => !!r);
+    const full = new Map((await this.prisma.post.findMany({ where: { id: { in: ids }, ...this.visible() }, include: postInclude })).map((r) => [r.id, r]));
+    const rows = ids.map((id) => full.get(id)).filter((r): r is PostRow => !!r);
+    const reasons = new Map(ids.map((id, i) => [id, ranked.reasons[offset + i] ?? null]));
     return {
-      items: await this.dtoMany(rows, viewerId, new Map(page.map((x) => [x.p.id, x.reason]))),
-      nextCursor: offset + pageSize < ordered.length ? String(offset + pageSize) : null,
+      items: await this.dtoMany(rows, viewerId, reasons),
+      nextCursor: offset + PAGE_SIZE < ranked.ids.length ? `${ranked.key}.${offset + PAGE_SIZE}` : null,
     };
   }
 
