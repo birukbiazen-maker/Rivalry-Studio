@@ -16,18 +16,17 @@ afterEach(() => vi.restoreAllMocks());
 const tokenIn = (text: string) => /verify-email\?token=([A-Za-z0-9_-]+)/.exec(text)![1]!;
 
 describe('email verification', () => {
-  it('emails a link at signup that verifies the address exactly once', async () => {
+  it('emails a link at signup that verifies the address exactly once and signs in', async () => {
     const send = vi.spyOn(app.get(Mailer), 'send');
     const a = agent(app);
     const n = Date.now().toString(36);
-    await a.post('/api/auth/register', { email: `verify${n}@example.test`, username: `verify_${n}`, displayName: 'Verify Me', password: PASSWORD, acceptTerms: true }).expect(201);
+    await a.post('/api/auth/register', { email: `verify${n}@example.test`, username: `verify_${n}`, displayName: 'Verify Me', password: PASSWORD, acceptTerms: true }).expect(202);
     expect(send).toHaveBeenCalledTimes(1);
     const mail = send.mock.calls[0]![0];
     expect(mail.to).toBe(`verify${n}@example.test`);
-    expect((await a.get('/api/me')).body.emailVerified).toBe(false);
 
     const token = tokenIn(mail.text);
-    await agent(app).post('/api/auth/verify-email', { token }).expect(200);
+    await a.post('/api/auth/verify-email', { token }).expect(200);
     expect((await a.get('/api/me')).body.emailVerified).toBe(true);
     const again = await agent(app).post('/api/auth/verify-email', { token });
     expect(again.body.code).toBe('invalid_token');

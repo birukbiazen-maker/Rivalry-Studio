@@ -11,7 +11,7 @@ _Last updated: 2026-12-22_
 |---|---|---|
 | Registration, login, refresh rotation, logout(-all), CSRF, rate limits | Implemented & tested | argon2id; reuse detection; revoked sessions rejected immediately |
 | Password reset | Implemented & tested | Single-use hashed tokens; email via Resend adapter (**not integration-tested**) or dev log mailer |
-| Email verification | Implemented & tested | Single-use hashed 48 h links sent at sign-up, resend (3/h), `/verify-email` page and in-app banner; buying and email notifications require a verified address. Delivery via Resend **not integration-tested** |
+| Email verification | Implemented & tested | **Required before first sign-in.** Sign-up answers the same for new and registered emails and issues no session; the emailed link (single use, 48 h) confirms and signs in; unconfirmed sign-in → "confirm your email" with a public resend that never reveals accounts; owners of registered emails get an "already have an account" notice. Delivery via Resend **not integration-tested** |
 | Onboarding, profile, preferences, privacy, data export, account deletion | Implemented & tested | |
 | Football provider abstraction, sync, cache, attribution, context facts | Implemented & tested | with sample provider |
 | API-Football / football-data.org adapters | Implemented, not integration-tested | need API keys; provider IDs in seed should be re-verified |
@@ -56,6 +56,10 @@ Landing · Sign-up/Login (+ forgot/reset) · Onboarding · Home feed · Explore 
 ## Changes on 2026-12-22
 
 Built email verification, notification emails (outbox) and a draft terms page; added Playwright and Docker jobs to CI. Fixed while doing so: the API image could not write its storage/music cache as the `node` user; the web image ran pnpm through corepack at container start (network download); the Prisma CLI was a dev dependency, so `migrate deploy` in the image would have fetched an unpinned version; development logs were pretty-printed even into files (now JSON when not a terminal); Docker Compose ignored most provider settings. The first CI runs then caught three more, all fixed: `next build` refused the job-level `NODE_ENV=development`; `minio/minio` is no longer on Docker Hub (replaced by moto plus an `ensure-bucket` script); and the API image's build and runtime stages detected different OpenSSL versions, so `prisma migrate deploy` tried to download an engine at runtime.
+
+## Account enumeration closed (2026-12-22)
+
+Sign-up no longer reveals whether an email is registered (previously 409 `email_taken`). Found and fixed while doing it: a username-taken check that ran only for new emails would have reintroduced the leak (an existing email with someone else's username answered differently), so usernames are now checked before the email is looked at.
 
 ## Launch hardening (2026-12-22)
 

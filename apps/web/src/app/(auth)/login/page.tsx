@@ -9,7 +9,8 @@ import { Suspense, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Button } from '@/components/ui/button';
 import { Field, Input } from '@/components/ui/form';
-import { api } from '@/lib/api';
+import { RequestVerificationLink } from '@/components/verify-email';
+import { api, ApiError } from '@/lib/api';
 
 function safeNext(next: string | null) {
   return next && next.startsWith('/') && !next.startsWith('//') ? next : '/home';
@@ -20,16 +21,19 @@ function LoginForm() {
   const params = useSearchParams();
   const qc = useQueryClient();
   const [error, setError] = useState<string | null>(null);
+  const [unverified, setUnverified] = useState<string | null>(null);
   const { register, handleSubmit, formState } = useForm<LoginInput>({ resolver: zodResolver(loginSchema) });
 
   const onSubmit = handleSubmit(async (values) => {
     setError(null);
+    setUnverified(null);
     try {
       await api('/auth/login', { method: 'POST', body: values, noRefresh: true });
       await qc.invalidateQueries({ queryKey: ['me'] });
       router.replace(safeNext(params.get('next')));
     } catch (e) {
-      setError((e as Error).message);
+      if (e instanceof ApiError && e.code === 'email_unverified') setUnverified(values.email.trim().toLowerCase());
+      else setError((e as Error).message);
     }
   });
 
@@ -37,6 +41,13 @@ function LoginForm() {
     <>
       <h1 className="display text-[52px] text-ink">Welcome back.</h1>
       <p className="mt-2 text-[15px] text-ink-3">Your rivals have been busy. Time to answer back.</p>
+      {unverified && (
+        <div role="alert" className="mt-8 rounded-2xl bg-gold-50 p-4 ring-1 ring-gold/30">
+          <p className="text-[14px] font-semibold text-ink">Confirm your email to sign in.</p>
+          <p className="mt-1 text-[14px] text-ink-2">Open the link we sent to {unverified}, or get a new one.</p>
+          <RequestVerificationLink email={unverified} className="mt-3" />
+        </div>
+      )}
       <form onSubmit={onSubmit} className="mt-8 space-y-4" noValidate>
         {error && (
           <div role="alert" className="rounded-xl bg-danger-50 px-4 py-3 text-[14px] font-medium text-danger">

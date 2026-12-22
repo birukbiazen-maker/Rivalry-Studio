@@ -16,18 +16,24 @@ export function uniq(prefix: string) {
 
 /**
  * Finds the newest link sent to `to` by the API's development mailer
- * (MAIL_PROVIDER=log writes each message to the API log). Needs E2E_API_LOG
- * to point at that log file; returns null when it isn't set.
+ * (MAIL_PROVIDER=log writes each message to the API log). E2E_API_LOG must
+ * point at that log file: sign-up can't finish without the emailed link.
  */
-export async function lastMailLink(to: string, contains: string): Promise<string | null> {
+export async function lastMailLink(to: string, contains: string, since = 0): Promise<string> {
   const file = process.env.E2E_API_LOG;
-  if (!file) return null;
+  if (!file) throw new Error('Set E2E_API_LOG to the API log file (the API must run with MAIL_PROVIDER=log and output redirected to it).');
   const { readFile } = await import('node:fs/promises');
   for (let i = 0; i < 20; i++) {
-    const lines = (await readFile(file, 'utf8')).split('\n').reverse();
+    // `since` is a byte offset (Amharic text is multi-byte), so slice the bytes, not the string.
+    const lines = (await readFile(file)).subarray(since).toString('utf8').split('\n').reverse();
     for (const line of lines) {
       if (!line.includes('DEV MAIL') || !line.includes(to)) continue;
-      const text = (JSON.parse(line) as { text?: string }).text ?? '';
+      let text = '';
+      try {
+        text = (JSON.parse(line) as { text?: string }).text ?? '';
+      } catch {
+        continue; // a line still being written
+      }
       const url = text.split(/\s+/).find((w) => w.includes(contains));
       if (url) return url;
     }
@@ -37,21 +43,40 @@ export async function lastMailLink(to: string, contains: string): Promise<string
 }
 
 /**
- * Registers and onboards a brand-new fan through the API and leaves the page
- * signed in. Journeys that save or publish use this so they never depend on
- * what earlier runs left behind (plan limits, daily quotas).
+ * Registers a brand-new fan through the API and confirms the email with the
+ * emailed link, which leaves the page signed in (not yet onboarded).
+ */
+export async function verifiedFan(page: Page) {
+  const name = uniq('fan');
+  const email = `${name}@example.test`;
+  const reg = await page.request.post('/api/auth/register', { headers: { 'X-Requested-With': 'rivalry' }, data: { email, username: name, displayName: 'Fresh Fan', password: 'Derby-day-2026', acceptTerms: true } });
+  expect(reg.status(), await reg.text()).toBe(202);
+  const link = await lastMailLink(email, '/verify-email?token=');
+  const token = new URL(link).searchParams.get('token');
+  const ok = await page.request.post('/api/auth/verify-email', { headers: { 'X-Requested-With': 'rivalry' }, data: { token } });
+  expect(ok.status(), await ok.text()).toBe(200);
+  return { username: name, email };
+}
+
+/**
+ * Registers, confirms and onboards a brand-new fan, leaving the page signed
+ * in. Journeys that save or publish use this so they never depend on what
+ * earlier runs left behind (plan limits, daily quotas).
  */
 export async function freshFan(page: Page, opts: { club?: string; rival?: string; language?: 'en' | 'am' } = {}) {
-  const name = uniq('fan');
-  const headers = { 'X-Requested-With': 'rivalry' };
-  const reg = await page.request.post('/api/auth/register', { headers, data: { email: `${name}@example.test`, username: name, displayName: 'Fresh Fan', password: 'Derby-day-2026', acceptTerms: true } });
-  expect(reg.status(), await reg.text()).toBe(201);
+  const fan = await verifiedFan(page);
   const clubs = (await (await page.request.get('/api/football/clubs')).json()) as { id: string; slug: string }[];
   const id = (slug: string) => clubs.find((c) => c.slug === slug)!.id;
   const onboard = await page.request.post('/api/me/onboarding', {
-    headers,
+    headers: { 'X-Requested-With': 'rivalry' },
     data: { favoriteClubId: id(opts.club ?? 'saint-george'), rivalClubIds: [id(opts.rival ?? 'ethiopian-coffee')], language: opts.language ?? 'am', country: 'ET', humorStyles: ['funny'], contentPreferences: ['memes'] },
   });
   expect(onboard.status(), await onboard.text()).toBe(201);
-  return { username: name };
+  return fan;
+}
+
+/** Current size of the API log; pass it to lastMailLink to ignore mail sent earlier. */
+export async function mailMark(): Promise<number> {
+  const { stat } = await import('node:fs/promises');
+  return (await stat(process.env.E2E_API_LOG!)).size;
 }

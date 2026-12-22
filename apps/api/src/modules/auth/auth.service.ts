@@ -120,15 +120,47 @@ export class AuthService {
       await tx.user.updateMany({ where: { id: row.userId, email: row.user.email, emailVerifiedAt: null }, data: { emailVerifiedAt: new Date() } });
       await this.audit.log({ actorId: row.userId, action: 'auth.email_verified', targetType: 'user', targetId: row.userId }, tx);
     });
-    return { ok: true };
+    return { userId: row.userId };
   }
 
-  async register(input: Omit<RegisterInput, 'acceptTerms'> & { username: string }, meta: SessionMeta): Promise<IssuedTokens> {
+  /** The confirmation link proves control of the inbox, so it also signs the user in. */
+  async verifyEmailAndSignIn(token: string, meta: SessionMeta): Promise<IssuedTokens> {
+    const { userId } = await this.verifyEmail(token);
+    const user = await this.prisma.user.findUniqueOrThrow({ where: { id: userId } });
+    if (user.suspendedAt) throw new AppError(403, 'suspended', 'This account is suspended. Contact support if you think this is a mistake.');
+    await this.audit.log({ actorId: userId, action: 'auth.login', targetType: 'user', targetId: userId, ip: meta.ip, metadata: { via: 'email_verification' } });
+    return this.issue(userId, user.role, meta);
+  }
+
+  /**
+   * Starts a sign-up. The answer is the same whether or not the email already
+   * has an account (no session is issued either way), so sign-up can't be used
+   * to discover who is registered. The owner of the address gets the next step
+   * by email: a confirmation link for a new or unconfirmed account, or a
+   * "you already have an account" notice. Both paths hash a password and send
+   * one email, so timing doesn't tell them apart either.
+   */
+  async register(input: Omit<RegisterInput, 'acceptTerms'> & { username: string }, meta: SessionMeta): Promise<{ ok: true }> {
     if (meta.ip && (await hitLimit(this.redis, `register:${meta.ip}`, 10, 3600))) throw tooManyRequests(3600);
     if (RESERVED.has(input.username)) throw conflict('That username is reserved. Try another.', 'username_taken');
     await this.moderation.assertAllowed(`${input.username} ${input.displayName}`, { surface: 'profile' });
 
+    // Usernames are public, so saying one is taken is fine; check it before looking
+    // at the email so the answer can't depend on whether the email is registered.
+    if (await this.prisma.user.findUnique({ where: { username: input.username }, select: { id: true } })) {
+      throw conflict('That username is already taken.', 'username_taken');
+    }
     const passwordHash = await hashPassword(input.password);
+    const existing = await this.prisma.user.findUnique({ where: { email: input.email } });
+    if (existing) {
+      if (!existing.deletedAt) {
+        if (existing.emailVerifiedAt) await this.sendAlreadyRegistered(existing.id);
+        else await this.sendVerification(existing.id).catch((err) => logger.error({ err }, 'could not send verification email'));
+      }
+      await this.audit.log({ actorId: existing.id, action: 'auth.register_existing_email', targetType: 'user', targetId: existing.id, ip: meta.ip });
+      return { ok: true };
+    }
+
     const free = await this.prisma.plan.findUnique({ where: { code: 'free' } });
     try {
       const user = await this.prisma.$transaction(async (tx) => {
@@ -146,16 +178,49 @@ export class AuthService {
         await this.audit.log({ actorId: u.id, action: 'auth.register', targetType: 'user', targetId: u.id, ip: meta.ip }, tx);
         return u;
       });
-      await this.sendVerification(user.id).catch((err) => logger.error({ err }, 'could not queue verification email'));
-      return this.issue(user.id, user.role, meta);
+      await this.sendVerification(user.id).catch((err) => logger.error({ err }, 'could not send verification email'));
+      return { ok: true };
     } catch (err) {
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
         const target = String((err.meta as { target?: unknown })?.target ?? '') + JSON.stringify(err.meta ?? {});
         if (target.includes('username')) throw conflict('That username is already taken.', 'username_taken');
-        throw conflict('An account with that email already exists. Try signing in.', 'email_taken');
+        // Lost a race with another sign-up for the same email: answer as for an existing account.
+        return { ok: true };
       }
       throw err;
     }
+  }
+
+  /** Tells the owner of an address that someone tried to sign up with it. */
+  private async sendAlreadyRegistered(userId: string) {
+    if (await hitLimit(this.redis, `already-registered:${userId}`, 3, 3600)) return;
+    const user = await this.prisma.user.findUniqueOrThrow({ where: { id: userId } });
+    try {
+      await this.mailer.send(
+        transactional({
+          to: user.email,
+          subject: 'You already have a Rivalry account',
+          name: user.displayName,
+          lines: [
+            `Someone, hopefully you, tried to create a new Rivalry account with this email. You already have one: @${user.username}.`,
+            'Sign in below. If you have forgotten your password, use "Forgot your password?" on the sign-in page.',
+            "If this wasn't you, you can ignore this email; nothing has changed on your account.",
+          ],
+          action: { label: 'Sign in to Rivalry', url: `${env.APP_URL}/login` },
+        }),
+      );
+    } catch (err) {
+      logger.error({ err }, 'already-registered email failed');
+    }
+  }
+
+  /** Public resend for people who can't sign in yet. Always succeeds from the caller's view. */
+  async resendVerificationByEmail(email: string, meta: SessionMeta) {
+    if (await hitLimit(this.redis, `verify-resend-email:${email}`, 3, 3600)) return;
+    if (meta.ip && (await hitLimit(this.redis, `verify-resend-ip:${meta.ip}`, 20, 3600))) return;
+    const user = await this.prisma.user.findUnique({ where: { email } });
+    if (!user || user.deletedAt || user.suspendedAt || user.emailVerifiedAt) return;
+    await this.sendVerification(user.id).catch((err) => logger.error({ err }, 'could not send verification email'));
   }
 
   async login(input: { email: string; password: string }, meta: SessionMeta): Promise<IssuedTokens> {
@@ -168,6 +233,8 @@ export class AuthService {
       throw new AppError(401, 'invalid_credentials', 'That email and password combination does not match.');
     }
     if (user.suspendedAt) throw new AppError(403, 'suspended', 'This account is suspended. Contact support if you think this is a mistake.');
+    // Only reachable with the right password, so it reveals nothing to a stranger.
+    if (!user.emailVerifiedAt) throw new AppError(403, 'email_unverified', 'Confirm your email to sign in. Check your inbox for our link, or send a new one.');
     await this.prisma.user.update({ where: { id: user.id }, data: { lastSeenAt: new Date() } });
     await this.audit.log({ actorId: user.id, action: 'auth.login', targetType: 'user', targetId: user.id, ip: meta.ip });
     return this.issue(user.id, user.role, meta);

@@ -1,7 +1,8 @@
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../src/common/prisma.service';
+import { Mailer } from '../src/modules/mail/mailer';
 import { agent, bootApp, fan, PASSWORD, shutdown } from './helpers';
 
 let app: INestApplication;
@@ -11,33 +12,74 @@ const zeru = `zeru${run}@example.test`;
 
 beforeAll(async () => ({ app, prisma } = await bootApp()));
 afterAll(async () => shutdown(app));
+afterEach(() => vi.restoreAllMocks());
+
+const verifyToken = (text: string) => /verify-email\?token=([A-Za-z0-9_-]+)/.exec(text)?.[1];
 
 describe('authentication', () => {
-  it('registers, sets httpOnly cookies and returns the profile', async () => {
+  it('signs up without a session, refuses sign-in until the email is confirmed, and the link signs in', async () => {
+    const send = vi.spyOn(app.get(Mailer), 'send');
     const a = agent(app);
     const res = await a.post('/api/auth/register', { email: zeru.replace('zeru', 'Zeru'), username: `Zeru_${run}`, displayName: 'Zeru', password: PASSWORD, acceptTerms: true });
-    expect(res.status).toBe(201);
-    const cookies = ([] as string[]).concat(res.headers['set-cookie'] ?? []);
+    expect(res.status).toBe(202);
+    expect(res.body).toEqual({ ok: true, next: 'verify_email' });
+    expect(res.headers['set-cookie']).toBeUndefined();
+    expect((await a.get('/api/me')).status).toBe(401);
+
+    const early = await a.post('/api/auth/login', { email: zeru, password: PASSWORD });
+    expect(early.status).toBe(403);
+    expect(early.body.code).toBe('email_unverified');
+
+    const token = verifyToken(send.mock.calls.find((c) => c[0].to === zeru)![0].text)!;
+    const verified = await a.post('/api/auth/verify-email', { token });
+    expect(verified.status).toBe(200);
+    const cookies = ([] as string[]).concat(verified.headers['set-cookie'] ?? []);
     expect(cookies.some((c) => c.startsWith('rv_at=') && /HttpOnly/i.test(c))).toBe(true);
     expect(cookies.some((c) => c.startsWith('rv_rt=') && /Path=\/api\/auth/i.test(c))).toBe(true);
     const me = await a.get('/api/me');
     expect(me.status).toBe(200);
-    expect(me.body).toMatchObject({ email: zeru, username: `zeru_${run}`, onboarded: false, plan: { code: 'free' } });
+    expect(me.body).toMatchObject({ email: zeru, username: `zeru_${run}`, onboarded: false, emailVerified: true, plan: { code: 'free' } });
     // Free plan monthly credits are granted lazily, exactly once.
     expect(me.body.credits).toBe(40);
     expect((await a.get('/api/me')).body.credits).toBe(40);
+    await agent(app).post('/api/auth/login', { email: zeru, password: PASSWORD }).expect(200);
   });
 
-  it('rejects duplicate emails and usernames with clear codes', async () => {
-    const a = agent(app);
+  it('does not reveal whether an email is registered', async () => {
     const base = { displayName: 'X', password: PASSWORD, acceptTerms: true };
-    await a.post('/api/auth/register', { ...base, email: `dup${run}@example.test`, username: `dup_${run}` }).expect(201);
-    const e = await agent(app).post('/api/auth/register', { ...base, email: `dup${run}@example.test`, username: `other_${run}` });
-    expect(e.status).toBe(409);
-    expect(e.body.code).toBe('email_taken');
-    const u = await agent(app).post('/api/auth/register', { ...base, email: `other${run}@example.test`, username: `dup_${run}` });
-    expect(u.status).toBe(409);
-    expect(u.body.code).toBe('username_taken');
+    const taken = `dup${run}@example.test`;
+    const verifiedOwner = await agent(app).post('/api/auth/register', { ...base, email: taken, username: `dup_${run}` });
+    await prisma.user.update({ where: { email: taken }, data: { emailVerifiedAt: new Date() } });
+    const fresh = await agent(app).post('/api/auth/register', { ...base, email: `new${run}@example.test`, username: `new_${run}` });
+
+    const send = vi.spyOn(app.get(Mailer), 'send');
+    const again = await agent(app).post('/api/auth/register', { ...base, email: taken, username: `other_${run}` });
+    // Same status and body as a brand-new sign-up, no session, no new account.
+    expect(again.status).toBe(fresh.status);
+    expect(again.body).toEqual(fresh.body);
+    expect(again.body).toEqual(verifiedOwner.body);
+    expect(again.headers['set-cookie']).toBeUndefined();
+    expect(await prisma.user.count({ where: { username: `other_${run}` } })).toBe(0);
+    // The real owner is told instead.
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send.mock.calls[0]![0]).toMatchObject({ to: taken, subject: 'You already have a Rivalry account' });
+
+    // A registered-but-unconfirmed address just gets a fresh confirmation link.
+    send.mockClear();
+    await agent(app).post('/api/auth/register', { ...base, email: `new${run}@example.test`, username: `again_${run}` }).expect(202);
+    expect(verifyToken(send.mock.calls[0]![0].text)).toBeTruthy();
+
+    // Usernames are public: "taken" is answered the same for new and existing emails.
+    const u1 = await agent(app).post('/api/auth/register', { ...base, email: `other${run}@example.test`, username: `dup_${run}` });
+    const u2 = await agent(app).post('/api/auth/register', { ...base, email: taken, username: `dup_${run}` });
+    expect([u1.status, u1.body.code]).toEqual([409, 'username_taken']);
+    expect([u2.status, u2.body.code]).toEqual([409, 'username_taken']);
+
+    // The public resend answers the same for unknown, unconfirmed and confirmed emails.
+    for (const email of ['nobody-at-all@example.test', `new${run}@example.test`, taken]) {
+      const r = await agent(app).post('/api/auth/verify-email/request', { email });
+      expect([r.status, r.body]).toEqual([200, { ok: true }]);
+    }
   });
 
   it('validates input', async () => {
@@ -108,7 +150,9 @@ describe('authorization', () => {
 describe('onboarding & preferences', () => {
   it("rejects a club as its own rival and moderates profile text", async () => {
     const a = agent(app);
-    await a.post('/api/auth/register', { email: `onb${run}@example.test`, username: `onb_${run}`, displayName: 'Onb', password: PASSWORD, acceptTerms: true }).expect(201);
+    await a.post('/api/auth/register', { email: `onb${run}@example.test`, username: `onb_${run}`, displayName: 'Onb', password: PASSWORD, acceptTerms: true }).expect(202);
+    await prisma.user.update({ where: { email: `onb${run}@example.test` }, data: { emailVerifiedAt: new Date() } });
+    await a.post('/api/auth/login', { email: `onb${run}@example.test`, password: PASSWORD }).expect(200);
     const ars = (await prisma.club.findUniqueOrThrow({ where: { slug: 'arsenal' } })).id;
     const bad = await a.post('/api/me/onboarding', { favoriteClubId: ars, rivalClubIds: [ars], language: 'am', country: 'ET', humorStyles: ['funny'], contentPreferences: ['memes'] });
     expect(bad.status).toBe(400);

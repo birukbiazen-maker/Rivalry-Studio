@@ -57,3 +57,60 @@ export function VerifyEmailBanner({ me }: { me: MeDto }) {
     </div>
   );
 }
+
+/**
+ * Resend for people who aren't signed in (sign-up, sign-in, expired links).
+ * The API answers the same for every address, so the message never says
+ * whether an account exists.
+ */
+export function RequestVerificationLink({ email, className }: { email?: string; className?: string }) {
+  const [value, setValue] = useState(email ?? '');
+  const [state, setState] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle');
+  const send = async () => {
+    setState('sending');
+    try {
+      await api('/auth/verify-email/request', { method: 'POST', body: { email: value.trim() }, noRefresh: true });
+      setState('sent');
+    } catch {
+      setState('error');
+    }
+  };
+  if (state === 'sent') {
+    return (
+      <p role="status" className={cn('text-[14px] text-ink-2', className)}>
+        If <span className="break-words font-semibold text-ink">{value.trim()}</span> needs confirming, a new link is on its way. Check your spam folder too.
+      </p>
+    );
+  }
+  return (
+    <form
+      className={cn('flex flex-wrap items-end gap-2', className)}
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (value.trim()) void send();
+      }}
+    >
+      {email === undefined && (
+        <label className="min-w-0 flex-1 basis-56">
+          <span className="mb-1.5 block text-[13px] font-semibold text-ink-2">Email</span>
+          <input
+            type="email"
+            required
+            autoComplete="email"
+            value={value}
+            onChange={(e) => setValue(e.target.value)}
+            className="h-11 w-full rounded-xl bg-white px-3.5 text-[15px] text-ink ring-1 ring-line-2 focus:outline-none focus:ring-2 focus:ring-ink"
+          />
+        </label>
+      )}
+      <button type="submit" disabled={state === 'sending'} className="h-11 rounded-full bg-ink px-5 text-[14px] font-bold text-chalk disabled:opacity-60">
+        {state === 'sending' ? 'Sending…' : 'Send a new link'}
+      </button>
+      {state === 'error' && (
+        <p role="alert" className="basis-full text-[13px] font-medium text-danger">
+          Couldn’t send right now. Please try again in a minute.
+        </p>
+      )}
+    </form>
+  );
+}

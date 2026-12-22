@@ -9,13 +9,14 @@ Request/response shapes are the Zod schemas and DTOs in `packages/shared/src/sch
 ## Auth — `/auth`
 | Method | Path | Notes |
 |---|---|---|
-| POST | `/register` | `registerSchema`; sets cookies. 5/5 min per IP |
-| POST | `/login` | `loginSchema`; 20/5 min per IP, 8/15 min per email |
+| POST | `/register` | `registerSchema` → **202** `{ ok, next: "verify_email" }` with **no session**, identical whether or not the email is registered. New or unconfirmed address: confirmation link emailed. Confirmed address: the owner gets a "you already have an account" email. `username_taken` (409) is checked before the email. 5/5 min per IP |
+| POST | `/login` | `loginSchema`; 20/5 min per IP, 8/15 min per email. Correct password on an unconfirmed address → 403 `email_unverified` |
 | POST | `/refresh` | Rotates refresh token; reuse revokes the session family |
 | POST | `/logout`, `/logout-all` | |
 | POST | `/password` | Change password; signs out other sessions |
 | POST | `/forgot` | Always 200; emails a 30-minute single-use link |
-| POST | `/verify-email` | Public. `{ token }` → confirms the address (single use, 48 h); sign-up sends the first link |
+| POST | `/verify-email` | Public. `{ token }` → confirms the address **and signs in** (sets cookies; single use, 48 h) |
+| POST | `/verify-email/request` | Public. `{ email }` → always 200; sends a new link only if that address is registered and unconfirmed (3/h per email, 20/h per IP) |
 | POST | `/verify-email/resend` | Signed in; 3 per hour; `already_verified` if confirmed |
 | POST | `/reset` | `{ token, password }` |
 

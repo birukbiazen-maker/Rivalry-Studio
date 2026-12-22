@@ -57,7 +57,7 @@ pnpm -F @rivalry/api db:seed # reference data only (leagues, clubs, plans, badge
 pnpm -F @rivalry/api db:seed:demo   # + development demo content
 ```
 
-Then run `pnpm dev:api`, `pnpm dev:worker` and `pnpm dev:web` in separate terminals. The web app proxies `/api/*` to the API (`API_URL`, default `http://localhost:4000`) so cookies stay first-party.
+Then run `pnpm dev:api`, `pnpm dev:worker` and `pnpm dev:web` in separate terminals. New accounts must confirm their email before signing in; with `MAIL_PROVIDER=log` the confirmation link is printed in the API's output (look for `DEV MAIL`). The seeded demo accounts are already confirmed. The web app proxies `/api/*` to the API (`API_URL`, default `http://localhost:4000`) so cookies stay first-party.
 
 ## Testing live providers locally
 

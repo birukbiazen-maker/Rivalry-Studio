@@ -2,19 +2,44 @@
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import { registerSchema, type RegisterInput } from '@rivalry/shared';
-import { useQueryClient } from '@tanstack/react-query';
+import { MailCheck } from 'lucide-react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { Button } from '@/components/ui/button';
 import { Checkbox, Field, Input } from '@/components/ui/form';
+import { RequestVerificationLink } from '@/components/verify-email';
 import { api, ApiError } from '@/lib/api';
 
+/** Shown after every sign-up: the same screen whether or not the email already had an account. */
+function CheckInbox({ email, onBack }: { email: string; onBack: () => void }) {
+  return (
+    <>
+      <span className="grid size-14 place-items-center rounded-2xl bg-lime text-ink">
+        <MailCheck className="size-7" />
+      </span>
+      <h1 className="display mt-6 text-[52px] text-ink">Check your inbox.</h1>
+      <p className="mt-3 text-[15px] leading-relaxed text-ink-3">
+        We sent a link to <span className="break-words font-semibold text-ink">{email}</span>. Open it to confirm your email — that signs you in and you can pick your club.
+      </p>
+      <p className="mt-3 text-[14px] text-ink-3">Already have an account with this email? The message tells you how to sign in instead.</p>
+      <div className="mt-8 rounded-2xl bg-paper p-4 ring-1 ring-line">
+        <p className="mb-3 text-[14px] font-semibold text-ink">Nothing after a few minutes?</p>
+        <RequestVerificationLink email={email} />
+      </div>
+      <p className="mt-6 text-center text-[14px] text-ink-3">
+        Wrong email?{' '}
+        <button type="button" onClick={onBack} className="font-bold text-ink underline decoration-lime decoration-[3px] underline-offset-4">
+          Start again
+        </button>
+      </p>
+    </>
+  );
+}
+
 export default function SignupPage() {
-  const router = useRouter();
-  const qc = useQueryClient();
   const [error, setError] = useState<string | null>(null);
+  const [sentTo, setSentTo] = useState<string | null>(null);
   const { register, handleSubmit, formState, control, setError: setFieldError } = useForm<RegisterInput>({
     resolver: zodResolver(registerSchema),
     defaultValues: { acceptTerms: false as unknown as true },
@@ -24,14 +49,14 @@ export default function SignupPage() {
     setError(null);
     try {
       await api('/auth/register', { method: 'POST', body: values, noRefresh: true });
-      await qc.invalidateQueries({ queryKey: ['me'] });
-      router.replace('/onboarding');
+      setSentTo(values.email.trim().toLowerCase());
     } catch (e) {
-      if (e instanceof ApiError && e.code === 'email_taken') setFieldError('email', { message: e.message });
-      else if (e instanceof ApiError && e.code === 'username_taken') setFieldError('username', { message: e.message });
+      if (e instanceof ApiError && e.code === 'username_taken') setFieldError('username', { message: e.message });
       else setError((e as Error).message);
     }
   });
+
+  if (sentTo) return <CheckInbox email={sentTo} onBack={() => setSentTo(null)} />;
 
   return (
     <>

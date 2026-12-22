@@ -12,7 +12,7 @@ _Assessment date: 2026-12-21 · Scope: full platform (API, worker, web, data, in
 | B2 | Amharic quality | No native-speaker review of comedy output | Product | Build a ≥100-prompt evaluation set graded by Amharic editors; tune prompts; re-check moderation on real output |
 | B3 | Football data | Real providers never called; sample data refused in production | External (credentials) | Configure API-Football (covers Ethiopian PL) and verify league/team IDs in the seed; confirm sync and table accuracy |
 | B4 | Payments | Chapa and Stripe never run against live/test accounts | External (merchant accounts) | Run Chapa test-mode checkout → webhook → verify → fulfil; confirm the webhook signature header format against current Chapa docs; confirm Stripe merchant eligibility before enabling |
-| B5 | Email | Resend adapter untested; production requires a mail provider | External | Configure domain + key; verify verification, password-reset and notification email delivery |
+| B5 | Email | Resend adapter untested; **sign-up now requires a confirmed email**, so if mail doesn't arrive nobody can join | External | Configure a verified sending domain + key; test delivery to Gmail, Yahoo and Ethiopian providers (ethionet.et), including spam placement; verify confirmation, already-registered, password-reset and notification emails |
 | B6 | Storage | Only tested on local disk and the moto S3 emulator | External | Verify on the production bucket (R2/S3), including presigned playback of MP4 with Range requests |
 | ~~B7~~ | Containers/CI | **Cleared 2026-12-22:** CI builds both images, migrates and seeds inside the API image, boots the compose stack and smoke-tests it, and runs Playwright against the full stack — all green | Ops | Make `test`, `e2e` and `docker` required checks on `main` |
 | B8 | Legal | Privacy notice, community rules and terms of service are product drafts | Legal | Counsel review per launch market (operating entity, governing law, minimum age, refunds) |
@@ -32,7 +32,6 @@ _Assessment date: 2026-12-21 · Scope: full platform (API, worker, web, data, in
 ## Medium
 
 - Feed ranking computes scores over 400 recent candidates per request — add a precomputed score table at scale.
-- Registration reveals whether an email exists (rate limited) — consider an email-first flow.
 - Push notifications (email notifications are implemented).
 - Manual screen-reader pass (NVDA, VoiceOver, TalkBack). Automated WCAG 2.1 AA checks (axe) now pass on every screen and run in CI.
 - Turn on point-in-time recovery at the database provider, schedule `infra/backup/backup-db.sh` nightly to separate storage, and enable media bucket versioning (runbook and tested restore drill: docs/BACKUP_AND_RESTORE.md).

@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { ButtonLink } from '@/components/ui/button';
+import { RequestVerificationLink } from '@/components/verify-email';
 import { api } from '@/lib/api';
 
 function Verify() {
@@ -32,8 +33,9 @@ function Verify() {
         <p className="flex items-center gap-2 rounded-xl bg-lime/25 px-4 py-3 text-[15px] font-semibold text-ink" role="status">
           <CheckCircle2 className="size-5" /> Your email is confirmed.
         </p>
+        <p className="mt-3 text-[14px] text-ink-3">You’re signed in. Next: pick your club and your rivals.</p>
         <ButtonLink href="/home" size="lg" className="mt-6 w-full">
-          Go to Rivalry
+          Continue
         </ButtonLink>
       </div>
     );
@@ -43,8 +45,10 @@ function Verify() {
       <p role="alert" className="rounded-xl bg-danger-50 px-4 py-3 text-[14px] font-medium text-danger">
         {state.message}
       </p>
-      <p className="mt-4 text-[14px] text-ink-3">
-        Sign in and send a new link from the banner at the top of the app or from <Link href="/settings#notifications" className="font-semibold text-ink underline">Settings</Link>.
+      <p className="mt-6 text-[14px] font-semibold text-ink">Get a new link</p>
+      <RequestVerificationLink className="mt-2" />
+      <p className="mt-6 text-[14px] text-ink-3">
+        Already confirmed? <Link href="/login" className="font-semibold text-ink underline">Sign in</Link>.
       </p>
     </div>
   );

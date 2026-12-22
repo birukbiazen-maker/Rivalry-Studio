@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { devices, expect, type Page, test } from '@playwright/test';
-import { signIn, uniq } from './helpers';
+import { lastMailLink, signIn, uniq } from './helpers';
 
 /** Fails with the rule, count and first elements of every WCAG 2.1 A/AA violation. */
 async function audit(page: Page, name: string) {
@@ -73,13 +73,31 @@ test.describe('accessibility (axe, WCAG 2.1 AA)', () => {
     await audit(page, 'report dialog');
   });
 
-  test('onboarding', async ({ page }) => {
+  test('sign-up flow: check inbox, unconfirmed sign-in, confirmed, onboarding', async ({ page }) => {
     const name = uniq('a11y');
-    const res = await page.request.post('/api/auth/register', {
-      headers: { 'X-Requested-With': 'rivalry' },
-      data: { email: `${name}@example.test`, username: name, displayName: 'Access Check', password: 'Derby-day-2026', acceptTerms: true },
-    });
-    expect(res.status()).toBe(201);
+    const email = `${name}@example.test`;
+    await page.goto('/signup');
+    await page.getByLabel('Display name').fill('Access Check');
+    await page.getByLabel('Username').fill(name);
+    await page.getByLabel('Email').fill(email);
+    await page.getByLabel('Password').fill('Derby-day-2026');
+    await page.getByText('I’ll keep it to football banter').click();
+    await page.getByRole('button', { name: 'Create account' }).click();
+    await expect(page.getByRole('heading', { name: 'Check your inbox.' })).toBeVisible();
+    await audit(page, 'check inbox');
+
+    await page.goto('/login');
+    await page.getByLabel('Email').fill(email);
+    await page.getByLabel('Password').fill('Derby-day-2026');
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    await expect(page.getByText('Confirm your email to sign in.')).toBeVisible();
+    await audit(page, 'sign-in before confirming');
+
+    const link = await lastMailLink(email, '/verify-email?token=');
+    await page.goto(link.slice(link.indexOf('/verify-email')));
+    await expect(page.getByText('Your email is confirmed.')).toBeVisible();
+    await audit(page, 'email confirmed');
+
     await page.goto('/onboarding');
     await expect(page.getByRole('button', { name: 'Continue' })).toBeVisible();
     await audit(page, '/onboarding');

@@ -45,9 +45,13 @@ export async function clubId(prisma: PrismaService, slug: string) {
 export async function fan(app: INestApplication, prisma: PrismaService, opts: { club?: string; rival?: string; language?: 'en' | 'am'; ageHours?: number; verified?: boolean } = {}) {
   const n = `${Date.now().toString(36)}${counter++}`;
   const a = agent(app);
-  const reg = await a.post('/api/auth/register', { email: `fan${n}@example.test`, username: `fan_${n}`, displayName: `Fan ${n}`, password: PASSWORD, acceptTerms: true });
-  if (reg.status !== 201) throw new Error(`register failed: ${reg.status} ${JSON.stringify(reg.body)}`);
-  const id = reg.body.userId as string;
+  const email = `fan${n}@example.test`;
+  const reg = await a.post('/api/auth/register', { email, username: `fan_${n}`, displayName: `Fan ${n}`, password: PASSWORD, acceptTerms: true });
+  if (reg.status !== 202) throw new Error(`register failed: ${reg.status} ${JSON.stringify(reg.body)}`);
+  // Sign-up never signs in: confirm the address (as the emailed link would), then sign in.
+  const { id } = await prisma.user.update({ where: { email }, data: { emailVerifiedAt: new Date() }, select: { id: true } });
+  const login = await a.post('/api/auth/login', { email, password: PASSWORD });
+  if (login.status !== 200) throw new Error(`login failed: ${login.status} ${JSON.stringify(login.body)}`);
   const on = await a.post('/api/me/onboarding', {
     favoriteClubId: await clubId(prisma, opts.club ?? 'arsenal'),
     rivalClubIds: [await clubId(prisma, opts.rival ?? 'tottenham-hotspur')],
@@ -57,7 +61,8 @@ export async function fan(app: INestApplication, prisma: PrismaService, opts: { 
     contentPreferences: ['memes'],
   });
   if (on.status !== 201) throw new Error(`onboarding failed: ${on.status} ${JSON.stringify(on.body)}`);
-  if (opts.verified !== false) await prisma.user.update({ where: { id }, data: { emailVerifiedAt: new Date() } });
+  // An unconfirmed user who still holds a session (e.g. one from before confirmation was required).
+  if (opts.verified === false) await prisma.user.update({ where: { id }, data: { emailVerifiedAt: null } });
   if (opts.ageHours) await prisma.user.update({ where: { id }, data: { createdAt: new Date(Date.now() - opts.ageHours * 3600000) } });
   return { a, id, username: `fan_${n}` };
 }

@@ -29,11 +29,12 @@ export class AuthController {
 
   @Public()
   @RateLimit({ key: 'auth-register', limit: 5, windowSec: 300, by: 'ip' })
+  @HttpCode(202)
   @Post('register')
-  async register(@Body(zod(registerSchema)) body: ReturnType<typeof registerSchema.parse>, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
-    const tokens = await this.auth.register(body, meta(req));
-    setAuthCookies(res, tokens);
-    return { ok: true, userId: tokens.userId };
+  async register(@Body(zod(registerSchema)) body: ReturnType<typeof registerSchema.parse>, @Req() req: Request) {
+    await this.auth.register(body, meta(req));
+    // Same answer for new and already-registered emails; the next step arrives by email.
+    return { ok: true, next: 'verify_email' as const };
   }
 
   @Public()
@@ -82,8 +83,20 @@ export class AuthController {
   @RateLimit({ key: 'auth-verify', limit: 20, windowSec: 900, by: 'ip' })
   @HttpCode(200)
   @Post('verify-email')
-  verifyEmail(@Body(zod(z.object({ token: z.string().min(20).max(100) }))) body: { token: string }) {
-    return this.auth.verifyEmail(body.token);
+  async verifyEmail(@Body(zod(z.object({ token: z.string().min(20).max(100) }))) body: { token: string }, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    const tokens = await this.auth.verifyEmailAndSignIn(body.token, meta(req));
+    setAuthCookies(res, tokens);
+    return { ok: true };
+  }
+
+  /** For people who can't sign in until they confirm. Always 200 so it can't reveal accounts. */
+  @Public()
+  @RateLimit({ key: 'auth-verify-resend-public', limit: 5, windowSec: 900, by: 'ip' })
+  @HttpCode(200)
+  @Post('verify-email/request')
+  async requestVerification(@Body(zod(z.object({ email: z.email().transform((v) => v.toLowerCase().trim()) }))) body: { email: string }, @Req() req: Request) {
+    await this.auth.resendVerificationByEmail(body.email, meta(req));
+    return { ok: true };
   }
 
   @RateLimit({ key: 'auth-verify-resend', limit: 3, windowSec: 3600 })

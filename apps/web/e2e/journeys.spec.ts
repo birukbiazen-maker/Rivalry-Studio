@@ -1,16 +1,30 @@
 import { expect, test } from '@playwright/test';
-import { freshFan, lastMailLink, signIn, uniq } from './helpers';
+import { freshFan, lastMailLink, mailMark, signIn, uniq } from './helpers';
 
 test.describe('core journeys', () => {
-  test('sign up, onboard with club & rivals, land on a personalised feed', async ({ page }) => {
+  test('sign up, confirm the email, onboard with club & rivals, land on a personalised feed', async ({ page }) => {
     const name = uniq('e2e');
+    const email = `${name}@example.test`;
     await page.goto('/signup');
     await page.getByLabel('Display name').fill('Abebe Kebede');
     await page.getByLabel('Username').fill(name);
-    await page.getByLabel('Email').fill(`${name}@example.test`);
+    await page.getByLabel('Email').fill(email);
     await page.getByLabel('Password').fill('Derby-day-2026');
     await page.getByText('I’ll keep it to football banter').click();
     await page.getByRole('button', { name: 'Create account' }).click();
+
+    // No session until the email is confirmed.
+    await expect(page.getByRole('heading', { name: 'Check your inbox.' })).toBeVisible();
+    await page.goto('/login');
+    await page.getByLabel('Email').fill(email);
+    await page.getByLabel('Password').fill('Derby-day-2026');
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    await expect(page.getByText('Confirm your email to sign in.')).toBeVisible();
+
+    const link = await lastMailLink(email, '/verify-email?token=');
+    await page.goto(link.slice(link.indexOf('/verify-email')));
+    await expect(page.getByText('Your email is confirmed.')).toBeVisible();
+    await page.getByRole('link', { name: 'Continue' }).click();
 
     await expect(page).toHaveURL(/\/onboarding/);
     await page.getByRole('button', { name: /Saint George/ }).first().click();
@@ -23,19 +37,22 @@ test.describe('core journeys', () => {
 
     await expect(page).toHaveURL(/\/home/);
     await expect(page.getByRole('button', { name: 'Write matchday banter' }).or(page.getByRole('link', { name: /Write matchday banter|Open the Studio/ }))).toBeVisible();
-    // Fresh Free-plan account gets its monthly credits.
+    // Fresh Free-plan account gets its monthly credits; the address is already confirmed.
     await expect(page.getByRole('link', { name: /40 credits/ }).first()).toBeVisible();
-
-    // New accounts are asked to confirm their email; the link from the sign-up email confirms it.
-    const banner = page.getByRole('status').filter({ hasText: 'Confirm your email.' });
-    await expect(banner).toBeVisible();
-    const link = await lastMailLink(`${name}@example.test`, '/verify-email?token=');
-    test.skip(!link, 'Set E2E_API_LOG to the API log file to check the emailed link (CI does).');
-    await page.goto(link!.slice(link!.indexOf('/verify-email')));
-    await expect(page.getByText('Your email is confirmed.')).toBeVisible();
-    await page.getByRole('link', { name: 'Go to Rivalry' }).click();
-    await expect(page).toHaveURL(/\/home/);
     await expect(page.getByText('Confirm your email.')).toHaveCount(0);
+  });
+
+  test('signing up with a registered email looks the same and emails the owner', async ({ page }) => {
+    const mark = await mailMark();
+    await page.goto('/signup');
+    await page.getByLabel('Display name').fill('Someone Else');
+    await page.getByLabel('Username').fill(uniq('other'));
+    await page.getByLabel('Email').fill('yonas@rivalry.local');
+    await page.getByLabel('Password').fill('Derby-day-2026');
+    await page.getByText('I’ll keep it to football banter').click();
+    await page.getByRole('button', { name: 'Create account' }).click();
+    await expect(page.getByRole('heading', { name: 'Check your inbox.' })).toBeVisible();
+    expect(await lastMailLink('yonas@rivalry.local', '/login', mark)).toMatch(/\/login$/);
   });
 
   test('generate Amharic banter, customise as a meme, save and publish', async ({ page }) => {
