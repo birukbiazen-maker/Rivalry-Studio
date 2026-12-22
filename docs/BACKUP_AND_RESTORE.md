@@ -20,7 +20,7 @@ Targets for a small launch: **RPO** ≤ 1 hour with PITR (≤ 24 hours from dump
 
 ## Scripts (`infra/backup/`)
 
-All three use the standard PostgreSQL client tools (`pg_dump`, `pg_restore`, `psql`) of the same major version as the server (16).
+All three use the standard PostgreSQL client tools (`pg_dump`, `pg_restore`, `psql`) of the **same major version as the server** (16). A newer `pg_dump` (17+) writes settings such as `transaction_timeout` that a 16 server rejects on restore; running the scripts inside the database's own container (as CI does) avoids the mismatch.
 
 ```bash
 # Backup: writes backups/rivalry-<UTC time>.dump plus a .sha256
