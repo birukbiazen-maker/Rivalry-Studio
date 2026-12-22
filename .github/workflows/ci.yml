@@ -158,7 +158,12 @@ jobs:
           curl -sf -o /dev/null -w "web %{http_code}\n" http://localhost:3000/
           curl -sf -w "\n" http://localhost:3000/api/health
           docker compose exec -T worker sh -c 'ffmpeg -hide_banner -filters | grep -q subtitles && espeak-ng --version'
-          docker compose logs worker | grep -q "Rivalry worker ready"
+          # The worker pre-renders its music beds before it reports ready.
+          for i in $(seq 1 45); do
+            docker compose logs worker | grep -q "Rivalry worker ready" && echo "worker ready" && exit 0
+            sleep 2
+          done
+          echo "worker did not become ready"; docker compose logs --no-color worker; exit 1
       - name: Service logs
         if: always()
         run: docker compose logs --no-color --tail 200
