@@ -1,0 +1,175 @@
+# promtool test rules alerts.test.yml
+rule_files:
+  - alerts.yml
+evaluation_interval: 30s
+
+tests:
+  - name: render failures page only above 10% with enough volume
+    interval: 1m
+    input_series:
+      # 20 renders in 30 min, 4 failed (20%) -> fires
+      - series: 'render_jobs_total{job="rivalry-worker",result="ok"}'
+        values: '0+0.53x40'
+      - series: 'render_jobs_total{job="rivalry-worker",result="failed"}'
+        values: '0+0.133x40'
+    alert_rule_test:
+      - eval_time: 40m
+        alertname: RenderFailureRate
+        exp_alerts:
+          - exp_labels: { severity: page }
+            exp_annotations:
+              summary: "More than 10% of video renders failed in the last 30 minutes"
+              description: "Fans are refunded automatically, but renders are broken. Check worker logs for FFmpeg errors and disk space."
+
+  - name: a single failed render on a quiet night does not page
+    interval: 1m
+    input_series:
+      - series: 'render_jobs_total{job="rivalry-worker",result="ok"}'
+        values: '0+0x40'
+      - series: 'render_jobs_total{job="rivalry-worker",result="failed"}'
+        values: '0x20 1x20'
+    alert_rule_test:
+      - eval_time: 40m
+        alertname: RenderFailureRate
+        exp_alerts: []
+
+  - name: render backlog pages after five minutes over five minutes old
+    interval: 1m
+    input_series:
+      - series: 'queue_oldest_waiting_seconds{job="rivalry-worker",queue="render"}'
+        values: '0 60 120 180 240 300 360 420 480 540 600 660 720'
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: RenderQueueBacklog
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: RenderQueueBacklog
+        exp_alerts:
+          - exp_labels: { severity: page }
+            exp_annotations:
+              summary: "A render has been waiting more than 5 minutes"
+              description: "Workers are not keeping up (or none are running). Scale the worker; see docs/RENDER_CAPACITY.md."
+
+  - name: webhook processing errors page immediately
+    interval: 1m
+    input_series:
+      - series: 'payment_webhooks_total{job="rivalry-api",provider="chapa",result="processed",type="payment.succeeded"}'
+        values: '0+1x20'
+      - series: 'payment_webhooks_total{job="rivalry-api",provider="chapa",result="error"}'
+        values: '0x10 1x10'
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: PaymentWebhookErrors
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: PaymentWebhookErrors
+        exp_alerts:
+          - exp_labels: { severity: page, provider: chapa }
+            exp_annotations:
+              summary: "chapa webhooks are failing to process"
+              description: "Payments may be taken without plans or credits being granted. The provider will retry; check API logs and the payments admin page."
+
+  - name: api 5xx rate pages only with real traffic
+    interval: 1m
+    input_series:
+      # 60 req/min, 3/min 5xx (5%) -> fires after 10m
+      - series: 'http_requests_total{job="rivalry-api",method="GET",status="2xx"}'
+        values: '0+57x30'
+      - series: 'http_requests_total{job="rivalry-api",method="GET",status="5xx"}'
+        values: '0+3x30'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: RivalryApiErrorRate
+        exp_alerts:
+          - exp_labels: { severity: page }
+            exp_annotations:
+              summary: "More than 2% of API requests are failing with 5xx"
+              description: "Check API logs (request ids) and the database/Redis readiness at /api/health/ready."
+
+  - name: ai spend over budget
+    interval: 1m
+    input_series:
+      - series: 'ai_cost_usd_24h{job="rivalry-api"}'
+        values: '10x5 62.5x15'
+    alert_rule_test:
+      - eval_time: 18m
+        alertname: AiDailySpendHigh
+        exp_alerts:
+          - exp_labels: { severity: ticket }
+            exp_annotations:
+              summary: "AI spend over the last 24 hours is 62.50 USD"
+              description: "Above the daily budget. Check the admin dashboard for unusual usage and the plan quotas."
+
+  - name: stale football data
+    interval: 5m
+    input_series:
+      - series: 'football_sync_last_success_age_seconds{job="rivalry-api",provider="api-football",resource="fixtures:ethiopian-premier-league"}'
+        values: '600+300x60'
+      - series: 'football_sync_last_success_age_seconds{job="rivalry-api",provider="api-football",resource="fixtures:premier-league"}'
+        values: '600x60'
+    alert_rule_test:
+      # Age passes 3 h at ~2h55m; the 15m `for` means it fires at ~3h10m.
+      - eval_time: 3h
+        alertname: FootballDataStale
+        exp_alerts: []
+      - eval_time: 3h30m
+        alertname: FootballDataStale
+        exp_alerts:
+          - exp_labels: { severity: ticket, resource: "fixtures:ethiopian-premier-league" }
+            exp_annotations:
+              summary: "No successful football sync for fixtures:ethiopian-premier-league in over 3 hours"
+              description: "Fixtures and tables are going stale (the app shows the last update time). Check the provider key, quota and worker logs."
+
+  - name: worker down
+    interval: 1m
+    input_series:
+      - series: 'up{job="rivalry-worker",instance="worker:9464"}'
+        values: '1 1 0 0 0 0'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: RivalryTargetDown
+        exp_alerts:
+          - exp_labels: { severity: page, job: rivalry-worker, instance: "worker:9464" }
+            exp_annotations:
+              summary: "rivalry-worker on worker:9464 is not answering metrics scrapes"
+              description: "The process is down or unreachable. With no worker, renders and AI jobs queue up; with no API, the app is offline."
+
+  - name: API slowness raises a ticket only with real traffic
+    interval: 1m
+    input_series:
+      # 1 request/s, 10% under 2.5 s and 90% at 5-10 s -> p95 above 2 s
+      - series: 'http_requests_total{job="rivalry-api",method="GET",status="2xx"}'
+        values: '0+60x30'
+      - series: 'http_request_duration_seconds_bucket{job="rivalry-api",method="GET",status="2xx",le="2.5"}'
+        values: '0+6x30'
+      - series: 'http_request_duration_seconds_bucket{job="rivalry-api",method="GET",status="2xx",le="10"}'
+        values: '0+60x30'
+      - series: 'http_request_duration_seconds_bucket{job="rivalry-api",method="GET",status="2xx",le="+Inf"}'
+        values: '0+60x30'
+      # Same latency, but only a handful of requests -> stays quiet
+      - series: 'http_requests_total{job="rivalry-api-quiet"}'
+        values: '0x30'
+    alert_rule_test:
+      - eval_time: 25m
+        alertname: RivalryApiSlow
+        exp_alerts:
+          - exp_labels: { severity: ticket }
+            exp_annotations:
+              summary: "1 in 20 API requests takes more than 2 seconds"
+              description: "Check database load and slow queries, the event-loop lag panel, and whether one API process is CPU-bound (docs/API_CAPACITY.md)."
+
+  - name: a blocked event loop pages after 5 minutes, a short spike does not
+    interval: 1m
+    input_series:
+      - series: 'nodejs_eventloop_lag_p99_seconds{job="rivalry-worker",instance="w1"}'
+        values: '0.01 0.01 2 2 2 2 2 2 2 2'
+      - series: 'nodejs_eventloop_lag_p99_seconds{job="rivalry-api",instance="a1"}'
+        values: '0.01 3 3 0.01 0.01 0.01 0.01 0.01 0.01 0.01'
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: RivalryEventLoopBlocked
+        exp_alerts:
+          - exp_labels: { severity: page, job: rivalry-worker, instance: w1 }
+            exp_annotations:
+              summary: "rivalry-worker on w1 is stalling (event loop blocked for over 0.5 s)"
+              description: "The process is overloaded or stuck in synchronous work; every request or job on it waits. Add processes or find the blocking code."

@@ -1,0 +1,628 @@
+import { Injectable } from '@nestjs/common';
+import {
+  type CommentDto,
+  type CreatePostInput,
+  type MemeSpec,
+  type Paginated,
+  type PostDto,
+  REACTION_KINDS,
+  type ReactionKind,
+  type ReportInput,
+} from '@rivalry/shared';
+import { AuditService } from '../../common/audit.service';
+import { badRequest, conflict, forbidden, notFound } from '../../common/errors';
+import { PrismaService } from '../../common/prisma.service';
+import { randomBytes } from 'node:crypto';
+import { RedisService } from '../../common/redis.service';
+import { Prisma, type Language } from '../../generated/prisma/client';
+import { GamificationService, POINTS } from '../gamification/gamification.service';
+import { MediaService } from '../media/media.service';
+import { ModerationService } from '../moderation/moderation.service';
+import { NotificationsService } from '../notifications/notifications.service';
+import { userSummary, userSummaryInclude } from '../users/user.mapper';
+
+export const postInclude = {
+  author: { include: userSummaryInclude },
+  project: { include: { thumbnail: true, output: true } },
+  community: { select: { id: true, slug: true, name: true } },
+  fixture: { select: { id: true, homeName: true, awayName: true, kickoffAt: true, status: true, homeClubId: true, awayClubId: true } },
+} satisfies Prisma.PostInclude;
+export type PostRow = Prisma.PostGetPayload<{ include: typeof postInclude }>;
+
+/** Only what feed ranking reads; full rows are loaded for the visible page. */
+const scoreSelect = {
+  id: true,
+  authorId: true,
+  createdAt: true,
+  reactionCount: true,
+  commentCount: true,
+  shareCount: true,
+  communityId: true,
+  author: { select: { displayName: true, preference: { select: { favoriteClubId: true } } } },
+  project: { select: { clubId: true, rivalClubId: true } },
+  community: { select: { name: true } },
+  fixture: { select: { homeClubId: true, awayClubId: true, kickoffAt: true } },
+} satisfies Prisma.PostSelect;
+type ScoreRow = Prisma.PostGetPayload<{ select: typeof scoreSelect }>;
+/** How stale the shared top-of-the-site candidates may be. New posts by this process clear it at once. */
+const CANDIDATE_TTL_MS = 15_000;
+/** Feed window, and how many posts each candidate source contributes. */
+const FEED_WINDOW_DAYS = 21;
+const GLOBAL_CANDIDATES = 300;
+const PER_SOURCE = 60;
+/** A ranked feed is saved for paging: opening the feed ranks it, scrolling reads the saved order. */
+const SNAPSHOT_SIZE = 300;
+const SNAPSHOT_TTL_SEC = 600;
+const PAGE_SIZE = 15;
+type RankedTab = 'for_you' | 'trending';
+interface Snapshot {
+  key: string;
+  ids: string[];
+  reasons: (string | null)[];
+}
+
+const AUTO_HIDE_REPORTS = 3;
+
+interface Viewer {
+  id: string;
+  clubId: string | null;
+  rivalIds: Set<string>;
+  following: Set<string>;
+  communities: Set<string>;
+}
+
+@Injectable()
+export class PostsService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly media: MediaService,
+    private readonly moderation: ModerationService,
+    private readonly notifications: NotificationsService,
+    private readonly gamification: GamificationService,
+    private readonly audit: AuditService,
+    private readonly redis: RedisService,
+  ) {}
+
+  async dto(p: PostRow, viewerId: string | null, reason: string | null = null): Promise<PostDto> {
+    return (await this.dtoMany([p], viewerId, reason === null ? undefined : new Map([[p.id, reason]])))[0]!;
+  }
+
+  /**
+   * Builds many post DTOs with two queries in total (reaction counts and the
+   * viewer's own reactions), instead of two per post.
+   */
+  async dtoMany(rows: PostRow[], viewerId: string | null, reasons?: Map<string, string | null>): Promise<PostDto[]> {
+    if (!rows.length) return [];
+    const ids = rows.map((r) => r.id);
+    const [grouped, mine] = await Promise.all([
+      this.prisma.reaction.groupBy({ by: ['postId', 'kind'], where: { postId: { in: ids } }, _count: true }),
+      viewerId ? this.prisma.reaction.findMany({ where: { userId: viewerId, postId: { in: ids } }, select: { postId: true, kind: true } }) : Promise.resolve([]),
+    ]);
+    const counts = new Map<string, Record<ReactionKind, number>>();
+    for (const id of ids) counts.set(id, Object.fromEntries(REACTION_KINDS.map((k) => [k, 0])) as Record<ReactionKind, number>);
+    for (const g of grouped) {
+      const c = counts.get(g.postId);
+      if (c && g.kind in c) c[g.kind as ReactionKind] = g._count;
+    }
+    const myKind = new Map(mine.map((m) => [m.postId, m.kind as ReactionKind]));
+    return Promise.all(
+      rows.map(async (p) => ({
+        id: p.id,
+        author: await userSummary(p.author, this.media),
+        body: p.body,
+        language: p.language,
+        project:
+          p.project && !p.project.deletedAt
+            ? {
+                id: p.project.id,
+                kind: p.project.kind,
+                title: p.project.title,
+                thumbnail: await this.media.ref(p.project.thumbnail),
+                output: await this.media.ref(p.project.output),
+                isFictional: p.project.isFictional,
+                meme: (p.project.memeSpec as MemeSpec | null) ?? null,
+                durationSec: p.project.durationSec,
+              }
+            : null,
+        community: p.community,
+        fixture: p.fixture ? { id: p.fixture.id, homeName: p.fixture.homeName, awayName: p.fixture.awayName, kickoffAt: p.fixture.kickoffAt.toISOString(), status: p.fixture.status } : null,
+        reactions: counts.get(p.id)!,
+        myReaction: myKind.get(p.id) ?? null,
+        commentCount: p.commentCount,
+        shareCount: p.shareCount,
+        createdAt: p.createdAt.toISOString(),
+        isMine: viewerId === p.authorId,
+        reason: reasons?.get(p.id) ?? null,
+      })),
+    );
+  }
+
+  private visible(): Prisma.PostWhereInput {
+    return { deletedAt: null, status: 'PUBLISHED', author: { deletedAt: null, suspendedAt: null } };
+  }
+
+  async create(userId: string, input: CreatePostInput): Promise<PostDto> {
+    const mod = await this.moderation.assertAllowed(input.body, { surface: 'post' });
+    let projectClubId: string | null = null;
+    if (input.projectId) {
+      const project = await this.prisma.contentProject.findUnique({ where: { id: input.projectId } });
+      if (!project || project.deletedAt || project.ownerId !== userId) throw notFound('That creation');
+      if (project.kind === 'VIDEO' && project.status !== 'RENDERED') throw badRequest('Render your video before publishing it.');
+      if (project.status === 'DRAFT' || project.status === 'GENERATING' || project.status === 'FAILED') throw badRequest('That creation is not ready to publish yet.');
+      projectClubId = project.clubId;
+    }
+    if (input.communityId) {
+      const member = await this.prisma.communityMember.findUnique({ where: { communityId_userId: { communityId: input.communityId, userId } } });
+      if (!member) throw forbidden('Join the community before posting in it.');
+    }
+    if (input.fixtureId && !(await this.prisma.fixture.findUnique({ where: { id: input.fixtureId } }))) throw badRequest('Unknown match.');
+
+    const post = await this.prisma.$transaction(async (tx) => {
+      const p = await tx.post.create({
+        data: { authorId: userId, body: input.body, language: input.language as Language, projectId: input.projectId ?? null, communityId: input.communityId ?? null, fixtureId: input.fixtureId ?? null },
+        include: postInclude,
+      });
+      if (input.communityId) await tx.community.update({ where: { id: input.communityId }, data: { postCount: { increment: 1 } } });
+      if (mod.action === 'review') {
+        await tx.moderationReport.create({
+          data: { reporterId: null, source: 'automated', targetType: 'post', targetId: p.id, postId: p.id, targetUserId: userId, reason: mod.categories[0] ?? 'other', details: `Automated flag (${mod.layer}): ${mod.reason}` },
+        });
+      }
+      await this.gamification.award({ userId, kind: 'post_published', points: POINTS.post_published, refType: 'post', refId: p.id, clubId: projectClubId }, tx);
+      return p;
+    });
+    await this.gamification.afterPublish(userId);
+    await this.audit.log({ actorId: userId, action: 'post.created', targetType: 'post', targetId: post.id });
+    this.candidateCache = null; // the author should see their post in For you straight away
+    return this.dto(post, userId);
+  }
+
+  async get(id: string, viewerId: string | null) {
+    const p = await this.prisma.post.findFirst({ where: { id, ...this.visible() }, include: postInclude });
+    if (!p) throw notFound('That post');
+    return this.dto(p, viewerId);
+  }
+
+  async remove(userId: string, role: string, id: string) {
+    const p = await this.prisma.post.findUnique({ where: { id } });
+    if (!p || p.deletedAt) throw notFound('That post');
+    if (p.authorId !== userId && role === 'USER') throw forbidden();
+    await this.prisma.$transaction(async (tx) => {
+      await tx.post.update({ where: { id }, data: { deletedAt: new Date() } });
+      if (p.communityId) await tx.community.update({ where: { id: p.communityId }, data: { postCount: { decrement: 1 } } });
+    });
+    await this.audit.log({ actorId: userId, action: p.authorId === userId ? 'post.deleted' : 'post.removed_by_staff', targetType: 'post', targetId: id });
+    return { ok: true };
+  }
+
+  async share(id: string) {
+    const p = await this.prisma.post.update({ where: { id }, data: { shareCount: { increment: 1 } } }).catch(() => null);
+    if (!p) throw notFound('That post');
+    return { shareCount: p.shareCount, path: `/p/${p.id}` };
+  }
+
+  /* ----------------------------------------------------------- reactions */
+
+  async react(userId: string, postId: string, kind: ReactionKind) {
+    const post = await this.prisma.post.findFirst({ where: { id: postId, ...this.visible() } });
+    if (!post) throw notFound('That post');
+    const created = await this.prisma.$transaction(async (tx) => {
+      // Atomic insert-or-nothing: two taps at once can't both insert (or 409).
+      const inserted = await tx.reaction.createMany({ data: [{ postId, userId, kind }], skipDuplicates: true });
+      if (inserted.count === 0) {
+        await tx.reaction.update({ where: { postId_userId: { postId, userId } }, data: { kind } });
+        return false;
+      }
+      await tx.post.update({ where: { id: postId }, data: { reactionCount: { increment: 1 } } });
+      if (post.authorId !== userId) {
+        await this.gamification.award({ userId: post.authorId, kind: 'reaction_received', points: POINTS.reaction_received, refType: 'reaction', refId: `${postId}:${userId}` }, tx);
+      }
+      return true;
+    });
+    if (created && post.authorId !== userId) {
+      const actor = await this.prisma.user.findUniqueOrThrow({ where: { id: userId } });
+      await this.notifications.create({ userId: post.authorId, type: 'reaction', message: { key: 'reaction', actor: actor.displayName }, href: `/p/${postId}`, actorId: userId, dedupeKey: `reaction:${postId}:${userId}` });
+      const total = await this.prisma.reaction.count({ where: { postId } });
+      if (total >= 25) await this.gamification.awardBadge(post.authorId, 'crowd_pleaser', postId);
+    }
+    return this.get(postId, userId);
+  }
+
+  async unreact(userId: string, postId: string) {
+    const deleted = await this.prisma.reaction.deleteMany({ where: { postId, userId } });
+    if (deleted.count) await this.prisma.post.update({ where: { id: postId }, data: { reactionCount: { decrement: 1 } } });
+    return this.get(postId, userId);
+  }
+
+  /* ------------------------------------------------------------ comments */
+
+  async comments(postId: string, viewerId: string | null): Promise<CommentDto[]> {
+    const rows = await this.prisma.comment.findMany({
+      where: { postId, deletedAt: null, status: 'PUBLISHED', author: { deletedAt: null } },
+      include: { author: { include: userSummaryInclude } },
+      orderBy: { createdAt: 'asc' },
+      take: 200,
+    });
+    return Promise.all(
+      rows.map(async (c) => ({ id: c.id, author: await userSummary(c.author, this.media), body: c.body, parentId: c.parentId, createdAt: c.createdAt.toISOString(), isMine: c.authorId === viewerId })),
+    );
+  }
+
+  async comment(userId: string, postId: string, body: string, parentId: string | null) {
+    const post = await this.prisma.post.findFirst({ where: { id: postId, ...this.visible() } });
+    if (!post) throw notFound('That post');
+    const mod = await this.moderation.assertAllowed(body, { surface: 'comment' });
+    if (parentId) {
+      const parent = await this.prisma.comment.findUnique({ where: { id: parentId } });
+      if (!parent || parent.postId !== postId) throw badRequest('You can only reply within the same post.');
+    }
+    const c = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.comment.create({ data: { postId, authorId: userId, body, parentId }, include: { author: { include: userSummaryInclude } } });
+      await tx.post.update({ where: { id: postId }, data: { commentCount: { increment: 1 } } });
+      if (mod.action === 'review') {
+        await tx.moderationReport.create({
+          data: { source: 'automated', targetType: 'comment', targetId: created.id, commentId: created.id, targetUserId: userId, reason: mod.categories[0] ?? 'other', details: `Automated flag (${mod.layer}): ${mod.reason}` },
+        });
+      }
+      return created;
+    });
+    if (post.authorId !== userId) {
+      await this.notifications.create({ userId: post.authorId, type: 'comment', message: { key: 'comment', actor: c.author.displayName, comment: body.slice(0, 120) }, href: `/p/${postId}`, actorId: userId });
+    }
+    return { id: c.id, author: await userSummary(c.author, this.media), body: c.body, parentId: c.parentId, createdAt: c.createdAt.toISOString(), isMine: true } satisfies CommentDto;
+  }
+
+  async deleteComment(userId: string, role: string, commentId: string) {
+    const c = await this.prisma.comment.findUnique({ where: { id: commentId } });
+    if (!c || c.deletedAt) throw notFound('That comment');
+    const post = await this.prisma.post.findUniqueOrThrow({ where: { id: c.postId } });
+    if (c.authorId !== userId && post.authorId !== userId && role === 'USER') throw forbidden();
+    await this.prisma.$transaction([
+      this.prisma.comment.update({ where: { id: commentId }, data: { deletedAt: new Date() } }),
+      this.prisma.post.update({ where: { id: c.postId }, data: { commentCount: { decrement: 1 } } }),
+    ]);
+    return { ok: true };
+  }
+
+  /* ------------------------------------------------------------- reports */
+
+  async report(userId: string, input: ReportInput) {
+    let postId: string | null = null;
+    let commentId: string | null = null;
+    let targetUserId: string | null = null;
+    if (input.targetType === 'post') {
+      const p = await this.prisma.post.findUnique({ where: { id: input.targetId } });
+      if (!p) throw notFound('That post');
+      postId = p.id;
+      targetUserId = p.authorId;
+    } else if (input.targetType === 'comment') {
+      const c = await this.prisma.comment.findUnique({ where: { id: input.targetId } });
+      if (!c) throw notFound('That comment');
+      commentId = c.id;
+      targetUserId = c.authorId;
+    } else {
+      const u = await this.prisma.user.findUnique({ where: { id: input.targetId } });
+      if (!u) throw notFound('That fan');
+      targetUserId = u.id;
+    }
+    if (targetUserId === userId) throw badRequest("You can't report yourself.");
+    try {
+      await this.prisma.moderationReport.create({
+        data: { reporterId: userId, targetType: input.targetType, targetId: input.targetId, postId, commentId, targetUserId, reason: input.reason, details: input.details },
+      });
+    } catch {
+      throw conflict("You've already reported this. Our moderators will take a look.", 'already_reported');
+    }
+    // Community safety valve: enough independent reports hide a post pending review.
+    if (postId) {
+      const open = await this.prisma.moderationReport.count({ where: { postId, status: 'OPEN', reporterId: { not: null } } });
+      if (open >= AUTO_HIDE_REPORTS) {
+        await this.prisma.post.update({ where: { id: postId }, data: { status: 'HIDDEN' } });
+        await this.audit.log({ actorId: null, action: 'moderation.auto_hidden', targetType: 'post', targetId: postId, metadata: { reports: open } });
+      }
+    }
+    return { ok: true };
+  }
+
+  /* ---------------------------------------------------------------- feed */
+
+  private async viewer(userId: string): Promise<Viewer> {
+    const [pref, rivals, follows, memberships] = await Promise.all([
+      this.prisma.userPreference.findUnique({ where: { userId } }),
+      this.prisma.userRivalClub.findMany({ where: { userId } }),
+      this.prisma.follow.findMany({ where: { followerId: userId } }),
+      this.prisma.communityMember.findMany({ where: { userId } }),
+    ]);
+    return {
+      id: userId,
+      clubId: pref?.favoriteClubId ?? null,
+      rivalIds: new Set(rivals.map((r) => r.clubId)),
+      following: new Set(follows.map((f) => f.followingId)),
+      communities: new Set(memberships.map((m) => m.communityId)),
+    };
+  }
+
+  /** Scores a post for a viewer; returns the score and the main reason it was picked. */
+  score(p: ScoreRow, v: Viewer | null, now = Date.now()): { score: number; reason: string | null } {
+    const ageH = Math.max(0, (now - p.createdAt.getTime()) / 3600000);
+    const engagement = Math.log1p(p.reactionCount + p.commentCount * 2 + p.shareCount * 3);
+    let affinity = 0;
+    let reason: string | null = engagement > 2.5 ? 'Trending' : null;
+    const bump = (n: number, r: string) => {
+      affinity += n;
+      if (n >= 1.5 && (!reason || reason === 'Trending')) reason = r;
+    };
+    if (v) {
+      const authorClub = p.author.preference?.favoriteClubId ?? null;
+      const projectClubs = [p.project?.clubId, p.project?.rivalClubId].filter(Boolean) as string[];
+      const fixtureClubs = [p.fixture?.homeClubId, p.fixture?.awayClubId].filter(Boolean) as string[];
+      if (v.following.has(p.authorId)) bump(2.5, `You follow ${p.author.displayName}`);
+      if (p.communityId && v.communities.has(p.communityId)) bump(1.6, `From ${p.community?.name}`);
+      if (v.clubId && authorClub === v.clubId) bump(2, 'From fans of your club');
+      if (v.clubId && projectClubs.includes(v.clubId)) bump(1.6, 'About your club');
+      if ([...projectClubs, authorClub].some((c) => c && v.rivalIds.has(c))) bump(1.5, 'Rivalry banter');
+      if (v.clubId && fixtureClubs.includes(v.clubId)) bump(1.2, 'Your matchday');
+    }
+    if (p.fixture && Math.abs(p.fixture.kickoffAt.getTime() - now) < 36 * 3600000) bump(1.2, 'Derby day');
+    const freshness = 1 / (1 + ageH / 10) ** 1.3;
+    return { score: (1 + engagement + affinity) * freshness, reason };
+  }
+
+  private candidateCache: { at: number; rows: ScoreRow[] } | null = null;
+  private candidateLoad: Promise<ScoreRow[]> | null = null;
+
+  /**
+   * The best posts site-wide by the stored hot score (an index scan), plus posts
+   * tied to a match within 36 hours. Shared by every viewer and cached per
+   * process for CANDIDATE_TTL_MS; concurrent misses share one query. Counts
+   * here only steer ranking; DTOs read live counts.
+   */
+  private async globalCandidates(): Promise<ScoreRow[]> {
+    if (this.candidateCache && Date.now() - this.candidateCache.at < CANDIDATE_TTL_MS) return this.candidateCache.rows;
+    this.candidateLoad ??= (async () => {
+      const since = new Date(Date.now() - FEED_WINDOW_DAYS * 86400000);
+      const near = { gte: new Date(Date.now() - 36 * 3600000), lte: new Date(Date.now() + 36 * 3600000) };
+      const [top, matchday] = await Promise.all([
+        this.prisma.post.findMany({ where: { ...this.visible(), createdAt: { gte: since } }, select: scoreSelect, orderBy: { hotScore: 'desc' }, take: GLOBAL_CANDIDATES }),
+        this.prisma.post.findMany({ where: { ...this.visible(), createdAt: { gte: since }, fixture: { kickoffAt: near } }, select: scoreSelect, orderBy: { createdAt: 'desc' }, take: PER_SOURCE }),
+      ]);
+      const seen = new Set(top.map((p) => p.id));
+      const rows = [...top, ...matchday.filter((p) => !seen.has(p.id))];
+      this.candidateCache = { at: Date.now(), rows };
+      return rows;
+    })().finally(() => {
+      this.candidateLoad = null;
+    });
+    return this.candidateLoad;
+  }
+
+  /** Small per-process cache with one in-flight load per key (shared candidate sources, score rows). */
+  private sourceCache = new Map<string, { at: number; value: Promise<string[]> }>();
+  private cachedSource(key: string, load: () => Promise<string[]>): Promise<string[]> {
+    const hit = this.sourceCache.get(key);
+    if (hit && Date.now() - hit.at < CANDIDATE_TTL_MS) return hit.value;
+    if (this.sourceCache.size > 2000) this.sourceCache.clear();
+    const value = load().catch((err) => {
+      this.sourceCache.delete(key);
+      throw err;
+    });
+    this.sourceCache.set(key, { at: Date.now(), value });
+    return value;
+  }
+
+  private ids(from: Prisma.Sql, where: Prisma.Sql, limit = PER_SOURCE) {
+    const since = new Date(Date.now() - FEED_WINDOW_DAYS * 86400000);
+    return Prisma.sql`(SELECT p.id FROM ${from} WHERE ${where} AND p.status = 'PUBLISHED' AND p."deletedAt" IS NULL AND p."createdAt" >= ${since} ORDER BY p."createdAt" DESC LIMIT ${limit})`;
+  }
+
+  private async runIds(branches: Prisma.Sql[]): Promise<string[]> {
+    if (!branches.length) return [];
+    const rows = await this.prisma.$queryRaw<{ id: string }[]>(Prisma.sql`SELECT DISTINCT id FROM (${Prisma.join(branches, ' UNION ALL ')}) c`);
+    return rows.map((r) => r.id);
+  }
+
+  /**
+   * Per-club sources, the same for every fan of that club, so cached and shared:
+   * posts by its fans and posts made about it (a club or rival in the creation).
+   */
+  private clubSource(clubId: string, limit: number) {
+    return this.cachedSource(`club:${clubId}:${limit}`, () =>
+      this.runIds([
+        this.ids(Prisma.sql`posts p JOIN user_preferences up ON up."userId" = p."authorId"`, Prisma.sql`up."favoriteClubId" = ${clubId}`, limit),
+        // Projects first (indexed by club), then their posts: cheap even when few posts match.
+        this.ids(
+          Prisma.sql`posts p`,
+          Prisma.sql`p."projectId" = ANY(ARRAY(SELECT id FROM content_projects WHERE "clubId" = ${clubId} OR "rivalClubId" = ${clubId}))`,
+          limit,
+        ),
+      ]),
+    );
+  }
+
+  /**
+   * Posts this viewer is likely to care about however old they are within the
+   * window: their own recent posts, people they follow, their communities, and
+   * posts by and about fans of their club and rivals. Each source is one indexed
+   * query capped at PER_SOURCE, newest first.
+   */
+  private async personalCandidateIds(v: Viewer): Promise<string[]> {
+    const following = [...v.following];
+    const communities = [...v.communities];
+    const own = this.ids(Prisma.sql`posts p`, Prisma.sql`p."authorId" = ${v.id} AND p."createdAt" >= ${new Date(Date.now() - 86400000)}`, 10);
+    const mine = [own];
+    if (following.length) mine.push(this.ids(Prisma.sql`posts p`, Prisma.sql`p."authorId" = ANY(${following}::text[])`));
+    if (communities.length) mine.push(this.ids(Prisma.sql`posts p`, Prisma.sql`p."communityId" = ANY(${communities}::text[])`));
+    const lists = await Promise.all([
+      this.runIds(mine),
+      ...(v.clubId ? [this.clubSource(v.clubId, PER_SOURCE)] : []),
+      ...[...v.rivalIds].map((r) => this.clubSource(r, PER_SOURCE / 2)),
+    ]);
+    return [...new Set(lists.flat())];
+  }
+
+  /** Score rows by id, reused across viewers for CANDIDATE_TTL_MS. */
+  private scoreRows = new Map<string, { at: number; row: ScoreRow }>();
+  private async scoreRowsFor(ids: string[]): Promise<ScoreRow[]> {
+    const now = Date.now();
+    const out: ScoreRow[] = [];
+    const missing: string[] = [];
+    for (const id of ids) {
+      const hit = this.scoreRows.get(id);
+      if (hit && now - hit.at < CANDIDATE_TTL_MS) out.push(hit.row);
+      else missing.push(id);
+    }
+    if (missing.length) {
+      if (this.scoreRows.size > 20000) this.scoreRows.clear();
+      const rows = await this.prisma.post.findMany({ where: { id: { in: missing }, ...this.visible() }, select: scoreSelect });
+      for (const row of rows) this.scoreRows.set(row.id, { at: now, row });
+      out.push(...rows);
+    }
+    return out;
+  }
+
+  /** Candidates for one viewer: the shared global set plus their personal ones. */
+  private async candidatesFor(v: Viewer | null): Promise<ScoreRow[]> {
+    const global = await this.globalCandidates();
+    if (!v) return global;
+    const have = new Set(global.map((p) => p.id));
+    const missing = (await this.personalCandidateIds(v)).filter((id) => !have.has(id));
+    if (!missing.length) return global;
+    return [...global, ...(await this.scoreRowsFor(missing))];
+  }
+
+  /** Signed-out visitors all see the same ranking: one saved copy per process and tab, refreshed like the candidates. */
+  private anonSnapshots = new Map<RankedTab, { at: number; snap: Promise<Snapshot> }>();
+
+  /**
+   * Ranks a tab and saves the order for paging. A signed-in fan has one saved
+   * order per tab (opening the feed again replaces it), so refreshing can't pile
+   * up copies in Redis; signed-out visitors share one per process.
+   */
+  private async rank(viewerId: string | null, tab: RankedTab): Promise<Snapshot> {
+    if (!viewerId) {
+      const hit = this.anonSnapshots.get(tab);
+      if (hit && Date.now() - hit.at < CANDIDATE_TTL_MS) return hit.snap;
+      const snap = this.computeRanking(null, tab).then(async (s) => {
+        await this.redis.client.set(`feed:snap:anon:${tab}:${s.key}`, JSON.stringify(s), 'EX', SNAPSHOT_TTL_SEC).catch(() => undefined);
+        return s;
+      });
+      snap.catch(() => this.anonSnapshots.delete(tab));
+      this.anonSnapshots.set(tab, { at: Date.now(), snap });
+      return snap;
+    }
+    const snap = await this.computeRanking(await this.viewer(viewerId), tab);
+    await this.redis.client.set(this.snapshotKey(viewerId, tab), JSON.stringify(snap), 'EX', SNAPSHOT_TTL_SEC).catch(() => undefined);
+    return snap;
+  }
+
+  private async computeRanking(v: Viewer | null, tab: RankedTab): Promise<Snapshot> {
+    const candidates = tab === 'trending' ? await this.globalCandidates() : await this.candidatesFor(v);
+    const now = Date.now();
+    const scored = candidates
+      .map((p) => {
+        const s =
+          tab === 'trending'
+            ? { score: Math.log1p(p.reactionCount + p.commentCount * 2 + p.shareCount * 3) / (1 + (now - p.createdAt.getTime()) / 3600000 / 24), reason: 'Trending' }
+            : this.score(p, v, now);
+        return { p, ...s };
+      })
+      .sort((a, b) => b.score - a.score)
+      .slice(0, SNAPSHOT_SIZE + 50);
+    // Diversity: avoid the same author twice in a row.
+    const ordered: typeof scored = [];
+    const pool = [...scored];
+    while (pool.length && ordered.length < SNAPSHOT_SIZE) {
+      const prev = ordered[ordered.length - 1];
+      const idx = pool.findIndex((x) => !prev || x.p.authorId !== prev.p.authorId);
+      ordered.push(pool.splice(idx < 0 ? 0 : idx, 1)[0]!);
+    }
+    return { key: randomBytes(6).toString('base64url'), ids: ordered.map((x) => x.p.id), reasons: ordered.map((x) => x.reason) };
+  }
+
+  /** Where a signed-in fan's saved order lives; per fan, so one fan can't page through another's. */
+  private snapshotKey(viewerId: string, tab: RankedTab) {
+    return `feed:snap:${viewerId}:${tab}`;
+  }
+
+  /** The saved order a cursor refers to, if it still exists. */
+  private async savedRanking(viewerId: string | null, tab: RankedTab, key: string): Promise<Snapshot | null> {
+    const raw = await this.redis.client.get(viewerId ? this.snapshotKey(viewerId, tab) : `feed:snap:anon:${tab}:${key}`).catch(() => null);
+    if (!raw) return null;
+    const snap = JSON.parse(raw) as Snapshot;
+    // The fan opened the feed again since (a newer order replaced this one).
+    return snap.key === key ? snap : null;
+  }
+
+  async feed(viewerId: string | null, tab: 'for_you' | 'following' | 'latest' | 'trending', cursor: string | undefined): Promise<Paginated<PostDto>> {
+    if (tab === 'latest' || tab === 'following') {
+      const v = tab === 'following' && viewerId ? await this.viewer(viewerId) : null;
+      const offset = Math.max(0, Number(cursor ?? 0) || 0);
+      const where: Prisma.PostWhereInput = { ...this.visible(), createdAt: { gte: new Date(Date.now() - FEED_WINDOW_DAYS * 86400000) } };
+      if (tab === 'following') {
+        if (!v) return { items: [], nextCursor: null };
+        where.authorId = { in: [...v.following] };
+      }
+      const rows = await this.prisma.post.findMany({ where, include: postInclude, orderBy: { createdAt: 'desc' }, skip: offset, take: PAGE_SIZE + 1 });
+      const items = await this.dtoMany(rows.slice(0, PAGE_SIZE), viewerId);
+      return { items, nextCursor: rows.length > PAGE_SIZE ? String(offset + PAGE_SIZE) : null };
+    }
+
+    // Ranked tabs. Cursor "<snapshot>.<offset>" pages through the order saved when the feed
+    // was opened, so scrolling never repeats or skips posts and works across API processes.
+    // A missing or expired snapshot (or an old numeric cursor) ranks afresh.
+    const [key, rawOffset] = cursor?.includes('.') ? cursor.split('.', 2) : [null, cursor];
+    const offset = Math.max(0, Number(rawOffset ?? 0) || 0);
+    // The fan's follows, clubs and communities are only read when ranking, not for every page.
+    const ranked = (key && offset > 0 ? await this.savedRanking(viewerId, tab, key) : null) ?? (await this.rank(viewerId, tab));
+    const ids = ranked.ids.slice(offset, offset + PAGE_SIZE);
+    // Re-check visibility on every page: the saved order may be minutes old, but a
+    // hidden or deleted post must drop out of the feed immediately.
+    const full = new Map((await this.prisma.post.findMany({ where: { id: { in: ids }, ...this.visible() }, include: postInclude })).map((r) => [r.id, r]));
+    const rows = ids.map((id) => full.get(id)).filter((r): r is PostRow => !!r);
+    const reasons = new Map(ids.map((id, i) => [id, ranked.reasons[offset + i] ?? null]));
+    return {
+      items: await this.dtoMany(rows, viewerId, reasons),
+      nextCursor: offset + PAGE_SIZE < ranked.ids.length ? `${ranked.key}.${offset + PAGE_SIZE}` : null,
+    };
+  }
+
+  async byUser(username: string, viewerId: string | null, cursor?: string): Promise<Paginated<PostDto>> {
+    const u = await this.prisma.user.findUnique({ where: { username: username.toLowerCase() }, include: { preference: true } });
+    if (!u || u.deletedAt) throw notFound('That fan');
+    if (u.preference?.profileVisibility === 'followers' && viewerId !== u.id) {
+      const f = viewerId ? await this.prisma.follow.findUnique({ where: { followerId_followingId: { followerId: viewerId, followingId: u.id } } }) : null;
+      if (!f) return { items: [], nextCursor: null };
+    }
+    const rows = await this.prisma.post.findMany({
+      where: { authorId: u.id, ...this.visible() },
+      include: postInclude,
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: 13,
+      ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+    });
+    return { items: await this.dtoMany(rows.slice(0, 12), viewerId), nextCursor: rows.length > 12 ? rows[11]!.id : null };
+  }
+
+  async byCommunity(communityId: string, viewerId: string | null, cursor?: string): Promise<Paginated<PostDto>> {
+    const rows = await this.prisma.post.findMany({
+      where: { communityId, ...this.visible() },
+      include: postInclude,
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: 16,
+      ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+    });
+    return { items: await this.dtoMany(rows.slice(0, 15), viewerId), nextCursor: rows.length > 15 ? rows[14]!.id : null };
+  }
+
+  async search(q: string, viewerId: string | null): Promise<PostDto[]> {
+    const term = q.trim().slice(0, 60);
+    if (term.length < 2) return [];
+    const rows = await this.prisma.post.findMany({
+      where: { ...this.visible(), OR: [{ body: { contains: term, mode: 'insensitive' } }, { project: { title: { contains: term, mode: 'insensitive' } } }] },
+      include: postInclude,
+      orderBy: { reactionCount: 'desc' },
+      take: 20,
+    });
+    return this.dtoMany(rows, viewerId);
+  }
+}

@@ -1,0 +1,92 @@
+import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query, Res } from '@nestjs/common';
+import {
+  deleteAccountSchema,
+  onboardingSchema,
+  type OnboardingInput,
+  updatePreferencesSchema,
+  type UpdatePreferencesInput,
+  updateProfileSchema,
+  type UpdateProfileInput,
+} from '@rivalry/shared';
+import type { Response } from 'express';
+import { RateLimit } from '../../common/rate-limit';
+import { zod } from '../../common/zod.pipe';
+import { clearAuthCookies } from '../auth/auth.controller';
+import { type AuthUser, CurrentUser, OptionalUser, Public } from '../auth/auth.decorators';
+import { UsersService } from './users.service';
+
+@Controller()
+export class UsersController {
+  constructor(private readonly users: UsersService) {}
+
+  @Get('me')
+  me(@CurrentUser() user: AuthUser) {
+    return this.users.me(user.id);
+  }
+
+  @Post('me/onboarding')
+  onboard(@CurrentUser() user: AuthUser, @Body(zod(onboardingSchema)) body: OnboardingInput) {
+    return this.users.onboard(user.id, body);
+  }
+
+  @Patch('me/profile')
+  updateProfile(@CurrentUser() user: AuthUser, @Body(zod(updateProfileSchema)) body: UpdateProfileInput) {
+    return this.users.updateProfile(user.id, body);
+  }
+
+  @Patch('me/preferences')
+  updatePreferences(@CurrentUser() user: AuthUser, @Body(zod(updatePreferencesSchema)) body: UpdatePreferencesInput) {
+    return this.users.updatePreferences(user.id, body);
+  }
+
+  @RateLimit({ key: 'export', limit: 3, windowSec: 3600 })
+  @Get('me/export')
+  export(@CurrentUser() user: AuthUser, @Res({ passthrough: true }) res: Response) {
+    res.setHeader('Content-Disposition', 'attachment; filename="rivalry-data-export.json"');
+    return this.users.exportData(user.id);
+  }
+
+  @RateLimit({ key: 'delete-account', limit: 5, windowSec: 3600 })
+  @HttpCode(200)
+  @Delete('me')
+  async deleteMe(@CurrentUser() user: AuthUser, @Body(zod(deleteAccountSchema)) body: { password: string }, @Res({ passthrough: true }) res: Response) {
+    const result = await this.users.deleteAccount(user.id, body.password);
+    clearAuthCookies(res);
+    return result;
+  }
+
+  @Public()
+  @Get('users/search')
+  search(@Query('q') q = '') {
+    return this.users.search(String(q));
+  }
+
+  @Public()
+  @Get('users/:username')
+  profile(@Param('username') username: string, @OptionalUser() viewer: AuthUser | null) {
+    return this.users.profile(username, viewer?.id ?? null);
+  }
+
+  @Public()
+  @Get('users/:username/followers')
+  followers(@Param('username') username: string) {
+    return this.users.connections(username, 'followers');
+  }
+
+  @Public()
+  @Get('users/:username/following')
+  following(@Param('username') username: string) {
+    return this.users.connections(username, 'following');
+  }
+
+  @RateLimit({ key: 'follow', limit: 60, windowSec: 3600 })
+  @Post('users/:username/follow')
+  follow(@CurrentUser() user: AuthUser, @Param('username') username: string) {
+    return this.users.follow(user.id, username);
+  }
+
+  @Delete('users/:username/follow')
+  unfollow(@CurrentUser() user: AuthUser, @Param('username') username: string) {
+    return this.users.unfollow(user.id, username);
+  }
+}

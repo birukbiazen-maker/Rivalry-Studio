@@ -1,0 +1,173 @@
+export const landing = {
+  nav: {
+    sections: ['Sections', 'ክፍሎች'],
+    create: ['Create', 'ፍጠር'],
+    battles: ['Battles', 'ፍልሚያዎች'],
+    pricing: ['Pricing', 'ዋጋ'],
+    faq: ['FAQ', 'ጥያቄዎች'],
+    signIn: ['Sign in', 'ግባ'],
+    startFree: ['Start free', 'በነጻ ይጀምሩ'],
+  },
+  hero: {
+    badgeNew: ['NEW', 'አዲስ'],
+    badge: ['AI short videos in Amharic & English', 'የAI አጫጭር ቪዲዮዎች በአማርኛና በእንግሊዝኛ'],
+    line1: ['Your rivalry.', 'የእርስዎ ፉክክር።'],
+    line2a: ['Your', 'የእርስዎ'],
+    line2b: ['creativity.', 'ፈጠራ።'],
+    line3: ['Your entertainment.', 'የእርስዎ መዝናኛ።'],
+    body: [
+      'Turn every match into memes, savage-but-friendly banter and short videos — written for your exact rivalry, in Amharic or English. Then take on rival fans in derby battles for bragging rights.',
+      'እያንዳንዱን ጨዋታ ወደ ሚሞች፣ ጠንካራ ግን ወዳጃዊ ቀልዶችና አጫጭር ቪዲዮዎች ይቀይሩ — ለእርስዎ ፉክክር ተብሎ በአማርኛ ወይም በእንግሊዝኛ የተጻፈ። ከዚያ ለጉራ መብት ከተቀናቃኝ ደጋፊዎች ጋር በደርቢ ፍልሚያዎች ይፋለሙ።',
+    ],
+    cta: ['Create your first meme', 'የመጀመሪያ ሚምዎን ይፍጠሩ'],
+    how: ['See how it works', 'እንዴት እንደሚሠራ ይመልከቱ'],
+    point1: ['Free to start', 'በነጻ ይጀምሩ'],
+    point2: ['Native Amharic comedy', 'ተፈጥሯዊ የአማርኛ ቀልድ'],
+    point3: ['No betting. Ever.', 'ውርርድ የለም። በፍጹም።'],
+  },
+  create: {
+    eyebrow: ['Three ways to wind them up', 'እነሱን ለማበሳጨት ሦስት መንገዶች'],
+    title: ['Built for the group chat.', 'ለቡድን ውይይቱ የተሠራ።'],
+    body: [
+      'Pick your club and your rival, set the heat, and let Rivalry’s AI do the rest. You stay in control — edit every word, swap every scene.',
+      'ክለብዎንና ተቀናቃኝዎን ይምረጡ፣ ሙቀቱን ያስተካክሉ፣ የቀረውን የራይቫልሪ AI ይሥራው። ቁጥጥሩ በእጅዎ ነው — እያንዳንዱን ቃል ያርሙ፣ እያንዳንዱን ትዕይንት ይቀይሩ።',
+    ],
+    studioTitle: ['Rivalry Studio', 'የራይቫልሪ ስቱዲዮ'],
+    studioBody: [
+      'Memes, captions, rivalry jokes, club comparisons, matchday posters and social posts. Choose a style — funny, sarcastic, savage-but-friendly, dramatic, absurd, clever or meme-native — and get several takes to pick from.',
+      'ሚሞች፣ መግለጫዎች፣ የፉክክር ቀልዶች፣ የክለብ ንጽጽሮች፣ የጨዋታ ቀን ፖስተሮችና የማህበራዊ ሚዲያ ልጥፎች። ስልት ይምረጡ — አስቂኝ፣ ሽሙጥ፣ ጠንካራ ግን ወዳጃዊ፣ ድራማዊ፣ የማይታሰብ፣ ብልህ ወይም የሚም ስልት — እና ከብዙ ሃሳቦች ይምረጡ።',
+    ],
+    styles: [
+      ['Funny', 'Sarcastic', 'Savage (friendly)', 'Dramatic', 'Absurd', 'Clever', 'Meme-style', 'Full derby'].join('|'),
+      ['አስቂኝ', 'ሽሙጥ', 'ጠንካራ (ወዳጃዊ)', 'ድራማዊ', 'የማይታሰብ', 'ብልህ', 'የሚም ስልት', 'ሙሉ ደርቢ'].join('|'),
+    ],
+    videoTitle: ['Video Studio', 'የቪዲዮ ስቱዲዮ'],
+    videoBody: [
+      'From one sentence to a finished 15–60 second short: script, storyboard, original illustrations, voiceover, captions, music — rendered and ready to post.',
+      'ከአንድ ዓረፍተ ነገር እስከ ተጠናቀቀ የ15–60 ሰከንድ ቪዲዮ፦ ስክሪፕት፣ ስቶሪቦርድ፣ ኦሪጅናል ምስሎች፣ ድምፅ፣ ጽሑፍ፣ ሙዚቃ — ተሠርቶ ለመለጠፍ ዝግጁ።',
+    ],
+    videoSteps: [
+      ['Idea', 'Script & storyboard', 'Edit scenes', 'Voice & music', 'Render & share'].join('|'),
+      ['ሃሳብ', 'ስክሪፕትና ስቶሪቦርድ', 'ትዕይንቶችን ማረም', 'ድምፅና ሙዚቃ', 'መሥራትና ማጋራት'].join('|'),
+    ],
+    amharicTitle: ['Amharic-native', 'ለአማርኛ የተሠራ'],
+    amharicBody: [
+      'Written as Amharic comedy, not translated. Ethiopic-ready fonts, captions and line-breaking from meme to video.',
+      'በአማርኛ ቀልድነት የተጻፈ እንጂ የተተረጎመ አይደለም። ከሚም እስከ ቪዲዮ ለግዕዝ ፊደል የተዘጋጁ ፊደላት፣ ጽሑፎችና የመስመር አከፋፈል።',
+    ],
+    voicesTitle: ['Voices & music', 'ድምፆችና ሙዚቃ'],
+    voicesBody: [
+      'Commentator and storyteller voices in both languages, plus original music beds — terrace drums, matchday pulse, penalty tension.',
+      'በሁለቱም ቋንቋዎች የተንታኝና የተራኪ ድምፆች፣ እንዲሁም ኦሪጅናል ሙዚቃዎች — የስታንድ ከበሮ፣ የጨዋታ ቀን ምት፣ የፍጹም ቅጣት ውጥረት።',
+    ],
+    safeTitle: ['Heat, not hate', 'ሙቀት እንጂ ጥላቻ አይደለም'],
+    safeBody: [
+      'Facts come from match data with the source shown; jokes are labelled as fiction. Threats, slurs and personal attacks are blocked.',
+      'እውነታዎች ከጨዋታ መረጃ ከምንጫቸው ጋር ይመጣሉ፤ ቀልዶች ልብ ወለድ ተብለው ይለጠፋሉ። ዛቻ፣ ስድብና የግል ጥቃት ይታገዳሉ።',
+    ],
+  },
+  battles: {
+    eyebrow: ['Derby battles', 'የደርቢ ፍልሚያዎች'],
+    title: ['Settle it with the whole fanbase watching.', 'ሁሉም ደጋፊ እያየ ይፋለሙ።'],
+    body: [
+      'Predict the score. Post the funniest meme. Drop the best pre-match banter. The community votes, the backend keeps it fair, and winners take points, badges and weekly glory.',
+      'ውጤቱን ይገምቱ። በጣም አስቂኙን ሚም ይለጥፉ። ምርጡን የቅድመ ጨዋታ ቀልድ ይጣሉ። ማህበረሰቡ ድምፅ ይሰጣል፣ ሥርዓቱ ፍትሐዊነቱን ይጠብቃል፣ አሸናፊዎች ነጥብ፣ ባጅና የሳምንቱን ክብር ይወስዳሉ።',
+    ],
+    feature1: ['Points & badges', 'ነጥብና ባጆች'],
+    feature2: ['One vote per fan', 'ለአንድ ደጋፊ አንድ ድምፅ'],
+    feature3: ['Club leaderboards', 'የክለብ ደረጃ ሰንጠረዦች'],
+    exampleBadge: ['Voting live · example', 'ድምፅ መስጠት ቀጥሏል · ምሳሌ'],
+    exampleEnds: ['Ends in 1d 4h', 'በ1 ቀን 4 ሰዓት ውስጥ ያበቃል'],
+    exampleTitle: ['Funniest Addis derby meme', 'በጣም አስቂኙ የአዲስ ደርቢ ሚም'],
+    exampleLine1: ['“Cold by the third round, like old buna”', '“እንደ ሦስተኛ ዙር ቡና በረዱ”'],
+    exampleLine2: ['“The spider is now collecting rent”', '“ሸረሪቷ ኪራይ መሰብሰብ ጀምራለች”'],
+    exampleLine3: ['“Get in, there’s space!”', '“ግቡ፣ ቦታ አለ!”'],
+    exampleNote: ['Illustrative example. Live vote counts are revealed when voting closes.', 'ለማሳያ የቀረበ ምሳሌ። የቀጥታ ድምፅ ቆጠራ የሚገለጸው ድምፅ መስጫው ሲዘጋ ነው።'],
+  },
+  communities: {
+    eyebrow: ['Communities', 'ማህበረሰቦች'],
+    title: ['Your people. Your stand.', 'ወገኖችዎ። ስታንድዎ።'],
+    body: [
+      'Join your club’s supporters’ community, start a diaspora watch-party crew, or run your own battles with the Community plan.',
+      'የክለብዎን የደጋፊዎች ማህበረሰብ ይቀላቀሉ፣ የዳያስፖራ አብሮ የመመልከቻ ቡድን ይጀምሩ፣ ወይም በCommunity ዕቅድ የራስዎን ፍልሚያዎች ያካሂዱ።',
+    ],
+    creatorsEyebrow: ['Creators', 'ፈጣሪዎች'],
+    creatorsTitle: ['Climb the weekly table.', 'በሳምንቱ ሰንጠረዥ ከፍ ይበሉ።'],
+    row1: ['Most-laughed meme of the week', 'የሳምንቱ በጣም ያሳቀ ሚም'],
+    row2: ['Battle runner-up', 'የፍልሚያ ሁለተኛ'],
+    row3: ['Exact scoreline called', 'ትክክለኛ ውጤት የተገመተ'],
+    row4: ['Post published', 'የታተመ ልጥፍ'],
+    pts: [(p: string) => `${p} pts`, (p: string) => `${p} ነጥብ`],
+    note: ['How points are earned. Rankings reset weekly and monthly; all-time stays forever.', 'ነጥቦች እንዴት እንደሚገኙ። ደረጃዎች በየሳምንቱና በየወሩ እንደገና ይጀምራሉ፤ የምንጊዜውም ለዘላለም ይቆያል።'],
+  },
+  pricing: {
+    eyebrow: ['Pricing', 'ዋጋ'],
+    title: ['Start free. Level up when you’re ready.', 'በነጻ ይጀምሩ። ሲዘጋጁ ያሳድጉ።'],
+    body: [
+      'Prices in Ethiopian Birr, with USD for international fans. Credits pay for images and video; text ideas come with a daily allowance.',
+      'ዋጋዎች በኢትዮጵያ ብር፣ ለውጭ ሀገር ደጋፊዎች በዶላር። ክሬዲቶች ለምስልና ለቪዲዮ ይከፍላሉ፤ የጽሑፍ ሃሳቦች በዕለታዊ ድርሻ ይመጣሉ።',
+    ],
+    popular: ['Most popular', 'በጣም ተወዳጅ'],
+    perMonth: ['ETB / month', 'ብር / በወር'],
+    orUsd: [(usd: string) => `or ${usd} / month`, (usd: string) => `ወይም ${usd} / በወር`],
+  },
+  faq: {
+    title: ['Questions from the terraces', 'ከስታንዱ የመጡ ጥያቄዎች'],
+    q1: ['Is Rivalry free?', 'ራይቫልሪ ነጻ ነው?'],
+    a1: [
+      'Yes. The Free plan includes daily AI text generations, monthly credits for images and short videos, and full access to battles and communities. Paid plans add more credits, longer videos and pro tools.',
+      'አዎ። ነጻው ዕቅድ ዕለታዊ የAI ጽሑፍ ፈጠራዎችን፣ ለምስሎችና ለአጫጭር ቪዲዮዎች ወርሃዊ ክሬዲትን እንዲሁም በፍልሚያዎችና በማህበረሰቦች ሙሉ ተሳትፎን ያካትታል። የሚከፈልባቸው ዕቅዶች ተጨማሪ ክሬዲት፣ ረዘም ያሉ ቪዲዮዎችንና የባለሙያ መሣሪያዎችን ይጨምራሉ።',
+    ],
+    q2: ['Does the AI really write in Amharic?', 'AI በእርግጥ በአማርኛ ይጽፋል?'],
+    a2: [
+      'Yes — Rivalry writes Amharic comedy natively rather than translating English jokes, and every Amharic result is checked for proper Ethiopic script before you see it. Fonts, captions and line breaks are built for Ethiopic text.',
+      'አዎ — ራይቫልሪ የእንግሊዝኛ ቀልዶችን ከመተርጎም ይልቅ በቀጥታ በአማርኛ ይጽፋል፤ እያንዳንዱ የአማርኛ ውጤት እርስዎ ከማየትዎ በፊት በትክክለኛ የግዕዝ ፊደል መጻፉ ይረጋገጣል። ፊደላት፣ ጽሑፎችና የመስመር አከፋፈል ለግዕዝ ፊደል የተሠሩ ናቸው።',
+    ],
+    q3: ['Is this betting?', 'ይህ ውርርድ ነው?'],
+    a3: ['No. Battles and predictions are for points, badges and bragging rights only. There is no money staked, ever.', 'አይደለም። ፍልሚያዎችና ግምቶች ለነጥብ፣ ለባጅና ለጉራ መብት ብቻ ናቸው። ምንም ገንዘብ አይያዝም፣ በፍጹም።'],
+    q4: ['Can I use club logos or match footage?', 'የክለብ አርማዎችን ወይም የጨዋታ ምስሎችን መጠቀም እችላለሁ?'],
+    a4: [
+      'No. Rivalry is an independent fan platform. We generate original crests, characters and illustrations, and we do not use broadcast footage or official logos.',
+      'አይችሉም። ራይቫልሪ ነጻ የደጋፊዎች መድረክ ነው። ኦሪጅናል አርማዎችን፣ ገጸ-ባህሪያትንና ምስሎችን እንፈጥራለን፤ የቴሌቪዥን ስርጭት ምስሎችን ወይም ይፋዊ አርማዎችን አንጠቀምም።',
+    ],
+    q5: ['How do you keep it friendly?', 'ወዳጃዊነቱን እንዴት ትጠብቃላችሁ?'],
+    a5: [
+      'Banter about football is the whole point. Hate speech, threats, harassment and sharing private information are blocked automatically and reviewed by moderators. Repeatedly reported posts are hidden until checked.',
+      'ዋናው ነገር ስለ እግር ኳስ መቀለድ ነው። የጥላቻ ንግግር፣ ዛቻ፣ ትንኮሳና የግል መረጃ ማጋራት በራስ-ሰር ይታገዳሉ፤ በአወያዮችም ይገመገማሉ። ተደጋግመው ሪፖርት የተደረጉ ልጥፎች እስኪመረመሩ ድረስ ይደበቃሉ።',
+    ],
+    q6: ['How do I pay from Ethiopia?', 'ከኢትዮጵያ እንዴት እከፍላለሁ?'],
+    a6: [
+      'Paid plans are priced in Birr for payment via Telebirr, CBE Birr and cards through Chapa once payments are enabled for your account region. International fans can pay in USD where card payments are supported.',
+      'የሚከፈልባቸው ዕቅዶች ዋጋ በብር ነው፤ ለአካባቢዎ ክፍያ ሲከፈት በቴሌብር፣ በሲቢኢ ብርና በካርድ በቻፓ በኩል ይከፍላሉ። የውጭ ሀገር ደጋፊዎች የካርድ ክፍያ በሚደገፍበት ቦታ በዶላር መክፈል ይችላሉ።',
+    ],
+  },
+  cta: {
+    title: ['The next match is your next meme.', 'ቀጣዩ ጨዋታ ቀጣዩ ሚምዎ ነው።'],
+    button: ['Join Rivalry free', 'ራይቫልሪን በነጻ ይቀላቀሉ'],
+  },
+  footer: {
+    label: ['Footer', 'ግርጌ'],
+    signUp: ['Sign up', 'ይመዝገቡ'],
+    signIn: ['Sign in', 'ይግቡ'],
+    pricing: ['Pricing', 'ዋጋ'],
+    faq: ['FAQ', 'ጥያቄዎች'],
+    rules: ['Community rules', 'የማህበረሰብ ደንቦች'],
+    privacy: ['Privacy', 'ግላዊነት'],
+    terms: ['Terms', 'ውሎች'],
+  },
+  demo: {
+    live: ['Live preview', 'ቀጥታ ቅድመ-እይታ'],
+    yourClub: ['Your club', 'ክለብዎ'],
+    yourRival: ['Your rival', 'ተቀናቃኝዎ'],
+    language: ['Language of the meme', 'የሚሙ ቋንቋ'],
+    another: ['Another one', 'ሌላ'],
+    note: ['Sample lines for this demo. Inside Rivalry, AI writes fresh ones for your exact rivalry.', 'ለዚህ ማሳያ የቀረቡ ናሙና መስመሮች። በራይቫልሪ ውስጥ AI ለእርስዎ ፉክክር አዳዲሶችን ይጽፋል።'],
+  },
+} as const;
+
+export const legal = {
+  englishOnly: [
+    'This document is in English.',
+    'ይህ ሕጋዊ ሰነድ ለጊዜው በእንግሊዝኛ ብቻ ይገኛል። ይፋዊ የአማርኛ ትርጉም በሕግ ባለሙያ ከተገመገመ በኋላ ይታከላል፤ እስከዚያው የእንግሊዝኛው ቅጂ ተፈጻሚ ነው።',
+  ],
+} as const;

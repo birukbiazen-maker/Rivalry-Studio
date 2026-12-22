@@ -1,0 +1,31 @@
+# Prometheus for Rivalry on a server, where the API and worker are reachable by
+# name (same Docker network). Use with PROMETHEUS_CONFIG=prometheus.yml; see docs/MONITORING.md.
+# The API and the worker each keep their own metrics: scrape both.
+global:
+  scrape_interval: 30s
+  evaluation_interval: 30s
+
+rule_files:
+  - alerts.yml
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ["alertmanager:9093"]
+
+scrape_configs:
+  - job_name: rivalry-api
+    metrics_path: /api/metrics
+    authorization:
+      type: Bearer
+      credentials_file: /prometheus/metrics-token   # contents = METRICS_TOKEN (docker-compose.yml here writes it)
+    static_configs:
+      - targets: ["api:4000"]
+
+  - job_name: rivalry-worker
+    metrics_path: /metrics
+    authorization:
+      type: Bearer
+      credentials_file: /prometheus/metrics-token
+    static_configs:
+      - targets: ["worker:9464"]   # WORKER_METRICS_PORT; one target per worker replica

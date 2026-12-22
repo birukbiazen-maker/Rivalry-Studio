@@ -1,0 +1,415 @@
+import { Injectable } from '@nestjs/common';
+import {
+  type CreateVideoProjectInput,
+  defaultVideoSettings,
+  estimateVideoCredits,
+  type JobDto,
+  MAX_SCENES,
+  MIN_SCENES,
+  type Scene,
+  totalDurationMs,
+  type UpdateSceneInput,
+  type VideoProjectDto,
+  type VideoSettings,
+  videoSettingsSchema,
+  VOICES,
+  type VoiceId,
+} from '@rivalry/shared';
+import { AuditService } from '../../common/audit.service';
+import { AppError, badRequest, conflict, notFound } from '../../common/errors';
+import { PrismaService } from '../../common/prisma.service';
+import type { ContentScene, MediaAsset, Prisma } from '../../generated/prisma/client';
+import { CreditsService } from '../billing/credits.service';
+import { PlansService } from '../billing/plans.service';
+import { FootballService } from '../football/football.service';
+import { jobDto, JobsService } from '../jobs/jobs.service';
+import { MediaService } from '../media/media.service';
+import { ModerationService } from '../moderation/moderation.service';
+import { projectInclude, StudioService } from '../studio/studio.service';
+
+const ACTIVE: ('QUEUED' | 'RUNNING' | 'CANCEL_REQUESTED')[] = ['QUEUED', 'RUNNING', 'CANCEL_REQUESTED'];
+type SceneRow = ContentScene & { image: MediaAsset | null; voice: MediaAsset | null };
+
+@Injectable()
+export class VideoService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly studio: StudioService,
+    private readonly credits: CreditsService,
+    private readonly plans: PlansService,
+    private readonly media: MediaService,
+    private readonly jobs: JobsService,
+    private readonly moderation: ModerationService,
+    private readonly football: FootballService,
+    private readonly audit: AuditService,
+  ) {}
+
+  private async ownedVideo(userId: string, id: string) {
+    const p = await this.studio.owned(userId, id);
+    if (p.kind !== 'VIDEO') throw notFound('That video project');
+    return p;
+  }
+
+  private async scenes(projectId: string): Promise<SceneRow[]> {
+    return this.prisma.contentScene.findMany({ where: { projectId }, orderBy: { order: 'asc' }, include: { image: true, voice: true } });
+  }
+
+  async dto(userId: string, id: string): Promise<VideoProjectDto> {
+    const p = await this.ownedVideo(userId, id);
+    const [base, scenes, activeJob, latestRender] = await Promise.all([
+      this.studio.projectDto(p),
+      this.scenes(p.id),
+      this.prisma.generationJob.findFirst({ where: { projectId: p.id, status: { in: ACTIVE } }, orderBy: { createdAt: 'desc' } }),
+      this.prisma.renderJob.findFirst({ where: { projectId: p.id }, orderBy: { createdAt: 'desc' }, include: { output: true } }),
+    ]);
+    return {
+      ...base,
+      format: (p.videoFormat ?? 'football_comedy') as VideoProjectDto['format'],
+      durationSec: p.durationSec ?? 30,
+      idea: p.idea ?? '',
+      logline: p.logline,
+      settings: videoSettingsSchema.parse(p.settings ?? defaultVideoSettings(p.language)),
+      scenes: await Promise.all(
+        scenes.map(async (s) => ({
+          id: s.id,
+          order: s.order,
+          durationMs: s.durationMs,
+          narration: s.narration,
+          caption: s.caption,
+          visualPrompt: s.visualPrompt,
+          motion: s.motion as Scene['motion'],
+          transition: s.transition as Scene['transition'],
+          imageAssetId: s.imageAssetId,
+          voiceAssetId: s.voiceAssetId,
+          image: await this.media.ref(s.image),
+          voice: await this.media.ref(s.voice),
+        })),
+      ),
+      activeJob: activeJob ? jobDto(activeJob) : null,
+      latestRender: latestRender ? await this.jobs.renderDto(latestRender) : null,
+    };
+  }
+
+  async create(userId: string, input: CreateVideoProjectInput, idempotencyKey: string): Promise<{ project: VideoProjectDto; job: JobDto }> {
+    const existing = await this.prisma.generationJob.findUnique({ where: { userId_idempotencyKey: { userId, idempotencyKey } } });
+    if (existing?.projectId) return { project: await this.dto(userId, existing.projectId), job: jobDto(existing) };
+
+    const limits = await this.plans.limits(userId);
+    if (input.durationSec > limits.maxVideoSeconds) {
+      throw new AppError(402, 'plan_limit', `Your plan makes videos up to ${limits.maxVideoSeconds} seconds. Upgrade for longer cuts.`);
+    }
+    await this.moderation.assertAllowed(input.idea, { surface: 'generation_input' });
+    if (input.clubId && input.rivalClubId && input.clubId === input.rivalClubId) throw badRequest('Pick two different clubs.');
+    const clubIds = [input.clubId, input.rivalClubId].filter((x): x is string => !!x);
+    if (clubIds.length && (await this.prisma.club.count({ where: { id: { in: clubIds } } })) !== clubIds.length) throw badRequest('Unknown club.');
+    const facts = input.fixtureId ? await this.football.contextFacts(input.fixtureId) : [];
+    const cost = await this.plans.cost('video_storyboard');
+    const settings: VideoSettings = { ...defaultVideoSettings(input.language, input.aspectRatio as '9:16' | '1:1' | '16:9'), watermark: !limits.watermarkRemoval };
+
+    const { project, job } = await this.prisma.$transaction(async (tx) => {
+      const project = await tx.contentProject.create({
+        data: {
+          ownerId: userId,
+          kind: 'VIDEO',
+          title: input.idea.slice(0, 60),
+          language: input.language,
+          humorStyle: input.humorStyle,
+          clubId: input.clubId,
+          rivalClubId: input.rivalClubId,
+          fixtureId: input.fixtureId,
+          videoFormat: input.format,
+          durationSec: input.durationSec,
+          idea: input.idea,
+          settings: settings as unknown as Prisma.InputJsonValue,
+          status: 'GENERATING',
+          factSources: facts.map((f) => ({ label: `${f.text} — ${f.source}`, retrievedAt: f.retrievedAt })) as unknown as Prisma.InputJsonValue,
+        },
+      });
+      const job = await tx.generationJob.create({
+        data: {
+          userId,
+          projectId: project.id,
+          type: 'STORYBOARD',
+          status: 'QUEUED',
+          idempotencyKey,
+          input: { ...input, facts } as unknown as Prisma.InputJsonValue,
+          creditsCharged: cost,
+          stage: 'queued',
+          message: 'Warming up the writers’ room…',
+        },
+      });
+      await this.credits.charge(userId, cost, `gen:${job.id}`, 'Video script & storyboard', { type: 'generation', id: job.id }, tx);
+      return { project, job };
+    });
+    await this.jobs.enqueueMedia(job.id);
+    await this.audit.log({ actorId: userId, action: 'video.created', targetType: 'project', targetId: project.id, metadata: { durationSec: input.durationSec, language: input.language } });
+    return { project: await this.dto(userId, project.id), job: jobDto(job) };
+  }
+
+  /** Rewrites the script and storyboard for an existing project (replaces scenes). */
+  async regenerateStoryboard(userId: string, projectId: string, idempotencyKey: string): Promise<JobDto> {
+    const existing = await this.prisma.generationJob.findUnique({ where: { userId_idempotencyKey: { userId, idempotencyKey } } });
+    if (existing) return jobDto(existing);
+    const p = await this.ownedVideo(userId, projectId);
+    await this.assertNoActiveAssetJob(projectId);
+    const facts = p.fixtureId ? await this.football.contextFacts(p.fixtureId) : [];
+    const input = {
+      idea: p.idea ?? p.title,
+      format: p.videoFormat ?? 'football_comedy',
+      durationSec: p.durationSec ?? 30,
+      language: p.language,
+      humorStyle: p.humorStyle ?? 'funny',
+      aspectRatio: videoSettingsSchema.parse(p.settings ?? defaultVideoSettings(p.language)).aspectRatio,
+      clubId: p.clubId,
+      rivalClubId: p.rivalClubId,
+      fixtureId: p.fixtureId,
+      facts,
+    };
+    const cost = await this.plans.cost('video_storyboard');
+    const job = await this.prisma.$transaction(async (tx) => {
+      const j = await tx.generationJob.create({
+        data: { userId, projectId, type: 'STORYBOARD', status: 'QUEUED', idempotencyKey, input: input as unknown as Prisma.InputJsonValue, creditsCharged: cost, stage: 'queued', message: 'Back to the writers’ room…' },
+      });
+      await this.credits.charge(userId, cost, `gen:${j.id}`, 'Video script rewrite', { type: 'generation', id: j.id }, tx);
+      await tx.contentProject.update({ where: { id: projectId }, data: { status: 'GENERATING' } });
+      return j;
+    });
+    await this.jobs.enqueueMedia(job.id);
+    return jobDto(job);
+  }
+
+  async updateProject(userId: string, id: string, input: { title?: string; settings?: Partial<VideoSettings> }) {
+    const p = await this.ownedVideo(userId, id);
+    const limits = await this.plans.limits(userId);
+    const current = videoSettingsSchema.parse(p.settings ?? defaultVideoSettings(p.language));
+    const next = videoSettingsSchema.parse({ ...current, ...(input.settings ?? {}) });
+    if (VOICES[next.voiceId as VoiceId].premium && !limits.premiumVoices && next.voiceId !== current.voiceId) {
+      throw new AppError(402, 'plan_limit', 'That voice is part of Creator Pro.');
+    }
+    if (!next.watermark && !limits.watermarkRemoval) throw new AppError(402, 'plan_limit', 'Removing the watermark needs the Creator plan or higher.');
+    if (input.title) await this.moderation.assertAllowed(input.title, { surface: 'post' });
+    await this.prisma.$transaction(async (tx) => {
+      await tx.contentProject.update({ where: { id }, data: { title: input.title, settings: next as unknown as Prisma.InputJsonValue } });
+      // A new voice makes existing voiceovers stale.
+      if (next.voiceId !== current.voiceId) await tx.contentScene.updateMany({ where: { projectId: id }, data: { voiceAssetId: null } });
+    });
+    return this.dto(userId, id);
+  }
+
+  private async assertEditable(projectId: string) {
+    const busy = await this.prisma.generationJob.findFirst({ where: { projectId, status: { in: ACTIVE }, type: 'STORYBOARD' } });
+    if (busy) throw conflict('The storyboard is still being written — give it a few seconds.', 'project_busy');
+  }
+
+  async updateScene(userId: string, projectId: string, sceneId: string, input: UpdateSceneInput) {
+    await this.ownedVideo(userId, projectId);
+    await this.assertEditable(projectId);
+    const scene = await this.prisma.contentScene.findUnique({ where: { id: sceneId } });
+    if (!scene || scene.projectId !== projectId) throw notFound('That scene');
+    const text = [input.narration, input.caption, input.visualPrompt].filter(Boolean).join('\n');
+    if (text) await this.moderation.assertAllowed(text, { surface: 'post' });
+    if (input.imageAssetId) {
+      const asset = await this.media.usable(input.imageAssetId, userId);
+      if (asset.kind !== 'IMAGE') throw badRequest('Scene backgrounds must be images.');
+    }
+    await this.prisma.contentScene.update({
+      where: { id: sceneId },
+      data: {
+        ...input,
+        ...(input.narration !== undefined && input.narration !== scene.narration ? { voiceAssetId: null } : {}),
+      },
+    });
+    await this.touch(projectId);
+    return this.dto(userId, projectId);
+  }
+
+  private async touch(projectId: string) {
+    await this.prisma.contentProject.update({ where: { id: projectId }, data: { status: 'READY' } });
+  }
+
+  async reorder(userId: string, projectId: string, sceneIds: string[]) {
+    await this.ownedVideo(userId, projectId);
+    await this.assertEditable(projectId);
+    const scenes = await this.prisma.contentScene.findMany({ where: { projectId } });
+    if (scenes.length !== sceneIds.length || !scenes.every((s) => sceneIds.includes(s.id))) throw badRequest('Scene list is out of date — refresh and try again.');
+    await this.prisma.$transaction(sceneIds.map((id, order) => this.prisma.contentScene.update({ where: { id }, data: { order } })));
+    await this.touch(projectId);
+    return this.dto(userId, projectId);
+  }
+
+  async addScene(userId: string, projectId: string, afterSceneId: string | null) {
+    const p = await this.ownedVideo(userId, projectId);
+    await this.assertEditable(projectId);
+    const scenes = await this.prisma.contentScene.findMany({ where: { projectId }, orderBy: { order: 'asc' } });
+    if (scenes.length >= MAX_SCENES) throw badRequest(`Videos can have up to ${MAX_SCENES} scenes.`);
+    const idx = afterSceneId ? scenes.findIndex((s) => s.id === afterSceneId) : scenes.length - 1;
+    if (afterSceneId && idx < 0) throw notFound('That scene');
+    const after = scenes[idx];
+    await this.prisma.$transaction(async (tx) => {
+      for (const s of scenes.slice(idx + 1)) await tx.contentScene.update({ where: { id: s.id }, data: { order: s.order + 1 } });
+      await tx.contentScene.create({
+        data: {
+          projectId,
+          order: idx + 1,
+          durationMs: 3000,
+          narration: '',
+          caption: p.language === 'am' ? 'አዲስ ትዕይንት' : 'NEW SCENE',
+          visualPrompt: after?.visualPrompt ?? 'Football stadium under floodlights, wide shot',
+          motion: 'zoom_in',
+          transition: 'fade',
+        },
+      });
+    });
+    await this.touch(projectId);
+    return this.dto(userId, projectId);
+  }
+
+  async duplicateScene(userId: string, projectId: string, sceneId: string) {
+    await this.ownedVideo(userId, projectId);
+    await this.assertEditable(projectId);
+    const scenes = await this.prisma.contentScene.findMany({ where: { projectId }, orderBy: { order: 'asc' } });
+    if (scenes.length >= MAX_SCENES) throw badRequest(`Videos can have up to ${MAX_SCENES} scenes.`);
+    const src = scenes.find((s) => s.id === sceneId);
+    if (!src) throw notFound('That scene');
+    await this.prisma.$transaction(async (tx) => {
+      for (const s of scenes.filter((x) => x.order > src.order)) await tx.contentScene.update({ where: { id: s.id }, data: { order: s.order + 1 } });
+      const { id: _id, createdAt: _c, updatedAt: _u, ...rest } = src;
+      await tx.contentScene.create({ data: { ...rest, order: src.order + 1 } });
+    });
+    return this.dto(userId, projectId);
+  }
+
+  async deleteScene(userId: string, projectId: string, sceneId: string) {
+    await this.ownedVideo(userId, projectId);
+    await this.assertEditable(projectId);
+    const scenes = await this.prisma.contentScene.findMany({ where: { projectId }, orderBy: { order: 'asc' } });
+    if (scenes.length <= MIN_SCENES) throw badRequest(`A video needs at least ${MIN_SCENES} scenes.`);
+    if (!scenes.some((s) => s.id === sceneId)) throw notFound('That scene');
+    await this.prisma.$transaction(async (tx) => {
+      await tx.contentScene.delete({ where: { id: sceneId } });
+      const rest = scenes.filter((s) => s.id !== sceneId);
+      for (const [order, s] of rest.entries()) await tx.contentScene.update({ where: { id: s.id }, data: { order } });
+    });
+    await this.touch(projectId);
+    return this.dto(userId, projectId);
+  }
+
+  /** What a full build would cost now, given which assets already exist. */
+  async estimate(userId: string, projectId: string) {
+    const p = await this.ownedVideo(userId, projectId);
+    const settings = videoSettingsSchema.parse(p.settings ?? defaultVideoSettings(p.language));
+    const scenes = await this.prisma.contentScene.findMany({ where: { projectId } });
+    const costs = await this.plans.costs();
+    const missingImages = scenes.filter((s) => !s.imageAssetId).length;
+    const missingVoices = settings.voiceEnabled ? scenes.filter((s) => !s.voiceAssetId && s.narration.trim()).length : 0;
+    const durationMs = totalDurationMs(scenes.map((s) => ({ id: s.id, durationMs: s.durationMs, transition: s.transition as Scene['transition'] })));
+    const render = Math.ceil(durationMs / 15000) * costs.video_render_per_15s;
+    const assets = missingImages * costs.scene_image + missingVoices * costs.scene_voiceover;
+    return {
+      missingImages,
+      missingVoices,
+      durationMs,
+      assetCredits: assets,
+      renderCredits: render,
+      totalCredits: assets + render,
+      balance: await this.credits.balance(userId),
+      fullBuildEstimate: estimateVideoCredits(scenes.length, Math.round(durationMs / 1000), costs).total,
+    };
+  }
+
+  private async assertNoActiveAssetJob(projectId: string) {
+    const busy = await this.prisma.generationJob.findFirst({ where: { projectId, status: { in: ACTIVE } } });
+    if (busy) throw conflict('This project is already generating — wait for it to finish.', 'project_busy');
+  }
+
+  async generateAssets(userId: string, projectId: string, idempotencyKey: string): Promise<JobDto> {
+    const existing = await this.prisma.generationJob.findUnique({ where: { userId_idempotencyKey: { userId, idempotencyKey } } });
+    if (existing) return jobDto(existing);
+    await this.ownedVideo(userId, projectId);
+    await this.assertNoActiveAssetJob(projectId);
+    const est = await this.estimate(userId, projectId);
+    if (!est.missingImages && !est.missingVoices) throw badRequest('Every scene already has its visuals and voiceover.');
+    const job = await this.prisma.$transaction(async (tx) => {
+      const j = await tx.generationJob.create({
+        data: {
+          userId,
+          projectId,
+          type: 'VIDEO_ASSETS',
+          status: 'QUEUED',
+          idempotencyKey,
+          input: { missingImages: est.missingImages, missingVoices: est.missingVoices },
+          creditsCharged: est.assetCredits,
+          stage: 'queued',
+          message: 'Queued for the illustrators and voice booth…',
+        },
+      });
+      await this.credits.charge(userId, est.assetCredits, `gen:${j.id}`, `Video assets (${est.missingImages} visuals, ${est.missingVoices} voiceovers)`, { type: 'generation', id: j.id }, tx);
+      return j;
+    });
+    await this.jobs.enqueueMedia(job.id);
+    return jobDto(job);
+  }
+
+  async regenerateScene(userId: string, projectId: string, sceneId: string, what: 'image' | 'voice', idempotencyKey: string): Promise<JobDto> {
+    const existing = await this.prisma.generationJob.findUnique({ where: { userId_idempotencyKey: { userId, idempotencyKey } } });
+    if (existing) return jobDto(existing);
+    const p = await this.ownedVideo(userId, projectId);
+    await this.assertNoActiveAssetJob(projectId);
+    const scene = await this.prisma.contentScene.findUnique({ where: { id: sceneId } });
+    if (!scene || scene.projectId !== projectId) throw notFound('That scene');
+    if (what === 'voice') {
+      const settings = videoSettingsSchema.parse(p.settings ?? defaultVideoSettings(p.language));
+      if (!scene.narration.trim()) throw badRequest('Write some narration for this scene first.');
+      if (!settings.voiceEnabled) throw badRequest('Voiceover is switched off for this project.');
+    }
+    const cost = await this.plans.cost(what === 'image' ? 'scene_image' : 'scene_voiceover');
+    const job = await this.prisma.$transaction(async (tx) => {
+      const j = await tx.generationJob.create({
+        data: { userId, projectId, sceneId, type: what === 'image' ? 'SCENE_IMAGE' : 'SCENE_VOICE', status: 'QUEUED', idempotencyKey, input: { sceneId }, creditsCharged: cost, stage: 'queued' },
+      });
+      await this.credits.charge(userId, cost, `gen:${j.id}`, what === 'image' ? 'Scene illustration' : 'Scene voiceover', { type: 'generation', id: j.id }, tx);
+      return j;
+    });
+    await this.jobs.enqueueMedia(job.id);
+    return jobDto(job);
+  }
+
+  async render(userId: string, projectId: string, idempotencyKey: string) {
+    const existing = await this.prisma.renderJob.findUnique({ where: { userId_idempotencyKey: { userId, idempotencyKey } }, include: { output: true } });
+    if (existing) return this.jobs.renderDto(existing);
+    const p = await this.ownedVideo(userId, projectId);
+    await this.assertNoActiveAssetJob(projectId);
+    const active = await this.prisma.renderJob.findFirst({ where: { projectId, status: { in: ACTIVE } } });
+    if (active) throw conflict('A render is already in progress for this project.', 'render_in_progress');
+    const limits = await this.plans.limits(userId);
+    const settings = videoSettingsSchema.parse(p.settings ?? defaultVideoSettings(p.language));
+    const scenes = await this.prisma.contentScene.findMany({ where: { projectId }, orderBy: { order: 'asc' } });
+    if (scenes.length < MIN_SCENES) throw badRequest(`A video needs at least ${MIN_SCENES} scenes.`);
+    const est = await this.estimate(userId, projectId);
+    if (est.durationMs > (limits.maxVideoSeconds + 2) * 1000) {
+      throw new AppError(402, 'plan_limit', `This cut runs ${Math.round(est.durationMs / 1000)}s; your plan renders up to ${limits.maxVideoSeconds}s. Trim scenes or upgrade.`);
+    }
+    if (!settings.watermark && !limits.watermarkRemoval) settings.watermark = true;
+    const snapshot = { settings, scenes: scenes.map((s) => ({ id: s.id, order: s.order, durationMs: s.durationMs, caption: s.caption, narration: s.narration, motion: s.motion, transition: s.transition, visualPrompt: s.visualPrompt })) };
+    const job = await this.prisma.$transaction(async (tx) => {
+      const j = await tx.renderJob.create({
+        data: { userId, projectId, status: 'QUEUED', idempotencyKey, resolution: limits.exportResolution, snapshot: snapshot as unknown as Prisma.InputJsonValue, creditsCharged: est.totalCredits, stage: 'queued', message: 'In the queue for the edit suite…' },
+        include: { output: true },
+      });
+      await this.credits.charge(userId, est.totalCredits, `render:${j.id}`, `Video render (${Math.round(est.durationMs / 1000)}s${est.assetCredits ? ', incl. missing assets' : ''})`, { type: 'render', id: j.id }, tx);
+      await tx.contentProject.update({ where: { id: projectId }, data: { status: 'RENDERING' } });
+      return j;
+    });
+    await this.jobs.enqueueRender(job.id);
+    await this.audit.log({ actorId: userId, action: 'video.render_requested', targetType: 'render', targetId: job.id, metadata: { credits: est.totalCredits } });
+    return this.jobs.renderDto(job);
+  }
+
+  async renders(userId: string, projectId: string) {
+    await this.ownedVideo(userId, projectId);
+    const rows = await this.prisma.renderJob.findMany({ where: { projectId }, orderBy: { createdAt: 'desc' }, take: 10, include: { output: true } });
+    return Promise.all(rows.map((r) => this.jobs.renderDto(r)));
+  }
+}
+
+export { projectInclude };

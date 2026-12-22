@@ -1,0 +1,237 @@
+import { createHash } from 'node:crypto';
+import type { AiIdea, AiStoryboard, ContentType, HumorStyle, Language, VideoFormat } from '@rivalry/shared';
+import type { StructuredRequest, StructuredResult, TextProvider } from '../types';
+
+/**
+ * DEVELOPMENT ONLY. An offline, deterministic comedy engine built from
+ * hand-written bilingual templates so the full product can be exercised
+ * without AI credentials. It is refused in production (see config/env.ts) and
+ * every result it produces is labelled as development output in the UI.
+ * Amharic templates were written natively for this project and should still be
+ * reviewed by a native-speaking comedy editor before any real launch.
+ */
+
+export interface DevClub {
+  name: string;
+  nameAm: string | null;
+  shortName: string;
+  nickname: string | null;
+  nicknameAm: string | null;
+  stadium: string | null;
+}
+
+export interface IdeasInput {
+  club: DevClub;
+  rival: DevClub;
+  contentType: ContentType;
+  language: Language;
+  humorStyle: HumorStyle;
+  intensity: 1 | 2 | 3;
+  facts: { id: string; text: string }[];
+  customNote: string | null;
+  count: number;
+  variation: number;
+}
+
+export interface StoryboardInput {
+  idea: string;
+  format: VideoFormat;
+  durationSec: number;
+  language: Language;
+  humorStyle: HumorStyle;
+  club: DevClub | null;
+  rival: DevClub | null;
+  facts: { id: string; text: string }[];
+  sceneCount: number;
+  variation: number;
+}
+
+interface Bit {
+  title: string;
+  line: string;
+  top: string;
+  bottom: string;
+  visual: string;
+  heat: 1 | 2 | 3;
+}
+
+const EN: Bit[] = [
+  { title: 'The echo chamber', line: "{rival}'s trophy cabinet is so empty, the echo has started its own fan club.", top: "{rival}'s trophy cabinet", bottom: 'Echo: present. Trophies: absent.', visual: 'An empty glass trophy cabinet with a single spider web glowing under a spotlight', heat: 2 },
+  { title: 'Taxi defence', line: "{rival}'s defence works like an Addis minibus conductor — every striker hears 'Get in, there's space!'", top: '{rival} defenders when a striker arrives', bottom: '"Get in, plenty of space!"', visual: 'A cartoon minibus with football defenders waving a striker inside', heat: 2 },
+  { title: 'Doctor’s orders', line: "Doctor: 'Avoid stress.' {rival} fan: 'So… stop watching {rival}?' Doctor: 'I said what I said.'", top: 'Doctor: avoid stress', bottom: '{rival} fans: every single weekend', visual: 'A doctor holding a clipboard while a nervous fan clutches a scarf', heat: 1 },
+  { title: 'Floodlight fans', line: 'When {club} play, even the floodlights lean in for a better view.', top: 'Floodlights when {club} kick off', bottom: 'Leaning in like everybody else', visual: 'Stadium floodlights bending toward a glowing pitch', heat: 1 },
+  { title: 'Recalculating', line: "{rival} pass sideways so often their GPS just says 'Recalculating…'", top: '{rival} attack plan', bottom: 'Recalculating… recalculating…', visual: 'A sat-nav screen showing a football going in endless circles', heat: 2 },
+  { title: 'We’re back (where?)', line: "{rival} fans after one win: 'We're back!' Back where? Nobody has the address.", top: '{rival} fans after ONE win', bottom: '"WE\'RE BACK" — back where, exactly?', visual: 'Fans celebrating wildly in front of a tiny trophy', heat: 2 },
+  { title: 'Wi-Fi versus back line', line: "My Wi-Fi drops less often than {rival}'s back line.", top: 'My Wi-Fi', bottom: "More reliable than {rival}'s back line", visual: 'A Wi-Fi router with full bars standing proudly on a podium', heat: 2 },
+  { title: 'History vs excuses', line: '{club} fans write history. {rival} fans write excuses — in three languages, with footnotes.', top: '{club} fans: write history', bottom: '{rival} fans: write excuses (with footnotes)', visual: 'Two writers at desks — one with a golden book, one with a giant stack of excuses', heat: 3 },
+  { title: 'Coffee ceremony', line: 'Q: What do {rival} and a coffee ceremony have in common? A: Both go cold by the third round.', top: '{rival} in the first half', bottom: 'Cold by the third round, like old buna', visual: 'A jebena coffee pot beside a cooling cup with a football-shaped steam cloud', heat: 2 },
+  { title: 'Rain delay', line: 'Weather report: heavy rain expected, except over {club}’s stadium — even the clouds stop to watch.', top: 'Clouds over {club} matchday', bottom: 'Pausing the rain to watch', visual: 'Storm clouds parting above a sunny football stadium', heat: 1 },
+  { title: 'Penalty plan', line: "{rival}'s penalty strategy: close eyes, think of home, hope the ball has a better plan.", top: '{rival} taking penalties', bottom: 'Close eyes. Pray. Hope.', visual: 'A nervous penalty taker with eyes shut while the ball sprouts tiny wings', heat: 2 },
+  { title: 'Museum piece', line: "{rival}'s last title is now in a museum. Tour guides call it 'the ancient era'.", top: "{rival}'s last title", bottom: 'Now carbon-dated by historians', visual: 'A museum display case with an old trophy and an archaeologist brushing it', heat: 3 },
+];
+
+const AM: Bit[] = [
+  { title: 'ባዶው ካቢኔ', line: 'የ{rival} የዋንጫ ካቢኔ ውስጥ ሸረሪት ቤት ሠርቶ ኪራይ መሰብሰብ ጀምሯል።', top: 'የ{rival} የዋንጫ ካቢኔ', bottom: 'ሸረሪቷ ብቻ ናት የምትኖርበት', visual: 'An empty glass trophy cabinet with a spider web under a spotlight', heat: 2 },
+  { title: 'ወያላው መከላከያ', line: 'የ{rival} መከላከያ እንደ ሚኒባስ ወያላ ነው፤ ማንም አጥቂ ቢመጣ "ግባ ግባ፣ ቦታ አለ!" ይላል።', top: 'አጥቂ ሲመጣ የ{rival} ተከላካዮች', bottom: '"ግባ ግባ፣ ቦታ አለ!"', visual: 'A cartoon blue-and-white minibus with defenders waving a striker inside', heat: 2 },
+  { title: 'ሦስተኛው ዙር', line: 'ጥያቄ፦ የ{rival} ጨዋታና የቡና ሥነ ሥርዓት ምን ያመሳስላቸዋል? መልስ፦ ሁለቱም በሦስተኛው ዙር ይቀዘቅዛሉ።', top: '{rival} በመጀመሪያው አጋማሽ', bottom: 'በሦስተኛው ዙር እንደ ቡና ይቀዘቅዛል', visual: 'A jebena coffee pot beside a cooling cup with football-shaped steam', heat: 2 },
+  { title: 'ዝናቡም ቆመ', line: '{club} ሲጫወት ዝናቡ እንኳ ለአፍታ ቆሞ ጨዋታውን ያያል።', top: '{club} ሲጫወት ደመናው', bottom: 'ዝናቡን አቁሞ ጨዋታ ያያል', visual: 'Storm clouds parting above a sunny football stadium', heat: 1 },
+  { title: 'የዶክተሩ ምክር', line: 'ዶክተሩ፦ "ጭንቀት ቀንስ።" የ{rival} ደጋፊ፦ "እሺ፣ ግን ቅዳሜ ጨዋታ አለን።" ዶክተሩ፦ "እንግዲያው ቀጠሮህን ወደ ሰኞ አዙር።"', top: 'ዶክተሩ፦ ጭንቀት ቀንስ', bottom: 'የ{rival} ደጋፊ፦ ቅዳሜ ጨዋታ አለን', visual: 'A doctor holding a clipboard while a nervous fan clutches a scarf', heat: 1 },
+  { title: 'ታሪክና ሰበብ', line: 'እኛ የ{club} ደጋፊዎች ታሪክ እንጽፋለን፤ የ{rival} ደጋፊዎች ደግሞ ሰበብ ይጽፋሉ — በግርጌ ማስታወሻ ጭምር።', top: 'የ{club} ደጋፊዎች፦ ታሪክ ይጽፋሉ', bottom: 'የ{rival} ደጋፊዎች፦ ሰበብ ይጽፋሉ', visual: 'Two writers at desks — one with a golden book, one with a stack of excuses', heat: 3 },
+  { title: 'ሰዓቱም አዛጋ', line: '{rival} ኳስ ሲይዝ የስታዲየሙ ሰዓት እንኳ ያዛጋል።', top: '{rival} ኳስ ሲይዝ', bottom: 'ሰዓቱ እንኳ ያዛጋል', visual: 'A stadium clock yawning dramatically above a slow football match', heat: 2 },
+  { title: '"ተመልሰናል"', line: 'የ{rival} ደጋፊዎች አንድ ጨዋታ ሲያሸንፉ "ተመልሰናል!" ይላሉ። ወዴት? አድራሻውን ማንም አያውቅም።', top: '{rival} አንድ ጨዋታ ሲያሸንፍ', bottom: '"ተመልሰናል!" ወዴት? ማንም አያውቅም', visual: 'Fans celebrating wildly in front of a tiny trophy', heat: 2 },
+  { title: 'ሙዚየም', line: 'የ{rival} የመጨረሻ ዋንጫ አሁን ሙዚየም ገብቷል፤ አስጎብኚዎቹ "የጥንቱ ዘመን" ይሉታል።', top: 'የ{rival} የመጨረሻ ዋንጫ', bottom: 'አሁን የሙዚየም ቅርስ ሆኗል', visual: 'A museum display case with an old trophy and an archaeologist brushing it', heat: 3 },
+  { title: 'ዋይፋዩ ይሻላል', line: 'የቤቴ ዋይፋይ ከ{rival} የኋላ መስመር የበለጠ ይረጋጋል።', top: 'የቤቴ ዋይፋይ', bottom: 'ከ{rival} የኋላ መስመር ይሻላል', visual: 'A Wi-Fi router with full bars standing on a podium', heat: 2 },
+];
+
+const STYLE_TAG: Record<HumorStyle, { en: string; am: string }> = {
+  funny: { en: '', am: '' },
+  sarcastic: { en: 'Oh sure, ', am: 'አዎ፣ በጣም ' },
+  savage_friendly: { en: '', am: '' },
+  dramatic: { en: 'BREAKING NEWS: ', am: 'ሰበር ዜና፦ ' },
+  absurd: { en: 'In a parallel universe, ', am: 'በሌላ ዓለም ' },
+  clever: { en: '', am: '' },
+  meme: { en: 'Nobody: … ', am: 'ማንም፦ … ' },
+};
+
+function seeded(seed: string) {
+  let h = createHash('sha256').update(seed).digest().readUInt32LE(0);
+  return () => {
+    h ^= h << 13;
+    h ^= h >>> 17;
+    h ^= h << 5;
+    return (h >>> 0) / 4294967296;
+  };
+}
+
+function pick<T>(rand: () => number, items: T[], n: number): T[] {
+  const pool = [...items];
+  const out: T[] = [];
+  while (out.length < n && pool.length) out.push(pool.splice(Math.floor(rand() * pool.length), 1)[0]!);
+  return out;
+}
+
+function nameOf(c: DevClub, lang: Language) {
+  return lang === 'am' ? (c.nameAm ?? c.name) : c.name;
+}
+
+function fill(t: string, club: DevClub, rival: DevClub, lang: Language) {
+  return t.replaceAll('{club}', nameOf(club, lang)).replaceAll('{rival}', nameOf(rival, lang));
+}
+
+function shape(contentType: ContentType, bit: Bit, line: string, top: string, bottom: string, club: DevClub, rival: DevClub, lang: Language): string {
+  const c = nameOf(club, lang);
+  const r = nameOf(rival, lang);
+  const am = lang === 'am';
+  switch (contentType) {
+    case 'club_comparison':
+      return am ? `${c}፦ ${top.replace(r, c)} ✓\n${r}፦ ${bottom}` : `${c}: built different.\n${r}: ${bottom}`;
+    case 'matchday_poster':
+      return am ? `የደርቢ ቀን። ${c} ከ${r}። አንድ ከተማ፣ አንድ አሸናፊ።` : `DERBY DAY. ${c} vs ${r}. One city. One winner. ${bottom}`;
+    case 'social_post':
+      return `${line}\n\n#${club.shortName}${rival.shortName} #DerbyDay #Rivalry`;
+    case 'comedy_concept':
+      return am
+        ? `ትዕይንት፦ የ${r} ደጋፊ ${bit.title}ን ለማስረዳት ይሞክራል። ${line} መጨረሻ ላይ የ${c} ደጋፊ ዝም ብሎ ፈገግ ይላል።`
+        : `Sketch: a ${r} fan tries to explain "${bit.title}" to a neutral. ${line} Final beat: a ${c} fan just smiles and sips buna.`;
+    case 'quote':
+      return am ? `"${line}" — ሁሉንም ያየ የ${c} ደጋፊ` : `"${line}" — a ${c} fan who has seen it all`;
+    case 'caption':
+    case 'banter':
+    case 'rivalry_joke':
+    case 'reaction':
+    case 'meme':
+    default:
+      return line;
+  }
+}
+
+function buildIdeas(input: IdeasInput): { ideas: AiIdea[] } {
+  const rand = seeded(JSON.stringify([input.club.name, input.rival.name, input.contentType, input.language, input.humorStyle, input.intensity, input.variation, input.customNote]));
+  const bank = (input.language === 'am' ? AM : EN).filter((b) => b.heat <= input.intensity + 1);
+  const bits = pick(rand, bank.length >= input.count ? bank : input.language === 'am' ? AM : EN, input.count);
+  const tag = STYLE_TAG[input.humorStyle][input.language];
+  const fact = input.facts[0];
+  return {
+    ideas: bits.map((bit, i) => {
+      const line = fill(bit.line, input.club, input.rival, input.language);
+      const top = fill(bit.top, input.club, input.rival, input.language);
+      const bottom = fill(bit.bottom, input.club, input.rival, input.language);
+      let text = shape(input.contentType, bit, `${i === 0 && tag ? tag : ''}${line}`, top, bottom, input.club, input.rival, input.language);
+      const factRefs: string[] = [];
+      if (fact && i === 0) {
+        text = `${input.language === 'am' ? 'ከጨዋታው በፊት' : 'Ahead of'} ${fact.text}: ${text}`;
+        factRefs.push(fact.id);
+      }
+      return { title: bit.title, text: text.slice(0, 600), memeTop: top.slice(0, 90), memeBottom: bottom.slice(0, 90), visualConcept: bit.visual, factRefs };
+    }),
+  };
+}
+
+const SCENE_BEATS: Record<'en' | 'am', { narration: string; caption: string; visual: string }[]> = {
+  en: [
+    { narration: 'It is derby week, and the whole city is holding its breath.', caption: 'DERBY WEEK', visual: 'Wide shot of a city skyline at dusk with stadium floodlights glowing' },
+    { narration: '{rival} fans arrive with a plan. A very, very confident plan.', caption: 'THE PLAN™', visual: 'Cartoon fans in {rivalColors} scarves unrolling an enormous plan on a café table' },
+    { narration: 'Meanwhile, {club} fans are calm. Suspiciously calm. Sipping buna.', caption: 'SUSPICIOUSLY CALM', visual: 'Relaxed fans in {clubColors} shirts sipping coffee from small cups, smiling' },
+    { narration: 'Kick-off. {rival} pass sideways. Then sideways again. The GPS says recalculating.', caption: 'RECALCULATING…', visual: 'Football players passing sideways while a giant GPS screen hovers above the pitch' },
+    { narration: 'Their defence opens like a minibus door: get in, there is space!', caption: '"GET IN, THERE\'S SPACE!"', visual: 'A cartoon minibus on a football pitch with defenders waving attackers inside' },
+    { narration: 'The floodlights lean in. Even the rain stops to watch.', caption: 'EVEN THE RAIN STOPPED', visual: 'Storm clouds parting above a glowing stadium, floodlights bending toward the pitch' },
+    { narration: 'Final whistle. {rival} fans immediately begin writing excuses. With footnotes.', caption: 'EXCUSES, VOL. 7', visual: 'A fan at a desk buried under paper scrolls labelled excuses' },
+    { narration: 'And somewhere, a spider moves back into the {rival} trophy cabinet.', caption: 'HOME SWEET HOME', visual: 'A tiny spider carrying a suitcase into an empty glass trophy cabinet' },
+    { narration: 'Moral of the story: bragging rights last forever. Or at least until Sunday.', caption: 'UNTIL SUNDAY', visual: 'Two rival fans laughing together under a sunset, scarves swapped' },
+    { narration: 'Tag a {rival} fan. Gently. They have had a long week.', caption: 'TAG A RIVAL', visual: 'Bold poster composition with a giant phone and a tag icon over a football' },
+  ],
+  am: [
+    { narration: 'የደርቢ ሳምንት ደረሰ፤ ከተማው በሙሉ ትንፋሹን ይዟል።', caption: 'የደርቢ ሳምንት', visual: 'Wide shot of a city skyline at dusk with stadium floodlights glowing' },
+    { narration: 'የ{rival} ደጋፊዎች ዕቅድ ይዘው መጡ። በጣም በጣም እርግጠኛ የሆነ ዕቅድ።', caption: 'ታላቁ ዕቅድ', visual: 'Cartoon fans in {rivalColors} scarves unrolling an enormous plan on a café table' },
+    { narration: 'የ{club} ደጋፊዎች ግን ተረጋግተዋል። ቡናቸውን እየጠጡ ፈገግ ይላሉ።', caption: 'ተረጋግተናል', visual: 'Relaxed fans in {clubColors} shirts sipping coffee from small cups, smiling' },
+    { narration: 'ጨዋታው ተጀመረ። {rival} ኳሷን ወደ ጎን፣ እንደገና ወደ ጎን… ጂፒኤሱ እንኳ ግራ ገባው።', caption: 'መንገድ እየፈለገ ነው…', visual: 'Football players passing sideways while a giant GPS screen hovers above the pitch' },
+    { narration: 'መከላከያቸው እንደ ሚኒባስ በር ተከፈተ፦ ግባ ግባ፣ ቦታ አለ!', caption: '"ግባ ግባ፣ ቦታ አለ!"', visual: 'A cartoon minibus on a football pitch with defenders waving attackers inside' },
+    { narration: 'የስታዲየሙ መብራቶች ጎንበስ አሉ፤ ዝናቡ እንኳ ቆሞ ያያል።', caption: 'ዝናቡም ቆመ', visual: 'Storm clouds parting above a glowing stadium, floodlights bending toward the pitch' },
+    { narration: 'የመጨረሻው ፊሽካ። የ{rival} ደጋፊዎች ወዲያው ሰበብ መጻፍ ጀመሩ።', caption: 'የሰበብ መጽሐፍ', visual: 'A fan at a desk buried under paper scrolls labelled excuses' },
+    { narration: 'ሸረሪቷም ወደ {rival} የዋንጫ ካቢኔ ተመለሰች።', caption: 'ቤቴ ቤቴ', visual: 'A tiny spider carrying a suitcase into an empty glass trophy cabinet' },
+    { narration: 'የታሪኩ ትምህርት፦ የጉራ መብት ለዘላለም ነው። ቢያንስ እስከ እሁድ።', caption: 'እስከ እሁድ', visual: 'Two rival fans laughing together under a sunset, scarves swapped' },
+    { narration: 'አንድ የ{rival} ደጋፊ ጓደኛህን ታግ አድርግ። በቀስታ።', caption: 'ታግ አድርግ', visual: 'Bold poster composition with a giant phone and a tag icon over a football' },
+  ],
+};
+
+function buildStoryboard(input: StoryboardInput): AiStoryboard {
+  const lang = input.language;
+  const club = input.club ?? { name: lang === 'am' ? 'የኛ ቡድን' : 'Our club', nameAm: 'የኛ ቡድን', shortName: 'US', nickname: null, nicknameAm: null, stadium: null };
+  const rival = input.rival ?? { name: lang === 'am' ? 'ተቀናቃኙ' : 'The Rivals', nameAm: 'ተቀናቃኙ', shortName: 'THEM', nickname: null, nicknameAm: null, stadium: null };
+  const beats = SCENE_BEATS[lang];
+  const rand = seeded(`${input.idea}|${input.variation}|${input.format}`);
+  const middle = pick(rand, beats.slice(1, -1), Math.max(0, input.sceneCount - 2)).sort((a, b) => beats.indexOf(a) - beats.indexOf(b));
+  const chosen = [beats[0]!, ...middle, beats[beats.length - 1]!].slice(0, input.sceneCount);
+  const per = Math.round((input.durationSec / chosen.length) * 10) / 10;
+  const motions = ['zoom_in', 'pan_left', 'zoom_out', 'pan_right'] as const;
+  const transitions = ['fade', 'slide', 'zoom', 'wipe'] as const;
+  const sub = (t: string) =>
+    fill(t, club, rival, lang).replaceAll('{clubColors}', 'home-colour').replaceAll('{rivalColors}', 'away-colour');
+  return {
+    title: lang === 'am' ? `${nameOf(club, lang)} ከ${nameOf(rival, lang)}፦ የደርቢ ታሪክ` : `${club.name} vs ${rival.name}: A Derby Tale`,
+    logline: input.idea.slice(0, 240),
+    scenes: chosen.map((b, i) => ({
+      narration: i === 0 && input.idea ? `${sub(b.narration)}` : sub(b.narration),
+      caption: sub(b.caption).slice(0, 160),
+      visualPrompt: `${sub(b.visual)}. Original flat illustration, bold shapes, no real logos or real people.`,
+      durationSec: Math.min(15, Math.max(2, per)),
+      motion: motions[i % motions.length]!,
+      transition: i === 0 ? 'fade' : transitions[i % transitions.length]!,
+    })),
+    factRefs: [],
+  };
+}
+
+export class DevTextProvider implements TextProvider {
+  readonly info = { name: 'dev-templates', model: 'offline-v1', isDevelopment: true };
+
+  async generate<T>(req: StructuredRequest<T>): Promise<StructuredResult<T>> {
+    let data: unknown;
+    if (req.task === 'ideas') data = buildIdeas(req.input as IdeasInput);
+    else if (req.task === 'storyboard') data = buildStoryboard(req.input as StoryboardInput);
+    else data = { verdict: 'allow', categories: [], rationale: 'development moderation: rules layer only' };
+    // Same validation path as real providers.
+    const parsed = req.schema.parse(data);
+    return { data: parsed, info: this.info, usage: { inputTokens: 0, outputTokens: 0, costMicrosUsd: 0 } };
+  }
+}

@@ -1,0 +1,78 @@
+# API specification
+
+Base path `/api`. JSON over HTTPS. Auth via `rv_at` access cookie (15 min JWT) with `rv_rt` refresh cookie (30 days, path `/api/auth`, rotated); a `Bearer` header is also accepted. Signing in also sets `rv_sess` ("signed in on this browser", no secret): when it is present but the access token is missing or expired, the app's own requests (`X-Requested-With: rivalry`) to public routes answer `401 session_expired` instead of a signed-out response, so the client refreshes and retries rather than briefly treating the fan as a visitor. A failed refresh clears it. All mutating requests must send `X-Requested-With: rivalry` (except signed webhooks). Generation endpoints accept `Idempotency-Key` (8–80 chars `[A-Za-z0-9_-]`).
+
+Errors: `{ "statusCode": 4xx|5xx, "code": "snake_case", "message": "user-safe text", "details"?: … }`. Notable codes: `validation_failed`, `unauthorized`, `session_expired` (401, refresh and retry), `forbidden`, `not_found`, `already_exists`, `email_taken`, `username_taken`, `insufficient_credits` (402), `plan_limit` (402), `project_limit` (402), `quota_exceeded` (429), `rate_limited` (429 + `Retry-After`), `moderation_blocked` (422), `window_closed` (409), `already_voted`, `already_entered`, `payments_unavailable` (503), `email_unverified` (403), `already_verified`, `invalid_token`, `same_email`, `email_unavailable`, `already_changed`, `invalid_signature`.
+
+Request/response shapes are the Zod schemas and DTOs in `packages/shared/src/schemas.ts` and `dto.ts`.
+
+## Auth — `/auth`
+| Method | Path | Notes |
+|---|---|---|
+| POST | `/register` | `registerSchema` → **202** `{ ok, next: "verify_email" }` with **no session**, identical whether or not the email is registered. New or unconfirmed address: confirmation link emailed. Confirmed address: the owner gets a "you already have an account" email. `username_taken` (409) is checked before the email. 5/5 min per IP |
+| POST | `/login` | `loginSchema`; 20/5 min per IP, 8/15 min per email. Correct password on an unconfirmed address → 403 `email_unverified` |
+| POST | `/refresh` | Rotates refresh token; reuse revokes the session family |
+| POST | `/logout`, `/logout-all` | |
+| POST | `/password` | Change password; signs out other sessions |
+| POST | `/forgot` | Always 200; emails a 30-minute single-use link |
+| POST | `/verify-email` | Public. `{ token }` → confirms the address **and signs in** (sets cookies; single use, 48 h) |
+| POST | `/email-change` | Signed in. `{ newEmail, password }` → 202 `{ ok, pendingEmail, expiresAt }`; same answer whether or not the address is free. New address gets a 24 h confirm link (or, if another account uses it, an "in use" notice); old address gets a cancel link. Replaces any earlier pending change. `invalid_password`, `same_email`; 5/h |
+| POST | `/email-change/confirm` | Public. `{ token }` → switches the email, marks it confirmed, revokes every session and signs in here. `invalid_token`; `email_unavailable` (409) if another account took the address meanwhile |
+| POST | `/email-change/cancel` | Public. `{ token }` from the old address → cancels and revokes every session. `already_changed` (409) if it was confirmed first |
+| POST | `/email-change/withdraw` | Signed in. Withdraws your own pending change |
+| POST | `/verify-email/request` | Public. `{ email }` → always 200; sends a new link only if that address is registered and unconfirmed (3/h per email, 20/h per IP) |
+| POST | `/verify-email/resend` | Signed in; 3 per hour; `already_verified` if confirmed |
+| POST | `/reset` | `{ token, password }` |
+
+## Users
+| GET | `/me` | `MeDto` (grants monthly credits lazily) |
+|---|---|---|
+| POST | `/me/onboarding` | `onboardingSchema` |
+| PATCH | `/me/profile`, `/me/preferences` | turning on `notifications.email` needs a verified email (403 `email_unverified`) |
+| GET | `/me/export` | JSON data export |
+| DELETE | `/me` | `{ password, confirm: "DELETE" }` |
+| GET | `/users/search?q=`, `/users/:username`, `/users/:username/followers`, `/users/:username/following`, `/users/:username/posts` | public |
+| POST/DELETE | `/users/:username/follow` | |
+
+## Football — `/football` (public)
+`GET /leagues`, `/clubs?leagueId=`, `/clubs/:slug`, `/fixtures?clubId=&leagueId=&window=upcoming|recent|live|all&limit=`, `/fixtures/:id`, `/leagues/:id/standings`; `POST /sync` (admin). Responses carry `source { provider, label, retrievedAt, isSample, stale }` and `availability`.
+
+## Studio — `/studio`
+| POST | `/ideas` | `generateIdeasSchema` → `GenerationResultDto` (daily quota) |
+|---|---|---|
+| POST | `/images` | Queues an illustration (credits) → `JobDto` |
+| GET | `/images/:id` | Job + signed URL of the result |
+| POST | `/memes/render` | `MemeSpec` → PNG (plan watermark rules applied) |
+| GET/POST | `/projects` | List (cursor) / create text or meme project |
+| GET/PUT/DELETE | `/projects/:id` | |
+| GET | `/projects/:id/export` | PNG / MP4 / TXT download |
+
+## Video — `/video`
+`GET /music/:track` (public preview) · `POST /projects` (storyboard job, credits) · `GET/PATCH /projects/:id` · `GET /projects/:id/estimate` · `PATCH /projects/:id/scenes/:sceneId` · `POST /projects/:id/scenes` (add) · `POST /projects/:id/scenes/reorder` · `POST /projects/:id/scenes/:sceneId/duplicate` · `DELETE /projects/:id/scenes/:sceneId` · `POST /projects/:id/storyboard` (rewrite) · `POST /projects/:id/assets` · `POST /projects/:id/scenes/:sceneId/regenerate` `{ what: image|voice }` · `POST /projects/:id/render` · `GET /projects/:id/renders`.
+
+## Jobs — `/jobs`
+`GET /:id` (generation or render), `POST /:id/cancel`, `GET /:id/events` (SSE stream of `JobDto`).
+
+## Media — `/media`
+`POST /upload?purpose=avatar|background|scene` (multipart `file`, ≤8 MB, decoded and re-encoded) · `GET /:id?exp=&sig=` (local driver, HMAC-signed, Range support).
+
+## Community
+`GET /feed?tab=for_you|following|latest|trending&cursor=` (for `for_you` and `trending` the cursor is opaque — `<saved ranking>.<offset>` — and pages through the order saved when the feed was opened; pass back `nextCursor` as is) · `POST /posts` · `GET /posts/search?q=` · `GET/DELETE /posts/:id` · `POST /posts/:id/share` · `POST/DELETE /posts/:id/reactions` · `GET/POST /posts/:id/comments` · `DELETE /comments/:id` · `POST /reports` · `GET/POST /communities` · `GET /communities/:slug`, `/communities/:slug/posts`, `/communities/:slug/members` · `POST /communities/:slug/join|leave|roles`.
+
+## Battles
+`GET/POST /challenges` · `GET /challenges/:slug` · `GET/POST /challenges/:slug/entries` · `POST /challenges/:slug/votes` · `POST /challenges/:slug/cancel` (staff) · `GET /leaderboards?period=week|month|all&clubId=`.
+
+## Notifications — `/notifications`
+`GET /`, `GET /unread-count`, `POST /read` `{ ids: string[] | "all" }`.
+
+## Push — `/push`
+`GET /config` (public) → `{ enabled, publicKey }` (VAPID public key; push is off unless the server has keys) · `POST /subscriptions` `{ endpoint, keys: { p256dh, auth } }` (signed in; endpoints must be HTTPS on a browser push service — FCM, Mozilla, Apple, Microsoft — else 400 `invalid_endpoint`; a device moves to whichever account subscribes it last; 503 `push_unavailable` when off) · `DELETE /subscriptions` `{ endpoint }` (removes your own device). Pushes are sent by the worker from the notification outbox: render, battle/badge, comment, follow, billing, moderation and match notices, subject to the per-type settings; reactions stay in-app.
+
+## Billing — `/billing`
+`GET /plans` (public) · `GET /overview` · `POST /checkout` `checkoutSchema` → `{ checkoutUrl }` (403 `email_unverified` until the email is confirmed) · `POST /confirm?ref=` (server-to-server verification on return) · `POST /cancel` · `POST /webhooks/chapa|stripe` (signature-verified, deduplicated, re-verified with the provider, idempotent fulfilment).
+
+## Admin — `/admin` (MODERATOR+; some ADMIN-only)
+`GET /stats`, `GET /reports?status=`, `POST /reports/:id/resolve` `{ action: dismiss|remove_content|suspend_user }`, `GET /users`, `PATCH /users/:id` (admin), `POST /credits` (admin), `GET /pricing`, `PATCH /plans/:code`, `PATCH /costs/:action`, `GET /jobs`, `GET /payments`, `POST /payments/:id/refund`, `GET /audit`.
+
+## Health
+`GET /health` (liveness), `GET /health/ready` (DB, Redis, queue depth; 503 when degraded), `GET /metrics` (Prometheus text with `# TYPE` lines; `Authorization: Bearer $METRICS_TOKEN` when configured, 404 otherwise). The worker serves the same format at `GET :WORKER_METRICS_PORT/metrics` for job, render and AI counters.

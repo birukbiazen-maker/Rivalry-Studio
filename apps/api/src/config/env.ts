@@ -1,0 +1,168 @@
+import { existsSync } from 'node:fs';
+import path from 'node:path';
+import { z } from 'zod';
+
+/**
+ * Environment is validated once at boot. Misconfiguration fails fast with a
+ * readable message instead of surfacing as a runtime error deep in a request.
+ */
+
+for (const file of ['.env', '../../.env']) {
+  const full = path.resolve(process.cwd(), file);
+  if (existsSync(full) && !process.env.__RIVALRY_ENV_LOADED) {
+    process.loadEnvFile(full);
+  }
+}
+process.env.__RIVALRY_ENV_LOADED = '1';
+
+const bool = z
+  .string()
+  .optional()
+  .transform((v) => v === 'true' || v === '1');
+const optional = z
+  .string()
+  .optional()
+  .transform((v) => (v && v.trim() ? v.trim() : undefined));
+
+/** Optional non-negative number; blank means unset. */
+const optionalPrice = optional.pipe(z.union([z.undefined(), z.string().regex(/^\d+(\.\d+)?$/, 'must be a number').transform(Number)]));
+
+const schema = z
+  .object({
+    NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+    APP_URL: z.string().url().default('http://localhost:3000'),
+    API_PORT: z.coerce.number().int().default(4000),
+    JWT_ACCESS_SECRET: z.string().min(32, 'JWT_ACCESS_SECRET must be at least 32 characters'),
+    JWT_REFRESH_SECRET: z.string().min(32, 'JWT_REFRESH_SECRET must be at least 32 characters'),
+    MEDIA_SIGNING_SECRET: z.string().min(32, 'MEDIA_SIGNING_SECRET must be at least 32 characters'),
+    COOKIE_SECURE: bool,
+
+    DATABASE_URL: z.string().min(1),
+    REDIS_URL: z.string().default('redis://localhost:6379'),
+
+    STORAGE_DRIVER: z.enum(['local', 's3']).default('local'),
+    STORAGE_LOCAL_DIR: z.string().default('./storage'),
+    S3_BUCKET: optional,
+    S3_REGION: z.string().default('auto'),
+    S3_ENDPOINT: optional,
+    /** Browser-reachable endpoint used only for presigned URLs (e.g. http://localhost:9000 in Compose). */
+    S3_PUBLIC_ENDPOINT: optional,
+    S3_ACCESS_KEY_ID: optional,
+    S3_SECRET_ACCESS_KEY: optional,
+    S3_FORCE_PATH_STYLE: bool,
+
+    /**
+     * anthropic: Claude. openai: OpenAI Chat Completions. openai-compatible: any
+     * server speaking that API (NVIDIA NIM / build.nvidia.com, vLLM, Together…).
+     * dev: offline templates, development only.
+     */
+    AI_TEXT_PROVIDER: z.enum(['anthropic', 'openai', 'openai-compatible', 'dev']).default('dev'),
+    ANTHROPIC_API_KEY: optional,
+    /** Defaults to claude-opus-5-5 for anthropic; required for openai and openai-compatible. */
+    AI_TEXT_MODEL: optional,
+    /** Base URL ending in /v1 for openai-compatible (optional override for openai). */
+    AI_TEXT_BASE_URL: optional.pipe(z.url().optional()),
+    /** API key for openai-compatible endpoints (openai uses OPENAI_API_KEY). Optional for keyless self-hosted servers. */
+    AI_TEXT_API_KEY: optional,
+    /** How to ask for JSON: json_schema (enforced schema), json_object (any JSON) or prompt (instructions only). */
+    AI_TEXT_JSON_MODE: z.enum(['json_schema', 'json_object', 'prompt']).default('json_schema'),
+    /** USD per million tokens, for cost accounting with openai / openai-compatible models. */
+    AI_TEXT_PRICE_INPUT_PER_MTOK: optionalPrice,
+    AI_TEXT_PRICE_OUTPUT_PER_MTOK: optionalPrice,
+    AI_IMAGE_PROVIDER: z.enum(['openai', 'dev']).default('dev'),
+    OPENAI_API_KEY: optional,
+    OPENAI_IMAGE_MODEL: z.string().default('gpt-image-1'),
+    AI_SPEECH_PROVIDER: z.enum(['azure', 'espeak']).default('espeak'),
+    AZURE_SPEECH_KEY: optional,
+    AZURE_SPEECH_REGION: optional,
+    /** model: add a classifier using the configured text provider on top of the rules. (`anthropic` is a legacy alias.) */
+    AI_MODERATION_PROVIDER: z.enum(['rules', 'model', 'anthropic']).default('rules'),
+
+    FOOTBALL_PROVIDER: z.enum(['api-football', 'football-data', 'sample']).default('sample'),
+    API_FOOTBALL_KEY: optional,
+    FOOTBALL_DATA_KEY: optional,
+    FOOTBALL_SEASON: z.string().default('2026'),
+
+    CHAPA_SECRET_KEY: optional,
+    CHAPA_WEBHOOK_SECRET: optional,
+    STRIPE_SECRET_KEY: optional,
+    STRIPE_WEBHOOK_SECRET: optional,
+
+    MAIL_PROVIDER: z.enum(['resend', 'log']).default('log'),
+    RESEND_API_KEY: optional,
+    MAIL_FROM: z.string().default('Rivalry <no-reply@rivalry.local>'),
+    METRICS_TOKEN: optional,
+    /** Web Push (VAPID) key pair; push is off unless both are set. Generate with `pnpm -F @rivalry/api push:keys`. */
+    WEB_PUSH_PUBLIC_KEY: optional,
+    WEB_PUSH_PRIVATE_KEY: optional,
+    /** Contact for push services: mailto:you@example.com or an https URL. */
+    WEB_PUSH_SUBJECT: optional,
+    /** The worker serves its own metrics (job, render and AI counters) on this port. */
+    WORKER_METRICS_PORT: z.coerce.number().int().min(0).max(65535).default(9464),
+
+    LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
+    OTEL_EXPORTER_OTLP_ENDPOINT: optional,
+    SENTRY_DSN: optional,
+
+    FFMPEG_PATH: z.string().default('ffmpeg'),
+    FFPROBE_PATH: z.string().default('ffprobe'),
+    FONTS_DIR: z.string().default('../../assets/fonts'),
+    RENDER_CONCURRENCY: z.coerce.number().int().min(1).max(16).default(2),
+    /** Scales every rate-limit ceiling (tests raise it; never set above 1 in production). */
+    RATE_LIMIT_MULTIPLIER: z.coerce.number().min(1).max(1000).default(1),
+  })
+  .superRefine((env, ctx) => {
+    const req = (cond: boolean, key: string, msg: string) => {
+      if (cond) ctx.addIssue({ code: 'custom', path: [key], message: msg });
+    };
+    req(env.AI_TEXT_PROVIDER === 'anthropic' && !env.ANTHROPIC_API_KEY, 'ANTHROPIC_API_KEY', 'required when AI_TEXT_PROVIDER=anthropic');
+    req(env.AI_TEXT_PROVIDER === 'openai' && !env.OPENAI_API_KEY, 'OPENAI_API_KEY', 'required when AI_TEXT_PROVIDER=openai');
+    req((env.AI_TEXT_PROVIDER === 'openai' || env.AI_TEXT_PROVIDER === 'openai-compatible') && !env.AI_TEXT_MODEL, 'AI_TEXT_MODEL', `required when AI_TEXT_PROVIDER=${env.AI_TEXT_PROVIDER} (the model id your endpoint serves)`);
+    req(env.AI_TEXT_PROVIDER === 'openai-compatible' && !env.AI_TEXT_BASE_URL, 'AI_TEXT_BASE_URL', 'required when AI_TEXT_PROVIDER=openai-compatible, e.g. https://integrate.api.nvidia.com/v1');
+    req(env.AI_MODERATION_PROVIDER !== 'rules' && env.AI_TEXT_PROVIDER === 'anthropic' && !env.ANTHROPIC_API_KEY, 'ANTHROPIC_API_KEY', 'required for model moderation with AI_TEXT_PROVIDER=anthropic');
+    req(env.AI_IMAGE_PROVIDER === 'openai' && !env.OPENAI_API_KEY, 'OPENAI_API_KEY', 'required when AI_IMAGE_PROVIDER=openai');
+    req(env.AI_SPEECH_PROVIDER === 'azure' && !(env.AZURE_SPEECH_KEY && env.AZURE_SPEECH_REGION), 'AZURE_SPEECH_KEY', 'AZURE_SPEECH_KEY and AZURE_SPEECH_REGION required when AI_SPEECH_PROVIDER=azure');
+    req(env.FOOTBALL_PROVIDER === 'api-football' && !env.API_FOOTBALL_KEY, 'API_FOOTBALL_KEY', 'required when FOOTBALL_PROVIDER=api-football');
+    req(env.FOOTBALL_PROVIDER === 'football-data' && !env.FOOTBALL_DATA_KEY, 'FOOTBALL_DATA_KEY', 'required when FOOTBALL_PROVIDER=football-data');
+    req(env.STORAGE_DRIVER === 's3' && !env.S3_BUCKET, 'S3_BUCKET', 'required when STORAGE_DRIVER=s3');
+    req(!!env.WEB_PUSH_PUBLIC_KEY !== !!env.WEB_PUSH_PRIVATE_KEY, 'WEB_PUSH_PRIVATE_KEY', 'set both WEB_PUSH_PUBLIC_KEY and WEB_PUSH_PRIVATE_KEY, or neither');
+    req(!!env.WEB_PUSH_PUBLIC_KEY && !/^(mailto:|https:\/\/)/.test(env.WEB_PUSH_SUBJECT ?? ''), 'WEB_PUSH_SUBJECT', 'required with Web Push keys: mailto:you@example.com or an https:// URL');
+    req(env.MAIL_PROVIDER === 'resend' && !env.RESEND_API_KEY, 'RESEND_API_KEY', 'required when MAIL_PROVIDER=resend');
+    req(!!env.CHAPA_SECRET_KEY && !env.CHAPA_WEBHOOK_SECRET, 'CHAPA_WEBHOOK_SECRET', 'required when Chapa is enabled');
+    req(!!env.STRIPE_SECRET_KEY && !env.STRIPE_WEBHOOK_SECRET, 'STRIPE_WEBHOOK_SECRET', 'required when Stripe is enabled');
+    if (env.NODE_ENV === 'production') {
+      // Development stand-ins must never serve real users.
+      req(env.FOOTBALL_PROVIDER === 'sample', 'FOOTBALL_PROVIDER', 'sample football data is not allowed in production');
+      req(env.AI_TEXT_PROVIDER === 'dev', 'AI_TEXT_PROVIDER', 'the dev text provider is not allowed in production');
+      req(!env.COOKIE_SECURE, 'COOKIE_SECURE', 'must be true in production');
+      req(env.STORAGE_DRIVER === 'local', 'STORAGE_DRIVER', 'use s3-compatible storage in production');
+      req(env.MAIL_PROVIDER === 'log', 'MAIL_PROVIDER', 'configure a real mail provider in production');
+      req(!env.METRICS_TOKEN, 'METRICS_TOKEN', 'required in production to protect /api/metrics');
+      req(env.RATE_LIMIT_MULTIPLIER !== 1, 'RATE_LIMIT_MULTIPLIER', 'must be 1 in production');
+    }
+  });
+
+export type Env = z.infer<typeof schema>;
+/** Exported for tests of the validation rules. */
+export const envSchema = schema;
+
+function load(): Env {
+  const parsed = schema.safeParse(process.env);
+  if (!parsed.success) {
+    const lines = parsed.error.issues.map((i) => `  • ${i.path.join('.') || '(root)'}: ${i.message}`);
+    // eslint-disable-next-line no-console
+    console.error(`\nInvalid environment configuration:\n${lines.join('\n')}\n`);
+    throw new Error('Invalid environment configuration');
+  }
+  return parsed.data;
+}
+
+export const env: Env = load();
+
+export const paths = {
+  fonts: path.resolve(process.cwd(), env.FONTS_DIR),
+  storage: path.resolve(process.cwd(), env.STORAGE_LOCAL_DIR),
+};
+
+export const isProd = env.NODE_ENV === 'production';
+export const isTest = env.NODE_ENV === 'test';

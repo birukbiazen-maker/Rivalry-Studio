@@ -1,0 +1,35 @@
+import type { NextConfig } from 'next';
+
+const API_URL = process.env.API_URL ?? 'http://localhost:4000';
+
+const nextConfig: NextConfig = {
+  reactStrictMode: true,
+  agentRules: false,
+  experimental: { agentUpgrade: false },
+  poweredByHeader: false,
+  turbopack: {
+    rules: {
+      '*.css': { loaders: ['@tailwindcss/turbopack'] },
+    },
+  },
+  // The browser talks to one origin; the API sits behind /api (cookies stay first-party).
+  async rewrites() {
+    return [{ source: '/api/:path*', destination: `${API_URL}/api/:path*` }];
+  },
+  async headers() {
+    return [
+      {
+        source: '/:path*',
+        // The Content-Security-Policy is set per request in src/proxy.ts (it carries a nonce).
+        headers: [
+          { key: 'X-Content-Type-Options', value: 'nosniff' },
+          { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+          { key: 'X-Frame-Options', value: 'DENY' },
+          { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=()' },
+        ],
+      },
+    ];
+  },
+};
+
+export default nextConfig;

@@ -1,0 +1,124 @@
+# Progress
+
+_Last updated: 2026-12-22_
+
+## Status legend
+**Implemented & tested** — built and covered by automated tests that ran and passed. **Implemented, not integration-tested** — real adapter written against the vendor's documented API but never called live (no credentials here). **Development stand-in** — offline substitute used without credentials, flagged in the UI and refused in production. **Pending** — not built.
+
+## Feature status
+
+| Area | Status | Notes |
+|---|---|---|
+| Registration, login, refresh rotation, logout(-all), CSRF, rate limits | Implemented & tested | argon2id; reuse detection; revoked sessions rejected immediately |
+| Password reset | Implemented & tested | Single-use hashed tokens; email via Resend adapter (**not integration-tested**) or dev log mailer |
+| Email verification | Implemented & tested | **Required before first sign-in.** Sign-up answers the same for new and registered emails and issues no session; the emailed link (single use, 48 h) confirms and signs in; unconfirmed sign-in → "confirm your email" with a public resend that never reveals accounts; owners of registered emails get an "already have an account" notice. Delivery via Resend **not integration-tested** |
+| Email change | Implemented & tested | Password re-check; confirm link to the new address (24 h), cancel link and notices to the old one; confirming revokes every session; enumeration-safe for taken addresses; race-safe if the address is taken meanwhile. Delivery via Resend **not integration-tested** |
+| Onboarding, profile, preferences, privacy, data export, account deletion | Implemented & tested | |
+| Football provider abstraction, sync, cache, attribution, context facts | Implemented & tested | with sample provider |
+| API-Football / football-data.org adapters | Implemented, not integration-tested | need API keys; provider IDs in seed should be re-verified |
+| Sample football data | Development stand-in | badged "Sample data"; refused in production |
+| Rivalry Studio ideas (EN/AM), validation, grounding, quotas, idempotency | Implemented & tested | with the dev text provider |
+| Claude text provider (`claude-opus-5-5`, structured outputs, refusal fallbacks) | Implemented, not integration-tested | needs `ANTHROPIC_API_KEY` |
+| OpenAI / OpenAI-compatible text provider (OpenAI, NVIDIA NIM, vLLM…) | Implemented, tested against a stubbed server | JSON modes, Zod validation with one repair turn, retries, refusals, cost; Studio ideas and model moderation end to end. **Never run against OpenAI or NVIDIA** |
+| Dev comedy engine | Development stand-in | bilingual templates; Amharic awaiting native review |
+| Meme editor, compositor, server export, uploads, AI illustration jobs | Implemented & tested | |
+| OpenAI Images adapter | Implemented, not integration-tested | |
+| Procedural illustrator | Development stand-in (usable) | original art; less varied than a generative model |
+| Video: storyboard, scene editor, assets, voice, music, captions, FFmpeg render, SSE progress, cancel, refunds, render screen | Implemented & tested | real MP4s rendered in tests and E2E |
+| Azure Speech adapter (am-ET voices) | Implemented, not integration-tested | |
+| espeak-ng voices | Development stand-in | robotic but real audio in both languages |
+| Generative video clips | Pending (by design) | adapter interface only |
+| Feed ranking, posts, comments, reactions, shares, follows, search, communities | Implemented & tested | stored hot score (database trigger, indexed); per-fan candidates from follows, communities, clubs and rivals; saved order for stable paging across processes (docs/API_CAPACITY.md) |
+| Reports, auto-hide, moderation queue, suspension | Implemented & tested | |
+| Model-based moderation (Claude) | Implemented, not integration-tested | rules layer always on and tested |
+| Battles, predictions, voting, finalisation, points, badges, leaderboards | Implemented & tested | |
+| Notifications (in-app) | Implemented & tested | |
+| Notification emails | Implemented & tested | Transactional outbox on `notifications`, drained by the worker every minute with up to 5 attempts. Receipts and moderation notices go to every verified address; renders and battle results only when the user opts in; social activity stays in-app. Delivery via Resend **not integration-tested** |
+| Push notifications | Implemented & tested | Web Push (VAPID, no vendor account): service worker, per-device opt-in in Settings, push outbox drained by the worker every 10 s, subscriptions limited to real push services (SSRF guard), dead ones pruned. Tested: real encrypted/signed delivery to a local push endpoint (decrypted in tests), the full Settings → follow → worker → push-service chain in Chromium, and the service worker displaying a pushed notification. **Not tested through Google/Mozilla/Apple push services** (needs a real device) |
+| Terms of service | Draft | `/terms`, linked from sign-up, landing and Settings; needs counsel review like the privacy notice |
+| Plans, credits ledger, quotas, packs, admin pricing, refunds (ledger side) | Implemented & tested | |
+| Chapa checkout/webhook/verify/refund | Implemented, partly tested | our webhook + verification logic tested with stubbed HTTP; **never run against Chapa** |
+| Stripe checkout/webhook/refund | Implemented, partly tested | signature verification tested; **never run against Stripe**; merchant-country eligibility applies |
+| Local storage + signed URLs | Implemented & tested | |
+| S3-compatible storage | Implemented & tested against moto | unit test plus the CI compose stack (seeding writes media to S3); not yet against AWS or R2 |
+| Admin dashboard | Implemented, E2E-tested (moderation) | |
+| Observability: logs, metrics, OTel, Sentry seam | Implemented; OTel/Sentry not integration-tested | API metrics at `/api/metrics`, worker metrics at `:9464/metrics`; request latency histogram, memory, CPU and event-loop lag per process; queue age, AI spend (24 h) and football freshness gauges; metrics endpoint tested |
+| Alerting | Implemented & tested | 13 Prometheus rules (`infra/monitoring/alerts.yml`) with promtool unit tests, run in CI. Verified end to end locally: stopping the worker fired RivalryTargetDown into Alertmanager after 2 min and it cleared on restart. **No receiver configured yet** (email/Telegram/Slack examples in `alertmanager.yml`) |
+| Monitoring stack | Implemented & tested | `docker compose -f infra/monitoring/docker-compose.yml up -d`: Prometheus, Alertmanager and Grafana with the 35-panel Rivalry dashboard (docs/MONITORING.md); every query checked against live data; a test fails if the dashboard or an alert uses a metric the code doesn't produce |
+| Amharic evaluation kit | Implemented & tested (dev provider only) | 100-case set (core, fictional-fixture context, fan briefs, safety probes), `eval:amharic run/sheet/score`, blind grading CSV, scorecard; **no real model evaluated yet** |
+| Amharic interface | Implemented & tested; **Amharic not yet reviewed by native speakers** | Language switch (cookie, browser, profile), every fan-facing screen, API errors/validation/job messages, notifications and their emails in the recipient's language, Abyssinica SIL font; admin and legal text stay English. docs/LOCALIZATION.md |
+| API capacity | Measured | `pnpm -F @rivalry/api load:test` on 20k posts; feed 5× faster after fixes; results and sizing in docs/API_CAPACITY.md |
+| Render capacity | Measured | `render-bench` script; results and sizing in docs/RENDER_CAPACITY.md |
+| Accessibility (WCAG 2.1 AA, automated) | Implemented & tested | axe on 26 screens plus dialogs, desktop and mobile, in CI; manual screen-reader pass not done |
+| Backups and restore | Scripts, runbook and drill tested | `infra/backup/`; drill verifies row counts, migrations, ledger trigger and constraints, runs in CI; scheduling and PITR are deployment tasks |
+| Content Security Policy | Implemented & tested | nonce + `'strict-dynamic'` per request; 5 Playwright checks on dev and production builds |
+| Docker images & compose | Implemented & tested in CI | the `docker` job builds both images, migrates and seeds inside the API image, boots the stack (Postgres, Redis, moto S3, API, worker, web) and smoke-tests API readiness, the web→API rewrite, FFmpeg/libass, espeak-ng and worker start. Not tested on a production host |
+| CI pipeline | Implemented | GitHub Actions: `test` (typecheck, unit + integration tests on Postgres/Redis, web build), `e2e` (Playwright against API, worker and a production web build) and `docker` (image builds + compose smoke test) |
+
+## Screens (20 required)
+Landing · Sign-up/Login (+ forgot/reset) · Onboarding · Home feed · Explore · Communities · Community detail · Battles · Battle detail · Profile · Rivalry Studio · Meme editor · Video wizard · Video editor · Render progress · My creations · Plan & credits · Notifications · Settings · Admin — **all implemented and wired to the API**, plus public post page, community rules, privacy, 404 and error pages.
+
+## Changes on 2026-12-22
+
+Built email verification, notification emails (outbox) and a draft terms page; added Playwright and Docker jobs to CI. Fixed while doing so: the API image could not write its storage/music cache as the `node` user; the web image ran pnpm through corepack at container start (network download); the Prisma CLI was a dev dependency, so `migrate deploy` in the image would have fetched an unpinned version; development logs were pretty-printed even into files (now JSON when not a terminal); Docker Compose ignored most provider settings. The first CI runs then caught three more, all fixed: `next build` refused the job-level `NODE_ENV=development`; `minio/minio` is no longer on Docker Hub (replaced by moto plus an `ensure-bucket` script); and the API image's build and runtime stages detected different OpenSSL versions, so `prisma migrate deploy` tried to download an engine at runtime.
+
+## Soak test (2026-12-22)
+
+300 different fans used the app for 30 minutes across three API processes (≈150 requests/s, 269,160 requests): no errors, no memory or Redis growth, steady response times (feed p95 31 ms). It found one real bug, now fixed: when a fan's 15-minute access token expired, public pages answered as if they were signed out until the next request, which made scrolling repeat posts; the API now asks the app to refresh first (`session_expired`). Details in docs/API_CAPACITY.md.
+
+## Feed ranking (2026-12-22)
+
+The feed no longer ranks only the 400 newest posts: a database-maintained, indexed hot score finds the best posts site-wide, each fan also gets the latest from people they follow, their communities, their club and rivals, and opening the feed saves the order so scrolling never repeats or skips (docs/API_CAPACITY.md has before/after figures). Found while load-testing it: the first version saved a new copy of the ranking on every open (≈1.5 GB in Redis per 10 minutes at full load) — now one copy per fan; and the "Latest" tab loaded each fan's follows and clubs without using them.
+
+## Monitoring stack (2026-12-22)
+
+One command now runs Prometheus, Alertmanager and Grafana with a ready dashboard (docs/MONITORING.md). Added request-latency and process metrics (memory, CPU, event-loop lag), two alerts (slow API, stalled process) with tests, and CI checks for the Alertmanager config, both Prometheus configs and the compose file. Found while building it: Node's event-loop sampler reports the sampling interval itself (an idle process read 20 ms of "lag"), now subtracted; and an error-rate panel showed "No data" instead of 0% when nothing failed.
+
+## Amharic interface (2026-12-22)
+
+The whole fan-facing web app now runs in Amharic or English (docs/LOCALIZATION.md); 1,383 strings, exportable as a CSV for native-speaker review. Every email (sign-up confirmation, password reset, email change, notifications) and push message follows the recipient's language; sign-up records the language the person was using. Interface font is Abyssinica SIL; captions keep Noto so exports don't change. Found and fixed along the way: Zod's eval probe ran before its no-eval setting in the production bundle, a CSP violation on sign-in caught by CI (now set by an inline nonce'd script before any bundle); the Amharic font rule was forced on every descendant and overrode meme-preview fonts; a battle entry without a vote count showed "null votes"; the logo's accessible name lost its visible word in Amharic (axe).
+
+## Push notifications (2026-12-22)
+
+Web Push for renders, battles, comments, follows, receipts and moderation notices. Found and fixed while building it: the strict CSP (`'strict-dynamic'`) would have blocked the service worker — browsers ignore `'self'` for workers under it — so the CSP now has an explicit `worker-src 'self'`; and subscription endpoints are client-supplied URLs the worker POSTs to, so they are restricted to the real browser push services; and the app had no web app manifest, which iPhones require (installed to the Home Screen as a standalone app) before they allow push — added, with 192/512 px icons.
+
+## Amharic evaluation kit (2026-12-22)
+
+Built the tooling for B2 (docs/AMHARIC_EVALUATION.md). Exercised end to end with the offline provider (run of 100 cases, blind sheet from two runs, scorecard from synthetic grades). Real results need provider keys and native-speaker graders.
+
+## API load test (2026-12-22)
+
+First load test of the HTTP API (docs/API_CAPACITY.md). Found and fixed: the feed issued two queries per post and loaded 400 full rows per request (now batched, slim-selected and cached briefly: "For you" went from 62 to 355 req/s at 50 connections); simultaneous first reactions by one fan returned 409 (now an atomic insert, with a regression test that fails on the old code).
+
+## Email change (2026-12-22)
+
+Users can change their email from Settings. Found and fixed while building it: the account-deletion cleanup for the new table was first inserted into the onboarding transaction (the same anchor line appears in both), which would have deleted pending changes and verification and reset links whenever someone finished onboarding; a test caught it before commit.
+
+## Account enumeration closed (2026-12-22)
+
+Sign-up no longer reveals whether an email is registered (previously 409 `email_taken`). Found and fixed while doing it: a username-taken check that ran only for new emails would have reintroduced the leak (an existing email with someone else's username answered differently), so usernames are now checked before the email is looked at.
+
+## Launch hardening (2026-12-22)
+
+H4, H6 and H7 from RELEASE_READINESS.md. Found and fixed on the way: job, render, AI and football-sync counters were recorded in the worker process but only the API served metrics, so alerts on them could never fire (the worker now serves its own `/metrics`); the 24 h AI cost query had no supporting index on `generation_jobs.createdAt`; Zod's JIT probe would have reported a CSP `eval` violation on every page (Zod now runs jitless in the browser); a Playwright test had the base URL hardcoded.
+
+## Audit log (2026-12-21 milestone)
+
+**Design quality gate** — reviewed every screen at 1440×900 and 390×844. Fixed: landing hero overflow on desktop and mobile (grid `min-w-0`), headline highlight spanning wrapped lines, live-preview badge covering meme text, responsive utility conflicts leaking desktop buttons onto phones (added `tailwind-merge` to `cn()`), animatic preview collapsing to zero height, cramped fixture cards in the right rail (short codes + icon sample marker), ragged creations grid (uniform thumbnails), half-empty community page (About + rules rail), crushed editor titles on mobile, meme watermark overflow and collision with the headline template, small video captions.
+
+**Functionality audit** — traced registration → onboarding → creation → video → render → publish → community → battles → billing → admin in Playwright. Fixed: missing illustration-result endpoint and saved-background preview, missing storyboard rewrite, no music preview, video length overrun from long voiceovers (time-fitting + duration budget), wrong stored video duration, dead links prevented (community rules & privacy pages), community battles not gated to the Community plan as advertised.
+
+**Production readiness** — see RELEASE_READINESS.md. Fixed in this pass: cross-account idempotency-key reuse in the ledger, access tokens surviving logout-everywhere/password reset, password reset missing, phone-number moderation false positive, unprotected metrics, missing CSP, S3 presign host inside Docker.
+
+## Database changes this milestone
+`init` (all domains + ledger trigger + CHECKs), `payment_external_ids`, `user_points`, `password_resets`.
+
+## Known issues
+- Amharic comedy quality and the Amharic interface text are unverified by native speakers.
+- Prediction battles settle only when the provider reports a final result; with the sample provider this happens on its synthetic schedule.
+
+## Next priorities
+1. Owner: provision credentials and run live checks for an AI text provider, API-Football, Chapa, Resend and S3/R2 (then Azure Speech and OpenAI Images).
+2. Owner: native-speaker review of the Amharic comedy (evaluation kit) and the Amharic interface (`pnpm -F @rivalry/web i18n:export`); legal review.
+3. Owner: add an alert receiver in `infra/monitoring/alertmanager.yml`.
+4. Engineering: render-worker autoscaling once hosting is chosen; OTel/Sentry backends; a load test against the production hosting once chosen.

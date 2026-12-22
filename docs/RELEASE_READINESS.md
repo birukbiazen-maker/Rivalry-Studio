@@ -1,0 +1,61 @@
+# Release readiness report
+
+_Assessment date: 2026-12-21 · Scope: full platform (API, worker, web, data, infrastructure)_
+
+**Verdict: ready for a closed beta on development providers; not ready for a public launch** until the external blockers below are cleared. The core product, data integrity, security model and render pipeline are implemented and tested end-to-end; what remains is mostly credentials, live verification against real vendors, and operational setup.
+
+## Release blockers (must clear before public launch)
+
+| # | Area | Issue | Type | Action |
+|---|---|---|---|---|
+| B1 | AI text | No text provider has been called live (Claude, OpenAI or an OpenAI-compatible endpoint such as NVIDIA); production refuses the dev provider | External (credentials) | Configure one provider (`AI_TEXT_PROVIDER` = `anthropic`, `openai` or `openai-compatible`) and smoke-test ideas and storyboards in both languages; compare Amharic quality across candidate models before choosing |
+| B2 | Amharic quality | No native-speaker review of comedy output yet. **Evaluation kit ready** (docs/AMHARIC_EVALUATION.md): 100 Amharic cases incl. 15 safety probes, runner for any provider, blind grading sheet, scorecard | Product | Run it on each candidate provider, have 2–3 Amharic speakers grade the blind sheet, pick a model that meets the bar (0 unsafe ideas shown), then tune prompts and re-run |
+| B3 | Football data | Real providers never called; sample data refused in production | External (credentials) | Configure API-Football (covers Ethiopian PL) and verify league/team IDs in the seed; confirm sync and table accuracy |
+| B4 | Payments | Chapa and Stripe never run against live/test accounts | External (merchant accounts) | Run Chapa test-mode checkout → webhook → verify → fulfil; confirm the webhook signature header format against current Chapa docs; confirm Stripe merchant eligibility before enabling |
+| B5 | Email | Resend adapter untested; **sign-up now requires a confirmed email**, so if mail doesn't arrive nobody can join | External | Configure a verified sending domain + key; test delivery to Gmail, Yahoo and Ethiopian providers (ethionet.et), including spam placement; verify confirmation, already-registered, password-reset and notification emails |
+| B6 | Storage | Only tested on local disk and the moto S3 emulator | External | Verify on the production bucket (R2/S3), including presigned playback of MP4 with Range requests |
+| ~~B7~~ | Containers/CI | **Cleared 2026-12-22:** CI builds both images, migrates and seeds inside the API image, boots the compose stack and smoke-tests it, and runs Playwright against the full stack — all green | Ops | Make `test`, `e2e` and `docker` required checks on `main` |
+| B9 | Amharic interface | All 1,383 Amharic interface strings were written by the development team | Product | Export with `pnpm -F @rivalry/web i18n:export`, have 2–3 native speakers review (docs/LOCALIZATION.md), apply fixes |
+| B8 | Legal | Privacy notice, community rules and terms of service are product drafts | Legal | Counsel review per launch market (operating entity, governing law, minimum age, refunds); decide whether Amharic versions are needed (shown in English with a notice today) |
+
+## High priority (fix early in beta)
+
+| # | Area | Issue | Status |
+|---|---|---|---|
+| H1 | Voices | espeak-ng voices are robotic | Configure Azure Speech (`am-ET` neural voices); adapter ready |
+| H2 | Images | Procedural illustrator lacks variety | Configure OpenAI Images; adapter ready with guardrailed prompts |
+| H3 | Moderation | Model classifier not live; rules cover clear cases only | Enable `AI_MODERATION_PROVIDER=model` (uses whichever text provider is configured); check it on Amharic slurs and threats; staff the moderation queue |
+| ~~H4~~ | CSP | **Done 2026-12-22:** per-request nonce with `'strict-dynamic'` (`apps/web/src/proxy.ts`); no inline-script allowance; injected HTML and un-nonced scripts are refused (Playwright, dev and production builds). Styles keep `'unsafe-inline'` for React style attributes. Pages now render per request | Keep the CSP tests in CI |
+| H5 | Email verification | Implemented and tested with the log mailer | Verify delivery once B5 is configured |
+| ~~H6~~ | Render capacity | **Done 2026-12-22:** benchmarked (docs/RENDER_CAPACITY.md): about 55 CPU-s and 0.75 GB per 60 s 1080p render; concurrency = vCPUs/2; scale on `queue_oldest_waiting_seconds` | Re-run `render-bench` on the production machine type and wire the autoscaler to the queue-age metric |
+| H7 | Observability | **Monitoring stack done 2026-12-22:** latency and process metrics, 13 tested alert rules, one-command Prometheus + Alertmanager + Grafana with the Rivalry dashboard (docs/MONITORING.md); alert delivery to Alertmanager verified. Still open: no alert receiver configured, OTel and Sentry never pointed at real backends | Add an email/Telegram/Slack receiver in `infra/monitoring/alertmanager.yml`; run the stack on the server with `PROMETHEUS_CONFIG=prometheus.yml`; set `OTEL_EXPORTER_OTLP_ENDPOINT` and `SENTRY_DSN` |
+
+## Medium
+
+- Feed ranking: indexed hot score and per-fan candidate sources replace the 400-newest window; scrolling reads a saved order (docs/API_CAPACITY.md). Soak: 300 fans × 3 processes × 30 min, no errors or growth.
+- Run one API process per vCPU; one process is CPU-bound at roughly 300–1,000 req/s depending on the endpoint (docs/API_CAPACITY.md).
+- Push notifications: generate production VAPID keys (`pnpm -F @rivalry/api push:keys`), store them as secrets, and check delivery on real Android, desktop and iPhone (Home Screen) devices.
+- Manual screen-reader pass (NVDA, VoiceOver, TalkBack). Automated WCAG 2.1 AA checks (axe) now pass on every screen and run in CI.
+- Turn on point-in-time recovery at the database provider, schedule `infra/backup/backup-db.sh` nightly to separate storage, and enable media bucket versioning (runbook and tested restore drill: docs/BACKUP_AND_RESTORE.md).
+
+## Areas examined
+
+| Area | Findings | Fixed in this pass |
+|---|---|---|
+| Security | argon2id; httpOnly SameSite cookies; refresh rotation with reuse detection; CSRF header; per-route Redis rate limits; role guards; ownership checks on every project, scene, job and asset; signed media URLs; upload decoding/re-encoding with EXIF stripping and pixel limits; helmet; secrets only via env; webhook signatures + dedupe + server-side re-verification + amount check | Access tokens now die with security-revoked sessions; password reset added; metrics protected; CSP added |
+| Authorization | Ownership and role rules covered by tests (anonymous, cross-user, suspended, admin-only, community roles, plan gates) | Community battles now require the Community plan |
+| Database integrity | Unique constraints for votes, entries, reactions, follows, idempotency; ledger immutability trigger; non-negative CHECKs; ordered battle windows; conditional updates for finalisation, fulfilment and rotation | Ledger refuses cross-account idempotency-key reuse |
+| AI integrations | Adapters behind interfaces; timeouts, retries, concurrency caps, structured outputs, refusal fallbacks, validation, moderation, cost accounting | — (blocked on credentials) |
+| Video rendering | Real FFmpeg renders verified (H.264/AAC, correct dimensions and length, Amharic captions); cancellation and refunds; orphan reaper | Voice time-fitting and duration budget; correct stored duration |
+| Storage | Local and S3 drivers; signed URLs; Range support | S3 public signing endpoint for Docker; S3 driver verified on moto |
+| Costs | Credits charged up front with idempotent keys; automatic refunds; per-job AI cost in micro-USD; daily AI cost on the admin dashboard; plan caps on video length and daily text | — |
+| Rate limiting | Redis fixed windows per user/IP on auth, generation, posting, voting, uploads, checkout; global default; multiplier forbidden in production | — |
+| Moderation | EN/AM rules for threats, slurs (incl. Ethiopian ethnic slurs), doxxing, sexual content; allegation/spam review flags; user reports with auto-hide; staff queue with dismiss/remove/suspend | Phone-number false positive on plain long numbers |
+| Payments | Chapa and Stripe adapters; pending→succeeded idempotent fulfilment; plan stacking; renewals (Stripe); cancellation; admin refunds with credit reversal | — (blocked on merchant accounts) |
+| Observability | Request-id logging with redaction; Prometheus metrics; readiness checks; audit log of sensitive actions | Metrics token |
+| Performance | Indexed hot paths; media served with caching headers; heavy work off the request path | — |
+| Deployment | Env validation refuses development providers, local storage, insecure cookies, missing mail/metrics token in production | Dockerfiles + compose (unbuilt) |
+
+## Test evidence
+
+Automated: 109 API tests (real Postgres/Redis/FFmpeg), 13 web unit tests, 7 shared unit tests, 29 Playwright journeys on dev and production builds, 13 alert-rule unit tests, the backup restore drill — all passing; details in TESTING.md. Production web build succeeds.

@@ -1,0 +1,114 @@
+# Environment setup
+
+## Prerequisites
+
+| Tool | Version | Why |
+|---|---|---|
+| Node.js | 22.x | API, worker, web |
+| pnpm | 10.x | Workspace package manager (`corepack enable`) |
+| PostgreSQL | 16 | Primary database |
+| Redis | 7 | BullMQ queues, rate limiting, job progress pub/sub |
+| FFmpeg | 6+ built with `libass`, `libfreetype`, `libharfbuzz` | Video rendering, captions, music synthesis |
+| espeak-ng | 1.51+ | Development voice provider (English + Amharic) |
+| Noto fonts | `fonts-noto-core` | Ethiopic fallback for libass (fonts are also bundled in `assets/fonts`) |
+
+On Ubuntu/Debian: `apt-get install ffmpeg espeak-ng fonts-noto-core postgresql-16 redis-server`.
+
+## Configuration
+
+All configuration is environment-based and validated at boot (`apps/api/src/config/env.ts`). Misconfiguration fails fast with a list of problems. Copy `.env.example` to `.env` and set at least:
+
+- `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `MEDIA_SIGNING_SECRET` — 32+ random characters each (`openssl rand -hex 32`).
+- `DATABASE_URL`, `REDIS_URL`.
+
+### Provider switches
+
+| Variable | Values | Production requirement |
+|---|---|---|
+| `AI_TEXT_PROVIDER` | `anthropic` \| `openai` \| `openai-compatible` \| `dev` | any real provider; `dev` is refused |
+| `AI_TEXT_MODEL` | blank = `claude-opus-5-5` for anthropic | required for `openai` / `openai-compatible` (the id your endpoint serves) |
+| `AI_TEXT_BASE_URL`, `AI_TEXT_API_KEY` | URL ending in `/v1`; key | required for `openai-compatible` (key optional for keyless self-hosted servers). `openai` uses `OPENAI_API_KEY` |
+| `AI_TEXT_JSON_MODE` | `json_schema` \| `json_object` \| `prompt` | match what the endpoint supports; replies are always validated |
+| `AI_TEXT_PRICE_INPUT_PER_MTOK`, `AI_TEXT_PRICE_OUTPUT_PER_MTOK` | USD per million tokens | set for `openai` / `openai-compatible` so AI spend is tracked |
+| `AI_IMAGE_PROVIDER` | `openai` \| `dev` | `openai` recommended (+ `OPENAI_API_KEY`) |
+| `AI_SPEECH_PROVIDER` | `azure` \| `espeak` | `azure` recommended (+ `AZURE_SPEECH_KEY`, `AZURE_SPEECH_REGION`) for natural am-ET voices |
+| `AI_MODERATION_PROVIDER` | `rules` \| `model` | `model` recommended (layers a classifier over the rules, using the text provider; `anthropic` is accepted as a legacy alias) |
+| `FOOTBALL_PROVIDER` | `api-football` \| `football-data` \| `sample` | real provider + key; `sample` is refused |
+| `STORAGE_DRIVER` | `local` \| `s3` | `s3` (+ bucket/credentials); `local` is refused |
+| `S3_PUBLIC_ENDPOINT` | URL | set when the API reaches storage on an internal hostname |
+| `MAIL_PROVIDER` | `resend` \| `log` | `resend` (+ `RESEND_API_KEY`); `log` is refused |
+| `CHAPA_SECRET_KEY` / `CHAPA_WEBHOOK_SECRET` | | enables Birr payments |
+| `STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET` | | enables USD card payments (merchant eligibility applies) |
+| `METRICS_TOKEN` | | required in production; protects `/api/metrics` and the worker's `/metrics` |
+| `WEB_PUSH_PUBLIC_KEY`, `WEB_PUSH_PRIVATE_KEY`, `WEB_PUSH_SUBJECT` | key pair from `pnpm -F @rivalry/api push:keys`; `mailto:` or `https:` contact | optional; push is off unless both keys are set. Keep the private key secret and stable (changing it invalidates every device's subscription) |
+| `WORKER_METRICS_PORT` | default `9464`; `0` disables | the worker's metrics port; scrape it alongside the API (`infra/monitoring/prometheus.yml`) |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | | enables OpenTelemetry traces |
+| `SENTRY_DSN` | | enables error forwarding |
+| `COOKIE_SECURE` | `true` in production | enforced |
+| `RATE_LIMIT_MULTIPLIER` | default `1` | must be `1` in production (tests raise it) |
+
+## Running locally
+
+```bash
+pnpm install
+pnpm -F @rivalry/shared build
+pnpm -F @rivalry/api build
+pnpm db:migrate              # prisma migrate deploy
+pnpm -F @rivalry/api db:seed # reference data only (leagues, clubs, plans, badges)
+pnpm -F @rivalry/api db:seed:demo   # + development demo content
+```
+
+Then run `pnpm dev:api`, `pnpm dev:worker` and `pnpm dev:web` in separate terminals. New accounts must confirm their email before signing in; with `MAIL_PROVIDER=log` the confirmation link is printed in the API's output (look for `DEV MAIL`). The seeded demo accounts are already confirmed. The web app proxies `/api/*` to the API (`API_URL`, default `http://localhost:4000`) so cookies stay first-party.
+
+## Testing live providers locally
+
+None of the live adapters have been exercised against the real vendors yet (see PROGRESS.md). To test one, set its variables in the root `.env`, then restart **both** `pnpm dev:api` and `pnpm dev:worker` (the worker runs AI, voice and render jobs). The API refuses to start if an enabled provider is missing a required key, and names the variable.
+
+Turn on one provider at a time so a failure points at one adapter. API logs are JSON; failed vendor calls are logged with the vendor's status code.
+
+| Provider | Set in `.env` | How to check it works |
+|---|---|---|
+| Claude (text) | `AI_TEXT_PROVIDER=anthropic`, `ANTHROPIC_API_KEY` | Studio → generate ideas in Amharic and English. Results should differ from the fixed dev templates, and the job should not fail with a schema error. |
+| OpenAI (text) | `AI_TEXT_PROVIDER=openai`, `OPENAI_API_KEY`, `AI_TEXT_MODEL`, prices | As for Claude. If the model rejects `json_schema`, try `AI_TEXT_JSON_MODE=json_object`. |
+| NVIDIA / OpenAI-compatible (text) | `AI_TEXT_PROVIDER=openai-compatible`, `AI_TEXT_BASE_URL=https://integrate.api.nvidia.com/v1`, `AI_TEXT_API_KEY=nvapi-…`, `AI_TEXT_MODEL=<catalog id>`, `AI_TEXT_JSON_MODE` | As for Claude, in **both languages** — check the Amharic is in Ethiopic script and reads naturally (many open models are weak in Amharic). Look for `structured output invalid` warnings in the API log: occasional repairs are fine, frequent ones mean the model or JSON mode is a poor fit. |
+| Web Push | `WEB_PUSH_*` (generate locally; no vendor account) | Settings → Notifications → "Push notifications on this device", allow notifications, then have another account follow you: a notification should appear within ~10 s (the worker's push cycle). Try Chrome on Android and desktop; on iPhone, add the site to the Home Screen first (iOS 16.4+). Push needs HTTPS in production (localhost is exempt) |
+| Model moderation | `AI_MODERATION_PROVIDER=model` (uses the text provider) | Publish posts and comments. There should be no `moderation classifier unavailable` warning in the API log (that warning means it fell back to rules only). |
+| OpenAI (images) | `AI_IMAGE_PROVIDER=openai`, `OPENAI_API_KEY` | Meme editor → generate a background; Video → render. Images should be photographic rather than the procedural SVG style. |
+| Azure Speech | `AI_SPEECH_PROVIDER=azure`, `AZURE_SPEECH_KEY`, `AZURE_SPEECH_REGION` | Render a video with voice-over in Amharic (am-ET) and English; listen to the result. |
+| API-Football | `FOOTBALL_PROVIDER=api-football`, `API_FOOTBALL_KEY`, `FOOTBALL_SEASON` | Sign in as an admin and `POST /api/football/sync` (or use Admin). Check fixtures and tables on Home, and that the source label reads "API-Football". **Verify the league IDs** in `apps/api/src/seed/reference.ts` (Ethiopian Premier League is set to `363`, Premier League to `39`) and the season value against your API-Football dashboard; Ethiopian club names must match the seeded clubs for fixtures to attach. |
+| football-data.org | `FOOTBALL_PROVIDER=football-data`, `FOOTBALL_DATA_KEY` | As above; Premier League only. |
+| Chapa (test mode) | `CHAPA_SECRET_KEY` (test key), `CHAPA_WEBHOOK_SECRET` | Billing → buy a credit pack with Chapa's test card/wallet. Chapa returns you to `/billing?checkout=…`, which verifies the payment server-side and credits the account. Check the ledger and Admin → Payments. |
+| Stripe (test mode) | `STRIPE_SECRET_KEY` (`sk_test_…`), `STRIPE_WEBHOOK_SECRET` | Billing → pay with card `4242 4242 4242 4242`. For webhooks run `stripe listen --forward-to localhost:4000/api/billing/webhooks/stripe` and use the `whsec_…` it prints. |
+| Resend (mail) | `MAIL_PROVIDER=resend`, `RESEND_API_KEY`, `MAIL_FROM` | Forgot password → the reset email should arrive and its link should work. |
+
+**Webhooks** need a public HTTPS URL. Locally, checkout verification on return is enough to test payments; to test webhook delivery, expose the API with a tunnel and point the provider at `https://<tunnel-host>/api/billing/webhooks/{chapa|stripe}`. Set `APP_URL` to the tunnel origin while doing so, because it builds the callback URL.
+
+When an adapter passes, record it in PROGRESS.md (what was tested, with which account mode and date) and re-run `pnpm -F @rivalry/api test` to confirm nothing regressed.
+
+## Monitoring
+
+`infra/monitoring/prometheus.yml` scrapes the API (`/api/metrics`) and every worker (`:9464/metrics`) with the `METRICS_TOKEN` bearer token; `alerts.yml` holds 11 alert rules (targets down, API 5xx rate, render and generation failure rates, render/media queue age, payment webhook errors and bad signatures, daily AI spend, stale football data, failing notification emails). Their unit tests run in CI:
+
+```bash
+promtool test rules infra/monitoring/alerts.test.yml
+```
+
+Set the AI budget in `AiDailySpendHigh`, route `severity: page` and `severity: ticket` in Alertmanager, and size render workers with docs/RENDER_CAPACITY.md.
+
+## Docker
+
+`docker compose up --build` starts Postgres, Redis, a local S3 emulator (moto, in-memory: media is lost when its container is recreated), the API, the worker and the web app. Point the `S3_*` settings at a real bucket to keep media. Then:
+
+```bash
+docker compose run --rm api npx prisma migrate deploy
+```
+
+```bash
+docker compose run --rm api node dist/seed/seed.js --demo
+```
+
+The Dockerfiles and compose file are written but were **not built** in the development environment (no Docker daemon was available) — verify in CI before relying on them.
+
+## Production checklist (summary)
+
+Run `prisma migrate deploy` as a release step, run at least one `worker` alongside the API, put the web app and API behind one origin (or keep the Next.js `/api` rewrite), configure every provider above, set `COOKIE_SECURE=true`, and point the payment providers’ webhooks at `https://<host>/api/billing/webhooks/{chapa|stripe}`. See RELEASE_READINESS.md for blockers.

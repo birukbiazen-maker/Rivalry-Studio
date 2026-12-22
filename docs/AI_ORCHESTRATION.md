@@ -1,0 +1,45 @@
+# AI orchestration
+
+Rivalry uses **specialised, controlled workflows**, not one autonomous agent. Each capability has a fixed prompt, a strict output schema, validation, moderation, cost accounting and a failure policy.
+
+## Capabilities
+
+| Capability | Where | Model I/O |
+|---|---|---|
+| Intent & context retrieval | `studio.service.ts`, `video.service.ts`, `FootballService.contextFacts` | Deterministic: clubs resolved from ids; fixture facts fetched from cached provider data with source + timestamp |
+| Creative concept / comedy writing | `StudioService.generateIdeas` + `prompts.ts#COMEDY_SYSTEM` | Structured output `aiIdeasResponseSchema` (title, text, memeTop, memeBottom, visualConcept, factRefs) |
+| Amharic localisation | Built into the comedy and storyboard system prompts (native Amharic writing rules, Ethiopic punctuation, cultural references, caption length limits) | Validated by Ethiopic script ratio |
+| Script + storyboard | `MediaProcessor.storyboard` + `STORYBOARD_SYSTEM` | `aiStoryboardSchema` (scenes with narration, caption, visualPrompt, duration, motion, transition, factRefs); durations fitted to the target length |
+| Visual prompt generation | Storyboard `visualPrompt` per scene, editable by the user | Fed to the image provider with style/palette guardrails |
+| Image generation | `ImageProvider` | PNG at the target aspect |
+| Voice generation | `SpeechProvider` | WAV + duration; scene lengthened within budget, otherwise time-compressed at render |
+| Video assembly | `RenderProcessor` + `renderer.ts` | FFmpeg filter graph |
+| Moderation | `ModerationService` | Rules always; optional `classifierSchema` model verdict |
+| Output validation | `validation.ts`, storyboard checks | Fact-ref whitelist, language/script check, moderation, schema |
+
+## Providers
+
+| Interface | Production adapter | Development adapter | Status |
+|---|---|---|---|
+| `TextProvider` | `AnthropicTextProvider` — official `@anthropic-ai/sdk`, `client.beta.messages.parse` with `betaZodOutputFormat`, model from `AI_TEXT_MODEL` (default `claude-opus-5-5`), explicit `effort`, prompt-cached system block, **server-side refusal fallbacks** (`fallbacks: "default"`), typed error mapping, timeout + concurrency cap | `DevTextProvider` — offline bilingual comedy templates | Claude adapter implemented, **not exercised against the live API** (no key here). Dev engine used in all tests |
+| `TextProvider` (alternative) | `OpenAICompatibleTextProvider` — OpenAI Chat Completions over `fetch`, for `openai` (api.openai.com) and `openai-compatible` endpoints (NVIDIA build.nvidia.com / NIM, vLLM, …). JSON requested per `AI_TEXT_JSON_MODE` (`json_schema` / `json_object` / `prompt`, schema derived from the same Zod schema), reasoning blocks and code fences stripped, **every reply validated with Zod** and given one repair turn with the validation errors; 429/5xx/connection errors retried with backoff; refusals and `content_filter` mapped to a user-safe decline; cost from `AI_TEXT_PRICE_*` | — | Implemented and tested against a stubbed server (request shape, modes, repair, retries, errors, Studio + moderation end to end); **never run against OpenAI or NVIDIA** |
+| `ImageProvider` | `OpenAIImageProvider` (REST, guardrailed prompt, crop to frame) | `DevIllustratorProvider` — original procedural vector scenes rendered with resvg | OpenAI adapter **not exercised live**; illustrator verified |
+| `SpeechProvider` | `AzureSpeechProvider` (SSML; `am-ET-AmehaNeural`, `am-ET-MekdesNeural`, English neural voices) | `EspeakSpeechProvider` (espeak-ng, English + Amharic) | Azure **not exercised live**; espeak verified in renders |
+| `VideoClipProvider` | none wired (interface ready for Runway/Luma/etc.) | — | Scenes use stills + motion by design |
+
+Swapping a vendor is an adapter + an env switch; no other code changes.
+
+## Guardrails
+
+- **Facts vs fiction.** Prompts list numbered FACTS with sources; the model may only state those, citing ids in `factRefs`. Validation rejects unknown ids. Projects record `isFictional` and `factSources`; the UI labels fiction and shows sources with retrieval time.
+- **Safety.** System prompts forbid attacks on protected traits, threats, slurs, sexual content, real-person allegations, crests and likenesses. Inputs (custom angles, video ideas, image prompts) are moderated before any model call; outputs are moderated before the user sees them; failed ideas are dropped and one fresh pass is attempted.
+- **Language.** Amharic results must be ≥55% Ethiopic letters; English results must not be Ethiopic.
+- **Quotas & credits.** Text ideas consume a daily plan quota (atomic counter, released on failure). Images, storyboards, scene assets and renders are charged in credits at request time with idempotent keys and refunded on failure or cancellation.
+
+## Reliability
+
+`withTimeout` (abort on deadline), `withRetry` (exponential backoff + jitter, retryable errors only), a per-process `Semaphore` per vendor, BullMQ retries with backoff, `UnrecoverableError` semantics for non-retryable failures, and the stale-job reaper. Every job stores provider, model, input/output tokens and cost in micro-USD; the admin dashboard aggregates daily AI cost.
+
+## Amharic quality — what still needs humans
+
+The development templates and the Claude prompts were written for native-sounding Amharic, but **no native-speaker comedy review has been done**. Before launch, run an evaluation set (≥100 prompts across clubs, styles and intensities) graded by Amharic-speaking editors for naturalness, humour and safety, and tune prompts against it.

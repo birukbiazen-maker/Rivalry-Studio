@@ -1,0 +1,175 @@
+import { Injectable } from '@nestjs/common';
+import { type AspectRatio, dimensionsFor, type MusicTrack, type VideoSettings, videoSettingsSchema } from '@rivalry/shared';
+import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { logger } from '../../common/logger';
+import { metrics } from '../../common/observability';
+import { PrismaService } from '../../common/prisma.service';
+import type { RenderJob } from '../../generated/prisma/client';
+import { ProviderError } from '../ai/types';
+import { CreditsService } from '../billing/credits.service';
+import { GamificationService } from '../gamification/gamification.service';
+import { JobsService } from '../jobs/jobs.service';
+import { MediaService } from '../media/media.service';
+import { NotificationsService } from '../notifications/notifications.service';
+import { AssetGenerator } from './media.processor';
+import { musicFile } from './music';
+import { extractThumbnail, layout, render, type RenderScene } from './renderer';
+
+interface Snapshot {
+  settings: VideoSettings;
+  scenes: { id: string; order: number; durationMs: number; caption: string; narration: string; motion: string; transition: string; visualPrompt: string }[];
+}
+
+class RenderCancelled extends Error {}
+
+@Injectable()
+export class RenderProcessor {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly jobs: JobsService,
+    private readonly media: MediaService,
+    private readonly credits: CreditsService,
+    private readonly notifications: NotificationsService,
+    private readonly gamification: GamificationService,
+    private readonly assets: AssetGenerator,
+  ) {}
+
+  private async cancelled(id: string) {
+    const j = await this.prisma.renderJob.findUnique({ where: { id }, select: { status: true } });
+    return j?.status === 'CANCEL_REQUESTED';
+  }
+
+  async process(renderJobId: string, attempt: number, maxAttempts: number) {
+    const job = await this.prisma.renderJob.findUnique({ where: { id: renderJobId } });
+    if (!job) return;
+    if (['SUCCEEDED', 'FAILED', 'CANCELLED'].includes(job.status)) return;
+    if (job.status === 'CANCEL_REQUESTED') return this.finishCancelled(job);
+    const workDir = await mkdtemp(path.join(os.tmpdir(), `rivalry-render-${job.id}-`));
+    const started = Date.now();
+    try {
+      await this.jobs.updateRender(job.id, { status: 'RUNNING', startedAt: job.startedAt ?? new Date(), attempts: { increment: 1 }, stage: 'assets', progress: 2, message: 'Gathering scenes…' });
+      await this.run(job, workDir);
+      metrics.inc('render_jobs_total', { result: 'ok' });
+      metrics.set('render_job_last_duration_ms', Date.now() - started);
+      metrics.inc('render_job_duration_seconds_sum', {}, (Date.now() - started) / 1000);
+      metrics.inc('render_job_duration_seconds_count');
+    } catch (err) {
+      if (err instanceof RenderCancelled) {
+        await this.finishCancelled(job);
+        return;
+      }
+      const retryable = !(err instanceof ProviderError) || err.retryable;
+      if (retryable && attempt < maxAttempts) {
+        await this.jobs.updateRender(job.id, { status: 'QUEUED', message: 'Render hiccup — retrying…' });
+        throw err;
+      }
+      logger.error({ err, renderJobId }, 'render failed');
+      await this.credits.refundCharge(`render:${job.id}`, 'render failed');
+      await this.jobs.updateRender(job.id, {
+        status: 'FAILED',
+        error: err instanceof ProviderError ? err.userMessage : 'The render failed. Your credits have been refunded — please try again.',
+        message: null,
+        finishedAt: new Date(),
+      });
+      await this.prisma.contentProject.update({ where: { id: job.projectId }, data: { status: 'READY' } });
+      await this.notifications.create({ userId: job.userId, type: 'render', message: { key: 'render_failed' }, href: `/studio/video/${job.projectId}` });
+      metrics.inc('render_jobs_total', { result: 'failed' });
+    } finally {
+      await rm(workDir, { recursive: true, force: true }).catch(() => undefined);
+    }
+  }
+
+  private async finishCancelled(job: RenderJob) {
+    await this.credits.refundCharge(`render:${job.id}`, 'render cancelled');
+    await this.jobs.updateRender(job.id, { status: 'CANCELLED', message: 'Render cancelled — credits refunded', finishedAt: new Date() });
+    await this.prisma.contentProject.update({ where: { id: job.projectId }, data: { status: 'READY' } });
+  }
+
+  private async run(job: RenderJob, workDir: string) {
+    const snapshot = job.snapshot as unknown as Snapshot;
+    const settings = videoSettingsSchema.parse(snapshot.settings);
+    const project = await this.prisma.contentProject.findUniqueOrThrow({ where: { id: job.projectId }, include: { club: true, rivalClub: true } });
+    const order = snapshot.scenes.sort((a, b) => a.order - b.order);
+
+    // Stage 1 — make sure every scene has its visual and voiceover.
+    const rows = await this.prisma.contentScene.findMany({ where: { id: { in: order.map((s) => s.id) } }, include: { image: true, voice: true } });
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    const live = order.filter((s) => byId.has(s.id));
+    if (live.length < 2) throw new ProviderError('scenes missing', 'render', false, 'Scenes were deleted while the render was queued. Please render again.');
+    const missing = live.filter((s) => !byId.get(s.id)!.imageAssetId || (settings.voiceEnabled && !byId.get(s.id)!.voiceAssetId && s.narration.trim()));
+    for (const [i, s] of missing.entries()) {
+      if (await this.cancelled(job.id)) throw new RenderCancelled();
+      await this.jobs.updateRender(job.id, { stage: 'assets', progress: 2 + Math.round((i / missing.length) * 28), message: `Preparing scene ${s.order + 1}…` });
+      const row = byId.get(s.id)!;
+      if (!row.imageAssetId) await this.assets.sceneImage(project, row, settings);
+      if (settings.voiceEnabled && !row.voiceAssetId && row.narration.trim()) await this.assets.sceneVoice(project, row, settings);
+    }
+    const fresh = await this.prisma.contentScene.findMany({ where: { id: { in: live.map((s) => s.id) } }, include: { image: true, voice: true } });
+    const freshById = new Map(fresh.map((r) => [r.id, r]));
+
+    // Stage 2 — download assets into the scratch directory.
+    await this.jobs.updateRender(job.id, { stage: 'assets', progress: 32, message: 'Loading visuals and audio…' });
+    await mkdir(path.join(workDir, 'in'), { recursive: true });
+    const scenes: RenderScene[] = [];
+    for (const [i, s] of live.entries()) {
+      const row = freshById.get(s.id)!;
+      if (!row.image) throw new ProviderError('image missing', 'render', false, 'A scene is missing its visual.');
+      const imagePath = path.join(workDir, 'in', `scene${i}.${row.image.mime.split('/')[1]}`);
+      await this.media.downloadTo(row.image, imagePath);
+      let voicePath: string | null = null;
+      if (settings.voiceEnabled && row.voice) {
+        voicePath = path.join(workDir, 'in', `voice${i}.${row.voice.mime === 'audio/mpeg' ? 'mp3' : 'wav'}`);
+        await this.media.downloadTo(row.voice, voicePath);
+      }
+      // Voice generation may have lengthened the scene; never cut a line short.
+      const durationMs = Math.max(s.durationMs, row.durationMs);
+      scenes.push({ imagePath, voicePath, voiceDurationMs: row.voice?.durationMs ?? null, durationMs, motion: s.motion, transition: i === 0 ? 'fade' : s.transition, caption: s.caption });
+    }
+
+    // Stage 3 — compose with FFmpeg.
+    if (await this.cancelled(job.id)) throw new RenderCancelled();
+    const { width, height } = dimensionsFor(settings.aspectRatio as AspectRatio, job.resolution === 720 ? 720 : 1080);
+    const outPath = path.join(workDir, 'out.mp4');
+    let lastWrite = 0;
+    const handle = await render(
+      { scenes, settings, width, height, musicPath: await musicFile(settings.musicTrack as MusicTrack), workDir, outPath, watermark: settings.watermark },
+      (fraction) => {
+        const now = Date.now();
+        if (now - lastWrite < 900) return;
+        lastWrite = now;
+        void this.jobs.updateRender(job.id, { stage: 'compose', progress: 35 + Math.round(fraction * 55), message: 'Cutting scenes, captions and sound together…' });
+        void this.cancelled(job.id).then((c) => c && handle.kill());
+      },
+    );
+    await this.jobs.updateRender(job.id, { stage: 'compose', progress: 35, message: 'Cutting scenes, captions and sound together…' });
+    try {
+      await handle.done;
+    } catch (err) {
+      if (await this.cancelled(job.id)) throw new RenderCancelled();
+      throw err;
+    }
+
+    // Stage 4 — store the output and a poster frame.
+    await this.jobs.updateRender(job.id, { stage: 'publish', progress: 93, message: 'Uploading your video…' });
+    const thumbPath = path.join(workDir, 'thumb.jpg');
+    await extractThumbnail(outPath, thumbPath).catch((err) => logger.warn({ err }, 'thumbnail failed'));
+    const video = await readFile(outPath);
+    const durationMs = layout(scenes).totalMs;
+    const out = await this.media.put({ ownerId: job.userId, kind: 'VIDEO', source: 'RENDER', body: video, mime: 'video/mp4', width, height, durationMs, provider: 'ffmpeg' });
+    let thumbId: string | null = null;
+    try {
+      const thumb = await readFile(thumbPath);
+      const sharp = (await import('sharp')).default;
+      const webp = await sharp(thumb).webp({ quality: 82 }).toBuffer({ resolveWithObject: true });
+      thumbId = (await this.media.put({ ownerId: job.userId, kind: 'IMAGE', source: 'RENDER', body: webp.data, mime: 'image/webp', width: webp.info.width, height: webp.info.height })).id;
+    } catch {
+      /* thumbnail is optional */
+    }
+    await this.prisma.contentProject.update({ where: { id: project.id }, data: { status: 'RENDERED', outputAssetId: out.id, ...(thumbId ? { thumbnailAssetId: thumbId } : {}) } });
+    await this.jobs.updateRender(job.id, { status: 'SUCCEEDED', progress: 100, stage: 'done', message: 'Your video is ready', output: { connect: { id: out.id } }, finishedAt: new Date() });
+    await this.notifications.create({ userId: job.userId, type: 'render', message: { key: 'render_ready', title: project.title }, href: `/studio/video/${project.id}`, dedupeKey: `render:${job.id}` });
+    await this.gamification.awardBadge(job.userId, 'director', project.id);
+  }
+}
