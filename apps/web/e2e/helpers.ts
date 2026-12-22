@@ -35,3 +35,23 @@ export async function lastMailLink(to: string, contains: string): Promise<string
   }
   throw new Error(`no email to ${to} containing ${contains} in ${file}`);
 }
+
+/**
+ * Registers and onboards a brand-new fan through the API and leaves the page
+ * signed in. Journeys that save or publish use this so they never depend on
+ * what earlier runs left behind (plan limits, daily quotas).
+ */
+export async function freshFan(page: Page, opts: { club?: string; rival?: string; language?: 'en' | 'am' } = {}) {
+  const name = uniq('fan');
+  const headers = { 'X-Requested-With': 'rivalry' };
+  const reg = await page.request.post('/api/auth/register', { headers, data: { email: `${name}@example.test`, username: name, displayName: 'Fresh Fan', password: 'Derby-day-2026', acceptTerms: true } });
+  expect(reg.status(), await reg.text()).toBe(201);
+  const clubs = (await (await page.request.get('/api/football/clubs')).json()) as { id: string; slug: string }[];
+  const id = (slug: string) => clubs.find((c) => c.slug === slug)!.id;
+  const onboard = await page.request.post('/api/me/onboarding', {
+    headers,
+    data: { favoriteClubId: id(opts.club ?? 'saint-george'), rivalClubIds: [id(opts.rival ?? 'ethiopian-coffee')], language: opts.language ?? 'am', country: 'ET', humorStyles: ['funny'], contentPreferences: ['memes'] },
+  });
+  expect(onboard.status(), await onboard.text()).toBe(201);
+  return { username: name };
+}

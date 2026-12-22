@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { lastMailLink, signIn, uniq } from './helpers';
+import { freshFan, lastMailLink, signIn, uniq } from './helpers';
 
 test.describe('core journeys', () => {
   test('sign up, onboard with club & rivals, land on a personalised feed', async ({ page }) => {
@@ -39,7 +39,7 @@ test.describe('core journeys', () => {
   });
 
   test('generate Amharic banter, customise as a meme, save and publish', async ({ page }) => {
-    await signIn(page, 'yonas@rivalry.local');
+    const fan = await freshFan(page);
     await page.goto('/studio');
     await page.getByRole('radio', { name: 'አማርኛ' }).click();
     await page.getByRole('button', { name: 'Generate ideas' }).first().click();
@@ -60,7 +60,7 @@ test.describe('core journeys', () => {
     await page.getByRole('dialog').getByRole('button', { name: 'Publish' }).click();
     await expect(page.getByText('Posted! +10 points').first()).toBeVisible();
 
-    await page.goto('/u/kidus_yonas');
+    await page.goto(`/u/${fan.username}`);
     await expect(page.getByText('የደርቢ ሳምንት ደረሰ!').first()).toBeVisible();
   });
 
