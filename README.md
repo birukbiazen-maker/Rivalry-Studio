@@ -23,7 +23,15 @@ docs/           Architecture, PRD, schema, API, AI, design system, setup, testin
 infra/docker    Container images; docker-compose.yml at the root
 ```
 
-## Quick start (local, no external credentials)
+## Quick start with Docker (one command)
+
+```bash
+docker compose up -d --build
+```
+
+Builds and starts the database, Redis, storage, API, worker and web app, migrates and seeds the demo content. Open http://localhost:3000 and sign in as `admin@rivalry.local` / `Rivalry-demo-2026`. If another project already uses a port, set `RIVALRY_DB_PORT`, `RIVALRY_S3_PORT` and the like in `.env` (see [docs/ENVIRONMENT_SETUP.md](docs/ENVIRONMENT_SETUP.md#docker)).
+
+## Quick start without Docker (local, no external credentials)
 
 Requires Node 22, pnpm 10, PostgreSQL 16, Redis 7, FFmpeg (with libass) and espeak-ng. Full instructions: [docs/ENVIRONMENT_SETUP.md](docs/ENVIRONMENT_SETUP.md).
 

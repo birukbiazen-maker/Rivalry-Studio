@@ -97,17 +97,23 @@ Set the AI budget in `AiDailySpendHigh`, route `severity: page` and `severity: t
 
 ## Docker
 
-`docker compose up --build` starts Postgres, Redis, a local S3 emulator (moto, in-memory: media is lost when its container is recreated), the API, the worker and the web app. Point the `S3_*` settings at a real bucket to keep media. Then:
+One command builds and starts everything — Postgres, Redis, a local S3 emulator, the API, the worker and the web app:
 
 ```bash
-docker compose run --rm api npx prisma migrate deploy
+docker compose up -d --build
 ```
+
+A one-off `setup` step applies the database migrations and adds the reference data and the demo content before the API and worker start; it runs on every start and skips the demo content once it's there (`SEED_DEMO=false` in `.env` for reference data only). Then open http://localhost:3000 and sign in as `admin@rivalry.local` / `Rivalry-demo-2026`. New accounts' confirmation links are in `docker compose logs api` (look for `DEV MAIL`).
+
+**Ports already in use** (another project's Postgres, Redis or MinIO): set the ports on your computer in `.env` — `RIVALRY_WEB_PORT`, `RIVALRY_API_PORT`, `RIVALRY_DB_PORT`, `RIVALRY_REDIS_PORT`, `RIVALRY_S3_PORT`, `RIVALRY_WORKER_METRICS_PORT` (defaults 3000, 4000, 5432, 6379, 9000, 9464). Only the published ports change; the services still reach each other inside Docker.
 
 ```bash
-docker compose run --rm api node dist/seed/seed.js --demo
+docker compose ps        # setup shows "Exited (0)" when it finished
+docker compose logs -f api worker
+docker compose down      # stop (add -v to also delete the database)
 ```
 
-The Dockerfiles and compose file are written but were **not built** in the development environment (no Docker daemon was available) — verify in CI before relying on them.
+The S3 emulator is in memory: media is lost when its container is recreated. Point the `S3_*` settings at a real bucket to keep it. Rebuild after pulling changes with the same `docker compose up -d --build`. CI runs exactly this command on moved ports on every push, checks the demo data is there and that a second start is safe.
 
 ## Production checklist (summary)
 
