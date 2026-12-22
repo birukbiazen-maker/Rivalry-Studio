@@ -76,13 +76,13 @@ export class BillingService {
       const plan = await this.prisma.plan.findUnique({ where: { code: input.product.planCode } });
       if (!plan || !plan.active || plan.code === 'free') throw badRequest('That plan is not available for purchase.');
       amountCents = provider.currency === 'ETB' ? plan.priceEtbCents : plan.priceUsdCents;
-      description = `Rivalry ${plan.name} — 1 month`;
+      description = `Chewie AI ${plan.name} — 1 month`;
       productCode = plan.code;
     } else {
       const pack = await this.prisma.creditPack.findUnique({ where: { code: input.product.packCode } });
       if (!pack || !pack.active) throw badRequest('That credit pack is not available.');
       amountCents = provider.currency === 'ETB' ? pack.priceEtbCents : pack.priceUsdCents;
-      description = `Rivalry ${pack.name} — ${pack.credits} credits`;
+      description = `Chewie AI ${pack.name} — ${pack.credits} credits`;
       productCode = pack.code;
     }
     if (amountCents <= 0) throw badRequest('This product has no price set for that currency.');

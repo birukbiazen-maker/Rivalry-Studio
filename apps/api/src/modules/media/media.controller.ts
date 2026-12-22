@@ -44,7 +44,7 @@ export class MediaController {
         'Content-Type': asset.mime,
         'Cache-Control': 'private, max-age=3600',
         'X-Content-Type-Options': 'nosniff',
-        'Content-Disposition': `inline; filename="rivalry-${asset.id}.${asset.mime.split('/')[1]}"`,
+        'Content-Disposition': `inline; filename="chewie-ai-${asset.id}.${asset.mime.split('/')[1]}"`,
       },
     });
   }

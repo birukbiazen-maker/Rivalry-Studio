@@ -12,6 +12,7 @@ import { CreditsService } from '../billing/credits.service';
 import { GamificationService } from '../gamification/gamification.service';
 import { JobsService } from '../jobs/jobs.service';
 import { MediaService } from '../media/media.service';
+import { buildPlate, lookBrand } from './look';
 import { NotificationsService } from '../notifications/notifications.service';
 import { AssetGenerator } from './media.processor';
 import { musicFile } from './music';
@@ -131,10 +132,20 @@ export class RenderProcessor {
     // Stage 3 — compose with FFmpeg.
     if (await this.cancelled(job.id)) throw new RenderCancelled();
     const { width, height } = dimensionsFor(settings.aspectRatio as AspectRatio, job.resolution === 720 ? 720 : 1080);
+    // The matchday look: each scene becomes a poster in this video's club colours.
+    const brand = settings.look === 'matchday' ? lookBrand(project.club, project.rivalClub, project.language === 'am' ? 'am' : 'en') : undefined;
+    if (brand) {
+      await this.jobs.updateRender(job.id, { stage: 'assets', progress: 33, message: 'Loading visuals and audio…' });
+      for (const [i, sc] of scenes.entries()) {
+        const plate = path.join(workDir, 'in', `plate${i}.png`);
+        await buildPlate(sc.imagePath, plate, brand, width, height, i);
+        sc.imagePath = plate;
+      }
+    }
     const outPath = path.join(workDir, 'out.mp4');
     let lastWrite = 0;
     const handle = await render(
-      { scenes, settings, width, height, musicPath: await musicFile(settings.musicTrack as MusicTrack), workDir, outPath, watermark: settings.watermark },
+      { scenes, settings, width, height, musicPath: await musicFile(settings.musicTrack as MusicTrack), workDir, outPath, watermark: settings.watermark, brand },
       (fraction) => {
         const now = Date.now();
         if (now - lastWrite < 900) return;

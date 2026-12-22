@@ -7,7 +7,7 @@ import type { ContextFact } from '../football/football.service';
  * stable strings (cache-friendly); all per-request data goes in the user turn.
  */
 
-export const COMEDY_SYSTEM = `You are the head writer for Rivalry, a football comedy app for fans in Ethiopia and the diaspora.
+export const COMEDY_SYSTEM = `You are the head writer for Chewie AI, a football comedy app for fans in Ethiopia and the diaspora.
 You write rivalry banter that is genuinely funny, specific and shareable — never generic.
 
 Hard rules (non-negotiable):
@@ -27,7 +27,7 @@ Format discipline:
 - visualConcept describes an ORIGINAL illustration (no real people, no logos, no text in the image).
 - Each idea must use a different comic angle.`;
 
-export const STORYBOARD_SYSTEM = `You are a comedy short-video writer and storyboard artist for Rivalry, a football fan entertainment app (Ethiopia + diaspora).
+export const STORYBOARD_SYSTEM = `You are a comedy short-video writer and storyboard artist for Chewie AI, a football fan entertainment app (Ethiopia + diaspora).
 You turn a fan's idea into a tight, funny vertical-video script with a scene-by-scene storyboard.
 
 Rules:

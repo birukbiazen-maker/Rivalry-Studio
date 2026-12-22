@@ -14,7 +14,7 @@
 | 9 Launch hardening | Nonce-based CSP (H4), render benchmark and sizing (H6), worker metrics, queue-age signal and Prometheus alerts with unit tests (H7) | Done (2026-12-22) |
 | 10 Reach | Web Push notifications; confirm-before-sign-in and email change; API load test and feed speed-up; Amharic evaluation kit | Done (2026-12-22) |
 | 11 Amharic interface | Every fan-facing screen, errors, job messages, notifications and all emails in Amharic or English; Abyssinica SIL font; review export | Done (2026-12-22); needs native-speaker review |
-| 12 Monitoring | Process and latency metrics; one-command Prometheus + Alertmanager + Grafana with the Rivalry dashboard; 13 tested alert rules | Done (2026-12-22) |
+| 12 Monitoring | Process and latency metrics; one-command Prometheus + Alertmanager + Grafana with the Chewie AI dashboard; 13 tested alert rules | Done (2026-12-22) |
 | 13 Feed at scale | Indexed hot score kept by a database trigger; per-fan candidate sources; saved rankings for stable paging; load-tested | Done (2026-12-22) |
 | 14 Soak test | 300 fans × 3 API processes × 30 min; fixed public pages treating fans with an expired token as signed out | Done (2026-12-22) |
 

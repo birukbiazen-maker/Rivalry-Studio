@@ -4,6 +4,7 @@ import path from 'node:path';
 import type { VideoSettings } from '@rivalry/shared';
 import { env, paths } from '../../config/env';
 import { type CaptionCue, buildAss } from './ass';
+import { type LookBrand, buildMatchdayAss } from './look';
 
 export interface RenderScene {
   imagePath: string;
@@ -24,6 +25,8 @@ export interface RenderPlan {
   workDir: string;
   outPath: string;
   watermark: boolean;
+  /** Colours and club names for the matchday look (from the video's club and rival). */
+  brand?: LookBrand;
 }
 
 const FPS = 30;
@@ -43,8 +46,7 @@ export function layout(scenes: Pick<RenderScene, 'durationMs' | 'transition'>[])
   return { entries: out, totalMs: length };
 }
 
-function motionFilter(motion: string, frames: number, w: number, h: number) {
-  const z = 1.18;
+function motionFilter(motion: string, frames: number, w: number, h: number, z = 1.18) {
   const step = ((z - 1) / frames).toFixed(6);
   const center = `x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)'`;
   switch (motion) {
@@ -94,17 +96,20 @@ export function buildFfmpegArgs(plan: RenderPlan, assPath: string) {
   }
 
   // Video: per-scene motion, then an xfade chain.
+  const matchday = s.look === 'matchday';
+  // The matchday poster moves gently so the sticker stays whole; its slash wipe covers a plain fade.
+  const zoom = matchday ? 1.06 : 1.18;
   const upW = Math.round((W * 1.5) / 2) * 2;
   const upH = Math.round((H * 1.5) / 2) * 2;
   scenes.forEach((sc, i) => {
     const frames = Math.max(1, Math.round((sc.durationMs / 1000) * FPS));
-    filters.push(`[${i}:v]scale=${upW}:${upH}:force_original_aspect_ratio=increase,crop=${upW}:${upH},setsar=1,${motionFilter(sc.motion, frames, W, H)},format=yuv420p,setpts=PTS-STARTPTS[v${i}]`);
+    filters.push(`[${i}:v]scale=${upW}:${upH}:force_original_aspect_ratio=increase,crop=${upW}:${upH},setsar=1,${motionFilter(sc.motion, frames, W, H, zoom)},format=yuv420p,setpts=PTS-STARTPTS[v${i}]`);
   });
   let last = 'v0';
   for (let i = 1; i < scenes.length; i++) {
     const e = entries[i]!;
     const out = `x${i}`;
-    filters.push(`[${last}][v${i}]xfade=transition=${XFADE[scenes[i]!.transition] ?? 'fade'}:duration=${(e.transitionMs / 1000).toFixed(3)}:offset=${(e.offsetMs / 1000).toFixed(3)}[${out}]`);
+    filters.push(`[${last}][v${i}]xfade=transition=${matchday ? 'fade' : (XFADE[scenes[i]!.transition] ?? 'fade')}:duration=${(e.transitionMs / 1000).toFixed(3)}:offset=${(e.offsetMs / 1000).toFixed(3)}[${out}]`);
     last = out;
   }
   filters.push(`[${last}]subtitles=filename='${filterPath(assPath)}':fontsdir='${filterPath(paths.fonts)}'[vout]`);
@@ -166,7 +171,11 @@ export interface RenderHandle {
 export async function render(plan: RenderPlan, onProgress: (fraction: number) => void): Promise<RenderHandle> {
   const assPath = path.join(plan.workDir, 'captions.ass');
   const cues = plan.settings.captionsEnabled ? captionCues(plan.scenes) : [];
-  await writeFile(assPath, buildAss(cues, plan.settings, plan.width, plan.height, plan.watermark), 'utf8');
+  const script =
+    plan.settings.look === 'matchday' && plan.brand
+      ? buildMatchdayAss(cues, plan.settings, plan.width, plan.height, plan.watermark, plan.brand, layout(plan.scenes))
+      : buildAss(cues, plan.settings, plan.width, plan.height, plan.watermark);
+  await writeFile(assPath, script, 'utf8');
   const { args, totalMs } = buildFfmpegArgs(plan, assPath);
   const proc = spawn(env.FFMPEG_PATH, args, { stdio: ['ignore', 'pipe', 'pipe'] });
   let stderr = '';

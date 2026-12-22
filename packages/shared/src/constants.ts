@@ -98,6 +98,14 @@ export const ASPECT_RATIOS = {
 export type AspectRatio = keyof typeof ASPECT_RATIOS;
 export const ASPECT_RATIO_KEYS = Object.keys(ASPECT_RATIOS) as AspectRatio[];
 
+/** Simulated pitch moments, acted out by original cartoon players (never real people). */
+export const PITCH_MOMENTS = ['penalty_miss', 'screamer', 'tackle', 'keeper_save', 'open_goal_miss', 'var_offside'] as const;
+export type PitchMoment = (typeof PITCH_MOMENTS)[number];
+
+/** Video looks: matchday (the default Chewie AI look) or classic (full-frame pictures, plain captions). */
+export const VIDEO_LOOKS = ['matchday', 'classic'] as const;
+export type VideoLook = (typeof VIDEO_LOOKS)[number];
+
 export const TRANSITIONS = ['cut', 'fade', 'slide', 'zoom', 'wipe'] as const;
 export type Transition = (typeof TRANSITIONS)[number];
 
@@ -221,4 +229,4 @@ export const ROLES = ['USER', 'MODERATOR', 'ADMIN'] as const;
 export type Role = (typeof ROLES)[number];
 
 export const DISCLAIMER =
-  'Rivalry is an independent fan entertainment platform. It is not affiliated with, endorsed by, or sponsored by the Premier League, the Ethiopian Football Federation, or any club. Club names are used for identification only; crests shown are original artwork. AI-generated jokes are fiction, not statements of fact.';
+  'Chewie AI is an independent fan entertainment platform. It is not affiliated with, endorsed by, or sponsored by the Premier League, the Ethiopian Football Federation, or any club. Club names are used for identification only; crests shown are original artwork. AI-generated jokes are fiction, not statements of fact.';

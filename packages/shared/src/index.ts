@@ -7,3 +7,4 @@ export * from './meme';
 export * from './video';
 export * from './dto';
 export * from './badges';
+export * from './look';

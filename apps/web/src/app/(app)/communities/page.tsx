@@ -73,7 +73,7 @@ function CreateCommunity({ open, onOpenChange }: { open: boolean; onOpenChange: 
         <Field label={t.communities.name} htmlFor="cm-name">
           <Input id="cm-name" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} placeholder={t.communities.namePlaceholder} />
         </Field>
-        <Field label={t.communities.address} htmlFor="cm-slug" hint={`rivalry.app/c/${slug || '…'}`} error={slugError}>
+        <Field label={t.communities.address} htmlFor="cm-slug" hint={`…/c/${slug || '…'}`} error={slugError}>
           <Input id="cm-slug" value={slug} maxLength={40} onChange={(e) => { setSlugTouched(true); setSlugError(undefined); setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '')); }} />
         </Field>
         <Field label={t.communities.description} htmlFor="cm-desc">

@@ -15,8 +15,11 @@ export const clubs = {
 } as const;
 
 export const brand = {
-  // Keeps the visible wordmark ("Rivalry") in the name, for voice control.
-  home: ['Rivalry home', 'Rivalry — መነሻ'],
+  // Keeps the visible wordmark ("Chewie AI" / "ጨዌ AI") in the name, for voice control.
+  home: ['Chewie AI home', 'ጨዌ AI — መነሻ'],
+  // The logo wordmark: the name, then the part shown in the accent colour.
+  wordmarkName: ['Chewie', 'ጨዌ'],
+  wordmarkAccent: ['AI', 'AI'],
 } as const;
 
 export const community = {
@@ -36,7 +39,7 @@ export const publish = {
   postedBody: ['Your rivals have been notified (emotionally).', 'ተቀናቃኞችዎ (በስሜት) ተነግሯቸዋል።'],
   view: ['View', 'ይመልከቱ'],
   notPublished: ['Not published', 'አልታተመም'],
-  title: ['Publish to Rivalry', 'በራይቫልሪ ላይ ያትሙ'],
+  title: ['Publish to Chewie AI', 'በጨዌ AI ላይ ያትሙ'],
   description: ['Shows up in feeds of fans who follow you, your communities and your rivals.', 'በሚከተሉዎት ደጋፊዎች፣ በማህበረሰቦችዎና በተቀናቃኞችዎ ፊድ ላይ ይታያል።'],
   caption: ['Caption', 'መግለጫ'],
   captionPlaceholder: ['Add a caption (optional)', 'መግለጫ ያክሉ (አማራጭ)'],
@@ -241,7 +244,7 @@ export const communities = {
   beFirst: ['Be the first to join.', 'የመጀመሪያው አባል ይሁኑ።'],
   role: { owner: ['owner', 'ባለቤት'], admin: ['admin', 'አስተዳዳሪ'], moderator: ['moderator', 'አወያይ'] },
   about: ['About', 'ስለ ማህበረሰቡ'],
-  defaultDescription: ['A Rivalry fan community.', 'የራይቫልሪ ደጋፊዎች ማህበረሰብ።'],
+  defaultDescription: ['A Chewie AI fan community.', 'የጨዌ AI ደጋፊዎች ማህበረሰብ።'],
   founded: ['Founded', 'የተመሠረተው'],
   visibilityPublic: ['Public', 'ሕዝባዊ'],
   visibilityPrivate: ['Private', 'የግል'],

@@ -151,7 +151,7 @@ function MemeEditor() {
   });
 
   const dl = useMutation({
-    mutationFn: () => download('/studio/memes/render', `rivalry-${Date.now()}.png`, { method: 'POST', body: spec }),
+    mutationFn: () => download('/studio/memes/render', `chewie-ai-${Date.now()}.png`, { method: 'POST', body: spec }),
     onError: (e) => toast({ tone: 'error', title: t.meme.downloadFailed, description: errorMessage(e) }),
   });
 

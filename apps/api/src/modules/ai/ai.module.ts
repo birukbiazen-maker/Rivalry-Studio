@@ -1,7 +1,7 @@
 import { Global, Module } from '@nestjs/common';
 import { env } from '../../config/env';
 import { DevIllustratorProvider } from './image/dev.provider';
-import { OpenAIImageProvider } from './image/openai.provider';
+import { openAIImageFromEnv } from './image/openai.provider';
 import { AzureSpeechProvider } from './speech/azure.provider';
 import { EspeakSpeechProvider } from './speech/espeak.provider';
 import { AnthropicTextProvider } from './text/anthropic.provider';
@@ -34,7 +34,7 @@ export const textProviderFactory = () => {
       return new DevTextProvider();
   }
 };
-export const imageProviderFactory = () => (env.AI_IMAGE_PROVIDER === 'openai' ? new OpenAIImageProvider() : new DevIllustratorProvider());
+export const imageProviderFactory = () => (env.AI_IMAGE_PROVIDER === 'dev' ? new DevIllustratorProvider() : openAIImageFromEnv());
 export const speechProviderFactory = () => (env.AI_SPEECH_PROVIDER === 'azure' ? new AzureSpeechProvider() : new EspeakSpeechProvider());
 
 @Global()

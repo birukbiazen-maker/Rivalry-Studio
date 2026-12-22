@@ -1,5 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import {
+  type AspectRatio,
+  dimensionsFor,
+  lookBrand,
+  type PitchMoment,
   type CreateVideoProjectInput,
   defaultVideoSettings,
   estimateVideoCredits,
@@ -26,6 +30,8 @@ import { jobDto, JobsService } from '../jobs/jobs.service';
 import { MediaService } from '../media/media.service';
 import { ModerationService } from '../moderation/moderation.service';
 import { projectInclude, StudioService } from '../studio/studio.service';
+import { svgToPng } from '../media/raster';
+import { MOMENT_BEATS, momentSvg } from './moments';
 
 const ACTIVE: ('QUEUED' | 'RUNNING' | 'CANCEL_REQUESTED')[] = ['QUEUED', 'RUNNING', 'CANCEL_REQUESTED'];
 type SceneRow = ContentScene & { image: MediaAsset | null; voice: MediaAsset | null };
@@ -261,6 +267,51 @@ export class VideoService {
       });
     });
     await this.touch(projectId);
+    return this.dto(userId, projectId);
+  }
+
+  /**
+   * Adds a simulated pitch moment: three scenes (set-up, the moment, the reaction)
+   * drawn with original cartoon players in the video's club and rival colours,
+   * each picture badged SIMULATION. Drawn here, free: no AI service is involved.
+   */
+  async addMoment(userId: string, projectId: string, moment: PitchMoment, afterSceneId: string | null) {
+    const p = await this.ownedVideo(userId, projectId);
+    await this.assertEditable(projectId);
+    const scenes = await this.prisma.contentScene.findMany({ where: { projectId }, orderBy: { order: 'asc' } });
+    if (scenes.length + 3 > MAX_SCENES) throw badRequest(`A pitch moment adds 3 scenes, and videos can have up to ${MAX_SCENES}. Remove a scene first.`);
+    const idx = afterSceneId ? scenes.findIndex((s) => s.id === afterSceneId) : scenes.length - 1;
+    if (afterSceneId && idx < 0) throw notFound('That scene');
+    const lang = p.language === 'am' ? 'am' : 'en';
+    const settings = videoSettingsSchema.parse(p.settings ?? defaultVideoSettings(p.language));
+    const { width, height } = dimensionsFor(settings.aspectRatio as AspectRatio, 1080);
+    const brand = lookBrand(p.club, p.rivalClub, lang);
+    const beats = MOMENT_BEATS[moment];
+    const images: MediaAsset[] = [];
+    for (const [b, beat] of beats.entries()) {
+      const png = svgToPng(momentSvg(moment, b as 0 | 1 | 2, width, height, brand, projectId));
+      images.push(await this.media.put({ ownerId: userId, kind: 'IMAGE', source: 'GENERATED', body: png, mime: 'image/png', width, height, provider: 'moment-illustrator', prompt: beat.visualPrompt }));
+    }
+    await this.prisma.$transaction(async (tx) => {
+      for (const s of [...scenes.slice(idx + 1)].reverse()) await tx.contentScene.update({ where: { id: s.id }, data: { order: s.order + 3 } });
+      for (const [b, beat] of beats.entries()) {
+        await tx.contentScene.create({
+          data: {
+            projectId,
+            order: idx + 1 + b,
+            durationMs: beat.durationMs,
+            narration: beat.narration[lang],
+            caption: beat.caption[lang],
+            visualPrompt: beat.visualPrompt,
+            motion: beat.motion,
+            transition: b === 0 ? 'fade' : 'cut',
+            imageAssetId: images[b]!.id,
+          },
+        });
+      }
+    });
+    await this.touch(projectId);
+    await this.audit.log({ actorId: userId, action: 'video.moment_added', targetType: 'project', targetId: projectId, metadata: { moment } });
     return this.dto(userId, projectId);
   }
 

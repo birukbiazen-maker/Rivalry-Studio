@@ -1,5 +1,5 @@
 export const common = {
-  appName: ['Rivalry', 'ራይቫልሪ'],
+  appName: ['Chewie AI', 'ጨዌ AI'],
   tagline: ['Your football rivalry. Your creativity. Your entertainment.', 'የእግር ኳስ ፉክክርዎ። የእርስዎ ፈጠራ። የእርስዎ መዝናኛ።'],
   metaDescription: [
     'Create AI football memes, banter and short videos in Amharic and English. Battle rival fans, climb the leaderboards, share everywhere.',
@@ -8,8 +8,8 @@ export const common = {
   heatNotHate: ['Heat, not hate.', 'ሙቀት እንጂ ጥላቻ አይደለም።'],
   independent: ['Independent fan platform. Not affiliated with any league or club.', 'ነጻ የደጋፊዎች መድረክ። ከየትኛውም ሊግ ወይም ክለብ ጋር ግንኙነት የለውም።'],
   disclaimer: [
-    'Rivalry is an independent fan entertainment platform. It is not affiliated with, endorsed by, or sponsored by the Premier League, the Ethiopian Football Federation, or any club. Club names are used for identification only; crests shown are original artwork. AI-generated jokes are fiction, not statements of fact.',
-    'ራይቫልሪ ነጻ የደጋፊዎች መዝናኛ መድረክ ነው። ከፕሪሚየር ሊግ፣ ከኢትዮጵያ እግር ኳስ ፌዴሬሽን ወይም ከየትኛውም ክለብ ጋር ግንኙነት፣ ድጋፍ ወይም ስፖንሰርሺፕ የለውም። የክለብ ስሞች ለመለያነት ብቻ ያገለግላሉ፤ የሚታዩት አርማዎች የራሳችን ኦሪጅናል ሥራዎች ናቸው። በAI የተፈጠሩ ቀልዶች ልብ ወለድ እንጂ እውነታ አይደሉም።',
+    'Chewie AI is an independent fan entertainment platform. It is not affiliated with, endorsed by, or sponsored by the Premier League, the Ethiopian Football Federation, or any club. Club names are used for identification only; crests shown are original artwork. AI-generated jokes are fiction, not statements of fact.',
+    'ጨዌ AI ነጻ የደጋፊዎች መዝናኛ መድረክ ነው። ከፕሪሚየር ሊግ፣ ከኢትዮጵያ እግር ኳስ ፌዴሬሽን ወይም ከየትኛውም ክለብ ጋር ግንኙነት፣ ድጋፍ ወይም ስፖንሰርሺፕ የለውም። የክለብ ስሞች ለመለያነት ብቻ ያገለግላሉ፤ የሚታዩት አርማዎች የራሳችን ኦሪጅናል ሥራዎች ናቸው። በAI የተፈጠሩ ቀልዶች ልብ ወለድ እንጂ እውነታ አይደሉም።',
   ],
   tryAgain: ['Try again', 'እንደገና ይሞክሩ'],
   didntLoad: ['That didn’t load', 'ይህ አልተጫነም'],

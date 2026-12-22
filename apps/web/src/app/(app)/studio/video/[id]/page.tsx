@@ -9,16 +9,25 @@ import {
   containsEthiopic,
   formatDuration,
   type JobDto,
+  LOOK_COLOURS,
+  LOOK_WORDS,
+  lookBrand,
+  splitLine,
+  stickerBox,
+  stickerTilt,
   type MediaRef,
   MOTIONS,
   MUSIC_TRACK_KEYS,
   MUSIC_TRACKS,
+  PITCH_MOMENTS,
+  type PitchMoment,
   type RenderJobDto,
   type Scene,
   TRANSITIONS,
   type VideoProjectDto,
   type VideoSettings,
   VISUAL_STYLE_KEYS,
+  VIDEO_LOOKS,
   VISUAL_STYLES,
   VOICE_IDS,
   VOICES,
@@ -61,19 +70,19 @@ type SceneView = VideoProjectDto['scenes'][number];
 
 /* -------------------------------------------------------------- animatic */
 
-function Caption({ text, s, small }: { text: string; s: VideoSettings; small?: boolean }) {
+function Caption({ text, s, small, matchday }: { text: string; s: VideoSettings; small?: boolean; matchday?: boolean }) {
   if (!s.captionsEnabled || !text.trim()) return null;
   const am = containsEthiopic(text);
   const words = (am || s.captionFont !== 'anton' ? text : text.toUpperCase()).trim().split(/\s+/);
   const last = words.pop();
   return (
-    <div className={cn('pointer-events-none absolute inset-x-[6%] text-center', s.captionPosition === 'top' ? 'top-[10%]' : s.captionPosition === 'middle' ? 'top-1/2 -translate-y-1/2' : 'bottom-[14%]')}>
+    <div className={cn('pointer-events-none absolute inset-x-[6%] text-center', s.captionPosition === 'top' ? 'top-[10%]' : s.captionPosition === 'middle' ? 'top-1/2 -translate-y-1/2' : matchday ? 'bottom-[17%]' : 'bottom-[14%]')}>
       <span
         className={cn('leading-[1.05]', am && 'am')}
         style={{
           fontFamily: am ? "'Noto Sans Ethiopic'" : `'${CAPTION_FONTS[s.captionFont as keyof typeof CAPTION_FONTS].family}'`,
           fontWeight: am ? 700 : 400,
-          fontSize: `${(s.captionSize / 1080) * (small ? 100 : 100)}cqw`,
+          fontSize: `${(s.captionSize / 1080) * (matchday ? 120 : 100)}cqw`,
           color: s.captionColor,
           WebkitTextStroke: `${Math.max(1, s.captionSize / 30)}px #14161A`,
           paintOrder: 'stroke fill',
@@ -85,9 +94,68 @@ function Caption({ text, s, small }: { text: string; s: VideoSettings; small?: b
   );
 }
 
+/** Virtual frame size for an aspect ratio, so the preview can use the renderer's own geometry. */
+const FRAME_PX = { '9:16': [1080, 1920], '1:1': [1080, 1080], '16:9': [1920, 1080] } as const;
+
+/**
+ * The matchday look in the preview: the clubs' split along the slash, the scene as a
+ * tilted sticker, the live-banter label and the ticker, using the renderer's rules.
+ */
+function MatchdayStage({ project, scene, index, picture }: { project: VideoProjectDto; scene: SceneView | undefined; index: number; picture: React.ReactNode }) {
+  const s = project.settings;
+  const lang = project.language === 'am' ? 'am' : 'en';
+  const brand = lookBrand(project.club, project.rivalClub, lang);
+  const words = LOOK_WORDS[lang];
+  const [W, H] = FRAME_PX[s.aspectRatio as keyof typeof FRAME_PX] ?? FRAME_PX['9:16'];
+  const box = stickerBox(W, H);
+  const [top, bottom] = splitLine(W, H);
+  const pct = (v: number, of: number) => `${(v / of) * 100}%`;
+  const { ink, lime } = LOOK_COLOURS;
+  const slash = Math.min(W, H) * 0.043;
+  const clubs = [brand.homeLabel, brand.awayLabel].filter(Boolean).join(' / ');
+  return (
+    <div className="absolute inset-0" aria-hidden={false}>
+      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="absolute inset-0 size-full" aria-hidden="true">
+        <rect width={W} height={H} fill={brand.home} />
+        <polygon points={`${top},0 ${W},0 ${W},${H} ${bottom},${H}`} fill={brand.away} />
+        <polygon points={`${top - slash / 2},-10 ${top + slash / 2},-10 ${bottom + slash / 2},${H + 10} ${bottom - slash / 2},${H + 10}`} fill={lime} stroke={ink} strokeWidth={Math.min(W, H) * 0.008} />
+      </svg>
+      {scene && (
+        <div
+          className="absolute overflow-hidden rounded-[2.6cqw] border-[0.8cqw] border-[#14161A] bg-white p-[1.9cqw] shadow-[1.2cqw_1.6cqw_0_rgba(20,22,26,0.38)]"
+          style={{ left: pct(box.x, W), top: pct(box.y, H), width: pct(box.w, W), height: pct(box.h, H), transform: `rotate(${stickerTilt(index)}deg)` }}
+        >
+          <div className="relative size-full overflow-hidden rounded-[1.6cqw]">{picture}</div>
+        </div>
+      )}
+      <div className="absolute left-[4.4%] top-[3.2%] flex flex-col items-start gap-[0.8cqw] text-[2.6cqw] font-black tracking-wide">
+        <div className="flex gap-[1.2cqw]">
+          <span className="bg-lime px-[1cqw] py-[0.4cqw] text-ink">CHEWIE AI</span>
+          <span className={cn('flex items-center gap-[0.6cqw] bg-ink px-[1cqw] py-[0.4cqw] text-white', lang === 'am' && 'am')}>
+            <span className="inline-block size-[1.4cqw] rounded-full" style={{ background: LOOK_COLOURS.varOrange }} />
+            {words.live}
+          </span>
+        </div>
+        {clubs && <span className="bg-ink px-[1cqw] py-[0.4cqw] text-white">{clubs}</span>}
+      </div>
+      <div className={cn('absolute inset-x-0 bottom-0 flex h-[5.9cqw] items-center gap-[1.6cqw] overflow-hidden whitespace-nowrap bg-ink px-[3cqw] text-[2.6cqw] font-black text-white', lang === 'am' && 'am')}>
+        {[0, 1, 2].map((k) => (
+          <span key={k} className="flex gap-[1.6cqw]">
+            <span>{words.tag}</span>
+            <span className="text-lime">/</span>
+            <span>{brand.homeLabel && brand.awayLabel ? `${brand.homeLabel} ${words.vs} ${brand.awayLabel}` : words.brand}</span>
+            <span className="text-lime">/</span>
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function Animatic({ project, selected, onSelect }: { project: VideoProjectDto; selected: number; onSelect: (i: number) => void }) {
   const t = useT();
   const s = project.settings;
+  const matchday = s.look !== 'classic';
   const [playing, setPlaying] = useState(false);
   const [elapsed, setElapsed] = useState(0);
   const voice = useRef<HTMLAudioElement | null>(null);
@@ -153,26 +221,31 @@ function Animatic({ project, selected, onSelect }: { project: VideoProjectDto; s
     <div className="rounded-[28px] bg-ink p-3 sm:p-4">
       <div className="flex justify-center">
         <div className="relative overflow-hidden rounded-2xl bg-pitch-800 [container-type:inline-size]" style={frame}>
-          {scene?.image ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              key={`${scene.id}-${playing}`}
-              src={scene.image.url}
-              alt={scene.visualPrompt}
-              className="size-full object-cover"
-              style={{ transform: playing ? kbTo : kb, transition: playing ? `transform ${scene.durationMs}ms linear` : 'none' }}
-            />
-          ) : (
-            <div className="pitch-lines grid size-full place-items-center bg-pitch p-6 text-center">
-              <div>
-                <Clapperboard className="mx-auto size-8 text-lime" />
-                <p className="mt-3 text-[13px] font-semibold text-chalk/80">{scene?.visualPrompt ?? t.videoEditor.noScenes}</p>
-                <p className="mt-1 text-[11px] text-chalk/50">{t.videoEditor.visualPending}</p>
+          {(() => {
+            const picture = scene?.image ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                key={`${scene.id}-${playing}`}
+                src={scene.image.url}
+                alt={scene.visualPrompt}
+                className="size-full object-cover"
+                style={{ transform: playing ? kbTo : kb, transition: playing ? `transform ${scene.durationMs}ms linear` : 'none' }}
+              />
+            ) : (
+              <div className="pitch-lines grid size-full place-items-center bg-pitch p-6 text-center">
+                <div>
+                  <Clapperboard className="mx-auto size-8 text-lime" />
+                  <p className="mt-3 text-[13px] font-semibold text-chalk/80">{scene?.visualPrompt ?? t.videoEditor.noScenes}</p>
+                  <p className="mt-1 text-[11px] text-chalk/50">{t.videoEditor.visualPending}</p>
+                </div>
               </div>
-            </div>
+            );
+            return matchday ? <MatchdayStage project={project} scene={scene} index={selected} picture={picture} /> : picture;
+          })()}
+          {scene && <Caption text={scene.caption} s={s} matchday={matchday} />}
+          {s.watermark && (
+            <span className={cn('absolute right-[3%] text-[2.4cqw] font-black tracking-widest', matchday ? 'top-[3.4%] bg-ink px-[1cqw] py-[0.4cqw] text-white' : 'top-[3%] text-white/70')}>MADE WITH CHEWIE AI</span>
           )}
-          {scene && <Caption text={scene.caption} s={s} />}
-          {s.watermark && <span className="absolute right-[3%] top-[3%] text-[2.4cqw] font-black tracking-widest text-white/70">MADE WITH RIVALRY</span>}
         </div>
       </div>
       <div className="mt-3 flex items-center gap-3 px-1 text-chalk">
@@ -190,14 +263,14 @@ function Animatic({ project, selected, onSelect }: { project: VideoProjectDto; s
         </div>
         <span className="tabular text-[12px] font-semibold text-chalk/70">{formatDuration(timeline.totalMs)}</span>
       </div>
-      <p className="mt-2 px-1 text-[11px] text-chalk/40">{t.videoEditor.animaticNote}</p>
+      <p className="mt-2 px-1 text-[11px] text-chalk/65">{t.videoEditor.animaticNote}</p>
     </div>
   );
 }
 
 /* -------------------------------------------------------------- timeline */
 
-function Timeline({ project, selected, onSelect, onReorder, onAdd, busy }: { project: VideoProjectDto; selected: number; onSelect: (i: number) => void; onReorder: (ids: string[]) => void; onAdd: () => void; busy: boolean }) {
+function Timeline({ project, selected, onSelect, onReorder, onAdd, onMoment, busy }: { project: VideoProjectDto; selected: number; onSelect: (i: number) => void; onReorder: (ids: string[]) => void; onAdd: () => void; onMoment: () => void; busy: boolean }) {
   const t = useT();
   const [dragId, setDragId] = useState<string | null>(null);
   const total = Math.max(1, project.scenes.reduce((a, s) => a + s.durationMs, 0));
@@ -205,7 +278,12 @@ function Timeline({ project, selected, onSelect, onReorder, onAdd, busy }: { pro
     <div>
       <div className="mb-2 flex items-center justify-between">
         <h2 className="text-[14px] font-bold text-ink">{t.videoEditor.timeline(project.scenes.length)}</h2>
-        <span className="text-[12px] text-ink-3">{t.videoEditor.dragToReorder}</span>
+        <div className="flex items-center gap-3">
+          <span className="hidden text-[12px] text-ink-3 sm:inline">{t.videoEditor.dragToReorder}</span>
+          <Button size="sm" variant="secondary" onClick={onMoment} disabled={busy}>
+            {t.videoEditor.addMoment}
+          </Button>
+        </div>
       </div>
       <ol className="no-scrollbar flex gap-2 overflow-x-auto pb-2" aria-label={t.videoEditor.scenes}>
         {project.scenes.map((s, i) => (
@@ -471,6 +549,17 @@ function ProjectSettings({ project, onChange, premiumVoices, canRemoveWatermark 
               ))}
             </Select>
           </Field>
+          <div className="col-span-2">
+            <Field label={t.videoEditor.videoLook} htmlFor="vlook">
+              <Select id="vlook" value={s.look} onChange={(e) => onChange({ look: e.target.value as VideoSettings['look'] })}>
+                {VIDEO_LOOKS.map((l) => (
+                  <option key={l} value={l}>
+                    {l === 'matchday' ? t.videoEditor.lookMatchday : t.videoEditor.lookClassic}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          </div>
           <Field label={t.videoEditor.illustrationStyle} htmlFor="style">
             <Select id="style" value={s.visualStyle} onChange={(e) => onChange({ visualStyle: e.target.value })}>
               {VISUAL_STYLE_KEYS.map((v) => (
@@ -501,9 +590,14 @@ export default function VideoEditor() {
   const [tab, setTab] = useState<'scene' | 'project'>('scene');
   const [jobId, setJobId] = useState<string | null>(null);
   const [rewriteOpen, setRewriteOpen] = useState(false);
+  const [momentOpen, setMomentOpen] = useState(false);
   const key = ['video', id];
   const q = useQuery({ queryKey: key, queryFn: () => api<VideoProjectDto>(`/video/projects/${id}`) });
-  const estimate = useQuery({ queryKey: ['video-estimate', id, q.data?.updatedAt, q.data?.scenes.length], queryFn: () => api<{ missingImages: number; missingVoices: number; assetCredits: number; renderCredits: number; totalCredits: number; balance: number; durationMs: number }>(`/video/projects/${id}/estimate`), enabled: !!q.data });
+  // The cost line ("N visuals … still to make · you have N"): refreshed whenever a scene,
+  // a job or the credit balance changes, not only when the project itself does.
+  const estimateKey = ['video-estimate', id];
+  const refreshEstimate = () => qc.invalidateQueries({ queryKey: estimateKey });
+  const estimate = useQuery({ queryKey: [...estimateKey, q.data?.updatedAt, q.data?.scenes.length], queryFn: () => api<{ missingImages: number; missingVoices: number; assetCredits: number; renderCredits: number; totalCredits: number; balance: number; durationMs: number }>(`/video/projects/${id}/estimate`), enabled: !!q.data });
 
   useEffect(() => {
     if (q.data?.activeJob && !jobId) setJobId(q.data.activeJob.id);
@@ -511,6 +605,7 @@ export default function VideoEditor() {
   const job = useJob<JobDto>(jobId, (j) => {
     setJobId(null);
     qc.invalidateQueries({ queryKey: key });
+    refreshEstimate();
     me.refetch();
     if (j.status === 'FAILED') toast({ tone: 'error', title: t.videoEditor.generationFailed, description: serverText(j.error, fmt.locale) ?? t.videoEditor.creditsRefunded });
     else if (j.status === 'SUCCEEDED') toast({ tone: 'success', title: serverText(j.message, fmt.locale) ?? t.videoEditor.done });
@@ -520,14 +615,27 @@ export default function VideoEditor() {
     const upgrade = e instanceof ApiError && (e.code === 'insufficient_credits' || e.code === 'plan_limit');
     toast({ tone: 'error', title: t.videoEditor.didntWork, description: errorMessage(e), action: upgrade ? { label: t.videoEditor.getCredits, onClick: () => router.push('/billing') } : undefined });
   };
-  const apply = (p: VideoProjectDto) => qc.setQueryData(key, p);
+  const apply = (p: VideoProjectDto) => {
+    qc.setQueryData(key, p);
+    refreshEstimate();
+  };
   const patchScene = useMutation({ mutationFn: ({ sceneId, patch }: { sceneId: string; patch: Partial<Scene> }) => api<VideoProjectDto>(`/video/projects/${id}/scenes/${sceneId}`, { method: 'PATCH', body: patch }), onSuccess: apply, onError });
   const patchProject = useMutation({ mutationFn: (body: { title?: string; settings?: Partial<VideoSettings> }) => api<VideoProjectDto>(`/video/projects/${id}`, { method: 'PATCH', body }), onSuccess: apply, onError });
   const reorder = useMutation({ mutationFn: (sceneIds: string[]) => api<VideoProjectDto>(`/video/projects/${id}/scenes/reorder`, { method: 'POST', body: { sceneIds } }), onSuccess: apply, onError });
+  const moment = useMutation({
+    mutationFn: (m: PitchMoment) => api<VideoProjectDto>(`/video/projects/${id}/moments`, { method: 'POST', body: { moment: m, afterSceneId: q.data?.scenes[selected]?.id ?? null } }),
+    onSuccess: (p) => {
+      apply(p);
+      setMomentOpen(false);
+      setSelected((i) => Math.min(p.scenes.length - 1, i + 1));
+      toast({ tone: 'success', title: t.videoEditor.momentAdded });
+    },
+    onError,
+  });
   const add = useMutation({ mutationFn: (afterSceneId: string | null) => api<VideoProjectDto>(`/video/projects/${id}/scenes`, { method: 'POST', body: { afterSceneId } }), onSuccess: (p) => { apply(p); setSelected(Math.min(p.scenes.length - 1, selected + 1)); }, onError });
   const dup = useMutation({ mutationFn: (sceneId: string) => api<VideoProjectDto>(`/video/projects/${id}/scenes/${sceneId}/duplicate`, { method: 'POST' }), onSuccess: apply, onError });
   const del = useMutation({ mutationFn: (sceneId: string) => api<VideoProjectDto>(`/video/projects/${id}/scenes/${sceneId}`, { method: 'DELETE' }), onSuccess: (p) => { apply(p); setSelected((s) => Math.min(s, p.scenes.length - 1)); }, onError });
-  const regen = useMutation({ mutationFn: ({ sceneId, what }: { sceneId: string; what: 'image' | 'voice' }) => api<JobDto>(`/video/projects/${id}/scenes/${sceneId}/regenerate`, { method: 'POST', body: { what }, idempotencyKey: newKey() }), onSuccess: (j) => { setJobId(j.id); me.refetch(); }, onError });
+  const regen = useMutation({ mutationFn: ({ sceneId, what }: { sceneId: string; what: 'image' | 'voice' }) => api<JobDto>(`/video/projects/${id}/scenes/${sceneId}/regenerate`, { method: 'POST', body: { what }, idempotencyKey: newKey() }), onSuccess: (j) => { setJobId(j.id); me.refetch(); refreshEstimate(); }, onError });
   const replace = useMutation({
     mutationFn: async ({ sceneId, file }: { sceneId: string; file: File }) => {
       const ref = await upload<MediaRef>('/media/upload?purpose=scene', file);
@@ -536,7 +644,7 @@ export default function VideoEditor() {
     onSuccess: apply,
     onError,
   });
-  const assets = useMutation({ mutationFn: () => api<JobDto>(`/video/projects/${id}/assets`, { method: 'POST', idempotencyKey: newKey() }), onSuccess: (j) => { setJobId(j.id); me.refetch(); }, onError });
+  const assets = useMutation({ mutationFn: () => api<JobDto>(`/video/projects/${id}/assets`, { method: 'POST', idempotencyKey: newKey() }), onSuccess: (j) => { setJobId(j.id); me.refetch(); refreshEstimate(); }, onError });
   const rewrite = useMutation({ mutationFn: () => api<JobDto>(`/video/projects/${id}/storyboard`, { method: 'POST', idempotencyKey: newKey() }), onSuccess: (j) => { setRewriteOpen(false); setJobId(j.id); setSelected(0); me.refetch(); qc.invalidateQueries({ queryKey: key }); }, onError });
   const render = useMutation({ mutationFn: () => api<RenderJobDto>(`/video/projects/${id}/render`, { method: 'POST', idempotencyKey: newKey() }), onSuccess: (r) => { me.refetch(); router.push(`/studio/video/${id}/render/${r.id}`); }, onError });
 
@@ -627,7 +735,7 @@ export default function VideoEditor() {
         <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_420px]">
           <div className="min-w-0 space-y-4">
             <Animatic project={project} selected={Math.min(selected, project.scenes.length - 1)} onSelect={setSelected} />
-            <Timeline project={project} selected={selected} onSelect={setSelected} onReorder={(ids) => reorder.mutate(ids)} onAdd={() => add.mutate(scene?.id ?? null)} busy={busy} />
+            <Timeline project={project} selected={selected} onSelect={setSelected} onReorder={(ids) => reorder.mutate(ids)} onAdd={() => add.mutate(scene?.id ?? null)} onMoment={() => setMomentOpen(true)} busy={busy} />
             {estimate.data && (
               <p className="text-[12.5px] text-ink-3">
                 {t.videoEditor.summary(formatDuration(estimate.data.durationMs), estimate.data.missingImages, estimate.data.missingVoices, estimate.data.totalCredits, estimate.data.balance)}
@@ -668,6 +776,22 @@ export default function VideoEditor() {
         </div>
       )}
 
+      <Dialog open={momentOpen} onOpenChange={setMomentOpen} title={t.videoEditor.momentTitle} description={t.videoEditor.momentIntro}>
+        <div className="grid gap-2 sm:grid-cols-2">
+          {PITCH_MOMENTS.map((m) => (
+            <button
+              key={m}
+              type="button"
+              disabled={moment.isPending}
+              onClick={() => moment.mutate(m)}
+              className="rounded-2xl border border-line bg-white p-4 text-left transition hover:border-ink hover:bg-chalk disabled:opacity-60"
+            >
+              <span className="block text-[15px] font-bold text-ink">{t.videoEditor.moments[m]}</span>
+              <span className="mt-1 block text-[13px] leading-snug text-ink-3">{t.videoEditor.momentBlurbs[m]}</span>
+            </button>
+          ))}
+        </div>
+      </Dialog>
       <Dialog
         open={rewriteOpen}
         onOpenChange={setRewriteOpen}

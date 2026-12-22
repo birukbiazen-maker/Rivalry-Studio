@@ -1,6 +1,6 @@
 # Monitoring
 
-Rivalry's API and worker each publish metrics; `infra/monitoring/` runs **Prometheus** (collects them and evaluates the alert rules), **Alertmanager** (sends alerts on) and **Grafana** (the "Rivalry" dashboard) with one command.
+Chewie AI's API and worker each publish metrics; `infra/monitoring/` runs **Prometheus** (collects them and evaluates the alert rules), **Alertmanager** (sends alerts on) and **Grafana** (the "Chewie AI" dashboard) with one command.
 
 ## Start it (on your computer)
 
@@ -12,7 +12,7 @@ docker compose -f infra/monitoring/docker-compose.yml --env-file .env up -d
 
 | Open | For |
 |---|---|
-| http://localhost:3001 | **Grafana** — the Rivalry dashboard opens as the home page. First sign-in: `admin` / `admin` (Grafana then asks for a new password), or set `GRAFANA_ADMIN_PASSWORD` in `.env` first. |
+| http://localhost:3001 | **Grafana** — the Chewie AI dashboard opens as the home page. First sign-in: `admin` / `admin` (Grafana then asks for a new password), or set `GRAFANA_ADMIN_PASSWORD` in `.env` first. |
 | http://localhost:9090 | **Prometheus** — *Status → Targets* shows whether the API and worker are reachable; *Alerts* shows every rule. |
 | http://localhost:9093 | **Alertmanager** — alerts that are firing now. |
 

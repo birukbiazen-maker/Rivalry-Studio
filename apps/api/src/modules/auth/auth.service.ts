@@ -37,7 +37,7 @@ export interface IssuedTokens {
   userId: string;
 }
 
-const RESERVED = new Set(['admin', 'rivalry', 'support', 'moderator', 'official', 'help', 'api', 'system', 'me', 'settings']);
+const RESERVED = new Set(['admin', 'rivalry', 'chewie', 'chewieai', 'chewie_ai', 'support', 'moderator', 'official', 'help', 'api', 'system', 'me', 'settings']);
 
 @Injectable()
 export class AuthService {

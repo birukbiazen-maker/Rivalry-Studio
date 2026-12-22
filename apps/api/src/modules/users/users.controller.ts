@@ -42,7 +42,7 @@ export class UsersController {
   @RateLimit({ key: 'export', limit: 3, windowSec: 3600 })
   @Get('me/export')
   export(@CurrentUser() user: AuthUser, @Res({ passthrough: true }) res: Response) {
-    res.setHeader('Content-Disposition', 'attachment; filename="rivalry-data-export.json"');
+    res.setHeader('Content-Disposition', 'attachment; filename="chewie-ai-data-export.json"');
     return this.users.exportData(user.id);
   }
 

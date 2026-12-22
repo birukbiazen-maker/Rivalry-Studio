@@ -1,6 +1,6 @@
 # AI orchestration
 
-Rivalry uses **specialised, controlled workflows**, not one autonomous agent. Each capability has a fixed prompt, a strict output schema, validation, moderation, cost accounting and a failure policy.
+Chewie AI uses **specialised, controlled workflows**, not one autonomous agent. Each capability has a fixed prompt, a strict output schema, validation, moderation, cost accounting and a failure policy.
 
 ## Capabilities
 
@@ -23,7 +23,7 @@ Rivalry uses **specialised, controlled workflows**, not one autonomous agent. Ea
 |---|---|---|---|
 | `TextProvider` | `AnthropicTextProvider` — official `@anthropic-ai/sdk`, `client.beta.messages.parse` with `betaZodOutputFormat`, model from `AI_TEXT_MODEL` (default `claude-opus-5-5`), explicit `effort`, prompt-cached system block, **server-side refusal fallbacks** (`fallbacks: "default"`), typed error mapping, timeout + concurrency cap | `DevTextProvider` — offline bilingual comedy templates | Claude adapter implemented, **not exercised against the live API** (no key here). Dev engine used in all tests |
 | `TextProvider` (alternative) | `OpenAICompatibleTextProvider` — OpenAI Chat Completions over `fetch`, for `openai` (api.openai.com) and `openai-compatible` endpoints (NVIDIA build.nvidia.com / NIM, vLLM, …). JSON requested per `AI_TEXT_JSON_MODE` (`json_schema` / `json_object` / `prompt`, schema derived from the same Zod schema), reasoning blocks and code fences stripped, **every reply validated with Zod** and given one repair turn with the validation errors; 429/5xx/connection errors retried with backoff; refusals and `content_filter` mapped to a user-safe decline; cost from `AI_TEXT_PRICE_*` | — | Implemented and tested against a stubbed server (request shape, modes, repair, retries, errors, Studio + moderation end to end); **never run against OpenAI or NVIDIA** |
-| `ImageProvider` | `OpenAIImageProvider` (REST, guardrailed prompt, crop to frame) | `DevIllustratorProvider` — original procedural vector scenes rendered with resvg | OpenAI adapter **not exercised live**; illustrator verified |
+| `ImageProvider` | `OpenAIImageProvider` (REST, guardrailed prompt, crop to frame) for `openai` and `openai-compatible` (any service with OpenAI's Images API: `AI_IMAGE_BASE_URL`, `AI_IMAGE_API_KEY`, `AI_IMAGE_MODEL`; inline or linked pictures; errors log the service's reason and the setting to check) | `DevIllustratorProvider` — original procedural vector scenes rendered with resvg | OpenAI adapter **not exercised live**; illustrator verified |
 | `SpeechProvider` | `AzureSpeechProvider` (SSML; `am-ET-AmehaNeural`, `am-ET-MekdesNeural`, English neural voices) | `EspeakSpeechProvider` (espeak-ng, English + Amharic) | Azure **not exercised live**; espeak verified in renders |
 | `VideoClipProvider` | none wired (interface ready for Runway/Luma/etc.) | — | Scenes use stills + motion by design |
 

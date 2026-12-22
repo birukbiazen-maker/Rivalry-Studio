@@ -29,7 +29,7 @@ describe('email change', () => {
     expect((await f.a.get('/api/me')).body).toMatchObject({ email: old, pendingEmail: next });
 
     const toOld = send.mock.calls.find((c) => c[0].to === old)![0];
-    expect(toOld.subject).toBe('Your Rivalry email is about to change');
+    expect(toOld.subject).toBe('Your Chewie AI email is about to change');
     expect(toOld.text).toContain('m•••@example.test');
     expect(toOld.text).not.toContain(next);
     const token = linkToken(send.mock.calls.find((c) => c[0].to === next)![0].text, 'email-change/confirm')!;
@@ -40,7 +40,7 @@ describe('email change', () => {
     expect(me.body).toMatchObject({ email: next, emailVerified: true, pendingEmail: null });
     expect((await f.a.get('/api/me')).status).toBe(401);
     expect((await otherDevice.get('/api/me')).status).toBe(401);
-    expect(send.mock.calls.some((c) => c[0].to === old && c[0].subject === 'Your Rivalry email was changed')).toBe(true);
+    expect(send.mock.calls.some((c) => c[0].to === old && c[0].subject === 'Your Chewie AI email was changed')).toBe(true);
 
     expect((await agent(app).post('/api/auth/login', { email: old, password: PASSWORD })).status).toBe(401);
     await agent(app).post('/api/auth/login', { email: next, password: PASSWORD }).expect(200);
@@ -69,7 +69,7 @@ describe('email change', () => {
 
     const toTaken = send.mock.calls.filter((c) => c[0].to === taken).map((c) => c[0]);
     expect(toTaken).toHaveLength(1);
-    expect(toTaken[0]!.subject).toBe('This email already has a Rivalry account');
+    expect(toTaken[0]!.subject).toBe('This email already has a Chewie AI account');
     expect(linkToken(toTaken[0]!.text, 'email-change/confirm')).toBeUndefined();
     expect((await prisma.user.findUniqueOrThrow({ where: { id: owner.id } })).email).toBe(taken);
   });

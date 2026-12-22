@@ -69,9 +69,20 @@ const schema = z
     /** USD per million tokens, for cost accounting with openai / openai-compatible models. */
     AI_TEXT_PRICE_INPUT_PER_MTOK: optionalPrice,
     AI_TEXT_PRICE_OUTPUT_PER_MTOK: optionalPrice,
-    AI_IMAGE_PROVIDER: z.enum(['openai', 'dev']).default('dev'),
+    /** openai | openai-compatible (any service with OpenAI's Images API) | dev (built-in illustrator). */
+    AI_IMAGE_PROVIDER: z.enum(['openai', 'openai-compatible', 'dev']).default('dev'),
     OPENAI_API_KEY: optional,
     OPENAI_IMAGE_MODEL: z.string().default('gpt-image-1'),
+    /** openai-compatible: base URL ending in /v1 (optional override for openai). */
+    AI_IMAGE_BASE_URL: optional,
+    /** openai-compatible: the service's API key (optional for keyless self-hosted servers). */
+    AI_IMAGE_API_KEY: optional,
+    /** openai-compatible: the model id (for openai, overrides OPENAI_IMAGE_MODEL). */
+    AI_IMAGE_MODEL: optional,
+    /** USD per picture, for cost accounting. */
+    AI_IMAGE_PRICE_PER_IMAGE: optionalPrice,
+    /** Sent as response_format when set, e.g. b64_json. Leave blank for OpenAI's gpt-image models. */
+    AI_IMAGE_RESPONSE_FORMAT: optional,
     AI_SPEECH_PROVIDER: z.enum(['azure', 'espeak']).default('espeak'),
     AZURE_SPEECH_KEY: optional,
     AZURE_SPEECH_REGION: optional,
@@ -90,7 +101,7 @@ const schema = z
 
     MAIL_PROVIDER: z.enum(['resend', 'log']).default('log'),
     RESEND_API_KEY: optional,
-    MAIL_FROM: z.string().default('Rivalry <no-reply@rivalry.local>'),
+    MAIL_FROM: z.string().default('Chewie AI <no-reply@chewie-ai.local>'),
     METRICS_TOKEN: optional,
     /** Web Push (VAPID) key pair; push is off unless both are set. Generate with `pnpm -F @rivalry/api push:keys`. */
     WEB_PUSH_PUBLIC_KEY: optional,
@@ -121,6 +132,8 @@ const schema = z
     req(env.AI_TEXT_PROVIDER === 'openai-compatible' && !env.AI_TEXT_BASE_URL, 'AI_TEXT_BASE_URL', 'required when AI_TEXT_PROVIDER=openai-compatible, e.g. https://integrate.api.nvidia.com/v1');
     req(env.AI_MODERATION_PROVIDER !== 'rules' && env.AI_TEXT_PROVIDER === 'anthropic' && !env.ANTHROPIC_API_KEY, 'ANTHROPIC_API_KEY', 'required for model moderation with AI_TEXT_PROVIDER=anthropic');
     req(env.AI_IMAGE_PROVIDER === 'openai' && !env.OPENAI_API_KEY, 'OPENAI_API_KEY', 'required when AI_IMAGE_PROVIDER=openai');
+    req(env.AI_IMAGE_PROVIDER === 'openai-compatible' && !env.AI_IMAGE_BASE_URL, 'AI_IMAGE_BASE_URL', 'required when AI_IMAGE_PROVIDER=openai-compatible: the service address ending in /v1');
+    req(env.AI_IMAGE_PROVIDER === 'openai-compatible' && !env.AI_IMAGE_MODEL, 'AI_IMAGE_MODEL', 'required when AI_IMAGE_PROVIDER=openai-compatible: the model id the service serves');
     req(env.AI_SPEECH_PROVIDER === 'azure' && !(env.AZURE_SPEECH_KEY && env.AZURE_SPEECH_REGION), 'AZURE_SPEECH_KEY', 'AZURE_SPEECH_KEY and AZURE_SPEECH_REGION required when AI_SPEECH_PROVIDER=azure');
     req(env.FOOTBALL_PROVIDER === 'api-football' && !env.API_FOOTBALL_KEY, 'API_FOOTBALL_KEY', 'required when FOOTBALL_PROVIDER=api-football');
     req(env.FOOTBALL_PROVIDER === 'football-data' && !env.FOOTBALL_DATA_KEY, 'FOOTBALL_DATA_KEY', 'required when FOOTBALL_PROVIDER=football-data');
