@@ -4,7 +4,7 @@ import { env } from '../src/config/env';
 import { S3Storage } from '../src/modules/media/storage';
 
 /**
- * Exercises the S3 driver against any S3-compatible endpoint (MinIO, moto, R2).
+ * Exercises the S3 driver against any S3-compatible endpoint (moto, AWS S3, R2).
  * Runs only when S3_TEST_ENDPOINT is set, e.g. `moto_server -p 9500` →
  * S3_TEST_ENDPOINT=http://localhost:9500 pnpm -F @rivalry/api test
  */

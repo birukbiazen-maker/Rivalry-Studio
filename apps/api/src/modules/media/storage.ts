@@ -59,7 +59,7 @@ export class LocalStorage implements StorageDriver {
   }
 }
 
-/** Works with AWS S3, Cloudflare R2 and MinIO. Not exercised in CI (no bucket). */
+/** Works with AWS S3, Cloudflare R2 and other S3-compatible stores. Tested against moto (unit test and the CI compose stack). */
 export class S3Storage implements StorageDriver {
   readonly name = 's3' as const;
   private readonly client = S3Storage.makeClient(env.S3_ENDPOINT);

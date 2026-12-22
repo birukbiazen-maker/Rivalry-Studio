@@ -77,7 +77,8 @@ jobs:
           --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 5s --health-retries 10
     env:
       # CI-only throwaway values; development providers, no external services.
-      NODE_ENV: development
+      # NODE_ENV is left unset: the API then defaults to development, and Next
+      # refuses to build or start with NODE_ENV=development.
       APP_URL: http://localhost:3000
       DATABASE_URL: postgresql://rivalry:rivalry@localhost:5432/rivalry
       REDIS_URL: redis://localhost:6379
@@ -138,9 +139,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Build images
-        run: docker compose build api web
+        run: docker compose build
       - name: Start data services
-        run: docker compose up -d --wait postgres redis minio
+        run: docker compose up -d --wait postgres redis s3
       - name: Migrate and seed inside the API image
         run: |
           docker compose run --rm api node_modules/.bin/prisma migrate deploy

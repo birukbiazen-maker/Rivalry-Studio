@@ -13,11 +13,11 @@ x-api-env: &api-env
   MEDIA_SIGNING_SECRET: ${MEDIA_SIGNING_SECRET:-dev-only-media-secret-change-me-0123456789a}
   STORAGE_DRIVER: s3
   S3_BUCKET: rivalry-media
-  S3_ENDPOINT: http://minio:9000
+  S3_ENDPOINT: http://s3:5000
   S3_PUBLIC_ENDPOINT: http://localhost:9000
   S3_REGION: us-east-1
   S3_ACCESS_KEY_ID: rivalry
-  S3_SECRET_ACCESS_KEY: rivalry-minio-secret
+  S3_SECRET_ACCESS_KEY: rivalry-local-s3-secret
   S3_FORCE_PATH_STYLE: "true"
   # Provider settings come from the root .env (Compose reads it automatically).
   AI_TEXT_PROVIDER: ${AI_TEXT_PROVIDER:-dev}
@@ -55,17 +55,17 @@ services:
     ports: ["6379:6379"]
     healthcheck: { test: ["CMD", "redis-cli", "ping"], interval: 5s, retries: 10 }
 
-  minio:
-    image: minio/minio:latest
-    command: server /data --console-address ":9001"
-    environment: { MINIO_ROOT_USER: rivalry, MINIO_ROOT_PASSWORD: rivalry-minio-secret }
-    ports: ["9000:9000", "9001:9001"]
-    volumes: [miniodata:/data]
+  # Local S3-compatible storage (moto). In-memory: media is lost when this
+  # container is recreated. Point S3_* at a real bucket (AWS S3, R2) to keep it.
+  s3:
+    image: motoserver/moto:5.2.7
+    ports: ["9000:5000"]
 
-  minio-setup:
-    image: minio/mc:latest
-    depends_on: [minio]
-    entrypoint: ["/bin/sh", "-c", "until mc alias set local http://minio:9000 rivalry rivalry-minio-secret; do sleep 1; done; mc mb -p local/rivalry-media"]
+  storage-setup:
+    build: { context: ., dockerfile: infra/docker/api.Dockerfile }
+    command: ["node", "dist/scripts/ensure-bucket.js"]
+    environment: *api-env
+    depends_on: [s3]
 
   api:
     build: { context: ., dockerfile: infra/docker/api.Dockerfile }
@@ -74,7 +74,7 @@ services:
     depends_on:
       postgres: { condition: service_healthy }
       redis: { condition: service_healthy }
-      minio-setup: { condition: service_completed_successfully }
+      storage-setup: { condition: service_completed_successfully }
 
   worker:
     build: { context: ., dockerfile: infra/docker/api.Dockerfile }
@@ -83,6 +83,7 @@ services:
     depends_on:
       postgres: { condition: service_healthy }
       redis: { condition: service_healthy }
+      storage-setup: { condition: service_completed_successfully }
 
   web:
     build: { context: ., dockerfile: infra/docker/web.Dockerfile, args: { API_URL: "http://api:4000" } }
@@ -92,4 +93,3 @@ services:
 
 volumes:
   pgdata:
-  miniodata:

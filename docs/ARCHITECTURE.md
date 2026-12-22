@@ -18,7 +18,7 @@ A **modular monolith** with an isolated media worker — no premature microservi
                      │  AI providers (text / image / speech) via adapters
                      │  FFmpeg render pipeline
                      ▼
-                 Object storage (local disk in dev, S3/R2/MinIO in prod)
+                 Object storage (local disk in dev, S3/R2 in prod, moto in Docker Compose)
 ```
 
 The API and worker share one codebase and one `CoreModule` of services; they differ only in entry point. Heavy work (illustrations, voiceovers, storyboards, renders, football sync, battle finalisation) never runs on the request path except quick, bounded text generation for ideas.

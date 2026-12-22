@@ -38,7 +38,7 @@ _Last updated: 2026-12-22_
 | Chapa checkout/webhook/verify/refund | Implemented, partly tested | our webhook + verification logic tested with stubbed HTTP; **never run against Chapa** |
 | Stripe checkout/webhook/refund | Implemented, partly tested | signature verification tested; **never run against Stripe**; merchant-country eligibility applies |
 | Local storage + signed URLs | Implemented & tested | |
-| S3-compatible storage | Implemented & tested against moto | not yet against AWS/R2/MinIO |
+| S3-compatible storage | Implemented & tested against moto | unit test plus the CI compose stack (seeding writes media to S3); not yet against AWS or R2 |
 | Admin dashboard | Implemented, E2E-tested (moderation) | |
 | Observability: logs, metrics, OTel, Sentry seam | Implemented; OTel/Sentry not integration-tested | |
 | Docker images & compose | Implemented; built in CI | no Docker daemon here. The API image build was rehearsed locally (install, `pnpm deploy`, migrate, seed, API and worker boot); CI builds both images and boots the compose stack |

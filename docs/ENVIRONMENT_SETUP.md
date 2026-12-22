@@ -79,7 +79,7 @@ When an adapter passes, record it in PROGRESS.md (what was tested, with which ac
 
 ## Docker
 
-`docker compose up --build` starts Postgres, Redis, MinIO (S3), the API, the worker and the web app. Then:
+`docker compose up --build` starts Postgres, Redis, a local S3 emulator (moto, in-memory: media is lost when its container is recreated), the API, the worker and the web app. Point the `S3_*` settings at a real bucket to keep media. Then:
 
 ```bash
 docker compose run --rm api npx prisma migrate deploy
