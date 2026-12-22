@@ -57,6 +57,7 @@ export function useFormat() {
       dayLabel: (iso: string) => f.dayLabel(iso, locale),
       shortDate: (iso: string | Date) => f.shortDate(iso, locale),
       longDate: (iso: string | Date) => f.longDate(iso, locale),
+      monthYear: (iso: string | Date) => f.monthYear(iso, locale),
       dateTime: (iso: string | Date) => f.dateTime(iso, locale),
       countdown: (iso: string, now?: number) => f.countdown(iso, locale, now),
       timeAgo: (d: string | Date) => f.timeAgo(d, locale),

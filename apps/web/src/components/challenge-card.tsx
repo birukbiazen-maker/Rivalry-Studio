@@ -1,3 +1,5 @@
+'use client';
+
 import type { ChallengeDto, ChallengePhase } from '@rivalry/shared';
 import { Clock, Trophy, Users } from 'lucide-react';
 import Link from 'next/link';

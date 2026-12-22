@@ -9,7 +9,8 @@ import { challenge, comments, fixture, post, report } from './messages/cards';
 import { inbox } from './messages/inbox';
 import { emailChange, push, settings } from './messages/settings';
 import { billing } from './messages/billing';
+import { battle, battles, brand, communities, createBattle, creations, explore, clubs, community, errorPage, postPage, profile, publish } from './messages/misc';
 
 /** Every interface string, English and Amharic side by side. */
-export const dict = { common, lang, nav, shell, auth, meta, onboarding, home, post, fixture, challenge, comments, report, inbox, settings, emailChange, push, billing } as const satisfies Dict;
+export const dict = { common, lang, nav, shell, auth, meta, onboarding, home, post, fixture, challenge, comments, report, inbox, settings, emailChange, push, billing, errorPage, clubs, brand, community, publish, postPage, profile, battles, battle, createBattle, communities, explore, creations } as const satisfies Dict;
 export type AppMessages = import('./core').Messages<typeof dict>;

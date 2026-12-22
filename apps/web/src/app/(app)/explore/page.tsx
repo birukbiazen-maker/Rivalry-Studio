@@ -14,6 +14,8 @@ import { Avatar, Badge, Card, SectionTitle, Skeleton } from '@/components/ui/pri
 import { ErrorState } from '@/components/ui/states';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/cn';
+import { useFormat, useT } from '@/i18n/provider';
+import { clubName, leagueName, serverText } from '@/i18n/data';
 
 function useDebounced<T>(v: T, ms = 300) {
   const [d, setD] = useState(v);
@@ -25,12 +27,13 @@ function useDebounced<T>(v: T, ms = 300) {
 }
 
 function SearchResults({ q }: { q: string }) {
+  const t = useT();
   const users = useQuery({ queryKey: ['search-users', q], queryFn: () => api<UserSummaryDto[]>(`/users/search?q=${encodeURIComponent(q)}`) });
   const posts = useQuery({ queryKey: ['search-posts', q], queryFn: () => api<PostDto[]>(`/posts/search?q=${encodeURIComponent(q)}`) });
   return (
     <div className="space-y-8">
       <section>
-        <h2 className="mb-3 text-[15px] font-bold text-ink">Fans</h2>
+        <h2 className="mb-3 text-[15px] font-bold text-ink">{t.explore.fans}</h2>
         {users.isLoading ? (
           <Skeleton className="h-16" />
         ) : users.data?.length ? (
@@ -47,11 +50,11 @@ function SearchResults({ q }: { q: string }) {
             ))}
           </div>
         ) : (
-          <p className="text-[14px] text-ink-3">No fans match “{q}”.</p>
+          <p className="text-[14px] text-ink-3">{t.explore.noFans(q)}</p>
         )}
       </section>
       <section>
-        <h2 className="mb-3 text-[15px] font-bold text-ink">Posts</h2>
+        <h2 className="mb-3 text-[15px] font-bold text-ink">{t.explore.posts}</h2>
         {posts.isLoading ? (
           <Skeleton className="h-40" />
         ) : posts.data?.length ? (
@@ -61,7 +64,7 @@ function SearchResults({ q }: { q: string }) {
             ))}
           </div>
         ) : (
-          <p className="text-[14px] text-ink-3">No posts match “{q}”.</p>
+          <p className="text-[14px] text-ink-3">{t.explore.noPosts(q)}</p>
         )}
       </section>
     </div>
@@ -69,18 +72,22 @@ function SearchResults({ q }: { q: string }) {
 }
 
 function SourceLine({ source }: { source: DataSource | null }) {
+  const t = useT();
+  const fmt = useFormat();
   if (!source) return null;
   return (
     <p className="mt-2 flex items-center gap-1.5 text-[11.5px] text-ink-4">
       {source.isSample && <Database className="size-3 text-gold" />}
-      Source: {source.label}
-      {source.retrievedAt ? ` · updated ${new Date(source.retrievedAt).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}` : ''}
-      {source.stale ? ' · may be out of date' : ''}
+      {t.fixture.source(source.label)}
+      {source.retrievedAt ? ` · ${t.explore.updated(fmt.dateTime(source.retrievedAt))}` : ''}
+      {source.stale ? ` · ${t.fixture.stale}` : ''}
     </p>
   );
 }
 
 function Matches() {
+  const t = useT();
+  const fmt = useFormat();
   const leagues = useQuery({ queryKey: ['leagues'], queryFn: () => api<(LeagueDto & { clubCount: number })[]>('/football/leagues') });
   const [leagueId, setLeagueId] = useState<string | null>(null);
   const [view, setView] = useState<'upcoming' | 'recent' | 'table'>('upcoming');
@@ -99,23 +106,23 @@ function Matches() {
   });
   return (
     <section id="fixtures" className="scroll-mt-24">
-      <SectionTitle eyebrow="Football context" title="Matches & tables" />
+      <SectionTitle eyebrow={t.explore.footballContext} title={t.explore.matchesTables} />
       <div className="mb-4 flex flex-wrap items-center gap-2">
         {leagues.data?.map((l) => (
           <button key={l.id} type="button" aria-pressed={leagueId === l.id} onClick={() => setLeagueId(l.id)} className={cn('rounded-full px-4 py-2 text-[13px] font-bold ring-1 transition', leagueId === l.id ? 'bg-ink text-chalk ring-ink' : 'bg-paper text-ink-2 ring-line hover:ring-ink-3')}>
-            {l.name}
+            {leagueName(l.name, fmt.locale)}
           </button>
         ))}
         <Segmented
           className="ml-auto"
-          ariaLabel="View"
+          ariaLabel={t.explore.view}
           size="sm"
           value={view}
           onChange={setView}
           options={[
-            { value: 'upcoming', label: 'Upcoming' },
-            { value: 'recent', label: 'Results' },
-            { value: 'table', label: 'Table' },
+            { value: 'upcoming', label: t.explore.upcoming },
+            { value: 'recent', label: t.explore.results },
+            { value: 'table', label: t.explore.table },
           ]}
         />
       </div>
@@ -125,7 +132,7 @@ function Matches() {
         ) : table.error ? (
           <ErrorState error={table.error} onRetry={() => table.refetch()} />
         ) : table.data?.availability !== 'available' ? (
-          <Card className="p-6 text-center text-[14px] text-ink-3">The table isn’t available from our data provider right now.</Card>
+          <Card className="p-6 text-center text-[14px] text-ink-3">{t.explore.tableUnavailable}</Card>
         ) : (
           <Card className="overflow-hidden">
             <div className="overflow-x-auto">
@@ -133,10 +140,12 @@ function Matches() {
                 <thead className="bg-chalk text-left text-[11.5px] font-bold uppercase tracking-wider text-ink-3">
                   <tr>
                     <th className="px-4 py-2.5">#</th>
-                    <th className="px-2 py-2.5">Club</th>
-                    {['P', 'W', 'D', 'L', 'GD', 'Pts'].map((h) => (
+                    <th className="px-2 py-2.5">{t.explore.club}</th>
+                    {(['P', 'W', 'D', 'L', 'GD', 'Pts'] as const).map((h) => (
                       <th key={h} className="px-2 py-2.5 text-right">
-                        {h}
+                        <abbr title={t.explore.colsLong[h]} className="no-underline">
+                          {t.explore.cols[h]}
+                        </abbr>
                       </th>
                     ))}
                   </tr>
@@ -148,7 +157,7 @@ function Matches() {
                       <td className="px-2 py-2.5">
                         <span className="flex items-center gap-2 font-semibold text-ink">
                           {r.club && <ClubCrest club={r.club} size={22} />}
-                          {r.teamName}
+                          {r.club ? clubName(r.club, r.teamName, fmt.locale) : r.teamName}
                         </span>
                       </td>
                       {[r.played, r.won, r.drawn, r.lost, r.goalDifference > 0 ? `+${r.goalDifference}` : r.goalDifference].map((v, i) => (
@@ -173,12 +182,12 @@ function Matches() {
           <Skeleton className="h-28" />
         </div>
       ) : fixtures.data?.availability !== 'available' ? (
-        <Card className="p-6 text-center text-[14px] text-ink-3">{fixtures.data?.message ?? 'Match data is unavailable right now.'}</Card>
+        <Card className="p-6 text-center text-[14px] text-ink-3">{serverText(fixtures.data?.message, fmt.locale) ?? t.home.matchDataUnavailable}</Card>
       ) : fixtures.data.fixtures.length === 0 ? (
-        <Card className="p-6 text-center text-[14px] text-ink-3">No {view === 'recent' ? 'results' : 'matches'} in this window.</Card>
+        <Card className="p-6 text-center text-[14px] text-ink-3">{view === 'recent' ? t.explore.noResults : t.explore.noMatches}</Card>
       ) : (
         <>
-          {fixtures.data.message && <p className="mb-3 rounded-xl bg-gold-50 px-3 py-2 text-[13px] text-ink-2">{fixtures.data.message}</p>}
+          {fixtures.data.message && <p className="mb-3 rounded-xl bg-gold-50 px-3 py-2 text-[13px] text-ink-2">{serverText(fixtures.data.message, fmt.locale)}</p>}
           <div className="grid gap-3 sm:grid-cols-2">
             {fixtures.data.fixtures.map((f) => (
               <FixtureCard
@@ -186,7 +195,7 @@ function Matches() {
                 f={f}
                 action={
                   <Link href={`/studio?fixture=${f.id}`} className="font-bold text-pitch hover:underline">
-                    Make banter
+                    {t.explore.makeBanter}
                   </Link>
                 }
               />
@@ -199,6 +208,7 @@ function Matches() {
 }
 
 export default function Explore() {
+  const t = useT();
   const [q, setQ] = useState('');
   const term = useDebounced(q.trim());
   const trending = useQuery({ queryKey: ['feed', 'trending'], queryFn: () => api<Paginated<PostDto>>('/feed?tab=trending'), enabled: term.length < 2 });
@@ -208,15 +218,15 @@ export default function Explore() {
   return (
     <div className="space-y-10">
       <div>
-        <div className="eyebrow text-pitch">Explore</div>
-        <h1 className="display mt-1 text-[44px] text-ink sm:text-[52px]">What the terraces are saying</h1>
+        <div className="eyebrow text-pitch">{t.explore.eyebrow}</div>
+        <h1 className="display mt-1 text-[44px] text-ink sm:text-[52px]">{t.explore.title}</h1>
         <div className="relative mt-5 max-w-2xl">
           <Search className="pointer-events-none absolute left-4 top-1/2 size-5 -translate-y-1/2 text-ink-4" />
           <input
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="Search fans, memes and banter"
-            aria-label="Search"
+            placeholder={t.explore.search}
+            aria-label={t.explore.searchLabel}
             className="h-14 w-full rounded-2xl bg-paper pl-12 pr-4 text-[16px] ring-1 ring-line-2 placeholder:text-ink-4 focus:outline-none focus:ring-2 focus:ring-ink"
           />
         </div>
@@ -227,7 +237,7 @@ export default function Explore() {
       ) : (
         <>
           <section>
-            <SectionTitle eyebrow="This month" title="Top creators" />
+            <SectionTitle eyebrow={t.explore.thisMonth} title={t.explore.topCreators} />
             {creators.isLoading ? (
               <Skeleton className="h-28" />
             ) : creators.data?.rows.length ? (
@@ -239,12 +249,12 @@ export default function Explore() {
                       <span className="absolute -right-1 -top-1 grid size-6 place-items-center rounded-full bg-ink text-[11px] font-bold text-lime">{r.rank}</span>
                     </div>
                     <div className="mt-2 w-full truncate text-[14px] font-bold text-ink">{r.user.displayName}</div>
-                    <div className="text-[12px] font-semibold text-ink-3 tabular">{r.points} pts</div>
+                    <div className="text-[12px] font-semibold text-ink-3 tabular">{t.common.points(r.points)}</div>
                   </Link>
                 ))}
               </div>
             ) : (
-              <p className="text-[14px] text-ink-3">No points scored yet this month.</p>
+              <p className="text-[14px] text-ink-3">{t.explore.noPointsMonth}</p>
             )}
           </section>
 
@@ -252,11 +262,11 @@ export default function Explore() {
 
           <section>
             <SectionTitle
-              eyebrow="Communities"
-              title="Find your stand"
+              eyebrow={t.explore.communities}
+              title={t.explore.findStand}
               action={
                 <ButtonLink href="/communities" variant="ghost" size="sm">
-                  All communities
+                  {t.explore.allCommunities}
                 </ButtonLink>
               }
             />
@@ -266,16 +276,16 @@ export default function Explore() {
                   {c.club ? <ClubCrest club={c.club} size={40} /> : <span className="grid size-10 place-items-center rounded-full bg-pitch text-chalk"><Users className="size-5" /></span>}
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-[14.5px] font-bold text-ink">{c.name}</span>
-                    <span className="block text-[12.5px] text-ink-3">{c.memberCount} members · {c.postCount} posts</span>
+                    <span className="block text-[12.5px] text-ink-3">{t.community.members(c.memberCount)} · {t.community.posts(c.postCount)}</span>
                   </span>
-                  {c.isMember && <Badge tone="lime">Joined</Badge>}
+                  {c.isMember && <Badge tone="lime">{t.explore.joined}</Badge>}
                 </Link>
               ))}
             </div>
           </section>
 
           <section>
-            <SectionTitle eyebrow="Trending" title="Making people laugh right now" />
+            <SectionTitle eyebrow={t.explore.trending} title={t.explore.laughing} />
             {trending.isLoading ? (
               <Skeleton className="h-64" />
             ) : trending.data?.items.length ? (
@@ -285,7 +295,7 @@ export default function Explore() {
                 ))}
               </div>
             ) : (
-              <p className="text-[14px] text-ink-3">Nothing trending yet.</p>
+              <p className="text-[14px] text-ink-3">{t.explore.nothingTrending}</p>
             )}
           </section>
         </>

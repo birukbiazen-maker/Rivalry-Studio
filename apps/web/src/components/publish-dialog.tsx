@@ -9,6 +9,7 @@ import { Button } from './ui/button';
 import { Field, Select, Textarea } from './ui/form';
 import { Dialog } from './ui/overlay';
 import { errorMessage, useToast } from './ui/toast';
+import { useT } from '@/i18n/provider';
 
 /**
  * Publishes a saved creation to the feed. `ensureProject` lets callers save
@@ -30,6 +31,7 @@ export function PublishDialog({
   fixtureId?: string | null;
 }) {
   const toast = useToast();
+  const t = useT();
   const router = useRouter();
   const qc = useQueryClient();
   const [body, setBody] = useState(defaultBody);
@@ -47,34 +49,34 @@ export function PublishDialog({
       qc.invalidateQueries({ queryKey: ['feed'] });
       qc.invalidateQueries({ queryKey: ['projects'] });
       onOpenChange(false);
-      toast({ tone: 'success', title: 'Posted! +10 points', description: 'Your rivals have been notified (emotionally).', action: { label: 'View', onClick: () => router.push(`/p/${post.id}`) } });
+      toast({ tone: 'success', title: t.publish.posted, description: t.publish.postedBody, action: { label: t.publish.view, onClick: () => router.push(`/p/${post.id}`) } });
     },
-    onError: (e) => toast({ tone: 'error', title: 'Not published', description: errorMessage(e) }),
+    onError: (e) => toast({ tone: 'error', title: t.publish.notPublished, description: errorMessage(e) }),
   });
   return (
     <Dialog
       open={open}
       onOpenChange={onOpenChange}
-      title="Publish to Rivalry"
-      description="Shows up in feeds of fans who follow you, your communities and your rivals."
+      title={t.publish.title}
+      description={t.publish.description}
       footer={
         <>
           <Button variant="ghost" onClick={() => onOpenChange(false)}>
-            Cancel
+            {t.common.cancel}
           </Button>
           <Button variant="accent" loading={m.isPending} onClick={() => m.mutate()}>
-            Publish
+            {t.common.publish}
           </Button>
         </>
       }
     >
       <div className="space-y-4 pb-4">
-        <Field label="Caption" htmlFor="publish-body" hint={`${body.length}/1000`}>
-          <Textarea id="publish-body" lang={language} className={language === 'am' ? 'am' : ''} value={body} maxLength={1000} onChange={(e) => setBody(e.target.value)} placeholder="Add a caption (optional)" />
+        <Field label={t.publish.caption} htmlFor="publish-body" hint={`${body.length}/1000`}>
+          <Textarea id="publish-body" lang={language} className={language === 'am' ? 'am' : ''} value={body} maxLength={1000} onChange={(e) => setBody(e.target.value)} placeholder={t.publish.captionPlaceholder} />
         </Field>
-        <Field label="Post in a community" htmlFor="publish-community" optional hint={communities.data && !communities.data.length ? 'Join a community to post there too.' : undefined}>
+        <Field label={t.publish.inCommunity} htmlFor="publish-community" optional hint={communities.data && !communities.data.length ? t.publish.joinToPost : undefined}>
           <Select id="publish-community" value={communityId} onChange={(e) => setCommunityId(e.target.value)}>
-            <option value="">Public feed only</option>
+            <option value="">{t.publish.publicOnly}</option>
             {(communities.data ?? []).map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}

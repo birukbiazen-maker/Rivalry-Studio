@@ -1,6 +1,6 @@
 'use client';
 
-import { type Paginated, type ProjectDto, timeAgo } from '@rivalry/shared';
+import type { Paginated, ProjectDto } from '@rivalry/shared';
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Clapperboard, Download, FileText, ImageIcon, MoreHorizontal, Pencil, Send, Trash2 } from 'lucide-react';
 import Link from 'next/link';
@@ -17,15 +17,16 @@ import { EmptyState, ErrorState } from '@/components/ui/states';
 import { errorMessage, useToast } from '@/components/ui/toast';
 import { api, download } from '@/lib/api';
 import { cn } from '@/lib/cn';
+import { useFormat, useT } from '@/i18n/provider';
 
 type Kind = 'ALL' | 'MEME' | 'VIDEO' | 'TEXT';
-const STATUS: Record<ProjectDto['status'], { label: string; tone: 'neutral' | 'lime' | 'gold' | 'danger' | 'sky' }> = {
-  DRAFT: { label: 'Draft', tone: 'neutral' },
-  GENERATING: { label: 'Writing…', tone: 'gold' },
-  READY: { label: 'Ready', tone: 'sky' },
-  RENDERING: { label: 'Rendering…', tone: 'gold' },
-  RENDERED: { label: 'Rendered', tone: 'lime' },
-  FAILED: { label: 'Needs attention', tone: 'danger' },
+const STATUS_TONE: Record<ProjectDto['status'], 'neutral' | 'lime' | 'gold' | 'danger' | 'sky'> = {
+  DRAFT: 'neutral',
+  GENERATING: 'gold',
+  READY: 'sky',
+  RENDERING: 'gold',
+  RENDERED: 'lime',
+  FAILED: 'danger',
 };
 
 function href(p: ProjectDto) {
@@ -65,6 +66,8 @@ export default function Creations() {
   const [publishing, setPublishing] = useState<ProjectDto | null>(null);
   const [deleting, setDeleting] = useState<ProjectDto | null>(null);
   const toast = useToast();
+  const t = useT();
+  const fmt = useFormat();
   const qc = useQueryClient();
   const router = useRouter();
   const q = useInfiniteQuery({
@@ -78,31 +81,31 @@ export default function Creations() {
     onSuccess: () => {
       setDeleting(null);
       qc.invalidateQueries({ queryKey: ['projects'] });
-      toast({ tone: 'success', title: 'Deleted' });
+      toast({ tone: 'success', title: t.creations.deleted });
     },
-    onError: (e) => toast({ tone: 'error', title: 'Could not delete', description: errorMessage(e) }),
+    onError: (e) => toast({ tone: 'error', title: t.creations.couldNotDelete, description: errorMessage(e) }),
   });
   const items = q.data?.pages.flatMap((p) => p.items) ?? [];
 
   const exportProject = (p: ProjectDto) =>
-    download(`/studio/projects/${p.id}/export`, `rivalry-${p.id}.${p.kind === 'VIDEO' ? 'mp4' : p.kind === 'TEXT' ? 'txt' : 'png'}`).catch((e) => toast({ tone: 'error', title: 'Download failed', description: errorMessage(e) }));
+    download(`/studio/projects/${p.id}/export`, `rivalry-${p.id}.${p.kind === 'VIDEO' ? 'mp4' : p.kind === 'TEXT' ? 'txt' : 'png'}`).catch((e) => toast({ tone: 'error', title: t.creations.downloadFailed, description: errorMessage(e) }));
 
   return (
     <div>
       <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <div className="eyebrow text-pitch">Library</div>
-          <h1 className="display mt-1 text-[44px] text-ink sm:text-[52px]">My creations</h1>
+          <div className="eyebrow text-pitch">{t.creations.eyebrow}</div>
+          <h1 className="display mt-1 text-[44px] text-ink sm:text-[52px]">{t.creations.title}</h1>
         </div>
         <Segmented
-          ariaLabel="Filter"
+          ariaLabel={t.creations.filter}
           value={kind}
           onChange={setKind}
           options={[
-            { value: 'ALL', label: 'All' },
-            { value: 'MEME', label: 'Memes' },
-            { value: 'VIDEO', label: 'Videos' },
-            { value: 'TEXT', label: 'Text' },
+            { value: 'ALL', label: t.creations.all },
+            { value: 'MEME', label: t.creations.memes },
+            { value: 'VIDEO', label: t.creations.videos },
+            { value: 'TEXT', label: t.creations.text },
           ]}
         />
       </div>
@@ -117,15 +120,15 @@ export default function Creations() {
       ) : items.length === 0 ? (
         <EmptyState
           art={<ClapperArt />}
-          title={kind === 'VIDEO' ? 'No videos yet' : kind === 'MEME' ? 'No memes yet' : 'Nothing saved yet'}
-          body="Everything you save in the Studio lands here — drafts, finished memes and rendered videos."
+          title={kind === 'VIDEO' ? t.creations.noVideos : kind === 'MEME' ? t.creations.noMemes : t.creations.nothing}
+          body={t.creations.emptyBody}
           action={
             <div className="flex flex-wrap justify-center gap-2">
               <ButtonLink href="/studio" variant="accent">
-                Open the Studio
+                {t.creations.openStudio}
               </ButtonLink>
               <ButtonLink href="/studio/video/new" variant="secondary">
-                Make a video
+                {t.creations.makeVideo}
               </ButtonLink>
             </div>
           }
@@ -135,32 +138,31 @@ export default function Creations() {
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
             {items.map((p) => {
               const link = href(p);
-              const st = STATUS[p.status];
               return (
                 <Card key={p.id} className="group overflow-hidden">
-                  <button type="button" className="block w-full text-left" onClick={() => (link ? router.push(link) : setViewing(p))} aria-label={`Open ${p.title}`}>
+                  <button type="button" className="block w-full text-left" onClick={() => (link ? router.push(link) : setViewing(p))} aria-label={t.creations.open(p.title)}>
                     <Thumb p={p} />
                   </button>
                   <div className="flex items-start gap-2 p-3">
                     <div className="min-w-0 flex-1">
                       <div className={cn('truncate text-[14px] font-bold text-ink', p.language === 'am' && 'am')}>{p.title}</div>
                       <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                        <Badge tone={st.tone}>{st.label}</Badge>
-                        {p.publishedPostId && <Badge tone="pitch">Posted</Badge>}
-                        <span className="text-[11.5px] text-ink-4">{timeAgo(p.updatedAt)}</span>
+                        <Badge tone={STATUS_TONE[p.status]}>{t.creations.status[p.status]}</Badge>
+                        {p.publishedPostId && <Badge tone="pitch">{t.creations.posted}</Badge>}
+                        <span className="text-[11.5px] text-ink-4">{fmt.timeAgo(p.updatedAt)}</span>
                       </div>
                     </div>
                     <Menu
                       trigger={
-                        <IconButton label="Creation options" size="sm">
+                        <IconButton label={t.creations.options} size="sm">
                           <MoreHorizontal className="size-4" />
                         </IconButton>
                       }
                       items={[
-                        ...(link ? [{ label: 'Edit', icon: <Pencil className="size-4" />, onSelect: () => router.push(link) }] : [{ label: 'View', icon: <ImageIcon className="size-4" />, onSelect: () => setViewing(p) }]),
-                        { label: 'Download', icon: <Download className="size-4" />, onSelect: () => exportProject(p), disabled: p.kind === 'VIDEO' && !p.output },
-                        { label: p.publishedPostId ? 'View post' : 'Publish', icon: <Send className="size-4" />, onSelect: () => (p.publishedPostId ? router.push(`/p/${p.publishedPostId}`) : setPublishing(p)), disabled: p.kind === 'VIDEO' && p.status !== 'RENDERED' },
-                        { label: 'Delete', icon: <Trash2 className="size-4" />, onSelect: () => setDeleting(p), danger: true },
+                        ...(link ? [{ label: t.common.edit, icon: <Pencil className="size-4" />, onSelect: () => router.push(link) }] : [{ label: t.creations.view, icon: <ImageIcon className="size-4" />, onSelect: () => setViewing(p) }]),
+                        { label: t.common.download, icon: <Download className="size-4" />, onSelect: () => exportProject(p), disabled: p.kind === 'VIDEO' && !p.output },
+                        { label: p.publishedPostId ? t.creations.viewPost : t.common.publish, icon: <Send className="size-4" />, onSelect: () => (p.publishedPostId ? router.push(`/p/${p.publishedPostId}`) : setPublishing(p)), disabled: p.kind === 'VIDEO' && p.status !== 'RENDERED' },
+                        { label: t.common.delete, icon: <Trash2 className="size-4" />, onSelect: () => setDeleting(p), danger: true },
                       ]}
                     />
                   </div>
@@ -170,13 +172,13 @@ export default function Creations() {
           </div>
           {q.hasNextPage && (
             <Button variant="secondary" className="mx-auto mt-6 flex" loading={q.isFetchingNextPage} onClick={() => q.fetchNextPage()}>
-              Load more
+              {t.common.loadMore}
             </Button>
           )}
         </>
       )}
 
-      <Dialog open={!!viewing} onOpenChange={(o) => !o && setViewing(null)} title={viewing?.title ?? ''} footer={viewing && <Button onClick={() => navigator.clipboard.writeText(viewing.body ?? '').then(() => toast({ tone: 'success', title: 'Copied' }))}>Copy text</Button>}>
+      <Dialog open={!!viewing} onOpenChange={(o) => !o && setViewing(null)} title={viewing?.title ?? ''} footer={viewing && <Button onClick={() => navigator.clipboard.writeText(viewing.body ?? '').then(() => toast({ tone: 'success', title: t.creations.copied }))}>{t.creations.copyText}</Button>}>
         <p lang={viewing?.language} className={cn('whitespace-pre-line pb-4 text-[16px] leading-relaxed text-ink', viewing?.language === 'am' && 'am')}>
           {viewing?.body}
         </p>
@@ -185,15 +187,15 @@ export default function Creations() {
         open={!!deleting}
         onOpenChange={(o) => !o && setDeleting(null)}
         size="sm"
-        title="Delete this creation?"
-        description="It’s removed from your library. Posts already published stay up until you delete them."
+        title={t.creations.deleteTitle}
+        description={t.creations.deleteBody}
         footer={
           <>
             <Button variant="ghost" onClick={() => setDeleting(null)}>
-              Keep it
+              {t.creations.keep}
             </Button>
             <Button variant="danger" loading={del.isPending} onClick={() => deleting && del.mutate(deleting.id)}>
-              Delete
+              {t.common.delete}
             </Button>
           </>
         }

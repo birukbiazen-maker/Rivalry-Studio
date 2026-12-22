@@ -15,11 +15,15 @@ import { EmptyState, ErrorState } from '@/components/ui/states';
 import { errorMessage, useToast } from '@/components/ui/toast';
 import { api, ApiError } from '@/lib/api';
 import { useClubs, useMe } from '@/lib/hooks';
+import { useFormat, useT } from '@/i18n/provider';
+import { clubName } from '@/i18n/data';
 
 function CreateCommunity({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
   const clubs = useClubs();
   const me = useMe();
   const toast = useToast();
+  const t = useT();
+  const fmt = useFormat();
   const router = useRouter();
   const qc = useQueryClient();
   const [name, setName] = useState('');
@@ -40,56 +44,56 @@ function CreateCommunity({ open, onOpenChange }: { open: boolean; onOpenChange: 
     onSuccess: (c) => {
       qc.invalidateQueries({ queryKey: ['communities'] });
       onOpenChange(false);
-      toast({ tone: 'success', title: `${c.name} is live`, description: 'Community Builder badge unlocked.' });
+      toast({ tone: 'success', title: t.communities.live(c.name), description: t.communities.builderBadge });
       router.push(`/c/${c.slug}`);
     },
     onError: (e) => {
       if (e instanceof ApiError && e.code === 'slug_taken') setSlugError(e.message);
-      else toast({ tone: 'error', title: 'Community not created', description: errorMessage(e) });
+      else toast({ tone: 'error', title: t.communities.notCreated, description: errorMessage(e) });
     },
   });
   return (
     <Dialog
       open={open}
       onOpenChange={onOpenChange}
-      title="Start a community"
-      description="A home for your supporters’ group, watch-party crew or diaspora chapter."
+      title={t.communities.startTitle}
+      description={t.communities.startBody}
       footer={
         <>
           <Button variant="ghost" onClick={() => onOpenChange(false)}>
-            Cancel
+            {t.common.cancel}
           </Button>
           <Button variant="accent" loading={m.isPending} disabled={name.trim().length < 3 || slug.length < 3} onClick={() => m.mutate()}>
-            Create
+            {t.communities.create}
           </Button>
         </>
       }
     >
       <div className="space-y-4 pb-4">
-        <Field label="Name" htmlFor="cm-name">
-          <Input id="cm-name" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} placeholder="Gooners of Bole" />
+        <Field label={t.communities.name} htmlFor="cm-name">
+          <Input id="cm-name" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} placeholder={t.communities.namePlaceholder} />
         </Field>
-        <Field label="Address" htmlFor="cm-slug" hint={`rivalry.app/c/${slug || '…'}`} error={slugError}>
+        <Field label={t.communities.address} htmlFor="cm-slug" hint={`rivalry.app/c/${slug || '…'}`} error={slugError}>
           <Input id="cm-slug" value={slug} maxLength={40} onChange={(e) => { setSlugTouched(true); setSlugError(undefined); setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '')); }} />
         </Field>
-        <Field label="Description" htmlFor="cm-desc">
-          <Textarea id="cm-desc" rows={3} className="min-h-0" value={description} maxLength={400} onChange={(e) => setDescription(e.target.value)} placeholder="Watch parties every derby, banter every day." />
+        <Field label={t.communities.description} htmlFor="cm-desc">
+          <Textarea id="cm-desc" rows={3} className="min-h-0" value={description} maxLength={400} onChange={(e) => setDescription(e.target.value)} placeholder={t.communities.descriptionPlaceholder} />
         </Field>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Club" htmlFor="cm-club" optional>
+          <Field label={t.communities.club} htmlFor="cm-club" optional>
             <Select id="cm-club" value={clubId} onChange={(e) => setClubId(e.target.value)}>
-              <option value="">All clubs welcome</option>
+              <option value="">{t.communities.allClubs}</option>
               {clubs.data?.map((c) => (
                 <option key={c.id} value={c.id}>
-                  {c.name}
+                  {clubName(c, c.name, fmt.locale)}
                 </option>
               ))}
             </Select>
           </Field>
-          <Field label="Visibility" htmlFor="cm-vis">
+          <Field label={t.communities.visibility} htmlFor="cm-vis">
             <Select id="cm-vis" value={visibility} onChange={(e) => setVisibility(e.target.value as 'public' | 'private')}>
-              <option value="public">Public — anyone can join</option>
-              <option value="private">Private — invite only</option>
+              <option value="public">{t.communities.public}</option>
+              <option value="private">{t.communities.private}</option>
             </Select>
           </Field>
         </div>
@@ -99,6 +103,7 @@ function CreateCommunity({ open, onOpenChange }: { open: boolean; onOpenChange: 
 }
 
 export default function Communities() {
+  const t = useT();
   const me = useMe();
   const [filter, setFilter] = useState<'all' | 'mine' | 'club'>('all');
   const [q, setQ] = useState('');
@@ -112,26 +117,26 @@ export default function Communities() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <div className="eyebrow text-pitch">Communities</div>
-          <h1 className="display mt-1 text-[44px] text-ink sm:text-[52px]">Find your people</h1>
+          <div className="eyebrow text-pitch">{t.communities.eyebrow}</div>
+          <h1 className="display mt-1 text-[44px] text-ink sm:text-[52px]">{t.communities.title}</h1>
         </div>
         <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>
-          Start a community
+          {t.communities.startTitle}
         </Button>
       </div>
       <div className="flex flex-wrap items-center gap-3">
         <div className="relative min-w-60 flex-1">
           <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-ink-4" />
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search communities" aria-label="Search communities" className="h-11 w-full rounded-full bg-paper pl-10 pr-4 text-[14px] ring-1 ring-line-2 focus:outline-none focus:ring-2 focus:ring-ink" />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t.communities.search} aria-label={t.communities.search} className="h-11 w-full rounded-full bg-paper pl-10 pr-4 text-[14px] ring-1 ring-line-2 focus:outline-none focus:ring-2 focus:ring-ink" />
         </div>
         <Segmented
-          ariaLabel="Filter"
+          ariaLabel={t.communities.filter}
           value={filter}
           onChange={setFilter}
           options={[
-            { value: 'all', label: 'All' },
-            { value: 'mine', label: 'Joined' },
-            { value: 'club', label: me.data?.favoriteClub ? `${me.data.favoriteClub.shortName}` : 'My club' },
+            { value: 'all', label: t.communities.all },
+            { value: 'mine', label: t.communities.joined },
+            { value: 'club', label: me.data?.favoriteClub ? `${me.data.favoriteClub.shortName}` : t.communities.myClub },
           ]}
         />
       </div>
@@ -144,7 +149,7 @@ export default function Communities() {
       ) : list.error ? (
         <ErrorState error={list.error} onRetry={() => list.refetch()} />
       ) : !list.data?.length ? (
-        <EmptyState art={<CrowdArt />} title={filter === 'mine' ? 'You haven’t joined any yet' : 'No communities found'} body={filter === 'mine' ? 'Join your club’s supporters to see their posts and battles in your feed.' : 'Be the founder — start one for your crew.'} action={<Button onClick={() => (filter === 'mine' ? setFilter('all') : setCreating(true))}>{filter === 'mine' ? 'Browse communities' : 'Start a community'}</Button>} />
+        <EmptyState art={<CrowdArt />} title={filter === 'mine' ? t.communities.noneJoined : t.communities.noneFound} body={filter === 'mine' ? t.communities.noneJoinedBody : t.communities.noneFoundBody} action={<Button onClick={() => (filter === 'mine' ? setFilter('all') : setCreating(true))}>{filter === 'mine' ? t.communities.browse : t.communities.startTitle}</Button>} />
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {list.data.map((c) => (

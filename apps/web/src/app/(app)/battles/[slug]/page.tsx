@@ -1,6 +1,6 @@
 'use client';
 
-import { CHALLENGE_TYPE_META, type ChallengeDto, type ChallengeEntryDto, type MeDto, type Paginated, type PostDto } from '@rivalry/shared';
+import { type ChallengeDto, type ChallengeEntryDto, type MeDto, type Paginated, type PostDto } from '@rivalry/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Clock, Crown, Minus, Plus, Trophy, Vote } from 'lucide-react';
 import Link from 'next/link';
@@ -21,17 +21,18 @@ import { cn } from '@/lib/cn';
 import { useMe } from '@/lib/hooks';
 
 function Stepper({ value, onChange, label }: { value: number; onChange: (v: number) => void; label: string }) {
+  const t = useT();
   return (
     <div className="flex flex-col items-center gap-2">
       <span className="text-[12px] font-bold uppercase tracking-wider text-ink-3">{label}</span>
       <div className="flex items-center gap-2">
-        <button type="button" className="grid size-10 place-items-center rounded-full bg-chalk ring-1 ring-line hover:ring-ink" aria-label={`Decrease ${label}`} onClick={() => onChange(Math.max(0, value - 1))}>
+        <button type="button" className="grid size-10 place-items-center rounded-full bg-chalk ring-1 ring-line hover:ring-ink" aria-label={t.battle.decrease(label)} onClick={() => onChange(Math.max(0, value - 1))}>
           <Minus className="size-4" />
         </button>
         <span className="display w-14 text-center text-[48px] tabular text-ink" aria-live="polite">
           {value}
         </span>
-        <button type="button" className="grid size-10 place-items-center rounded-full bg-chalk ring-1 ring-line hover:ring-ink" aria-label={`Increase ${label}`} onClick={() => onChange(Math.min(20, value + 1))}>
+        <button type="button" className="grid size-10 place-items-center rounded-full bg-chalk ring-1 ring-line hover:ring-ink" aria-label={t.battle.increase(label)} onClick={() => onChange(Math.min(20, value + 1))}>
           <Plus className="size-4" />
         </button>
       </div>
@@ -40,19 +41,20 @@ function Stepper({ value, onChange, label }: { value: number; onChange: (v: numb
 }
 
 function PickPost({ open, onOpenChange, c, me, onPicked }: { open: boolean; onOpenChange: (o: boolean) => void; c: ChallengeDto; me: MeDto; onPicked: (postId: string) => void }) {
+  const t = useT();
   const posts = useQuery({ queryKey: ['my-posts', me.username], queryFn: () => api<Paginated<PostDto>>(`/users/${me.username}/posts`), enabled: open });
   const eligible = (posts.data?.items ?? []).filter((p) => (c.type === 'funniest_video' ? p.project?.kind === 'VIDEO' : c.type === 'funniest_meme' ? p.project?.kind === 'MEME' || p.project?.kind === 'IMAGE' : true));
   return (
-    <Dialog open={open} onOpenChange={onOpenChange} title="Choose your entry" description="Pick one of your recent posts. One entry per fan." size="lg">
+    <Dialog open={open} onOpenChange={onOpenChange} title={t.battle.chooseEntry} description={t.battle.chooseEntryBody} size="lg">
       <div className="space-y-3 pb-4">
         {posts.isLoading && <Skeleton className="h-40" />}
         {!posts.isLoading && eligible.length === 0 && (
           <EmptyState
-            title="Nothing eligible yet"
-            body={c.type === 'funniest_video' ? 'Render and publish a video first.' : c.type === 'funniest_meme' ? 'Publish a meme first.' : 'Publish a post first.'}
+            title={t.battle.nothingEligible}
+            body={c.type === 'funniest_video' ? t.battle.needVideo : c.type === 'funniest_meme' ? t.battle.needMeme : t.battle.needPost}
             action={
               <ButtonLink href={c.type === 'funniest_video' ? '/studio/video/new' : '/studio'} variant="accent">
-                Create one now
+                {t.battle.createNow}
               </ButtonLink>
             }
           />
@@ -63,10 +65,10 @@ function PickPost({ open, onOpenChange, c, me, onPicked }: { open: boolean; onOp
               // eslint-disable-next-line @next/next/no-img-element
               <img src={(p.project.thumbnail ?? p.project.output)!.url} alt="" className="size-16 rounded-xl object-cover" />
             ) : (
-              <span className="grid size-16 place-items-center rounded-xl bg-ink text-[11px] font-bold text-lime">TEXT</span>
+              <span className="grid size-16 place-items-center rounded-xl bg-ink text-[11px] font-bold text-lime">{t.battle.text}</span>
             )}
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-[14px] font-bold text-ink">{p.project?.title ?? 'Post'}</span>
+              <span className="block truncate text-[14px] font-bold text-ink">{p.project?.title ?? t.battle.post}</span>
               <span className="line-clamp-2 text-[13px] text-ink-3">{p.body}</span>
             </span>
           </button>
@@ -96,9 +98,9 @@ export default function BattlePage() {
     onSuccess: () => {
       setPicking(false);
       refresh();
-      toast({ tone: 'success', title: 'You’re in! +15 points', description: 'Good luck. Bragging rights await.' });
+      toast({ tone: 'success', title: t.battle.youreIn, description: t.battle.youreInBody });
     },
-    onError: (e) => toast({ tone: 'error', title: 'Entry not accepted', description: errorMessage(e) }),
+    onError: (e) => toast({ tone: 'error', title: t.battle.entryRejected, description: errorMessage(e) }),
   });
   const t = useT();
   const fmt = useFormat();
@@ -106,9 +108,9 @@ export default function BattlePage() {
     mutationFn: (entryId: string) => api(`/challenges/${slug}/votes`, { method: 'POST', body: { entryId } }),
     onSuccess: () => {
       refresh();
-      toast({ tone: 'success', title: 'Vote counted', description: 'Results are revealed when voting closes.' });
+      toast({ tone: 'success', title: t.battle.voteCounted, description: t.battle.voteCountedBody });
     },
-    onError: (e) => toast({ tone: 'error', title: 'Vote not counted', description: errorMessage(e) }),
+    onError: (e) => toast({ tone: 'error', title: t.battle.voteRejected, description: errorMessage(e) }),
   });
 
   if (c.isLoading) return <Skeleton className="h-96 rounded-[28px]" />;
@@ -127,7 +129,7 @@ export default function BattlePage() {
         <div className="relative p-6 sm:p-8">
           <div className="flex flex-wrap gap-1.5">
             <Badge tone={PHASE_TONE[b.phase]}>{t.meta.challengePhase[b.phase]}</Badge>
-            <Badge tone="ink">{CHALLENGE_TYPE_META[b.type].label}</Badge>
+            <Badge tone="ink">{t.meta.challengeType[b.type]}</Badge>
             {b.community && (
               <Link href={`/c/${b.community.slug}`}>
                 <Badge tone="pitch">{b.community.name}</Badge>
@@ -147,12 +149,12 @@ export default function BattlePage() {
                 <Clock className="size-4 text-lime" />
                 {deadlineLabel(b, t, fmt.countdown)}
               </span>
-              <span>{b.entryCount} entries</span>
-              {!prediction && <span>{b.voteCount} votes</span>}
+              <span>{t.battle.entries(b.entryCount)}</span>
+              {!prediction && <span>{t.battle.votes(b.voteCount)}</span>}
               {b.prizePoints > 0 && (
                 <span className="flex items-center gap-1.5">
                   <Trophy className="size-4 text-gold" />
-                  {b.prizePoints} pts prize
+                  {t.battle.prize(b.prizePoints)}
                 </span>
               )}
             </div>
@@ -167,25 +169,25 @@ export default function BattlePage() {
             <Card className="p-6">
               {prediction ? (
                 <>
-                  <h2 className="text-[17px] font-bold text-ink">Call the score</h2>
-                  <p className="mt-1 text-[13.5px] text-ink-3">Locks at kick-off. Exact score +50 · right result +20.</p>
+                  <h2 className="text-[17px] font-bold text-ink">{t.battle.callScore}</h2>
+                  <p className="mt-1 text-[13.5px] text-ink-3">{t.battle.callScoreBody}</p>
                   <div className="mt-5 flex items-center justify-center gap-6 sm:gap-10">
-                    <Stepper label={homeClub?.shortName ?? b.fixture?.homeName ?? 'Home'} value={home} onChange={setHome} />
+                    <Stepper label={homeClub?.shortName ?? b.fixture?.homeName ?? t.battle.home} value={home} onChange={setHome} />
                     <span className="display mt-6 text-[32px] text-ink-4">–</span>
-                    <Stepper label={awayClub?.shortName ?? b.fixture?.awayName ?? 'Away'} value={away} onChange={setAway} />
+                    <Stepper label={awayClub?.shortName ?? b.fixture?.awayName ?? t.battle.away} value={away} onChange={setAway} />
                   </div>
                   <Button variant="accent" size="lg" className="mt-6 w-full" loading={submit.isPending} onClick={() => submit.mutate({ kind: 'prediction', homeScore: home, awayScore: away })}>
-                    Lock in {home}–{away}
+                    {t.battle.lockIn(`${home}–${away}`)}
                   </Button>
                 </>
               ) : (
                 <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-center">
                   <div className="flex-1">
-                    <h2 className="text-[17px] font-bold text-ink">Enter this battle</h2>
-                    <p className="mt-1 text-[13.5px] text-ink-3">Submit one of your posts. Fresh, original and funny wins.</p>
+                    <h2 className="text-[17px] font-bold text-ink">{t.battle.enter}</h2>
+                    <p className="mt-1 text-[13.5px] text-ink-3">{t.battle.enterBody}</p>
                   </div>
                   <Button variant="accent" icon={<Plus className="size-4" />} onClick={() => setPicking(true)}>
-                    Choose entry
+                    {t.battle.chooseEntryButton}
                   </Button>
                 </div>
               )}
@@ -194,23 +196,23 @@ export default function BattlePage() {
           {b.myEntryId && b.phase !== 'COMPLETED' && (
             <Card className="flex items-center gap-3 bg-lime-50 p-4 ring-lime/60">
               <Check className="size-5 text-pitch" strokeWidth={3} />
-              <p className="text-[14px] font-semibold text-ink">You’re entered. {b.phase === 'VOTING' ? 'Voting is live — results when it closes.' : 'Results after the deadline.'}</p>
+              <p className="text-[14px] font-semibold text-ink">{t.battle.entered} {b.phase === 'VOTING' ? t.battle.enteredVoting : t.battle.enteredWait}</p>
             </Card>
           )}
           {b.phase === 'VOTING' && (
             <p className="flex items-center gap-2 rounded-2xl bg-flare-50 px-4 py-3 text-[14px] font-semibold text-ink">
               <Vote className="size-4 text-flare" />
-              {b.myVoteEntryId ? 'Thanks for voting. One vote per fan keeps it fair.' : 'Vote for your favourite — one vote per fan, not your own entry.'}
+              {b.myVoteEntryId ? t.battle.thanksVote : t.battle.voteHint}
             </p>
           )}
 
           {/* Entries */}
           <section>
-            <h2 className="mb-3 text-[17px] font-bold text-ink">{b.phase === 'COMPLETED' ? 'Final standings' : 'Entries'}</h2>
+            <h2 className="mb-3 text-[17px] font-bold text-ink">{b.phase === 'COMPLETED' ? t.battle.finalStandings : t.battle.entriesTitle}</h2>
             {entries.isLoading ? (
               <Skeleton className="h-60" />
             ) : list.length === 0 ? (
-              <EmptyState title="No entries yet" body={b.phase === 'SUBMISSIONS' ? 'Be the first — early entries get seen the most.' : 'This battle had no entries.'} />
+              <EmptyState title={t.battle.noEntries} body={b.phase === 'SUBMISSIONS' ? t.battle.beFirst : t.battle.hadNoEntries} />
             ) : prediction ? (
               <Card className="divide-y divide-line">
                 {list.map((e) => (
@@ -220,11 +222,11 @@ export default function BattlePage() {
                     <Link href={`/u/${e.user.username}`} className="min-w-0 flex-1 truncate text-[14px] font-bold text-ink hover:underline">
                       {e.user.displayName}
                     </Link>
-                    <span className="display text-[22px] tabular text-ink">{e.prediction ? `${e.prediction.homeScore}–${e.prediction.awayScore}` : 'Hidden'}</span>
+                    <span className="display text-[22px] tabular text-ink">{e.prediction ? `${e.prediction.homeScore}–${e.prediction.awayScore}` : t.battle.hidden}</span>
                     {e.pointsAwarded != null && <Badge tone={e.pointsAwarded ? 'lime' : 'neutral'}>+{e.pointsAwarded}</Badge>}
                   </div>
                 ))}
-                {b.phase === 'SUBMISSIONS' && <p className="px-4 py-3 text-[12.5px] text-ink-4">Other fans’ predictions are revealed at kick-off.</p>}
+                {b.phase === 'SUBMISSIONS' && <p className="px-4 py-3 text-[12.5px] text-ink-4">{t.battle.revealedAtKickoff}</p>}
               </Card>
             ) : (
               <div className="space-y-5">
@@ -233,7 +235,7 @@ export default function BattlePage() {
                     {e.rank && b.phase === 'COMPLETED' && (
                       <div className={cn('mb-2 flex items-center gap-2 text-[14px] font-bold', e.rank === 1 ? 'text-gold' : 'text-ink-2')}>
                         {e.rank === 1 ? <Crown className="size-5" /> : <span className="display text-[20px]">#{e.rank}</span>}
-                        {e.rank === 1 ? 'Winner' : `Place ${e.rank}`} · {e.voteCount} votes{e.pointsAwarded ? ` · +${e.pointsAwarded} pts` : ''}
+                        {e.rank === 1 ? t.battle.winner : t.battle.place(e.rank!)} · {t.battle.votes(e.voteCount ?? 0)}{e.pointsAwarded ? ` · +${t.common.points(e.pointsAwarded)}` : ''}
                       </div>
                     )}
                     {e.post ? <PostCard post={e.post} /> : null}
@@ -246,7 +248,7 @@ export default function BattlePage() {
                         loading={vote.isPending && vote.variables === e.id}
                         onClick={() => vote.mutate(e.id)}
                       >
-                        {b.myVoteEntryId === e.id ? 'Your vote' : b.myVoteEntryId ? 'Voted' : `Vote for ${e.user.displayName}`}
+                        {b.myVoteEntryId === e.id ? t.battle.yourVote : b.myVoteEntryId ? t.battle.voted : t.battle.voteFor(e.user.displayName)}
                       </Button>
                     )}
                   </div>
@@ -259,25 +261,25 @@ export default function BattlePage() {
         <aside className="space-y-4">
           {b.fixture && <FixtureCard f={b.fixture} />}
           <Card className="p-5">
-            <h2 className="text-[15px] font-bold text-ink">Rules</h2>
-            <p className="mt-2 whitespace-pre-line text-[13.5px] leading-relaxed text-ink-2">{b.rules || 'Keep it about football. One entry per fan.'}</p>
+            <h2 className="text-[15px] font-bold text-ink">{t.battle.rules}</h2>
+            <p className="mt-2 whitespace-pre-line text-[13.5px] leading-relaxed text-ink-2">{b.rules || t.battle.defaultRules}</p>
             <dl className="mt-4 space-y-1.5 border-t border-line pt-4 text-[12.5px]">
               <div className="flex justify-between gap-2">
-                <dt className="text-ink-3">Opens</dt>
-                <dd className="font-semibold text-ink">{new Date(b.opensAt).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}</dd>
+                <dt className="text-ink-3">{t.battle.opens}</dt>
+                <dd className="font-semibold text-ink">{fmt.dateTime(b.opensAt)}</dd>
               </div>
               <div className="flex justify-between gap-2">
-                <dt className="text-ink-3">{prediction ? 'Locks' : 'Entries close'}</dt>
-                <dd className="font-semibold text-ink">{new Date(b.submissionClosesAt).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}</dd>
+                <dt className="text-ink-3">{prediction ? t.battle.locks : t.battle.entriesClose}</dt>
+                <dd className="font-semibold text-ink">{fmt.dateTime(b.submissionClosesAt)}</dd>
               </div>
               {b.votingClosesAt && (
                 <div className="flex justify-between gap-2">
-                  <dt className="text-ink-3">Voting closes</dt>
-                  <dd className="font-semibold text-ink">{new Date(b.votingClosesAt).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}</dd>
+                  <dt className="text-ink-3">{t.battle.votingCloses}</dt>
+                  <dd className="font-semibold text-ink">{fmt.dateTime(b.votingClosesAt)}</dd>
                 </div>
               )}
             </dl>
-            <p className="mt-4 text-[11.5px] text-ink-4">No betting. Points and badges only. Windows and voting are enforced by the server.</p>
+            <p className="mt-4 text-[11.5px] text-ink-4">{t.battle.noBetting}</p>
           </Card>
         </aside>
       </div>

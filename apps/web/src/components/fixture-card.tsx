@@ -1,3 +1,5 @@
+'use client';
+
 import type { FixtureDto } from '@rivalry/shared';
 import { Database } from 'lucide-react';
 import { cn } from '@/lib/cn';

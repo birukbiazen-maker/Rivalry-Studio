@@ -4,6 +4,8 @@ import { type ClubDto, crestSvg } from '@rivalry/shared';
 import { Check, Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { cn } from '@/lib/cn';
+import { useLocale, useT } from '@/i18n/provider';
+import { leagueName } from '@/i18n/data';
 
 type CrestClub = Pick<ClubDto, 'shortName' | 'primaryColor' | 'secondaryColor' | 'crestPattern'>;
 
@@ -28,7 +30,7 @@ export function ClubPicker({
   onToggle,
   exclude = [],
   max = 1,
-  language = 'en',
+  language: languageProp,
 }: {
   clubs: ClubDto[];
   selected: string[];
@@ -38,6 +40,9 @@ export function ClubPicker({
   language?: 'en' | 'am';
 }) {
   const [q, setQ] = useState('');
+  const t = useT();
+  const { locale } = useLocale();
+  const language = languageProp ?? locale;
   const leagues = useMemo(() => {
     const term = q.trim().toLowerCase();
     const filtered = clubs.filter((c) => !term || [c.name, c.nameAm, c.nickname, c.city, c.shortName].some((v) => v?.toLowerCase().includes(term)));
@@ -53,16 +58,16 @@ export function ClubPicker({
         <input
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder="Search clubs, cities or nicknames"
-          aria-label="Search clubs"
+          placeholder={t.clubs.search}
+          aria-label={t.clubs.searchLabel}
           className="h-12 w-full rounded-xl bg-white pl-10 pr-4 text-[15px] ring-1 ring-line-2 placeholder:text-ink-4 focus:outline-none focus:ring-2 focus:ring-ink"
         />
       </div>
-      {leagues.length === 0 && <p className="py-8 text-center text-[14px] text-ink-3">No clubs match “{q}”.</p>}
+      {leagues.length === 0 && <p className="py-8 text-center text-[14px] text-ink-3">{t.clubs.noMatch(q)}</p>}
       <div className="space-y-6">
         {leagues.map(([league, list]) => (
           <section key={league}>
-            <h3 className="eyebrow mb-2.5 text-ink-3">{league}</h3>
+            <h3 className="eyebrow mb-2.5 text-ink-3">{leagueName(league, language)}</h3>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
               {list.map((c) => {
                 const on = selected.includes(c.id);
@@ -85,7 +90,7 @@ export function ClubPicker({
                     <ClubCrest club={c} size={36} />
                     <span className="min-w-0">
                       <span className="block truncate text-[13.5px] font-bold text-ink">{language === 'am' && c.nameAm ? c.nameAm : c.name}</span>
-                      <span className="block truncate text-[11.5px] text-ink-3">{blocked ? 'Your club' : (language === 'am' ? c.nicknameAm : c.nickname) ?? c.city}</span>
+                      <span className="block truncate text-[11.5px] text-ink-3">{blocked ? t.clubs.yourClub : (language === 'am' ? c.nicknameAm : c.nickname) ?? c.city}</span>
                     </span>
                     {on && (
                       <span className="absolute right-2 top-2 grid size-5 place-items-center rounded-full bg-lime text-ink">

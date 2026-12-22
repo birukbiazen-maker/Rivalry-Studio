@@ -26,6 +26,10 @@ export function dateTime(iso: string | Date, locale: Locale) {
   return new Date(iso).toLocaleString(tag(locale), { timeZone: TZ, dateStyle: 'medium', timeStyle: 'short', hourCycle: 'h23' });
 }
 
+export function monthYear(iso: string | Date, locale: Locale) {
+  return new Date(iso).toLocaleDateString(tag(locale), { timeZone: TZ, month: 'short', year: 'numeric' });
+}
+
 export function shortDate(iso: string | Date, locale: Locale) {
   return new Date(iso).toLocaleDateString(tag(locale), { timeZone: TZ, day: 'numeric', month: 'short', year: 'numeric' });
 }

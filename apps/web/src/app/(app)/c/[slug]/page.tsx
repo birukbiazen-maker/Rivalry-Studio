@@ -19,10 +19,13 @@ import { EmptyState, ErrorState, ListSkeleton } from '@/components/ui/states';
 import { errorMessage, useToast } from '@/components/ui/toast';
 import { api } from '@/lib/api';
 import { useMe } from '@/lib/hooks';
+import { useFormat, useT } from '@/i18n/provider';
+import { clubName } from '@/i18n/data';
 
 function Composer({ c }: { c: CommunityDto }) {
   const [body, setBody] = useState('');
   const me = useMe();
+  const t = useT();
   const toast = useToast();
   const qc = useQueryClient();
   const m = useMutation({
@@ -30,22 +33,22 @@ function Composer({ c }: { c: CommunityDto }) {
     onSuccess: () => {
       setBody('');
       qc.invalidateQueries({ queryKey: ['community-posts', c.slug] });
-      toast({ tone: 'success', title: 'Posted to the community' });
+      toast({ tone: 'success', title: t.communities.postedTo });
     },
-    onError: (e) => toast({ tone: 'error', title: 'Not posted', description: errorMessage(e) }),
+    onError: (e) => toast({ tone: 'error', title: t.communities.notPosted, description: errorMessage(e) }),
   });
   return (
     <Card className="p-4">
       <div className="flex gap-3">
-        <Avatar src={me.data?.avatarUrl} name={me.data?.displayName ?? 'You'} size={40} />
+        <Avatar src={me.data?.avatarUrl} name={me.data?.displayName ?? t.communities.you} size={40} />
         <div className="flex-1">
-          <Textarea value={body} onChange={(e) => setBody(e.target.value)} maxLength={1000} placeholder={`Say something to ${c.name}…`} aria-label="Write a post" className="min-h-20" />
+          <Textarea value={body} onChange={(e) => setBody(e.target.value)} maxLength={1000} placeholder={t.communities.saySomething(c.name)} aria-label={t.communities.writePost} className="min-h-20" />
           <div className="mt-2 flex items-center justify-between gap-2">
             <ButtonLink href="/studio" variant="ghost" size="sm">
-              Make a meme instead
+              {t.communities.memeInstead}
             </ButtonLink>
             <Button size="sm" disabled={!body.trim()} loading={m.isPending} onClick={() => m.mutate()}>
-              Post
+              {t.communities.post}
             </Button>
           </div>
         </div>
@@ -55,6 +58,8 @@ function Composer({ c }: { c: CommunityDto }) {
 }
 
 export default function CommunityPage() {
+  const t = useT();
+  const fmt = useFormat();
   const { slug } = useParams<{ slug: string }>();
   const me = useMe();
   const [tab, setTab] = useState<'posts' | 'battles' | 'members'>('posts');
@@ -71,7 +76,7 @@ export default function CommunityPage() {
   const members = useQuery({ queryKey: ['members', slug], queryFn: () => api<(UserSummaryDto & { role: string })[]>(`/communities/${slug}/members`), enabled: tab === 'members' });
 
   if (c.isLoading) return <Skeleton className="h-64 rounded-[28px]" />;
-  if (c.error) return <ErrorState title="Community not found" error={c.error} />;
+  if (c.error) return <ErrorState title={t.communities.notFound} error={c.error} />;
   const com = c.data!;
   const isAdmin = com.myRole === 'OWNER' || com.myRole === 'ADMIN' || me.data?.role === 'ADMIN';
   const all = posts.data?.pages.flatMap((p) => p.items) ?? [];
@@ -90,29 +95,29 @@ export default function CommunityPage() {
           <h1 className="display mt-3 text-[36px] text-ink sm:text-[44px]">{com.name}</h1>
           <p className="mt-1 max-w-2xl text-[15px] text-ink-2">{com.description}</p>
           <div className="mt-3 flex flex-wrap gap-2 text-[13px] font-semibold text-ink-3">
-            <span>{com.memberCount.toLocaleString()} members</span>
+            <span>{t.community.members(com.memberCount)}</span>
             <span>·</span>
-            <span>{com.postCount} posts</span>
-            {com.club && <Badge tone="pitch">{com.club.name}</Badge>}
-            {com.visibility === 'private' && <Badge>Private</Badge>}
+            <span>{t.community.posts(com.postCount)}</span>
+            {com.club && <Badge tone="pitch">{clubName(com.club, com.club.name, fmt.locale)}</Badge>}
+            {com.visibility === 'private' && <Badge>{t.communities.visibilityPrivate}</Badge>}
           </div>
         </div>
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Segmented
-          ariaLabel="Community sections"
+          ariaLabel={t.communities.sections}
           value={tab}
           onChange={setTab}
           options={[
-            { value: 'posts', label: 'Posts' },
-            { value: 'battles', label: 'Battles' },
-            { value: 'members', label: 'Members' },
+            { value: 'posts', label: t.communities.posts },
+            { value: 'battles', label: t.communities.battles },
+            { value: 'members', label: t.communities.members },
           ]}
         />
         {tab === 'battles' && isAdmin && (
           <Button size="sm" icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>
-            New community battle
+            {t.communities.newBattle}
           </Button>
         )}
       </div>
@@ -125,13 +130,13 @@ export default function CommunityPage() {
             {posts.isLoading ? (
               <ListSkeleton rows={2} />
             ) : all.length === 0 ? (
-              <EmptyState art={<MegaphoneArt />} title="Quiet in here" body={com.isMember ? 'Kick things off with the first post.' : 'Join to post and see the banter in your feed.'} />
+              <EmptyState art={<MegaphoneArt />} title={t.communities.quiet} body={com.isMember ? t.communities.kickOff : t.communities.joinToPost} />
             ) : (
               all.map((p) => <PostCard key={p.id} post={p} />)
             )}
             {posts.hasNextPage && (
               <Button variant="secondary" className="w-full" loading={posts.isFetchingNextPage} onClick={() => posts.fetchNextPage()}>
-                Load more
+                {t.common.loadMore}
               </Button>
             )}
           </div>
@@ -140,7 +145,7 @@ export default function CommunityPage() {
           (battles.isLoading ? (
             <Skeleton className="h-52" />
           ) : !battles.data?.length ? (
-            <EmptyState title="No community battles yet" body={isAdmin ? 'Community admins on the Community plan can run their own battles.' : 'Admins can start battles just for this community.'} />
+            <EmptyState title={t.communities.noBattles} body={isAdmin ? t.communities.noBattlesAdmin : t.communities.noBattlesMember} />
           ) : (
             <div className="grid gap-4 sm:grid-cols-2">
               {battles.data.map((b) => (
@@ -152,7 +157,7 @@ export default function CommunityPage() {
           (members.isLoading ? (
             <Skeleton className="h-52" />
           ) : !members.data?.length ? (
-            <EmptyState art={<CrowdArt />} title="No members yet" body="Be the first to join." />
+            <EmptyState art={<CrowdArt />} title={t.communities.noMembers} body={t.communities.beFirst} />
           ) : (
             <Card className="divide-y divide-line">
               {members.data.map((m) => (
@@ -162,7 +167,7 @@ export default function CommunityPage() {
                     <span className="block truncate text-[14px] font-bold text-ink">{m.displayName}</span>
                     <span className="block text-[12px] text-ink-3">@{m.username}</span>
                   </span>
-                  {m.role !== 'MEMBER' && <Badge tone={m.role === 'OWNER' ? 'ink' : 'pitch'}>{m.role.toLowerCase()}</Badge>}
+                  {m.role !== 'MEMBER' && <Badge tone={m.role === 'OWNER' ? 'ink' : 'pitch'}>{(t.communities.role as Record<string, string>)[m.role.toLowerCase()] ?? m.role.toLowerCase()}</Badge>}
                 </Link>
               ))}
             </Card>
@@ -170,23 +175,23 @@ export default function CommunityPage() {
       </div>
       <aside className="hidden space-y-4 lg:block">
         <Card className="p-5">
-          <h2 className="text-[15px] font-bold text-ink">About</h2>
-          <p className="mt-2 text-[13.5px] leading-relaxed text-ink-2">{com.description || 'A Rivalry fan community.'}</p>
+          <h2 className="text-[15px] font-bold text-ink">{t.communities.about}</h2>
+          <p className="mt-2 text-[13.5px] leading-relaxed text-ink-2">{com.description || t.communities.defaultDescription}</p>
           <dl className="mt-4 space-y-1.5 border-t border-line pt-4 text-[13px]">
-            <div className="flex justify-between"><dt className="text-ink-3">Founded</dt><dd className="font-semibold text-ink">{new Date(com.createdAt).toLocaleDateString('en-GB', { month: 'short', year: 'numeric' })}</dd></div>
-            <div className="flex justify-between"><dt className="text-ink-3">Members</dt><dd className="font-semibold text-ink">{com.memberCount.toLocaleString()}</dd></div>
-            <div className="flex justify-between"><dt className="text-ink-3">Visibility</dt><dd className="font-semibold capitalize text-ink">{com.visibility}</dd></div>
+            <div className="flex justify-between"><dt className="text-ink-3">{t.communities.founded}</dt><dd className="font-semibold text-ink">{fmt.monthYear(com.createdAt)}</dd></div>
+            <div className="flex justify-between"><dt className="text-ink-3">{t.communities.members}</dt><dd className="font-semibold text-ink">{com.memberCount.toLocaleString()}</dd></div>
+            <div className="flex justify-between"><dt className="text-ink-3">{t.communities.visibility}</dt><dd className="font-semibold capitalize text-ink">{com.visibility === 'private' ? t.communities.visibilityPrivate : t.communities.visibilityPublic}</dd></div>
           </dl>
         </Card>
         <Card className="p-5">
-          <h2 className="text-[15px] font-bold text-ink">House rules</h2>
+          <h2 className="text-[15px] font-bold text-ink">{t.communities.houseRules}</h2>
           <ul className="mt-2 space-y-1.5 text-[13px] text-ink-2">
-            <li>Banter about football, never about people.</li>
-            <li>No threats, slurs or private info.</li>
-            <li>Report anything that crosses the line.</li>
+            <li>{t.communities.rule1}</li>
+            <li>{t.communities.rule2}</li>
+            <li>{t.communities.rule3}</li>
           </ul>
           <ButtonLink href="/community-rules" variant="ghost" size="sm" className="mt-2 px-0">
-            Full community rules
+            {t.communities.fullRules}
           </ButtonLink>
         </Card>
       </aside>

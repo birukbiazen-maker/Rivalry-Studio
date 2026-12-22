@@ -1,5 +1,8 @@
+'use client';
+
 import Link from 'next/link';
 import { cn } from '@/lib/cn';
+import { useT } from '@/i18n/provider';
 
 /** Brand mark: two halves of a match ball split by the rivalry slash. */
 export function LogoMark({ size = 32, className }: { size?: number; className?: string }) {
@@ -29,8 +32,9 @@ export function Wordmark({ className, inverse }: { className?: string; inverse?:
 }
 
 export function Logo({ href = '/', inverse, className }: { href?: string; inverse?: boolean; className?: string }) {
+  const t = useT();
   return (
-    <Link href={href} className={cn('inline-flex items-center gap-2', className)} aria-label="Rivalry home">
+    <Link href={href} className={cn('inline-flex items-center gap-2', className)} aria-label={t.brand.home}>
       <LogoMark />
       <Wordmark inverse={inverse} />
     </Link>
