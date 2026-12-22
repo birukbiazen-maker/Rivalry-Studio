@@ -44,7 +44,7 @@ The compiler refuses a missing pair, and `pnpm -F @rivalry/web test` (also in CI
 pnpm -F @rivalry/web i18n:export amharic-review.csv
 ```
 
-writes every string — 1,377 at the time of writing, including API errors, validation, job messages and badges — with columns `key, english, amharic, placeholders, reviewer_ok, suggested_amharic, notes`. Values shown as `{1}`, `{2}` are filled in at run time. Ask 2–3 reviewers to mark each row and suggest fixes; then edit the message files.
+writes every string — 1,383 at the time of writing, including API errors, validation, job messages and badges — with columns `key, english, amharic, placeholders, reviewer_ok, suggested_amharic, notes`. Values shown as `{1}`, `{2}` are filled in at run time. Ask 2–3 reviewers to mark each row and suggest fixes; then edit the message files.
 
 ## Tests
 

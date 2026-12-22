@@ -63,7 +63,7 @@ Built email verification, notification emails (outbox) and a draft terms page; a
 
 ## Amharic interface (2026-12-22)
 
-The whole fan-facing web app now runs in Amharic or English (docs/LOCALIZATION.md); 1,377 strings, exportable as a CSV for native-speaker review. Notifications, push and notification emails follow the recipient's language. Interface font is Abyssinica SIL; captions keep Noto so exports don't change. Found and fixed along the way: Zod's eval probe ran before its no-eval setting in the production bundle, a CSP violation on sign-in caught by CI (now set by an inline nonce'd script before any bundle); the Amharic font rule was forced on every descendant and overrode meme-preview fonts; a battle entry without a vote count showed "null votes"; the logo's accessible name lost its visible word in Amharic (axe).
+The whole fan-facing web app now runs in Amharic or English (docs/LOCALIZATION.md); 1,383 strings, exportable as a CSV for native-speaker review. Notifications, push and notification emails follow the recipient's language. Interface font is Abyssinica SIL; captions keep Noto so exports don't change. Found and fixed along the way: Zod's eval probe ran before its no-eval setting in the production bundle, a CSP violation on sign-in caught by CI (now set by an inline nonce'd script before any bundle); the Amharic font rule was forced on every descendant and overrode meme-preview fonts; a battle entry without a vote count showed "null votes"; the logo's accessible name lost its visible word in Amharic (axe).
 
 ## Push notifications (2026-12-22)
 
