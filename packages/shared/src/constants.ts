@@ -98,6 +98,10 @@ export const ASPECT_RATIOS = {
 export type AspectRatio = keyof typeof ASPECT_RATIOS;
 export const ASPECT_RATIO_KEYS = Object.keys(ASPECT_RATIOS) as AspectRatio[];
 
+/** Video looks: matchday (the default Chewie AI look) or classic (full-frame pictures, plain captions). */
+export const VIDEO_LOOKS = ['matchday', 'classic'] as const;
+export type VideoLook = (typeof VIDEO_LOOKS)[number];
+
 export const TRANSITIONS = ['cut', 'fade', 'slide', 'zoom', 'wipe'] as const;
 export type Transition = (typeof TRANSITIONS)[number];
 

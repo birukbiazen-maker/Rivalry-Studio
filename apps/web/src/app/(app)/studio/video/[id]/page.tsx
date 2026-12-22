@@ -9,6 +9,12 @@ import {
   containsEthiopic,
   formatDuration,
   type JobDto,
+  LOOK_COLOURS,
+  LOOK_WORDS,
+  lookBrand,
+  splitLine,
+  stickerBox,
+  stickerTilt,
   type MediaRef,
   MOTIONS,
   MUSIC_TRACK_KEYS,
@@ -19,6 +25,7 @@ import {
   type VideoProjectDto,
   type VideoSettings,
   VISUAL_STYLE_KEYS,
+  VIDEO_LOOKS,
   VISUAL_STYLES,
   VOICE_IDS,
   VOICES,
@@ -61,19 +68,19 @@ type SceneView = VideoProjectDto['scenes'][number];
 
 /* -------------------------------------------------------------- animatic */
 
-function Caption({ text, s, small }: { text: string; s: VideoSettings; small?: boolean }) {
+function Caption({ text, s, small, matchday }: { text: string; s: VideoSettings; small?: boolean; matchday?: boolean }) {
   if (!s.captionsEnabled || !text.trim()) return null;
   const am = containsEthiopic(text);
   const words = (am || s.captionFont !== 'anton' ? text : text.toUpperCase()).trim().split(/\s+/);
   const last = words.pop();
   return (
-    <div className={cn('pointer-events-none absolute inset-x-[6%] text-center', s.captionPosition === 'top' ? 'top-[10%]' : s.captionPosition === 'middle' ? 'top-1/2 -translate-y-1/2' : 'bottom-[14%]')}>
+    <div className={cn('pointer-events-none absolute inset-x-[6%] text-center', s.captionPosition === 'top' ? 'top-[10%]' : s.captionPosition === 'middle' ? 'top-1/2 -translate-y-1/2' : matchday ? 'bottom-[17%]' : 'bottom-[14%]')}>
       <span
         className={cn('leading-[1.05]', am && 'am')}
         style={{
           fontFamily: am ? "'Noto Sans Ethiopic'" : `'${CAPTION_FONTS[s.captionFont as keyof typeof CAPTION_FONTS].family}'`,
           fontWeight: am ? 700 : 400,
-          fontSize: `${(s.captionSize / 1080) * (small ? 100 : 100)}cqw`,
+          fontSize: `${(s.captionSize / 1080) * (matchday ? 120 : 100)}cqw`,
           color: s.captionColor,
           WebkitTextStroke: `${Math.max(1, s.captionSize / 30)}px #14161A`,
           paintOrder: 'stroke fill',
@@ -85,9 +92,68 @@ function Caption({ text, s, small }: { text: string; s: VideoSettings; small?: b
   );
 }
 
+/** Virtual frame size for an aspect ratio, so the preview can use the renderer's own geometry. */
+const FRAME_PX = { '9:16': [1080, 1920], '1:1': [1080, 1080], '16:9': [1920, 1080] } as const;
+
+/**
+ * The matchday look in the preview: the clubs' split along the slash, the scene as a
+ * tilted sticker, the live-banter label and the ticker, using the renderer's rules.
+ */
+function MatchdayStage({ project, scene, index, picture }: { project: VideoProjectDto; scene: SceneView | undefined; index: number; picture: React.ReactNode }) {
+  const s = project.settings;
+  const lang = project.language === 'am' ? 'am' : 'en';
+  const brand = lookBrand(project.club, project.rivalClub, lang);
+  const words = LOOK_WORDS[lang];
+  const [W, H] = FRAME_PX[s.aspectRatio as keyof typeof FRAME_PX] ?? FRAME_PX['9:16'];
+  const box = stickerBox(W, H);
+  const [top, bottom] = splitLine(W, H);
+  const pct = (v: number, of: number) => `${(v / of) * 100}%`;
+  const { ink, lime } = LOOK_COLOURS;
+  const slash = Math.min(W, H) * 0.043;
+  const clubs = [brand.homeLabel, brand.awayLabel].filter(Boolean).join(' / ');
+  return (
+    <div className="absolute inset-0" aria-hidden={false}>
+      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="absolute inset-0 size-full" aria-hidden="true">
+        <rect width={W} height={H} fill={brand.home} />
+        <polygon points={`${top},0 ${W},0 ${W},${H} ${bottom},${H}`} fill={brand.away} />
+        <polygon points={`${top - slash / 2},-10 ${top + slash / 2},-10 ${bottom + slash / 2},${H + 10} ${bottom - slash / 2},${H + 10}`} fill={lime} stroke={ink} strokeWidth={Math.min(W, H) * 0.008} />
+      </svg>
+      {scene && (
+        <div
+          className="absolute overflow-hidden rounded-[2.6cqw] border-[0.8cqw] border-[#14161A] bg-white p-[1.9cqw] shadow-[1.2cqw_1.6cqw_0_rgba(20,22,26,0.38)]"
+          style={{ left: pct(box.x, W), top: pct(box.y, H), width: pct(box.w, W), height: pct(box.h, H), transform: `rotate(${stickerTilt(index)}deg)` }}
+        >
+          <div className="relative size-full overflow-hidden rounded-[1.6cqw]">{picture}</div>
+        </div>
+      )}
+      <div className="absolute left-[4.4%] top-[3.2%] flex flex-col items-start gap-[0.8cqw] text-[2.6cqw] font-black tracking-wide">
+        <div className="flex gap-[1.2cqw]">
+          <span className="bg-lime px-[1cqw] py-[0.4cqw] text-ink">CHEWIE AI</span>
+          <span className={cn('flex items-center gap-[0.6cqw] bg-ink px-[1cqw] py-[0.4cqw] text-white', lang === 'am' && 'am')}>
+            <span className="inline-block size-[1.4cqw] rounded-full" style={{ background: LOOK_COLOURS.varOrange }} />
+            {words.live}
+          </span>
+        </div>
+        {clubs && <span className="bg-ink px-[1cqw] py-[0.4cqw] text-white">{clubs}</span>}
+      </div>
+      <div className={cn('absolute inset-x-0 bottom-0 flex h-[5.9cqw] items-center gap-[1.6cqw] overflow-hidden whitespace-nowrap bg-ink px-[3cqw] text-[2.6cqw] font-black text-white', lang === 'am' && 'am')}>
+        {[0, 1, 2].map((k) => (
+          <span key={k} className="flex gap-[1.6cqw]">
+            <span>{words.tag}</span>
+            <span className="text-lime">/</span>
+            <span>{brand.homeLabel && brand.awayLabel ? `${brand.homeLabel} ${words.vs} ${brand.awayLabel}` : words.brand}</span>
+            <span className="text-lime">/</span>
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function Animatic({ project, selected, onSelect }: { project: VideoProjectDto; selected: number; onSelect: (i: number) => void }) {
   const t = useT();
   const s = project.settings;
+  const matchday = s.look !== 'classic';
   const [playing, setPlaying] = useState(false);
   const [elapsed, setElapsed] = useState(0);
   const voice = useRef<HTMLAudioElement | null>(null);
@@ -153,26 +219,31 @@ function Animatic({ project, selected, onSelect }: { project: VideoProjectDto; s
     <div className="rounded-[28px] bg-ink p-3 sm:p-4">
       <div className="flex justify-center">
         <div className="relative overflow-hidden rounded-2xl bg-pitch-800 [container-type:inline-size]" style={frame}>
-          {scene?.image ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              key={`${scene.id}-${playing}`}
-              src={scene.image.url}
-              alt={scene.visualPrompt}
-              className="size-full object-cover"
-              style={{ transform: playing ? kbTo : kb, transition: playing ? `transform ${scene.durationMs}ms linear` : 'none' }}
-            />
-          ) : (
-            <div className="pitch-lines grid size-full place-items-center bg-pitch p-6 text-center">
-              <div>
-                <Clapperboard className="mx-auto size-8 text-lime" />
-                <p className="mt-3 text-[13px] font-semibold text-chalk/80">{scene?.visualPrompt ?? t.videoEditor.noScenes}</p>
-                <p className="mt-1 text-[11px] text-chalk/50">{t.videoEditor.visualPending}</p>
+          {(() => {
+            const picture = scene?.image ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                key={`${scene.id}-${playing}`}
+                src={scene.image.url}
+                alt={scene.visualPrompt}
+                className="size-full object-cover"
+                style={{ transform: playing ? kbTo : kb, transition: playing ? `transform ${scene.durationMs}ms linear` : 'none' }}
+              />
+            ) : (
+              <div className="pitch-lines grid size-full place-items-center bg-pitch p-6 text-center">
+                <div>
+                  <Clapperboard className="mx-auto size-8 text-lime" />
+                  <p className="mt-3 text-[13px] font-semibold text-chalk/80">{scene?.visualPrompt ?? t.videoEditor.noScenes}</p>
+                  <p className="mt-1 text-[11px] text-chalk/50">{t.videoEditor.visualPending}</p>
+                </div>
               </div>
-            </div>
+            );
+            return matchday ? <MatchdayStage project={project} scene={scene} index={selected} picture={picture} /> : picture;
+          })()}
+          {scene && <Caption text={scene.caption} s={s} matchday={matchday} />}
+          {s.watermark && (
+            <span className={cn('absolute right-[3%] text-[2.4cqw] font-black tracking-widest', matchday ? 'top-[3.4%] bg-ink px-[1cqw] py-[0.4cqw] text-white' : 'top-[3%] text-white/70')}>MADE WITH CHEWIE AI</span>
           )}
-          {scene && <Caption text={scene.caption} s={s} />}
-          {s.watermark && <span className="absolute right-[3%] top-[3%] text-[2.4cqw] font-black tracking-widest text-white/70">MADE WITH CHEWIE AI</span>}
         </div>
       </div>
       <div className="mt-3 flex items-center gap-3 px-1 text-chalk">
@@ -471,6 +542,17 @@ function ProjectSettings({ project, onChange, premiumVoices, canRemoveWatermark 
               ))}
             </Select>
           </Field>
+          <div className="col-span-2">
+            <Field label={t.videoEditor.videoLook} htmlFor="vlook">
+              <Select id="vlook" value={s.look} onChange={(e) => onChange({ look: e.target.value as VideoSettings['look'] })}>
+                {VIDEO_LOOKS.map((l) => (
+                  <option key={l} value={l}>
+                    {l === 'matchday' ? t.videoEditor.lookMatchday : t.videoEditor.lookClassic}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          </div>
           <Field label={t.videoEditor.illustrationStyle} htmlFor="style">
             <Select id="style" value={s.visualStyle} onChange={(e) => onChange({ visualStyle: e.target.value })}>
               {VISUAL_STYLE_KEYS.map((v) => (

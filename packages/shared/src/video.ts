@@ -22,6 +22,7 @@ export function defaultVideoSettings(language: Language, aspectRatio: AspectRati
     backgroundColor: '#0E5C3A',
     visualStyle: 'poster',
     watermark: true,
+    look: 'matchday',
   };
 }
 

@@ -48,3 +48,14 @@ Every list has a skeleton, an illustrated empty state with a next action, and an
 Visible lime focus ring with ink halo on every interactive element; labelled icon buttons; `aria-pressed`/`aria-checked`/`aria-current` on toggles, radios and nav; `aria-live` on generation progress and results; dialogs trap focus (Radix); contrast ≥4.5:1 for all text; `lang="am"` on Amharic text for correct screen-reader voices; sliders and progress bars carry their own labels; link names include their visible text.
 
 **Audited 2026-12-22** with axe-core (WCAG 2.1 A/AA) on 26 screens plus dialogs, on desktop and a Pixel 7 — `apps/web/e2e/a11y.spec.ts`, run in CI. The first pass found low-contrast greys (`ink-3` 4.49:1, `ink-4` 2.4:1) and error red on most screens, unlabelled sliders and progress bars, and link names that hid their visible text; all fixed. Not yet done: a manual pass with a screen reader (NVDA/VoiceOver/TalkBack), which automated checks cannot replace.
+
+## Video look: Matchday Slam
+
+The default look for rendered videos (`settings.look = 'matchday'`; `classic` is the alternative). Rules shared by renderer and editor live in `packages/shared/src/look.ts`:
+
+- **Split:** club primary on the left, rival on the right, along the slash (top edge at 62% of the width, bottom at 30% in portrait). The rival side falls back to its second colour, then the club's second colour, ink or chalk when it is within 90 (RGB distance) of the club's colour or of lime. No club: pitch green and ink.
+- **Slash:** lime `#C6F432` with an ink edge, 4.3% of the short side wide.
+- **Sticker:** white card, ink edge, 38% ink shadow, tilted −3.5° / +3° alternately; 80% of the width in portrait.
+- **Captions:** the caption font at 120% of the set size, ink outline and shadow; words appear 140 ms apart; the last word in the highlight colour.
+- **Overlays:** "CHEWIE AI" + "● LIVE BANTER" label and the clubs' short names (top left), watermark (top right), progress bars (top), ticker (bottom), "VAR CHECK" card (orange `#FF5A36`) before the last scene's caption when there are three scenes or more, "TAG A RIVAL" on the sticker's top edge for the last 1.7 s.
+

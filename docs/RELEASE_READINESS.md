@@ -58,4 +58,4 @@ _Assessment date: 2026-12-21 · Scope: full platform (API, worker, web, data, in
 
 ## Test evidence
 
-Automated: 120 API tests (real Postgres/Redis/FFmpeg), 16 web unit tests, 7 shared unit tests, 32 Playwright journeys on dev and production builds, 13 alert-rule unit tests, the backup restore drill — all passing; details in TESTING.md. Production web build succeeds.
+Automated: 129 API tests (real Postgres/Redis/FFmpeg), 16 web unit tests, 7 shared unit tests, 32 Playwright journeys on dev and production builds, 13 alert-rule unit tests, the backup restore drill — all passing; details in TESTING.md. Production web build succeeds.

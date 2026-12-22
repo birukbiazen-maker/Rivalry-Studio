@@ -13,6 +13,7 @@ import {
   TRANSITIONS,
   VIDEO_DURATIONS,
   VIDEO_FORMATS,
+  VIDEO_LOOKS,
   VISUAL_STYLE_KEYS,
   VOICE_IDS,
 } from './constants';
@@ -235,6 +236,8 @@ export const videoSettingsSchema = z.object({
   backgroundColor: hex,
   visualStyle: z.enum(VISUAL_STYLE_KEYS as [string, ...string[]]),
   watermark: z.boolean(),
+  /** Videos saved before looks existed get the default look. */
+  look: z.enum(VIDEO_LOOKS).default('matchday'),
 });
 export type VideoSettings = z.infer<typeof videoSettingsSchema>;
 
