@@ -43,6 +43,26 @@ insert into follows ("followerId", "followingId", "createdAt")
 select d.id, 'load_u_' || g, now() from users d cross join generate_series(1, 40) g
 where d.email like '%@rivalry.local' on conflict do nothing;
 
+-- Load fans have their own social graph too, so each one's feed sources do real work:
+-- 30 follows each, one or two communities, and a rival club.
+insert into follows ("followerId", "followingId", "createdAt")
+select 'load_u_' || u, 'load_u_' || (1 + (u * 31 + k * 97) % :users), now()
+from generate_series(1, :users) u cross join generate_series(1, 30) k
+where (1 + (u * 31 + k * 97) % :users) <> u
+on conflict do nothing;
+
+insert into community_members ("communityId", "userId")
+select c.id, u.id from users u
+join lateral (select id from communities order by md5(u.id || 'm') limit (1 + abs(hashtext(u.id)) % 2)) c on true
+where u.id like 'load_u_%'
+on conflict do nothing;
+
+insert into user_rival_clubs ("userId", "clubId")
+select u.id, (select id from clubs where id <> up."favoriteClubId" order by md5(u.id || 'r') limit 1)
+from users u join user_preferences up on up."userId" = u.id
+where u.id like 'load_u_%'
+on conflict do nothing;
+
 commit;
 analyze;
 select (select count(*) from users) users, (select count(*) from posts) posts, (select count(*) from reactions) reactions, (select count(*) from comments) comments;

@@ -62,6 +62,10 @@ Landing · Sign-up/Login (+ forgot/reset) · Onboarding · Home feed · Explore 
 
 Built email verification, notification emails (outbox) and a draft terms page; added Playwright and Docker jobs to CI. Fixed while doing so: the API image could not write its storage/music cache as the `node` user; the web image ran pnpm through corepack at container start (network download); the Prisma CLI was a dev dependency, so `migrate deploy` in the image would have fetched an unpinned version; development logs were pretty-printed even into files (now JSON when not a terminal); Docker Compose ignored most provider settings. The first CI runs then caught three more, all fixed: `next build` refused the job-level `NODE_ENV=development`; `minio/minio` is no longer on Docker Hub (replaced by moto plus an `ensure-bucket` script); and the API image's build and runtime stages detected different OpenSSL versions, so `prisma migrate deploy` tried to download an engine at runtime.
 
+## Soak test (2026-12-22)
+
+300 different fans used the app for 30 minutes across three API processes (≈150 requests/s, 269,160 requests): no errors, no memory or Redis growth, steady response times (feed p95 31 ms). It found one real bug, now fixed: when a fan's 15-minute access token expired, public pages answered as if they were signed out until the next request, which made scrolling repeat posts; the API now asks the app to refresh first (`session_expired`). Details in docs/API_CAPACITY.md.
+
 ## Feed ranking (2026-12-22)
 
 The feed no longer ranks only the 400 newest posts: a database-maintained, indexed hot score finds the best posts site-wide, each fan also gets the latest from people they follow, their communities, their club and rivals, and opening the feed saves the order so scrolling never repeats or skips (docs/API_CAPACITY.md has before/after figures). Found while load-testing it: the first version saved a new copy of the ranking on every open (≈1.5 GB in Redis per 10 minutes at full load) — now one copy per fan; and the "Latest" tab loaded each fan's follows and clubs without using them.
@@ -117,4 +121,4 @@ H4, H6 and H7 from RELEASE_READINESS.md. Found and fixed on the way: job, render
 1. Owner: provision credentials and run live checks for an AI text provider, API-Football, Chapa, Resend and S3/R2 (then Azure Speech and OpenAI Images).
 2. Owner: native-speaker review of the Amharic comedy (evaluation kit) and the Amharic interface (`pnpm -F @rivalry/web i18n:export`); legal review.
 3. Owner: add an alert receiver in `infra/monitoring/alertmanager.yml`.
-4. Engineering: a soak and multi-process load test (many distinct fans); render-worker autoscaling once hosting is chosen; OTel/Sentry backends.
+4. Engineering: render-worker autoscaling once hosting is chosen; OTel/Sentry backends; a load test against the production hosting once chosen.

@@ -43,6 +43,7 @@ export const ERRORS_AM: Record<string, string> = {
   in_progress: 'ይህ ፈጠራ አስቀድሞ እየሄደ ነው።',
   generation_failed: 'AI ሃሳቦችን መፍጠር አልቻለም። ይህ ሙከራ አልተቆጠረም — እባክዎ እንደገና ይሞክሩ።',
   service_unavailable: 'ይህ አገልግሎት ለጊዜው አይገኝም። እባክዎ ትንሽ ቆይተው ይሞክሩ።',
+  session_expired: 'ክፍለ ጊዜዎ መታደስ አለበት። እባክዎ እንደገና ይሞክሩ።',
 };
 
 export const AMHARIC_ERROR_CODES = () => Object.keys(ERRORS_AM);

@@ -18,7 +18,8 @@
     "test:watch": "vitest",
     "load:test": "node load/api-load.mjs",
     "eval:amharic": "node dist/scripts/amharic-eval.js",
-    "push:keys": "web-push generate-vapid-keys"
+    "push:keys": "web-push generate-vapid-keys",
+    "load:soak": "node load/soak.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.23.0",

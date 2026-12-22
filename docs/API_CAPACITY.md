@@ -39,6 +39,31 @@ Never point it at production: it writes reactions and signs in repeatedly.
 
 No errors in the final run. The "after" figures for unchanged endpoints are within run-to-run noise.
 
+## Soak test: 300 fans, 3 API processes, 30 minutes (2026-12-22)
+
+`apps/api/load/soak.mjs` signs in 300 different fans (each with their own follows, communities, club and rival) and has them use the app like people do: open the feed, scroll 0–3 pages, then react, comment, post, follow, open posts and profiles, check fixtures, with random pauses averaging 2 s. Every request goes to a random one of three API processes, as behind a load balancer; one worker runs alongside. It samples memory, event-loop lag, Redis and the database every minute.
+
+```bash
+BASES=http://localhost:4101,http://localhost:4102,http://localhost:4103 DATABASE_URL=… pnpm -F @rivalry/api load:soak --fans 300 --minutes 30
+```
+
+| | First run | **After the fix below** |
+|---|---|---|
+| Requests (≈150 per second) | 269,563 | **269,160** |
+| Errors | 0 | **0** |
+| Scroll sessions with a repeated post | 128 of 49,014 | **0 of 48,871** |
+| Opening the feed, p50 / p95 / p99 | 15 / 29 / 47 ms | **16 / 31 / 48 ms** |
+| Scrolling, p50 / p95 / p99 | 8 / 16 / 29 ms | **8 / 17 / 29 ms** |
+| Writes (react, comment, post), p95 | 20–28 ms | **21–28 ms** |
+| Memory per process (resident) | rose to 500–570 MB in the first minutes, then flat | **same: flat at 420–510 MB** |
+| Heap per process | 75–210 MB, no upward trend | **same** |
+| Event-loop lag, p99 | 2 ms | **2 ms** |
+| Redis | 8 MB, 300 saved rankings (one per fan) throughout | **same** |
+
+No growth in memory, Redis or response times over the 30 minutes; the database grew ~10 MB from the fans' own posts, comments and reactions. The three API processes together used about **0.7 CPU core** for these 300 active fans, so one core serves roughly 400 fans actively using the app at this pace (many more signed-up fans, since most aren't active at once).
+
+**Found and fixed:** access tokens last 15 minutes. When one expired between opening the feed and scrolling, the public feed answered the next page as if the fan were signed out — a different order, so some posts repeated (the 128 above); in the app, a fan could also briefly see the signed-out version of a public page. Signing in now also sets an `rv_sess` marker ("signed in on this browser", no secret); with it present and the token expired, public routes answer `401 session_expired`, the app refreshes and retries. A failed refresh (signed out on every device) clears the marker, so the page then shows as signed out rather than an error. Covered by 4 API and 2 browser tests.
+
 ## Feed ranking rebuilt (2026-12-22, second run)
 
 Same method, database recreated with the same seed, one API process.
@@ -77,5 +102,5 @@ One API process is **CPU-bound on a single core** (≈100% of one core under loa
 
 - Real AI providers (Studio requests are dominated by provider latency, not this API).
 - Multiple API processes and a separate database host.
-- Many distinct fans: the load test signs in one fan, so per-club sharing and score-row reuse are at their most effective; with thousands of different fans, opening the feed does more of its own queries (each a capped index scan).
+- Thousands of active fans at once and a separate database host: the soak ran 300 fans with the database, Redis and the load generator on the same 4-core machine.
 - Sustained soak tests (memory over hours) and mixed realistic traffic.

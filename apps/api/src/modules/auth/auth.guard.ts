@@ -1,10 +1,10 @@
 import { CanActivate, ExecutionContext, Injectable } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { forbidden, unauthorized } from '../../common/errors';
+import { AppError, forbidden, unauthorized } from '../../common/errors';
 import { PrismaService } from '../../common/prisma.service';
 import type { Role } from '../../generated/prisma/client';
 import { type AuthedRequest, IS_PUBLIC, ROLES, SKIP_CSRF } from './auth.decorators';
-import { ACCESS_COOKIE, verifyAccessToken } from './tokens';
+import { ACCESS_COOKIE, SESSION_HINT_COOKIE, verifyAccessToken } from './tokens';
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
@@ -32,6 +32,7 @@ export class AuthGuard implements CanActivate {
 
     const header = req.headers.authorization;
     const token = (req.cookies?.[ACCESS_COOKIE] as string | undefined) ?? (header?.startsWith('Bearer ') ? header.slice(7) : undefined);
+    let tokenAccepted = false;
     if (token) {
       try {
         const claims = await verifyAccessToken(token);
@@ -43,6 +44,7 @@ export class AuthGuard implements CanActivate {
         // Sessions retired by normal refresh rotation (replacedById set) keep their short-lived tokens valid.
         const sessionLive = !!session && session.userId === claims.sub && (!session.revokedAt || !!session.replacedById);
         if (user && !user.deletedAt && sessionLive) {
+          tokenAccepted = true;
           if (user.suspendedAt && !isPublic) throw forbidden('This account is suspended. Contact support if you think this is a mistake.');
           if (!user.suspendedAt) req.user = { id: user.id, role: user.role, sessionId: claims.sid };
         }
@@ -50,6 +52,20 @@ export class AuthGuard implements CanActivate {
         if (err instanceof Error && 'status' in err) throw err;
         // Expired/invalid token: treat as anonymous; client will refresh.
       }
+    }
+
+    // A fan signed in on this browser whose access token has expired (the browser drops the
+    // cookie after 15 minutes): on public routes, ask the app to refresh rather than answer
+    // as if they were signed out. Only the app's own requests (they carry the CSRF header) —
+    // not images, audio or server-side fetches — and never the auth routes themselves.
+    if (
+      isPublic &&
+      !tokenAccepted &&
+      req.cookies?.[SESSION_HINT_COOKIE] &&
+      req.headers['x-requested-with'] === 'rivalry' &&
+      !(req.originalUrl ?? req.url).startsWith('/api/auth/')
+    ) {
+      throw new AppError(401, 'session_expired', 'Your session needs refreshing.');
     }
 
     if (isPublic) return true;

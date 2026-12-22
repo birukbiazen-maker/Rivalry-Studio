@@ -73,7 +73,13 @@ export async function api<T>(path: string, opts: Options = {}): Promise<T> {
     if ((err as Error).name === 'AbortError') throw err;
     throw new ApiError(0, 'network_error', localizeError('network_error', "You're offline or our servers can't be reached. Check your connection and try again.", clientLocale()));
   }
-  if (res.status === 401 && !opts.noRefresh && (await refreshSession())) res = await doFetch();
+  if (res.status === 401 && !opts.noRefresh) {
+    // An expired session on a public route answers 401 session_expired: refresh and retry.
+    // If refreshing fails (signed out elsewhere), retry anyway — the failed refresh cleared
+    // the session marker, so the retry is answered as a signed-out visitor, not an error.
+    const expired = (await res.clone().json().catch(() => ({}))) as { code?: string };
+    if ((await refreshSession()) || expired.code === 'session_expired') res = await doFetch();
+  }
   if (!res.ok) throw await toError(res);
   if (res.status === 204) return undefined as T;
   const type = res.headers.get('content-type') ?? '';

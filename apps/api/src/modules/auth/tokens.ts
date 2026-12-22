@@ -8,6 +8,13 @@ export const ACCESS_TTL_SEC = 15 * 60;
 export const REFRESH_TTL_SEC = 30 * 24 * 60 * 60;
 export const ACCESS_COOKIE = 'rv_at';
 export const REFRESH_COOKIE = 'rv_rt';
+/**
+ * "Signed in on this browser" marker, sent with every request (unlike the refresh
+ * cookie, which only goes to /api/auth). It lets a public route tell a signed-out
+ * visitor from a fan whose 15-minute access token has expired, and ask the app
+ * to refresh instead of quietly answering as if the fan were signed out.
+ */
+export const SESSION_HINT_COOKIE = 'rv_sess';
 
 export async function signAccessToken(payload: { sub: string; role: Role; sid: string }) {
   return new SignJWT({ role: payload.role, sid: payload.sid })

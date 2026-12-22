@@ -7,7 +7,7 @@ import { RateLimit } from '../../common/rate-limit';
 import { zod } from '../../common/zod.pipe';
 import { type AuthUser, CurrentUser, Public } from './auth.decorators';
 import { AuthService, type IssuedTokens, type SessionMeta } from './auth.service';
-import { ACCESS_COOKIE, ACCESS_TTL_SEC, REFRESH_COOKIE, REFRESH_TTL_SEC } from './tokens';
+import { ACCESS_COOKIE, ACCESS_TTL_SEC, REFRESH_COOKIE, REFRESH_TTL_SEC, SESSION_HINT_COOKIE } from './tokens';
 import { requestLanguage } from '../mail/auth-emails';
 
 const base: CookieOptions = { httpOnly: true, sameSite: 'lax', secure: env.COOKIE_SECURE };
@@ -15,11 +15,13 @@ const base: CookieOptions = { httpOnly: true, sameSite: 'lax', secure: env.COOKI
 export function setAuthCookies(res: Response, tokens: IssuedTokens) {
   res.cookie(ACCESS_COOKIE, tokens.accessToken, { ...base, path: '/', maxAge: ACCESS_TTL_SEC * 1000 });
   res.cookie(REFRESH_COOKIE, tokens.refreshToken, { ...base, path: '/api/auth', maxAge: REFRESH_TTL_SEC * 1000 });
+  res.cookie(SESSION_HINT_COOKIE, '1', { ...base, path: '/', maxAge: REFRESH_TTL_SEC * 1000 });
 }
 
 export function clearAuthCookies(res: Response) {
   res.clearCookie(ACCESS_COOKIE, { ...base, path: '/' });
   res.clearCookie(REFRESH_COOKIE, { ...base, path: '/api/auth' });
+  res.clearCookie(SESSION_HINT_COOKIE, { ...base, path: '/' });
 }
 
 const meta = (req: Request): SessionMeta => ({
