@@ -1,11 +1,17 @@
-# Local full stack. `docker compose up --build`, then seed:
-#   docker compose run --rm api npx prisma migrate deploy
-#   docker compose run --rm api node dist/seed/seed.js --demo
+# Local full stack in one command:
+#   docker compose up -d --build
+# The `setup` step migrates the database and adds the demo content (skipped when
+# already there) before the API and worker start. Open http://localhost:3000.
+#
+# Ports already taken by another project? Set any of these in .env (defaults shown):
+#   RIVALRY_WEB_PORT=3000  RIVALRY_API_PORT=4000  RIVALRY_DB_PORT=5432
+#   RIVALRY_REDIS_PORT=6379  RIVALRY_S3_PORT=9000  RIVALRY_WORKER_METRICS_PORT=9464
+# Only the ports on your computer change; inside Docker the services keep theirs.
 name: rivalry
 
 x-api-env: &api-env
   NODE_ENV: development
-  APP_URL: http://localhost:3000
+  APP_URL: http://localhost:${RIVALRY_WEB_PORT:-3000}
   DATABASE_URL: postgresql://rivalry:rivalry@postgres:5432/rivalry
   REDIS_URL: redis://redis:6379
   JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-dev-only-access-secret-change-me-0123456789}
@@ -14,7 +20,7 @@ x-api-env: &api-env
   STORAGE_DRIVER: s3
   S3_BUCKET: rivalry-media
   S3_ENDPOINT: http://s3:5000
-  S3_PUBLIC_ENDPOINT: http://localhost:9000
+  S3_PUBLIC_ENDPOINT: http://localhost:${RIVALRY_S3_PORT:-9000}
   S3_REGION: us-east-1
   S3_ACCESS_KEY_ID: rivalry
   S3_SECRET_ACCESS_KEY: rivalry-local-s3-secret
@@ -54,20 +60,20 @@ services:
   postgres:
     image: postgres:16-alpine
     environment: { POSTGRES_USER: rivalry, POSTGRES_PASSWORD: rivalry, POSTGRES_DB: rivalry }
-    ports: ["5432:5432"]
+    ports: ["${RIVALRY_DB_PORT:-5432}:5432"]
     volumes: [pgdata:/var/lib/postgresql/data]
     healthcheck: { test: ["CMD-SHELL", "pg_isready -U rivalry"], interval: 5s, retries: 10 }
 
   redis:
     image: redis:7-alpine
-    ports: ["6379:6379"]
+    ports: ["${RIVALRY_REDIS_PORT:-6379}:6379"]
     healthcheck: { test: ["CMD", "redis-cli", "ping"], interval: 5s, retries: 10 }
 
   # Local S3-compatible storage (moto). In-memory: media is lost when this
   # container is recreated. Point S3_* at a real bucket (AWS S3, R2) to keep it.
   s3:
     image: motoserver/moto:5.2.7
-    ports: ["9000:5000"]
+    ports: ["${RIVALRY_S3_PORT:-9000}:5000"]
 
   storage-setup:
     build: { context: ., dockerfile: infra/docker/api.Dockerfile }
@@ -75,30 +81,44 @@ services:
     environment: *api-env
     depends_on: [s3]
 
-  api:
+  # One-off: apply database migrations, then the reference data and (unless
+  # SEED_DEMO=false) the development demo content. Safe to run on every start.
+  setup:
     build: { context: ., dockerfile: infra/docker/api.Dockerfile }
-    environment: *api-env
-    ports: ["4000:4000"]
+    command:
+      - sh
+      - -c
+      - node_modules/.bin/prisma migrate deploy && if [ "$$SEED_DEMO" = false ]; then node dist/seed/seed.js; else node dist/seed/seed.js --demo; fi
+    environment:
+      <<: *api-env
+      SEED_DEMO: ${SEED_DEMO:-true}
     depends_on:
       postgres: { condition: service_healthy }
       redis: { condition: service_healthy }
       storage-setup: { condition: service_completed_successfully }
+
+  api:
+    build: { context: ., dockerfile: infra/docker/api.Dockerfile }
+    environment: *api-env
+    ports: ["${RIVALRY_API_PORT:-4000}:4000"]
+    depends_on:
+      redis: { condition: service_healthy }
+      setup: { condition: service_completed_successfully }
 
   worker:
     build: { context: ., dockerfile: infra/docker/api.Dockerfile }
     command: ["node", "--enable-source-maps", "dist/worker.js"]
     environment: *api-env
     # Worker metrics for infra/monitoring (this computer only).
-    ports: ["127.0.0.1:9464:9464"]
+    ports: ["127.0.0.1:${RIVALRY_WORKER_METRICS_PORT:-9464}:9464"]
     depends_on:
-      postgres: { condition: service_healthy }
       redis: { condition: service_healthy }
-      storage-setup: { condition: service_completed_successfully }
+      setup: { condition: service_completed_successfully }
 
   web:
     build: { context: ., dockerfile: infra/docker/web.Dockerfile, args: { API_URL: "http://api:4000" } }
     environment: { API_URL: "http://api:4000" }
-    ports: ["3000:3000"]
+    ports: ["${RIVALRY_WEB_PORT:-3000}:3000"]
     depends_on: [api]
 
 volumes:

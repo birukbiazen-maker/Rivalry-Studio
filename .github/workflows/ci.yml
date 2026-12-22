@@ -160,27 +160,34 @@ jobs:
     name: docker (build images, boot the compose stack)
     runs-on: ubuntu-24.04   # pinned: the media toolchain and fonts are version-sensitive
     timeout-minutes: 30
+    # Moved ports, as on a computer where the defaults are taken by other projects.
+    env:
+      RIVALRY_API_PORT: 4100
+      RIVALRY_WEB_PORT: 3100
+      RIVALRY_DB_PORT: 5440
+      RIVALRY_S3_PORT: 9010
     steps:
       - uses: actions/checkout@v4
-      - name: Build images
-        run: docker compose build
-      - name: Start data services
-        run: docker compose up -d --wait postgres redis s3
-      - name: Migrate and seed inside the API image
-        run: |
-          docker compose run --rm api node_modules/.bin/prisma migrate deploy
-          docker compose run --rm api node dist/seed/seed.js --demo
-      - name: Start API, worker and web
-        run: docker compose up -d api worker web
+      - name: Build and start everything with one command
+        # The setup step migrates and seeds before the API and worker start.
+        run: docker compose up -d --build
       - name: Smoke test
         run: |
           for i in $(seq 1 60); do
-            curl -sf http://localhost:4000/api/health/ready && curl -sf -o /dev/null http://localhost:3000/ && break
+            curl -sf http://localhost:4100/api/health/ready && curl -sf -o /dev/null http://localhost:3100/ && break
             sleep 2
           done
-          curl -sf http://localhost:4000/api/health/ready
-          curl -sf -o /dev/null -w "web %{http_code}\n" http://localhost:3000/
-          curl -sf -w "\n" http://localhost:3000/api/health
+          curl -sf http://localhost:4100/api/health/ready
+          curl -sf -o /dev/null -w "web %{http_code}\n" http://localhost:3100/
+          curl -sf -w "\n" http://localhost:3100/api/health
+          # Migrated and seeded: demo posts are in the feed, the demo admin can sign in.
+          test "$(curl -sf 'http://localhost:3100/api/feed?tab=latest' | jq '.items | length')" -gt 0
+          curl -sf -o /dev/null -H 'content-type: application/json' -H 'x-requested-with: rivalry' -d '{"email":"admin@rivalry.local","password":"Rivalry-demo-2026"}' http://localhost:3100/api/auth/login
+          # The database is published on the moved port.
+          timeout 3 bash -c '</dev/tcp/127.0.0.1/5440' && echo "database on 5440"
+          # Running the same command again is safe: setup reruns, the demo seed skips itself.
+          docker compose up -d
+          docker compose logs setup | grep -q "Demo content already present" && echo "second start: seed skipped"
           docker compose exec -T worker sh -c 'ffmpeg -hide_banner -filters | grep -q subtitles && espeak-ng --version'
           # The worker pre-renders its music beds before it reports ready.
           for i in $(seq 1 45); do
