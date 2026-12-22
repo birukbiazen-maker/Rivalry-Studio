@@ -53,6 +53,8 @@ export class RenderProcessor {
       await this.run(job, workDir);
       metrics.inc('render_jobs_total', { result: 'ok' });
       metrics.set('render_job_last_duration_ms', Date.now() - started);
+      metrics.inc('render_job_duration_seconds_sum', {}, (Date.now() - started) / 1000);
+      metrics.inc('render_job_duration_seconds_count');
     } catch (err) {
       if (err instanceof RenderCancelled) {
         await this.finishCancelled(job);

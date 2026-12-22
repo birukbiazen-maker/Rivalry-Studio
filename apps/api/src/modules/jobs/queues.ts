@@ -1,4 +1,5 @@
 import { Queue, type JobsOptions } from 'bullmq';
+import { metrics } from '../../common/observability';
 import { createRedis } from '../../common/redis.service';
 
 export const QUEUE = { media: 'rivalry-media', render: 'rivalry-render', maintenance: 'rivalry-maintenance' } as const;
@@ -36,4 +37,20 @@ export async function closeQueues() {
   if (!queues) return;
   await Promise.allSettled([queues.media.close(), queues.render.close(), queues.maintenance.close()]);
   queues = null;
+}
+
+/**
+ * Queue gauges, refreshed at scrape time. `queue_oldest_waiting_seconds` is
+ * the autoscaling signal for render workers: it grows as soon as renders
+ * arrive faster than the workers finish them.
+ */
+export async function collectQueueMetrics() {
+  const q = getQueues();
+  const now = Date.now();
+  for (const [name, queue] of [['media', q.media], ['render', q.render]] as const) {
+    const counts = await queue.getJobCounts('waiting', 'active', 'delayed', 'failed');
+    for (const [state, n] of Object.entries(counts)) metrics.set('queue_jobs', n, { queue: name, state });
+    const [oldest] = await queue.getJobs(['waiting'], 0, 0, true);
+    metrics.set('queue_oldest_waiting_seconds', oldest ? Math.max(0, Math.round((now - oldest.timestamp) / 1000)) : 0, { queue: name });
+  }
 }

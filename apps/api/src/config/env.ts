@@ -73,6 +73,8 @@ const schema = z
     RESEND_API_KEY: optional,
     MAIL_FROM: z.string().default('Rivalry <no-reply@rivalry.local>'),
     METRICS_TOKEN: optional,
+    /** The worker serves its own metrics (job, render and AI counters) on this port. */
+    WORKER_METRICS_PORT: z.coerce.number().int().min(0).max(65535).default(9464),
 
     LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
     OTEL_EXPORTER_OTLP_ENDPOINT: optional,

@@ -622,6 +622,7 @@ model GenerationJob {
   @@index([userId, createdAt])
   @@index([projectId, createdAt])
   @@index([status, updatedAt])
+  @@index([createdAt])
   @@map("generation_jobs")
 }
 

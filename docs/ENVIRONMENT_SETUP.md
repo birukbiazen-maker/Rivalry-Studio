@@ -36,7 +36,8 @@ All configuration is environment-based and validated at boot (`apps/api/src/conf
 | `MAIL_PROVIDER` | `resend` \| `log` | `resend` (+ `RESEND_API_KEY`); `log` is refused |
 | `CHAPA_SECRET_KEY` / `CHAPA_WEBHOOK_SECRET` | | enables Birr payments |
 | `STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET` | | enables USD card payments (merchant eligibility applies) |
-| `METRICS_TOKEN` | | required in production; protects `/api/metrics` |
+| `METRICS_TOKEN` | | required in production; protects `/api/metrics` and the worker's `/metrics` |
+| `WORKER_METRICS_PORT` | default `9464`; `0` disables | the worker's metrics port; scrape it alongside the API (`infra/monitoring/prometheus.yml`) |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | | enables OpenTelemetry traces |
 | `SENTRY_DSN` | | enables error forwarding |
 | `COOKIE_SECURE` | `true` in production | enforced |
@@ -76,6 +77,16 @@ Turn on one provider at a time so a failure points at one adapter. API logs are 
 **Webhooks** need a public HTTPS URL. Locally, checkout verification on return is enough to test payments; to test webhook delivery, expose the API with a tunnel and point the provider at `https://<tunnel-host>/api/billing/webhooks/{chapa|stripe}`. Set `APP_URL` to the tunnel origin while doing so, because it builds the callback URL.
 
 When an adapter passes, record it in PROGRESS.md (what was tested, with which account mode and date) and re-run `pnpm -F @rivalry/api test` to confirm nothing regressed.
+
+## Monitoring
+
+`infra/monitoring/prometheus.yml` scrapes the API (`/api/metrics`) and every worker (`:9464/metrics`) with the `METRICS_TOKEN` bearer token; `alerts.yml` holds 11 alert rules (targets down, API 5xx rate, render and generation failure rates, render/media queue age, payment webhook errors and bad signatures, daily AI spend, stale football data, failing notification emails). Their unit tests run in CI:
+
+```bash
+promtool test rules infra/monitoring/alerts.test.yml
+```
+
+Set the AI budget in `AiDailySpendHigh`, route `severity: page` and `severity: ticket` in Alertmanager, and size render workers with docs/RENDER_CAPACITY.md.
 
 ## Docker
 

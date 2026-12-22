@@ -40,7 +40,10 @@ _Last updated: 2026-12-22_
 | Local storage + signed URLs | Implemented & tested | |
 | S3-compatible storage | Implemented & tested against moto | unit test plus the CI compose stack (seeding writes media to S3); not yet against AWS or R2 |
 | Admin dashboard | Implemented, E2E-tested (moderation) | |
-| Observability: logs, metrics, OTel, Sentry seam | Implemented; OTel/Sentry not integration-tested | |
+| Observability: logs, metrics, OTel, Sentry seam | Implemented; OTel/Sentry not integration-tested | API metrics at `/api/metrics`, worker metrics at `:9464/metrics`; queue age, AI spend (24 h) and football freshness gauges; metrics endpoint tested |
+| Alerting | Implemented & tested | 11 Prometheus rules (`infra/monitoring/alerts.yml`) with promtool unit tests, run in CI; not yet deployed to a Prometheus/Alertmanager |
+| Render capacity | Measured | `render-bench` script; results and sizing in docs/RENDER_CAPACITY.md |
+| Content Security Policy | Implemented & tested | nonce + `'strict-dynamic'` per request; 5 Playwright checks on dev and production builds |
 | Docker images & compose | Implemented & tested in CI | the `docker` job builds both images, migrates and seeds inside the API image, boots the stack (Postgres, Redis, moto S3, API, worker, web) and smoke-tests API readiness, the web→API rewrite, FFmpeg/libass, espeak-ng and worker start. Not tested on a production host |
 | CI pipeline | Implemented | GitHub Actions: `test` (typecheck, unit + integration tests on Postgres/Redis, web build), `e2e` (Playwright against API, worker and a production web build) and `docker` (image builds + compose smoke test) |
 
@@ -50,6 +53,10 @@ Landing · Sign-up/Login (+ forgot/reset) · Onboarding · Home feed · Explore 
 ## Changes on 2026-12-22
 
 Built email verification, notification emails (outbox) and a draft terms page; added Playwright and Docker jobs to CI. Fixed while doing so: the API image could not write its storage/music cache as the `node` user; the web image ran pnpm through corepack at container start (network download); the Prisma CLI was a dev dependency, so `migrate deploy` in the image would have fetched an unpinned version; development logs were pretty-printed even into files (now JSON when not a terminal); Docker Compose ignored most provider settings. The first CI runs then caught three more, all fixed: `next build` refused the job-level `NODE_ENV=development`; `minio/minio` is no longer on Docker Hub (replaced by moto plus an `ensure-bucket` script); and the API image's build and runtime stages detected different OpenSSL versions, so `prisma migrate deploy` tried to download an engine at runtime.
+
+## Launch hardening (2026-12-22)
+
+H4, H6 and H7 from RELEASE_READINESS.md. Found and fixed on the way: job, render, AI and football-sync counters were recorded in the worker process but only the API served metrics, so alerts on them could never fire (the worker now serves its own `/metrics`); the 24 h AI cost query had no supporting index on `generation_jobs.createdAt`; Zod's JIT probe would have reported a CSP `eval` violation on every page (Zod now runs jitless in the browser); a Playwright test had the base URL hardcoded.
 
 ## Audit log (2026-12-21 milestone)
 

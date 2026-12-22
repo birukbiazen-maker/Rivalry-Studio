@@ -67,4 +67,4 @@ Request/response shapes are the Zod schemas and DTOs in `packages/shared/src/sch
 `GET /stats`, `GET /reports?status=`, `POST /reports/:id/resolve` `{ action: dismiss|remove_content|suspend_user }`, `GET /users`, `PATCH /users/:id` (admin), `POST /credits` (admin), `GET /pricing`, `PATCH /plans/:code`, `PATCH /costs/:action`, `GET /jobs`, `GET /payments`, `POST /payments/:id/refund`, `GET /audit`.
 
 ## Health
-`GET /health` (liveness), `GET /health/ready` (DB, Redis, queue depth; 503 when degraded), `GET /metrics` (Prometheus text; `Authorization: Bearer $METRICS_TOKEN` when configured).
+`GET /health` (liveness), `GET /health/ready` (DB, Redis, queue depth; 503 when degraded), `GET /metrics` (Prometheus text with `# TYPE` lines; `Authorization: Bearer $METRICS_TOKEN` when configured, 404 otherwise). The worker serves the same format at `GET :WORKER_METRICS_PORT/metrics` for job, render and AI counters.

@@ -1,0 +1,111 @@
+# Rivalry alert rules. Validate with: promtool check rules alerts.yml
+# Unit tests: promtool test rules alerts.test.yml
+#
+# Thresholds are starting points for a small launch; tune them once real
+# traffic exists. "page" means wake someone up; "ticket" means next working day.
+groups:
+  - name: rivalry-availability
+    rules:
+      - alert: RivalryTargetDown
+        expr: up{job=~"rivalry-api|rivalry-worker"} == 0
+        for: 2m
+        labels: { severity: page }
+        annotations:
+          summary: "{{ $labels.job }} on {{ $labels.instance }} is not answering metrics scrapes"
+          description: "The process is down or unreachable. With no worker, renders and AI jobs queue up; with no API, the app is offline."
+
+      - alert: RivalryApiErrorRate
+        expr: |
+          sum(rate(http_requests_total{job="rivalry-api",status="5xx"}[5m]))
+            / clamp_min(sum(rate(http_requests_total{job="rivalry-api"}[5m])), 0.001) > 0.02
+          and sum(rate(http_requests_total{job="rivalry-api"}[5m])) > 0.2
+        for: 10m
+        labels: { severity: page }
+        annotations:
+          summary: "More than 2% of API requests are failing with 5xx"
+          description: "Check API logs (request ids) and the database/Redis readiness at /api/health/ready."
+
+  - name: rivalry-jobs
+    rules:
+      - alert: RenderFailureRate
+        expr: |
+          sum(increase(render_jobs_total{result="failed"}[30m]))
+            / clamp_min(sum(increase(render_jobs_total[30m])), 1) > 0.10
+          and sum(increase(render_jobs_total[30m])) >= 5
+        for: 5m
+        labels: { severity: page }
+        annotations:
+          summary: "More than 10% of video renders failed in the last 30 minutes"
+          description: "Fans are refunded automatically, but renders are broken. Check worker logs for FFmpeg errors and disk space."
+
+      - alert: GenerationFailureRate
+        expr: |
+          sum by (type) (increase(generation_jobs_total{result="failed"}[30m]))
+            / clamp_min(sum by (type) (increase(generation_jobs_total[30m])), 1) > 0.20
+          and sum by (type) (increase(generation_jobs_total[30m])) >= 5
+        for: 5m
+        labels: { severity: ticket }
+        annotations:
+          summary: "More than 20% of {{ $labels.type }} generation jobs failed in 30 minutes"
+          description: "Usually an AI provider outage or quota problem. Credits are refunded automatically."
+
+      - alert: RenderQueueBacklog
+        expr: max(queue_oldest_waiting_seconds{queue="render"}) > 300
+        for: 5m
+        labels: { severity: page }
+        annotations:
+          summary: "A render has been waiting more than 5 minutes"
+          description: "Workers are not keeping up (or none are running). Scale the worker; see docs/RENDER_CAPACITY.md."
+
+      - alert: MediaQueueBacklog
+        expr: max(queue_oldest_waiting_seconds{queue="media"}) > 600
+        for: 5m
+        labels: { severity: ticket }
+        annotations:
+          summary: "An AI asset job has been waiting more than 10 minutes"
+          description: "Storyboards or illustrations are stuck behind slow providers or too few workers."
+
+  - name: rivalry-money
+    rules:
+      - alert: PaymentWebhookErrors
+        expr: sum by (provider) (increase(payment_webhooks_total{result="error"}[15m])) > 0
+        for: 0m
+        labels: { severity: page }
+        annotations:
+          summary: "{{ $labels.provider }} webhooks are failing to process"
+          description: "Payments may be taken without plans or credits being granted. The provider will retry; check API logs and the payments admin page."
+
+      - alert: PaymentWebhookBadSignatures
+        expr: sum by (provider) (increase(payment_webhooks_total{result="bad_signature"}[1h])) >= 5
+        for: 0m
+        labels: { severity: ticket }
+        annotations:
+          summary: "Repeated {{ $labels.provider }} webhooks with invalid signatures"
+          description: "Either the webhook secret changed (rotate CHAPA_WEBHOOK_SECRET / STRIPE_WEBHOOK_SECRET) or someone is probing the endpoint."
+
+      - alert: AiDailySpendHigh
+        # Daily budget in USD; change the number to your budget.
+        expr: max(ai_cost_usd_24h) > 50
+        for: 10m
+        labels: { severity: ticket }
+        annotations:
+          summary: "AI spend over the last 24 hours is {{ $value | printf \"%.2f\" }} USD"
+          description: "Above the daily budget. Check the admin dashboard for unusual usage and the plan quotas."
+
+  - name: rivalry-data
+    rules:
+      - alert: FootballDataStale
+        expr: max by (resource) (football_sync_last_success_age_seconds) > 3 * 3600
+        for: 15m
+        labels: { severity: ticket }
+        annotations:
+          summary: "No successful football sync for {{ $labels.resource }} in over 3 hours"
+          description: "Fixtures and tables are going stale (the app shows the last update time). Check the provider key, quota and worker logs."
+
+      - alert: NotificationEmailsFailing
+        expr: sum(increase(notification_emails_total{result="failed"}[1h])) > 0
+        for: 0m
+        labels: { severity: ticket }
+        annotations:
+          summary: "Notification emails failed after all retries"
+          description: "Check the mail provider key and domain verification (RESEND_API_KEY, MAIL_FROM)."

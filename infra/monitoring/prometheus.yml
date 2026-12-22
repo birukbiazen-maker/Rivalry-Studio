@@ -1,0 +1,25 @@
+# Example Prometheus configuration for Rivalry. Adjust targets to your hosts.
+# The API and the worker each keep their own metrics: scrape both.
+global:
+  scrape_interval: 30s
+  evaluation_interval: 30s
+
+rule_files:
+  - alerts.yml
+
+scrape_configs:
+  - job_name: rivalry-api
+    metrics_path: /api/metrics
+    authorization:
+      type: Bearer
+      credentials_file: /etc/prometheus/rivalry-metrics-token   # contents = METRICS_TOKEN
+    static_configs:
+      - targets: ["api:4000"]
+
+  - job_name: rivalry-worker
+    metrics_path: /metrics
+    authorization:
+      type: Bearer
+      credentials_file: /etc/prometheus/rivalry-metrics-token
+    static_configs:
+      - targets: ["worker:9464"]   # WORKER_METRICS_PORT; one target per worker replica

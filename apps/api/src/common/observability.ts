@@ -1,3 +1,4 @@
+import { timingSafeEqual } from 'node:crypto';
 import { env } from '../config/env';
 import { logger } from './logger';
 
@@ -52,9 +53,32 @@ class Metrics {
   }
   render(): string {
     const lines: string[] = [];
-    for (const [k, v] of this.counters) lines.push(`${k} ${v}`);
-    for (const [k, v] of this.gauges) lines.push(`${k} ${v}`);
+    const typed = new Set<string>();
+    const emit = (map: Map<string, number>, type: 'counter' | 'gauge') => {
+      for (const [k, v] of [...map].sort(([a], [b]) => a.localeCompare(b))) {
+        const name = k.split('{')[0]!;
+        if (!typed.has(name)) {
+          typed.add(name);
+          lines.push(`# TYPE ${name} ${type}`);
+        }
+        lines.push(`${k} ${v}`);
+      }
+    };
+    emit(this.counters, 'counter');
+    emit(this.gauges, 'gauge');
     return `${lines.join('\n')}\n`;
   }
 }
+/**
+ * Per-process metrics. The API and the worker each serve their own registry
+ * (/api/metrics and the worker's :WORKER_METRICS_PORT/metrics); scrape both.
+ */
 export const metrics = new Metrics();
+
+/** Bearer-token check for metrics endpoints; open when METRICS_TOKEN is unset (development only). */
+export function metricsAuthorized(authorization: string | undefined, token: string | undefined) {
+  if (!token) return true;
+  const given = Buffer.from(authorization?.replace(/^Bearer /, '') ?? '');
+  const want = Buffer.from(token);
+  return given.length === want.length && timingSafeEqual(given, want);
+}

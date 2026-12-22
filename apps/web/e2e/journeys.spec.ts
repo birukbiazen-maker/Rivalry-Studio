@@ -118,7 +118,7 @@ test.describe('core journeys', () => {
 
   test('report → moderator queue → dismiss restores', async ({ browser, playwright }) => {
     // Fresh target post each run so the test is repeatable.
-    const api = await playwright.request.newContext({ baseURL: 'http://localhost:3000', extraHTTPHeaders: { 'X-Requested-With': 'rivalry' } });
+    const api = await playwright.request.newContext({ baseURL: process.env.E2E_BASE_URL ?? 'http://localhost:3000', extraHTTPHeaders: { 'X-Requested-With': 'rivalry' } });
     await api.post('/api/auth/login', { data: { email: 'nahom@rivalry.local', password: 'Rivalry-demo-2026' } });
     const marker = uniq('report-target-');
     const post = await (await api.post('/api/posts', { data: { body: `Spurs will win the league. ${marker}`, language: 'en' } })).json();

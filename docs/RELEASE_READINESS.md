@@ -24,10 +24,10 @@ _Assessment date: 2026-12-21 · Scope: full platform (API, worker, web, data, in
 | H1 | Voices | espeak-ng voices are robotic | Configure Azure Speech (`am-ET` neural voices); adapter ready |
 | H2 | Images | Procedural illustrator lacks variety | Configure OpenAI Images; adapter ready with guardrailed prompts |
 | H3 | Moderation | Model classifier not live; rules cover clear cases only | Enable `AI_MODERATION_PROVIDER=anthropic`; staff the moderation queue |
-| H4 | CSP | `'unsafe-inline'` scripts required by the current Next.js setup | Move to nonce-based CSP |
+| ~~H4~~ | CSP | **Done 2026-12-22:** per-request nonce with `'strict-dynamic'` (`apps/web/src/proxy.ts`); no inline-script allowance; injected HTML and un-nonced scripts are refused (Playwright, dev and production builds). Styles keep `'unsafe-inline'` for React style attributes. Pages now render per request | Keep the CSP tests in CI |
 | H5 | Email verification | Implemented and tested with the log mailer | Verify delivery once B5 is configured |
-| H6 | Render capacity | No load test; render concurrency is static | Load-test a 60 s 1080p render; size worker CPU; add queue-depth autoscaling and alerting |
-| H7 | Observability | OTel and Sentry seams never pointed at real backends | Configure exporters; add alerts on job failure rate, webhook errors, queue depth, AI cost/day |
+| ~~H6~~ | Render capacity | **Done 2026-12-22:** benchmarked (docs/RENDER_CAPACITY.md): about 55 CPU-s and 0.75 GB per 60 s 1080p render; concurrency = vCPUs/2; scale on `queue_oldest_waiting_seconds` | Re-run `render-bench` on the production machine type and wire the autoscaler to the queue-age metric |
+| H7 | Observability | **Alerts done 2026-12-22:** the worker now serves its own metrics (job and render counters were previously invisible); 11 Prometheus alert rules with promtool unit tests in CI (`infra/monitoring`). Still open: OTel and Sentry never pointed at real backends, and no Alertmanager routing | Deploy Prometheus with `infra/monitoring/prometheus.yml`, route alerts, set `OTEL_EXPORTER_OTLP_ENDPOINT` and `SENTRY_DSN` |
 
 ## Medium
 

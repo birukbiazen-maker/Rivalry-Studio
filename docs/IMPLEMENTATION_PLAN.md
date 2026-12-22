@@ -9,7 +9,9 @@
 | 4 Video | Storyboard jobs, scene model & editor, assets, voice, music beds, ASS captions, FFmpeg renderer, progress SSE, cancellation, refunds, render screen | Done |
 | 5 Community | Posts, comments, reactions, follows, ranked feed, communities, reports, moderation queue, battles, voting, points, badges, leaderboards, notifications | Done |
 | 6 Monetization | Plans, ledger, quotas, packs, Chapa/Stripe adapters, webhooks, refunds, admin pricing | Done (live payments pending merchant accounts) |
-| 7 Quality | 59 API/unit tests, 9 Playwright journeys, responsive screenshot review, design fixes, production hardening, docs | Done for this milestone |
+| 7 Quality | API/unit tests, Playwright journeys, responsive screenshot review, design fixes, production hardening, docs | Done |
+| 8 Accounts & CI | Email verification, notification emails (outbox), terms draft; CI runs Playwright on the full stack and builds/boots the Docker images | Done (2026-12-22) |
+| 9 Launch hardening | Nonce-based CSP (H4), render benchmark and sizing (H6), worker metrics, queue-age signal and Prometheus alerts with unit tests (H7) | Done (2026-12-22) |
 
 ## Feature dependency map
 
@@ -24,4 +26,4 @@ gamification ◀── posts, reactions, battles      notifications ◀── so
 ```
 
 ## Next priorities
-See RELEASE_READINESS.md — credentials and live verification for AI, payments, football data and email; native Amharic evaluation; CI pipeline; load testing the render worker.
+See RELEASE_READINESS.md. Remaining blockers need the owner: live verification of Claude, API-Football, Chapa/Stripe, Resend and S3/R2 with real keys; native-speaker evaluation of Amharic comedy; legal review. Engineering items still open: H1–H3 quality upgrades (Azure voices, OpenAI images, model moderation, all credential-gated), OTel/Sentry backends and alert routing, precomputed feed ranking, an email-first sign-up flow, push notifications, a screen-reader audit, backup/restore runbooks.

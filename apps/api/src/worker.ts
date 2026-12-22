@@ -16,7 +16,9 @@ async function main() {
   const { MediaProcessor } = await import('./modules/render/media.processor');
   const { RenderProcessor } = await import('./modules/render/render.processor');
   const { MaintenanceProcessor } = await import('./modules/render/maintenance.processor');
-  const { getQueues, QUEUE, closeQueues } = await import('./modules/jobs/queues');
+  const { getQueues, QUEUE, closeQueues, collectQueueMetrics } = await import('./modules/jobs/queues');
+  const { metrics, metricsAuthorized } = await import('./common/observability');
+  const { createServer } = await import('node:http');
   const { musicFile } = await import('./modules/render/music');
 
   const ctx = await NestFactory.createApplicationContext(WorkerModule, { logger: false });
@@ -53,10 +55,28 @@ async function main() {
   await q.maintenance.upsertJobScheduler('reap-stale-jobs', { every: 5 * 60_000 }, { name: 'reap-stale-jobs' });
   await q.maintenance.upsertJobScheduler('send-emails', { every: 60_000 }, { name: 'send-emails' });
   await q.maintenance.add('football-sync', {}, { jobId: `football-sync-boot-${Date.now()}` });
-  logger.info({ renderConcurrency: env.RENDER_CONCURRENCY }, 'Rivalry worker ready');
+  // Job, render and AI counters live in this process; serve them for Prometheus.
+  const metricsServer = createServer((req, res) => {
+    void (async () => {
+      if (req.method !== 'GET' || req.url?.split('?')[0] !== '/metrics' || !metricsAuthorized(req.headers.authorization, env.METRICS_TOKEN)) {
+        res.writeHead(404).end();
+        return;
+      }
+      try {
+        await collectQueueMetrics();
+        res.writeHead(200, { 'Content-Type': 'text/plain; version=0.0.4' }).end(metrics.render());
+      } catch (err) {
+        logger.warn({ err }, 'metrics collection failed');
+        res.writeHead(503).end();
+      }
+    })();
+  });
+  if (env.WORKER_METRICS_PORT) metricsServer.listen(env.WORKER_METRICS_PORT);
+  logger.info({ renderConcurrency: env.RENDER_CONCURRENCY, metricsPort: env.WORKER_METRICS_PORT || null }, 'Rivalry worker ready');
 
   const shutdown = async (signal: string) => {
     logger.info({ signal }, 'worker shutting down — finishing active jobs');
+    metricsServer.close();
     await Promise.allSettled(workers.map((w) => w.close()));
     await closeQueues();
     await ctx.close();

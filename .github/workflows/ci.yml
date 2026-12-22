@@ -55,6 +55,11 @@ jobs:
         run: pnpm -F @rivalry/api test
       - name: Web production build
         run: pnpm -F @rivalry/web build
+      - name: Alert rules (promtool check + unit tests)
+        run: |
+          docker run --rm -v "$PWD/infra/monitoring:/m" -w /m --entrypoint promtool prom/prometheus:v2.53.0 check rules alerts.yml
+          docker run --rm -v "$PWD/infra/monitoring:/m" -w /m --entrypoint promtool prom/prometheus:v2.53.0 test rules alerts.test.yml
+          docker run --rm -v "$PWD/infra/monitoring:/m" -w /m --entrypoint promtool prom/prometheus:v2.53.0 check config --syntax-only prometheus.yml
 
   e2e:
     name: e2e (Playwright on the full stack)

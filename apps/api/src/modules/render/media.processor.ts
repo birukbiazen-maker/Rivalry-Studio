@@ -155,6 +155,8 @@ export class MediaProcessor {
       }
       metrics.inc('generation_jobs_total', { type: job.type, result: 'ok' });
       metrics.set('generation_job_last_duration_ms', Date.now() - started, { type: job.type });
+      metrics.inc('generation_job_duration_seconds_sum', { type: job.type }, (Date.now() - started) / 1000);
+      metrics.inc('generation_job_duration_seconds_count', { type: job.type });
     } catch (err) {
       if (err instanceof CancelledError) return; // handled in-line with partial refunds
       const retryable = err instanceof ProviderError ? err.retryable : !(err instanceof UnrecoverableError);

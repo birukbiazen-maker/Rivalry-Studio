@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from 'next';
+import { connection } from 'next/server';
 import type { ReactNode } from 'react';
 import { ToastProvider } from '@/components/ui/toast';
 import { QueryProvider } from '@/lib/query';
@@ -18,7 +19,9 @@ export const viewport: Viewport = {
   viewportFit: 'cover',
 };
 
-export default function RootLayout({ children }: { children: ReactNode }) {
+export default async function RootLayout({ children }: { children: ReactNode }) {
+  // Render every page per request so Next.js can stamp it with the CSP nonce (see src/proxy.ts).
+  await connection();
   return (
     <html lang="en">
       <head>
