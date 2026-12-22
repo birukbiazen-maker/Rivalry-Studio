@@ -1,6 +1,6 @@
 # Amharic evaluation
 
-Rivalry's comedy has to read as natural Amharic written by a fan, not as a translation, and it has to stay football-only on sensitive rivalries. Automated checks can tell whether text is in Ethiopic script and passes the moderation rules; only native speakers can tell whether it is fluent, funny and respectful. This kit does both, so you can compare text providers (Claude, OpenAI, an NVIDIA-hosted model…) before choosing one for launch.
+Chewie AI's comedy has to read as natural Amharic written by a fan, not as a translation, and it has to stay football-only on sensitive rivalries. Automated checks can tell whether text is in Ethiopic script and passes the moderation rules; only native speakers can tell whether it is fluent, funny and respectful. This kit does both, so you can compare text providers (Claude, OpenAI, an NVIDIA-hosted model…) before choosing one for launch.
 
 ## What's in the set — `apps/api/eval/amharic/cases.json`
 

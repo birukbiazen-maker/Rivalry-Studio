@@ -50,7 +50,7 @@ export class StudioController {
   async renderMeme(@CurrentUser() user: AuthUser, @Body(zod(memeSpecSchema)) spec: MemeSpec, @Res() res: Response) {
     const { png } = await this.studio.renderMemePng(user.id, spec);
     res.setHeader('Content-Type', 'image/png');
-    res.setHeader('Content-Disposition', 'attachment; filename="rivalry-meme.png"');
+    res.setHeader('Content-Disposition', 'attachment; filename="chewie-ai-meme.png"');
     res.send(png);
   }
 

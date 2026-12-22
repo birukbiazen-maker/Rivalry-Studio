@@ -172,7 +172,7 @@ function Animatic({ project, selected, onSelect }: { project: VideoProjectDto; s
             </div>
           )}
           {scene && <Caption text={scene.caption} s={s} />}
-          {s.watermark && <span className="absolute right-[3%] top-[3%] text-[2.4cqw] font-black tracking-widest text-white/70">MADE WITH RIVALRY</span>}
+          {s.watermark && <span className="absolute right-[3%] top-[3%] text-[2.4cqw] font-black tracking-widest text-white/70">MADE WITH CHEWIE AI</span>}
         </div>
       </div>
       <div className="mt-3 flex items-center gap-3 px-1 text-chalk">
@@ -503,7 +503,11 @@ export default function VideoEditor() {
   const [rewriteOpen, setRewriteOpen] = useState(false);
   const key = ['video', id];
   const q = useQuery({ queryKey: key, queryFn: () => api<VideoProjectDto>(`/video/projects/${id}`) });
-  const estimate = useQuery({ queryKey: ['video-estimate', id, q.data?.updatedAt, q.data?.scenes.length], queryFn: () => api<{ missingImages: number; missingVoices: number; assetCredits: number; renderCredits: number; totalCredits: number; balance: number; durationMs: number }>(`/video/projects/${id}/estimate`), enabled: !!q.data });
+  // The cost line ("N visuals … still to make · you have N"): refreshed whenever a scene,
+  // a job or the credit balance changes, not only when the project itself does.
+  const estimateKey = ['video-estimate', id];
+  const refreshEstimate = () => qc.invalidateQueries({ queryKey: estimateKey });
+  const estimate = useQuery({ queryKey: [...estimateKey, q.data?.updatedAt, q.data?.scenes.length], queryFn: () => api<{ missingImages: number; missingVoices: number; assetCredits: number; renderCredits: number; totalCredits: number; balance: number; durationMs: number }>(`/video/projects/${id}/estimate`), enabled: !!q.data });
 
   useEffect(() => {
     if (q.data?.activeJob && !jobId) setJobId(q.data.activeJob.id);
@@ -511,6 +515,7 @@ export default function VideoEditor() {
   const job = useJob<JobDto>(jobId, (j) => {
     setJobId(null);
     qc.invalidateQueries({ queryKey: key });
+    refreshEstimate();
     me.refetch();
     if (j.status === 'FAILED') toast({ tone: 'error', title: t.videoEditor.generationFailed, description: serverText(j.error, fmt.locale) ?? t.videoEditor.creditsRefunded });
     else if (j.status === 'SUCCEEDED') toast({ tone: 'success', title: serverText(j.message, fmt.locale) ?? t.videoEditor.done });
@@ -520,14 +525,17 @@ export default function VideoEditor() {
     const upgrade = e instanceof ApiError && (e.code === 'insufficient_credits' || e.code === 'plan_limit');
     toast({ tone: 'error', title: t.videoEditor.didntWork, description: errorMessage(e), action: upgrade ? { label: t.videoEditor.getCredits, onClick: () => router.push('/billing') } : undefined });
   };
-  const apply = (p: VideoProjectDto) => qc.setQueryData(key, p);
+  const apply = (p: VideoProjectDto) => {
+    qc.setQueryData(key, p);
+    refreshEstimate();
+  };
   const patchScene = useMutation({ mutationFn: ({ sceneId, patch }: { sceneId: string; patch: Partial<Scene> }) => api<VideoProjectDto>(`/video/projects/${id}/scenes/${sceneId}`, { method: 'PATCH', body: patch }), onSuccess: apply, onError });
   const patchProject = useMutation({ mutationFn: (body: { title?: string; settings?: Partial<VideoSettings> }) => api<VideoProjectDto>(`/video/projects/${id}`, { method: 'PATCH', body }), onSuccess: apply, onError });
   const reorder = useMutation({ mutationFn: (sceneIds: string[]) => api<VideoProjectDto>(`/video/projects/${id}/scenes/reorder`, { method: 'POST', body: { sceneIds } }), onSuccess: apply, onError });
   const add = useMutation({ mutationFn: (afterSceneId: string | null) => api<VideoProjectDto>(`/video/projects/${id}/scenes`, { method: 'POST', body: { afterSceneId } }), onSuccess: (p) => { apply(p); setSelected(Math.min(p.scenes.length - 1, selected + 1)); }, onError });
   const dup = useMutation({ mutationFn: (sceneId: string) => api<VideoProjectDto>(`/video/projects/${id}/scenes/${sceneId}/duplicate`, { method: 'POST' }), onSuccess: apply, onError });
   const del = useMutation({ mutationFn: (sceneId: string) => api<VideoProjectDto>(`/video/projects/${id}/scenes/${sceneId}`, { method: 'DELETE' }), onSuccess: (p) => { apply(p); setSelected((s) => Math.min(s, p.scenes.length - 1)); }, onError });
-  const regen = useMutation({ mutationFn: ({ sceneId, what }: { sceneId: string; what: 'image' | 'voice' }) => api<JobDto>(`/video/projects/${id}/scenes/${sceneId}/regenerate`, { method: 'POST', body: { what }, idempotencyKey: newKey() }), onSuccess: (j) => { setJobId(j.id); me.refetch(); }, onError });
+  const regen = useMutation({ mutationFn: ({ sceneId, what }: { sceneId: string; what: 'image' | 'voice' }) => api<JobDto>(`/video/projects/${id}/scenes/${sceneId}/regenerate`, { method: 'POST', body: { what }, idempotencyKey: newKey() }), onSuccess: (j) => { setJobId(j.id); me.refetch(); refreshEstimate(); }, onError });
   const replace = useMutation({
     mutationFn: async ({ sceneId, file }: { sceneId: string; file: File }) => {
       const ref = await upload<MediaRef>('/media/upload?purpose=scene', file);
@@ -536,7 +544,7 @@ export default function VideoEditor() {
     onSuccess: apply,
     onError,
   });
-  const assets = useMutation({ mutationFn: () => api<JobDto>(`/video/projects/${id}/assets`, { method: 'POST', idempotencyKey: newKey() }), onSuccess: (j) => { setJobId(j.id); me.refetch(); }, onError });
+  const assets = useMutation({ mutationFn: () => api<JobDto>(`/video/projects/${id}/assets`, { method: 'POST', idempotencyKey: newKey() }), onSuccess: (j) => { setJobId(j.id); me.refetch(); refreshEstimate(); }, onError });
   const rewrite = useMutation({ mutationFn: () => api<JobDto>(`/video/projects/${id}/storyboard`, { method: 'POST', idempotencyKey: newKey() }), onSuccess: (j) => { setRewriteOpen(false); setJobId(j.id); setSelected(0); me.refetch(); qc.invalidateQueries({ queryKey: key }); }, onError });
   const render = useMutation({ mutationFn: () => api<RenderJobDto>(`/video/projects/${id}/render`, { method: 'POST', idempotencyKey: newKey() }), onSuccess: (r) => { me.refetch(); router.push(`/studio/video/${id}/render/${r.id}`); }, onError });
 

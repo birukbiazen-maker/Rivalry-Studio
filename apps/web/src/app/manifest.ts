@@ -6,8 +6,8 @@ import type { MetadataRoute } from 'next';
  */
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: 'Rivalry',
-    short_name: 'Rivalry',
+    name: 'Chewie AI',
+    short_name: 'Chewie AI',
     description: 'Football memes, banter and short videos in Amharic and English.',
     start_url: '/home',
     scope: '/',

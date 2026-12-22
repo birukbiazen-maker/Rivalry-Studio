@@ -17,7 +17,7 @@ _Last updated: 2026-12-22_
 | Football provider abstraction, sync, cache, attribution, context facts | Implemented & tested | with sample provider |
 | API-Football / football-data.org adapters | Implemented, not integration-tested | need API keys; provider IDs in seed should be re-verified |
 | Sample football data | Development stand-in | badged "Sample data"; refused in production |
-| Rivalry Studio ideas (EN/AM), validation, grounding, quotas, idempotency | Implemented & tested | with the dev text provider |
+| Chewie AI Studio ideas (EN/AM), validation, grounding, quotas, idempotency | Implemented & tested | with the dev text provider |
 | Claude text provider (`claude-opus-5-5`, structured outputs, refusal fallbacks) | Implemented, not integration-tested | needs `ANTHROPIC_API_KEY` |
 | OpenAI / OpenAI-compatible text provider (OpenAI, NVIDIA NIM, vLLM…) | Implemented, tested against a stubbed server | JSON modes, Zod validation with one repair turn, retries, refusals, cost; Studio ideas and model moderation end to end. **Never run against OpenAI or NVIDIA** |
 | Dev comedy engine | Development stand-in | bilingual templates; Amharic awaiting native review |
@@ -44,7 +44,7 @@ _Last updated: 2026-12-22_
 | Admin dashboard | Implemented, E2E-tested (moderation) | |
 | Observability: logs, metrics, OTel, Sentry seam | Implemented; OTel/Sentry not integration-tested | API metrics at `/api/metrics`, worker metrics at `:9464/metrics`; request latency histogram, memory, CPU and event-loop lag per process; queue age, AI spend (24 h) and football freshness gauges; metrics endpoint tested |
 | Alerting | Implemented & tested | 13 Prometheus rules (`infra/monitoring/alerts.yml`) with promtool unit tests, run in CI. Verified end to end locally: stopping the worker fired RivalryTargetDown into Alertmanager after 2 min and it cleared on restart. **No receiver configured yet** (email/Telegram/Slack examples in `alertmanager.yml`) |
-| Monitoring stack | Implemented & tested | `docker compose -f infra/monitoring/docker-compose.yml up -d`: Prometheus, Alertmanager and Grafana with the 35-panel Rivalry dashboard (docs/MONITORING.md); every query checked against live data; a test fails if the dashboard or an alert uses a metric the code doesn't produce |
+| Monitoring stack | Implemented & tested | `docker compose -f infra/monitoring/docker-compose.yml up -d`: Prometheus, Alertmanager and Grafana with the 35-panel Chewie AI dashboard (docs/MONITORING.md); every query checked against live data; a test fails if the dashboard or an alert uses a metric the code doesn't produce |
 | Amharic evaluation kit | Implemented & tested (dev provider only) | 100-case set (core, fictional-fixture context, fan briefs, safety probes), `eval:amharic run/sheet/score`, blind grading CSV, scorecard; **no real model evaluated yet** |
 | Amharic interface | Implemented & tested; **Amharic not yet reviewed by native speakers** | Language switch (cookie, browser, profile), every fan-facing screen, API errors/validation/job messages, notifications and their emails in the recipient's language, Abyssinica SIL font; admin and legal text stay English. docs/LOCALIZATION.md |
 | API capacity | Measured | `pnpm -F @rivalry/api load:test` on 20k posts; feed 5× faster after fixes; results and sizing in docs/API_CAPACITY.md |
@@ -56,11 +56,17 @@ _Last updated: 2026-12-22_
 | CI pipeline | Implemented | GitHub Actions: `test` (typecheck, unit + integration tests on Postgres/Redis, web build), `e2e` (Playwright against API, worker and a production web build) and `docker` (image builds + compose smoke test) |
 
 ## Screens (20 required)
-Landing · Sign-up/Login (+ forgot/reset) · Onboarding · Home feed · Explore · Communities · Community detail · Battles · Battle detail · Profile · Rivalry Studio · Meme editor · Video wizard · Video editor · Render progress · My creations · Plan & credits · Notifications · Settings · Admin — **all implemented and wired to the API**, plus public post page, community rules, privacy, 404 and error pages.
+Landing · Sign-up/Login (+ forgot/reset) · Onboarding · Home feed · Explore · Communities · Community detail · Battles · Battle detail · Profile · Chewie AI Studio · Meme editor · Video wizard · Video editor · Render progress · My creations · Plan & credits · Notifications · Settings · Admin — **all implemented and wired to the API**, plus public post page, community rules, privacy, 404 and error pages.
 
 ## Changes on 2026-12-22
 
 Built email verification, notification emails (outbox) and a draft terms page; added Playwright and Docker jobs to CI. Fixed while doing so: the API image could not write its storage/music cache as the `node` user; the web image ran pnpm through corepack at container start (network download); the Prisma CLI was a dev dependency, so `migrate deploy` in the image would have fetched an unpinned version; development logs were pretty-printed even into files (now JSON when not a terminal); Docker Compose ignored most provider settings. The first CI runs then caught three more, all fixed: `next build` refused the job-level `NODE_ENV=development`; `minio/minio` is no longer on Docker Hub (replaced by moto plus an `ensure-bucket` script); and the API image's build and runtime stages detected different OpenSSL versions, so `prisma migrate deploy` tried to download an engine at runtime.
+
+## Renamed to Chewie AI; any image service (2026-12-22)
+
+- **Name:** the platform is now **Chewie AI** (ጨዌ AI in the Amharic interface) everywhere people see it: logo, page titles, install name, emails, notifications, watermarks, downloads, payments, AI writer prompts, legal pages, docs. Internal names (packages, database, cookies, settings, metrics, log lines, demo logins) are unchanged, so no one is signed out and no data moves. The Amharic wording around the name needs a native speaker's review.
+- **Images:** `AI_IMAGE_PROVIDER=openai-compatible` works with any service that offers OpenAI's Images API (`AI_IMAGE_BASE_URL`, `AI_IMAGE_API_KEY`, `AI_IMAGE_MODEL`), for when OpenAI's organisation verification isn't possible. Pictures may come back inline or as a link; refusals log the service's reason and the setting to check.
+- **Video editor:** the "N visuals … still to make · you have N" line now updates as soon as a scene is drawn or credits are spent.
 
 ## Followed posts keep their place (2026-12-22)
 

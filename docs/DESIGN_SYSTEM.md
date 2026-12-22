@@ -1,6 +1,6 @@
 # Design system
 
-Rivalry should feel like a matchday programme crossed with a creator tool: warm chalk paper, ink-black type, a pitch-green and electric-lime brand pair, condensed terrace-poster headlines, and generous, calm layouts. Tokens live in `apps/web/src/app/globals.css` (`@theme`); components in `apps/web/src/components`.
+Chewie AI should feel like a matchday programme crossed with a creator tool: warm chalk paper, ink-black type, a pitch-green and electric-lime brand pair, condensed terrace-poster headlines, and generous, calm layouts. Tokens live in `apps/web/src/app/globals.css` (`@theme`); components in `apps/web/src/components`.
 
 ## Colour
 

@@ -33,7 +33,7 @@ interface FanSeed {
 }
 
 export const FANS: FanSeed[] = [
-  { username: 'rivalry_team', displayName: 'Rivalry Team', email: 'admin@rivalry.local', club: 'saint-george', rivals: ['ethiopian-coffee'], language: 'en', country: 'ET', bio: 'Keeping the banter fun and the battles fair.', role: 'ADMIN' },
+  { username: 'rivalry_team', displayName: 'Chewie AI Team', email: 'admin@rivalry.local', club: 'saint-george', rivals: ['ethiopian-coffee'], language: 'en', country: 'ET', bio: 'Keeping the banter fun and the battles fair.', role: 'ADMIN' },
   { username: 'meron_mod', displayName: 'Meron Alemu', email: 'meron@rivalry.local', club: 'hawassa-city', rivals: ['sidama-coffee'], language: 'am', country: 'ET', bio: 'Community moderator · Hawassa sunsets & clean banter.', role: 'MODERATOR' },
   { username: 'dawit_gunner', displayName: 'Dawit Bekele', email: 'dawit@rivalry.local', club: 'arsenal', rivals: ['tottenham-hotspur', 'chelsea'], language: 'en', country: 'ET', bio: 'Bole café TV front row. Arsenal till the last minute of stoppage time.' },
   { username: 'hanna_kop', displayName: 'Hanna Girma', email: 'hanna@rivalry.local', club: 'liverpool', rivals: ['manchester-united', 'everton'], language: 'en', country: 'GB', bio: 'Addis → London. Sings louder than the TV.' },
@@ -187,7 +187,7 @@ export async function seedDemo(app: INestApplicationContext) {
   const memeBattle = await challenges.create(admin, {
     title: 'Funniest North London Derby meme',
     description: 'Arsenal vs Spurs bragging rights, settled by the community. Original memes only.',
-    rules: 'One entry per fan. Entries must be your own Rivalry creations published this week. No hate, no personal attacks. Community vote decides.',
+    rules: 'One entry per fan. Entries must be your own Chewie AI creations published this week. No hate, no personal attacks. Community vote decides.',
     type: 'funniest_meme',
     fixtureId: null,
     communityId: null,

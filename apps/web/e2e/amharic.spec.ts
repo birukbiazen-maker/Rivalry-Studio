@@ -32,7 +32,7 @@ test.describe('Amharic interface', () => {
     await expect(page.getByRole('heading', { level: 1 })).toContainText('የእርስዎ ፉክክር');
     await page.reload();
     await expect(page.locator('html')).toHaveAttribute('lang', 'am');
-    await expect(page).toHaveTitle(/ራይቫልሪ/);
+    await expect(page).toHaveTitle(/ጨዌ AI/);
     await page.getByRole('button', { name: /መገናኛውን ወደ እንግሊዝኛ ቀይር/ }).first().click();
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');
     await expect(page.getByRole('heading', { level: 1 })).toContainText('Your rivalry');

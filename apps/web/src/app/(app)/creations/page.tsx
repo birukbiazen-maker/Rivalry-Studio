@@ -88,7 +88,7 @@ export default function Creations() {
   const items = q.data?.pages.flatMap((p) => p.items) ?? [];
 
   const exportProject = (p: ProjectDto) =>
-    download(`/studio/projects/${p.id}/export`, `rivalry-${p.id}.${p.kind === 'VIDEO' ? 'mp4' : p.kind === 'TEXT' ? 'txt' : 'png'}`).catch((e) => toast({ tone: 'error', title: t.creations.downloadFailed, description: errorMessage(e) }));
+    download(`/studio/projects/${p.id}/export`, `chewie-ai-${p.id}.${p.kind === 'VIDEO' ? 'mp4' : p.kind === 'TEXT' ? 'txt' : 'png'}`).catch((e) => toast({ tone: 'error', title: t.creations.downloadFailed, description: errorMessage(e) }));
 
   return (
     <div>

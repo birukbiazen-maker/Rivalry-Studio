@@ -122,6 +122,30 @@ test.describe('core journeys', () => {
     expect(blocked).toEqual([]);
   });
 
+  test('video editor: drawing a scene updates the cost line at once', async ({ page }) => {
+    test.setTimeout(180_000);
+    await freshFan(page, { club: 'arsenal', rival: 'tottenham-hotspur', language: 'en' });
+    await page.goto('/studio/video/new');
+    await page.getByLabel('Your idea').fill('Arsenal fans sip buna calmly while Spurs fans draw up a ridiculous derby plan');
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await page.getByRole('button', { name: '15s' }).click();
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await page.getByRole('button', { name: /Write my script/ }).click();
+    await expect(page).toHaveURL(/\/studio\/video\/[a-z0-9]+$/, { timeout: 60_000 });
+
+    const line = page.getByText(/still to make/);
+    const read = async () => {
+      const m = /(\d+) visuals .* you have (\d+)/.exec(await line.innerText());
+      return { visuals: Number(m![1]), balance: Number(m![2]) };
+    };
+    await expect(line).toBeVisible();
+    const before = await read();
+    // Scene 1 has no picture yet, so its button says "Draw" (3 credits).
+    await page.getByRole('button', { name: /^Draw/ }).click();
+    await expect(page.getByRole('button', { name: /^Redraw/ })).toBeVisible({ timeout: 60_000 });
+    await expect.poll(read, { timeout: 15_000 }).toEqual({ visuals: before.visuals - 1, balance: before.balance - 3 });
+  });
+
   test('battle: vote once, second vote is refused by the server', async ({ page }) => {
     await signIn(page, 'selam@rivalry.local');
     await page.goto('/battles');

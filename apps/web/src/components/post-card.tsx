@@ -109,7 +109,7 @@ export function PostCard({ post: initial, onDeleted, linkToDetail = true }: { po
   async function share() {
     const url = `${window.location.origin}/p/${post.id}`;
     try {
-      if (navigator.share) await navigator.share({ title: post.project?.title ?? 'Rivalry', text: post.body.slice(0, 120), url });
+      if (navigator.share) await navigator.share({ title: post.project?.title ?? 'Chewie AI', text: post.body.slice(0, 120), url });
       else {
         await navigator.clipboard.writeText(url);
         toast({ tone: 'success', title: t.common.linkCopied, description: t.post.linkCopiedBody });

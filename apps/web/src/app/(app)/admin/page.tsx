@@ -465,7 +465,7 @@ export default function AdminPage() {
     { key: 'audit', label: 'Audit log', show: isAdmin },
   ].filter((t) => t.show);
   const [tab, setTab] = useState('overview');
-  if (me.data && me.data.role === 'USER') return <EmptyState art={<Database className="mx-auto size-14 text-ink-4" />} title="Staff only" body="This area is for Rivalry moderators and admins." />;
+  if (me.data && me.data.role === 'USER') return <EmptyState art={<Database className="mx-auto size-14 text-ink-4" />} title="Staff only" body="This area is for Chewie AI moderators and admins." />;
   return (
     <div className="space-y-6">
       <div>

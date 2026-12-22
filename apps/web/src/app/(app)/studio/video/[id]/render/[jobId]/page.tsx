@@ -74,7 +74,7 @@ export default function RenderPage() {
               <Button variant="accent" size="lg" icon={<Send className="size-5" />} onClick={() => setPublishing(true)}>
                 {t.renderPage.publish}
               </Button>
-              <a href={output.url} download={`rivalry-${id}.mp4`} className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-paper px-5 text-sm font-semibold text-ink ring-1 ring-line-2 hover:ring-ink-3">
+              <a href={output.url} download={`chewie-ai-${id}.mp4`} className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-paper px-5 text-sm font-semibold text-ink ring-1 ring-line-2 hover:ring-ink-3">
                 <Download className="size-4" /> {t.renderPage.download}
               </a>
               <ButtonLink href={`/studio/video/${id}`} variant="ghost" icon={<Pencil className="size-4" />}>

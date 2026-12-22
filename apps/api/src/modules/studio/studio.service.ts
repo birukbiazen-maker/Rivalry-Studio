@@ -332,10 +332,10 @@ export class StudioService {
     const p = await this.owned(userId, id);
     if (p.kind === 'MEME' && p.memeSpec) {
       const { png } = await this.renderMemePng(userId, p.memeSpec as MemeSpec);
-      return { body: png, mime: 'image/png', filename: `rivalry-${p.id}.png` };
+      return { body: png, mime: 'image/png', filename: `chewie-ai-${p.id}.png` };
     }
-    if (p.output) return { body: await this.media.read(p.output), mime: p.output.mime, filename: `rivalry-${p.id}.${p.output.mime.split('/')[1]}` };
-    if (p.kind === 'TEXT') return { body: Buffer.from(`${p.body ?? ''}\n\n— made with Rivalry\n`, 'utf8'), mime: 'text/plain; charset=utf-8', filename: `rivalry-${p.id}.txt` };
+    if (p.output) return { body: await this.media.read(p.output), mime: p.output.mime, filename: `chewie-ai-${p.id}.${p.output.mime.split('/')[1]}` };
+    if (p.kind === 'TEXT') return { body: Buffer.from(`${p.body ?? ''}\n\n— made with Chewie AI\n`, 'utf8'), mime: 'text/plain; charset=utf-8', filename: `chewie-ai-${p.id}.txt` };
     throw badRequest('This creation has nothing to export yet — render it first.');
   }
 }

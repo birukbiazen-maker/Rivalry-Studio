@@ -1,4 +1,4 @@
-/* Rivalry service worker: shows Web Push notifications and opens the right page. */
+/* Chewie AI service worker: shows Web Push notifications and opens the right page. */
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
@@ -10,7 +10,7 @@ self.addEventListener('push', (event) => {
   } catch {
     data = { title: event.data ? event.data.text() : '' };
   }
-  const title = data.title || 'Rivalry';
+  const title = data.title || 'Chewie AI';
   event.waitUntil(
     self.registration.showNotification(title, {
       body: data.body || '',

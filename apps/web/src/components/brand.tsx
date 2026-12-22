@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { cn } from '@/lib/cn';
 import { useT } from '@/i18n/provider';
 
-/** Brand mark: two halves of a match ball split by the rivalry slash. */
+/** Brand mark: two halves of a match ball split by a slash. */
 export function LogoMark({ size = 32, className }: { size?: number; className?: string }) {
   return (
     <svg width={size} height={size} viewBox="0 0 40 40" className={className} aria-hidden>
@@ -24,9 +24,10 @@ export function LogoMark({ size = 32, className }: { size?: number; className?: 
 }
 
 export function Wordmark({ className, inverse }: { className?: string; inverse?: boolean }) {
+  const { wordmarkName: name, wordmarkAccent: accent } = useT().brand;
   return (
-    <span className={cn('display text-[26px] leading-none tracking-[0.01em]', inverse ? 'text-chalk' : 'text-ink', className)}>
-      Rival<span className={inverse ? 'text-lime' : 'text-pitch'}>ry</span>
+    <span className={cn('display whitespace-nowrap text-[26px] leading-none tracking-[0.01em]', inverse ? 'text-chalk' : 'text-ink', className)}>
+      {name} <span className={inverse ? 'text-lime' : 'text-pitch'}>{accent}</span>
     </span>
   );
 }

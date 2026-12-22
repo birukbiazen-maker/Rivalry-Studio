@@ -99,8 +99,8 @@ export const push = {
   onBody: ['This device will buzz for renders, battles, comments and more.', 'ይህ መሣሪያ ለቪዲዮዎች፣ ለፍልሚያዎች፣ ለአስተያየቶችና ለሌሎችም ያሳውቅዎታል።'],
   failed: ['Couldn’t change push notifications', 'የግፋ ማሳወቂያዎችን መቀየር አልተቻለም'],
   unsupported: [
-    'This browser can’t receive push notifications. On iPhone, add Rivalry to your Home Screen first (Share → Add to Home Screen), then open it from there.',
-    'ይህ አሳሽ የግፋ ማሳወቂያዎችን መቀበል አይችልም። በiPhone ላይ መጀመሪያ ራይቫልሪን ወደ መነሻ ገጽዎ ያክሉ (Share → Add to Home Screen)፣ ከዚያ ከዚያ ይክፈቱት።',
+    'This browser can’t receive push notifications. On iPhone, add Chewie AI to your Home Screen first (Share → Add to Home Screen), then open it from there.',
+    'ይህ አሳሽ የግፋ ማሳወቂያዎችን መቀበል አይችልም። በiPhone ላይ መጀመሪያ የጨዌ AI መተግበሪያን ወደ መነሻ ገጽዎ ያክሉ (Share → Add to Home Screen)፣ ከዚያ ከዚያ ይክፈቱት።',
   ],
   blocked: ['Notifications are blocked for this site. Allow them in your browser’s site settings, then come back here.', 'ለዚህ ጣቢያ ማሳወቂያዎች ታግደዋል። በአሳሽዎ የጣቢያ ቅንብሮች ውስጥ ይፍቀዱ፣ ከዚያ ወደዚህ ይመለሱ።'],
 } as const;

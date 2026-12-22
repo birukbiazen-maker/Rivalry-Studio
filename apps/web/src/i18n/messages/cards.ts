@@ -54,7 +54,7 @@ export const comments = {
   replyingTo: [(name: string) => `Replying to ${name}`, (name: string) => `ለ${name} እየመለሱ ነው`],
   comment: ['Comment', 'አስተያየት ስጥ'],
   title: ['Comments', 'አስተያየቶች'],
-  join: ['Join Rivalry', 'ራይቫልሪን ይቀላቀሉ'],
+  join: ['Join Chewie AI', 'የጨዌ AI ማህበረሰብን ይቀላቀሉ'],
   toComment: ['to comment and react.', 'አስተያየት ለመስጠትና ምላሽ ለመስጠት።'],
 } as const;
 
@@ -63,7 +63,7 @@ export const report = {
   sentBody: ['Our moderators review every report. Repeated reports hide content until it’s checked.', 'አወያዮቻችን እያንዳንዱን ሪፖርት ይገመግማሉ። ተደጋጋሚ ሪፖርቶች ይዘቱ እስኪመረመር ድረስ ይደብቁታል።'],
   notSent: ['Report not sent', 'ሪፖርቱ አልተላከም'],
   title: ['Report this', 'ይህን ሪፖርት ያድርጉ'],
-  description: ['Rivalry is for banter about football — not hate, threats or harassment.', 'ራይቫልሪ ስለ እግር ኳስ ለመቀለድ ነው — ለጥላቻ፣ ለዛቻ ወይም ለትንኮሳ አይደለም።'],
+  description: ['Chewie AI is for banter about football — not hate, threats or harassment.', 'ጨዌ AI ስለ እግር ኳስ ለመቀለድ ነው — ለጥላቻ፣ ለዛቻ ወይም ለትንኮሳ አይደለም።'],
   reason: ['Reason', 'ምክንያት'],
   details: ['Anything we should know?', 'ማወቅ ያለብን ነገር አለ?'],
   detailsPlaceholder: ['Add context for the moderators', 'ለአወያዮቹ ማብራሪያ ያክሉ'],

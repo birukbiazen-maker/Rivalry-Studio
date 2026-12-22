@@ -99,7 +99,7 @@ describe('notification emails (outbox)', () => {
     await outbox.drain();
     const mail = send.mock.calls.find((c) => c[0].to === `${f.username.replace('_', '')}@example.test`)![0];
     expect(mail.subject).toBe('ክፍያዎ ደርሷል');
-    expect(mail.text).toContain('ራይቫልሪን ክፈት');
+    expect(mail.text).toContain('ወደ ጨዌ AI ሂድ');
     expect(mail.html).toContain('lang="am"');
   });
 

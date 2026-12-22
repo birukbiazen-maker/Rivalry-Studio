@@ -19,7 +19,7 @@ Entertainment-first · creation-first · community-driven · football-context-aw
 ## Scope (v1)
 1. Accounts, onboarding (club, rivals, language, humour), profile, preferences, privacy controls, data export, account deletion, password reset.
 2. Football context: leagues, clubs, fixtures, results, tables, events where available — from a provider, cached, attributed, never invented.
-3. Rivalry Studio: 10 content types × 7 humour styles × 3 intensities × 2 languages; multiple ideas; edit, regenerate, customise as meme, illustrate, save, download, publish, share.
+3. Chewie AI Studio: 10 content types × 7 humour styles × 3 intensities × 2 languages; multiple ideas; edit, regenerate, customise as meme, illustrate, save, download, publish, share.
 4. Video Studio: 15/30/45/60 s; 8 formats; script + storyboard; scene editor (reorder, durations, script, captions, fonts, positions, voice, music, volumes, aspect ratio, style, regenerate, replace); async render with progress and cancellation; download and publish.
 5. Community: ranked feed (club affinity, follows, communities, match context, engagement, freshness), comments, reactions, shares, follows, communities, trending, reporting, moderation.
 6. Derby battles: predictions, funniest meme/video, pre-match banter, post-match reaction, community votes; server-enforced windows, one vote per fan, anti-manipulation; points, badges, weekly/monthly/all-time and club leaderboards. No betting.

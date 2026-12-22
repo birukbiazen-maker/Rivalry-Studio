@@ -62,7 +62,7 @@ describe('authentication', () => {
     expect(await prisma.user.count({ where: { username: `other_${run}` } })).toBe(0);
     // The real owner is told instead.
     expect(send).toHaveBeenCalledTimes(1);
-    expect(send.mock.calls[0]![0]).toMatchObject({ to: taken, subject: 'You already have a Rivalry account' });
+    expect(send.mock.calls[0]![0]).toMatchObject({ to: taken, subject: 'You already have a Chewie AI account' });
 
     // A registered-but-unconfirmed address just gets a fresh confirmation link.
     send.mockClear();

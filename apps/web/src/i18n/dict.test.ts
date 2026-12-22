@@ -9,7 +9,7 @@ import { hasServerText } from './data';
 
 const ETHIOPIC = /[\u1200-\u137F]/;
 /** Amharic strings that are fine without Ethiopic script (brand names, symbols). */
-const NO_ETHIOPIC_OK = new Set<string>([]);
+const NO_ETHIOPIC_OK = new Set<string>(['brand.wordmarkAccent']);
 
 function leaves(d: Dict, path: string[] = []): [string, Entry][] {
   return Object.entries(d).flatMap(([k, v]) => (Array.isArray(v) ? [[[...path, k].join('.'), v as Entry] as [string, Entry]] : leaves(v as Dict, [...path, k])));
@@ -105,7 +105,9 @@ describe('errors and validation', () => {
       const src = readFileSync(f, 'utf8');
       // Job progress (`message: '…'`), job errors (`error: '…'`) and provider errors shown to people.
       for (const m of src.matchAll(/\b(?:message|error): '([^']{4,})'/g)) texts.add(m[1]!);
-      for (const m of src.matchAll(/new ProviderError\([^;]*?'([A-Z][^']{8,})'/g)) texts.add(m[1]!);
+      // Every sentence in a provider error (a call can hold several, e.g. either/or), and named message constants.
+      for (const call of src.matchAll(/new ProviderError\([^;]*;/g)) for (const m of call[0].matchAll(/'([A-Z][^']{8,}[.!?])'/g)) texts.add(m[1]!);
+      for (const m of src.matchAll(/const [A-Z_]+_MESSAGE = '([^']{8,})'/g)) texts.add(m[1]!);
       for (const m of src.matchAll(/message: `(Preparing scene \$\{[^}]+\}…)`/g)) texts.add(m[1]!.replace(/\$\{[^}]+\}/, '3'));
     }
     // Messages that only reach logs, operators or other services, never the job panels.
