@@ -31,7 +31,8 @@ _Assessment date: 2026-12-21 · Scope: full platform (API, worker, web, data, in
 
 ## Medium
 
-- Feed ranking computes scores over 400 recent candidates per request — add a precomputed score table at scale.
+- Feed ranking: now ~5× faster (slim candidate select, per-process 15 s candidate cache, batched post DTOs; docs/API_CAPACITY.md). A precomputed score table is still the next step beyond a few API processes.
+- Run one API process per vCPU; one process is CPU-bound at roughly 300–1,000 req/s depending on the endpoint (docs/API_CAPACITY.md).
 - Push notifications (email notifications are implemented).
 - Manual screen-reader pass (NVDA, VoiceOver, TalkBack). Automated WCAG 2.1 AA checks (axe) now pass on every screen and run in CI.
 - Turn on point-in-time recovery at the database provider, schedule `infra/backup/backup-db.sh` nightly to separate storage, and enable media bucket versioning (runbook and tested restore drill: docs/BACKUP_AND_RESTORE.md).

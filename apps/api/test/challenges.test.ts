@@ -173,6 +173,40 @@ describe('community & moderation', () => {
     const feed = await b.a.get('/api/feed?tab=for_you');
     expect(feed.status).toBe(200);
     expect(feed.body.items.length).toBeGreaterThan(0);
+    // Batched feed DTOs still carry each post's counts and the viewer's own reaction.
+    const latest = await b.a.get('/api/feed?tab=latest');
+    const mine = latest.body.items.find((i: { id: string }) => i.id === p.body.id);
+    expect(mine).toMatchObject({ reactions: { fire: 1, laugh: 0 }, myReaction: 'fire', isMine: false });
+  });
+
+  it('For you shows a new post at once and drops a hidden one at once, despite the candidate cache', async () => {
+    const a = await fan(app, prisma);
+    const viewer = await fan(app, prisma);
+    await viewer.a.get('/api/feed?tab=for_you').expect(200); // warm the cache
+    const p = await a.a.post('/api/posts', { body: `Fresh banter ${Date.now()}`, language: 'en' });
+    const ids = async () => {
+      const ids: string[] = [];
+      for (let cursor: string | null = '0'; cursor !== null && ids.length < 400; ) {
+        const page: { body: { items: { id: string }[]; nextCursor: string | null } } = await viewer.a.get(`/api/feed?tab=for_you&cursor=${cursor}`);
+        ids.push(...page.body.items.map((i) => i.id));
+        cursor = page.body.nextCursor;
+      }
+      return ids;
+    };
+    expect(await ids()).toContain(p.body.id);
+    await prisma.post.update({ where: { id: p.body.id }, data: { status: 'HIDDEN' } });
+    expect(await ids()).not.toContain(p.body.id);
+  });
+
+  it('counts simultaneous reactions from one fan once (double-tap)', async () => {
+    const a = await fan(app, prisma);
+    const b = await fan(app, prisma);
+    const p = await a.a.post('/api/posts', { body: 'Double tap test.', language: 'en' });
+    const results = await Promise.all(Array.from({ length: 6 }, () => b.a.post(`/api/posts/${p.body.id}/reactions`, { kind: 'goal' })));
+    expect(results.map((r) => r.status)).toEqual(Array(6).fill(201));
+    const post = await prisma.post.findUniqueOrThrow({ where: { id: p.body.id } });
+    expect(post.reactionCount).toBe(1);
+    expect(await prisma.reaction.count({ where: { postId: p.body.id } })).toBe(1);
   });
 });
 

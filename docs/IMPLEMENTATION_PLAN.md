@@ -26,4 +26,4 @@ gamification ◀── posts, reactions, battles      notifications ◀── so
 ```
 
 ## Next priorities
-See RELEASE_READINESS.md. Remaining blockers need the owner: live verification of Claude, API-Football, Chapa/Stripe, Resend and S3/R2 with real keys; native-speaker evaluation of Amharic comedy; legal review. Engineering items still open: H1–H3 quality upgrades (Azure voices, OpenAI images, model moderation, all credential-gated), OTel/Sentry backends and alert routing, precomputed feed ranking, an email-first sign-up flow, push notifications, a screen-reader audit, backup/restore runbooks.
+See RELEASE_READINESS.md. Remaining blockers need the owner: live verification of Claude, API-Football, Chapa/Stripe, Resend and S3/R2 with real keys; native-speaker evaluation of Amharic comedy; legal review. Engineering items still open: H1–H3 quality upgrades (Azure voices, OpenAI images, model moderation, all credential-gated), OTel/Sentry backends and alert routing, a precomputed feed score table beyond a few API processes, push notifications, a manual screen-reader pass, an Amharic evaluation set.
