@@ -88,6 +88,11 @@ test.describe('core journeys', () => {
 
   test('video: wizard → storyboard → editor → render → watch', async ({ page }) => {
     test.setTimeout(240_000);
+    // Media blocked by the page's security policy shows as an empty player, so watch for it.
+    const blocked: string[] = [];
+    page.on('console', (m) => {
+      if (/Content Security Policy/.test(m.text())) blocked.push(m.text().slice(0, 200));
+    });
     // A fresh fan, so the journey never depends on credits earlier runs spent.
     await freshFan(page, { club: 'arsenal', rival: 'tottenham-hotspur', language: 'en' });
     await page.goto('/studio/video/new');
@@ -109,6 +114,12 @@ test.describe('core journeys', () => {
     await expect(page.getByText('That’s a wrap.')).toBeVisible({ timeout: 180_000 });
     await expect(page.locator('video')).toBeVisible();
     await expect(page.getByRole('link', { name: 'Download MP4' })).toBeVisible();
+    // The player really loads the file (not just an empty box): its length is known.
+    await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.readyState), { timeout: 20_000 }).toBeGreaterThanOrEqual(1);
+    const seconds = await page.locator('video').evaluate((v: HTMLVideoElement) => v.duration);
+    expect(seconds).toBeGreaterThan(10);
+    expect(seconds).toBeLessThan(25);
+    expect(blocked).toEqual([]);
   });
 
   test('battle: vote once, second vote is refused by the server', async ({ page }) => {
