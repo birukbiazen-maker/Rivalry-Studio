@@ -344,8 +344,7 @@ export class ChallengesService {
       await this.notifications.create({
         userId,
         type: 'challenge',
-        title: mine ? `Results are in: you placed #${mine.rank} (+${mine.points} pts)` : 'Battle results are in',
-        body: c.title,
+        message: { key: 'challenge_result', challenge: c.title, rank: mine?.rank ?? null, points: mine?.points ?? 0 },
         href: `/battles/${c.slug}`,
         dedupeKey: `challenge-result:${c.id}:${userId}`,
       });

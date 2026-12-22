@@ -4,11 +4,18 @@ import { useRouter } from 'next/navigation';
 import { cn } from '@/lib/cn';
 import { useLocale, useT } from '@/i18n/provider';
 import type { Locale } from '@/i18n/core';
+import type { MeDto } from '@rivalry/shared';
+import { useQueryClient } from '@tanstack/react-query';
+import { api } from '@/lib/api';
 
-/** EN | አማ toggle. Remembered per browser. */
-export function LanguageSwitch({ className, inverse }: { className?: string; inverse?: boolean }) {
+/**
+ * EN | አማ toggle. Remembered per browser; with `signedIn`, also saved as the
+ * profile language, which notifications, emails and the Studio's default follow.
+ */
+export function LanguageSwitch({ className, inverse, signedIn }: { className?: string; inverse?: boolean; signedIn?: boolean }) {
   const { locale, setLocale } = useLocale();
   const router = useRouter();
+  const qc = useQueryClient();
   const t = useT();
   const options: { value: Locale; short: string; name: string }[] = [
     { value: 'en', short: 'EN', name: t.common.language.en },
@@ -24,7 +31,12 @@ export function LanguageSwitch({ className, inverse }: { className?: string; inv
           aria-pressed={locale === o.value}
           aria-label={`${o.short} — ${t.lang.switchTo(o.name)}`}
           onClick={() => {
+            if (o.value === locale) return;
             setLocale(o.value);
+            if (signedIn)
+              api<MeDto>('/me/preferences', { method: 'PATCH', body: { language: o.value } })
+                .then((me) => qc.setQueryData(['me'], me))
+                .catch(() => undefined); // the interface switch still works; the profile keeps its language
             // Server-rendered parts (page title, layouts) pick the new cookie up on refresh.
             router.refresh();
           }}

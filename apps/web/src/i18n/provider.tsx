@@ -56,6 +56,8 @@ export function useFormat() {
       kickoff: (iso: string, o?: { withDay?: boolean }) => f.kickoff(iso, locale, o),
       dayLabel: (iso: string) => f.dayLabel(iso, locale),
       shortDate: (iso: string | Date) => f.shortDate(iso, locale),
+      longDate: (iso: string | Date) => f.longDate(iso, locale),
+      dateTime: (iso: string | Date) => f.dateTime(iso, locale),
       countdown: (iso: string, now?: number) => f.countdown(iso, locale, now),
       timeAgo: (d: string | Date) => f.timeAgo(d, locale),
       money: (cents: number, currency: 'ETB' | 'USD') => f.money(cents, currency, locale),

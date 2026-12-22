@@ -93,7 +93,7 @@ export class GamificationService {
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') return false;
       throw err;
     }
-    await this.notifications.create({ userId, type: 'badge', title: `Badge unlocked: ${badge.name}`, body: badge.description, href: '/profile', dedupeKey: `badge:${userId}:${code}` });
+    await this.notifications.create({ userId, type: 'badge', message: { key: 'badge', code, name: badge.name, description: badge.description }, href: '/profile', dedupeKey: `badge:${userId}:${code}` });
     return true;
   }
 

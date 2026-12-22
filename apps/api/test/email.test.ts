@@ -65,11 +65,11 @@ describe('notification emails (outbox)', () => {
     const optedOut = await fan(app, prisma);
     const unverified = await fan(app, prisma, { verified: false });
 
-    const render = await notes.create({ userId: optedIn.id, type: 'render', title: 'Your video is ready', href: '/creations' });
-    const comment = await notes.create({ userId: optedIn.id, type: 'comment', title: 'New comment' });
-    const outRender = await notes.create({ userId: optedOut.id, type: 'render', title: 'Your video is ready' });
-    const receipt = await notes.create({ userId: optedOut.id, type: 'billing', title: 'Payment received' });
-    const unverifiedReceipt = await notes.create({ userId: unverified.id, type: 'billing', title: 'Payment received' });
+    const render = await notes.create({ userId: optedIn.id, type: 'render', message: { key: 'render_ready', title: 'Derby day' }, href: '/creations' });
+    const comment = await notes.create({ userId: optedIn.id, type: 'comment', message: { key: 'comment', actor: 'Abebe', comment: 'Nice' } });
+    const outRender = await notes.create({ userId: optedOut.id, type: 'render', message: { key: 'render_ready', title: 'Derby day' } });
+    const receipt = await notes.create({ userId: optedOut.id, type: 'billing', message: { key: 'payment_received', description: 'Pro plan' } });
+    const unverifiedReceipt = await notes.create({ userId: unverified.id, type: 'billing', message: { key: 'payment_received', description: 'Pro plan' } });
     expect(render!.emailStatus).toBe('PENDING');
     expect(comment!.emailStatus).toBeNull();
     expect(outRender!.emailStatus).toBeNull();
@@ -85,11 +85,29 @@ describe('notification emails (outbox)', () => {
     expect((await outbox.drain()).sent).toBe(0);
   });
 
+  it('writes notifications and their emails in the recipient’s language', async () => {
+    const notes = app.get(NotificationsService);
+    const outbox = new EmailOutboxService(prisma, app.get(Mailer));
+    await outbox.drain();
+    const f = await fan(app, prisma, { language: 'am' });
+    const n = await notes.create({ userId: f.id, type: 'billing', message: { key: 'payment_received', description: 'Pro plan' } });
+    expect(n!.title).toBe('ክፍያዎ ደርሷል');
+    expect(n!.body).toBe('Pro plan'); // what people or the system named stays as written
+    const badge = await notes.create({ userId: f.id, type: 'badge', message: { key: 'badge', code: 'oracle', name: 'The Oracle', description: 'Predicted an exact scoreline.' } });
+    expect(badge!.title).toBe('አዲስ ባጅ፦ ነቢዩ');
+    const send = vi.spyOn(app.get(Mailer), 'send');
+    await outbox.drain();
+    const mail = send.mock.calls.find((c) => c[0].to === `${f.username.replace('_', '')}@example.test`)![0];
+    expect(mail.subject).toBe('ክፍያዎ ደርሷል');
+    expect(mail.text).toContain('ራይቫልሪን ክፈት');
+    expect(mail.html).toContain('lang="am"');
+  });
+
   it('retries a failed send and gives up after the attempt limit', async () => {
     const outbox = new EmailOutboxService(prisma, app.get(Mailer));
     await outbox.drain();
     const f = await fan(app, prisma);
-    const n = await app.get(NotificationsService).create({ userId: f.id, type: 'billing', title: 'Payment received' });
+    const n = await app.get(NotificationsService).create({ userId: f.id, type: 'billing', message: { key: 'payment_received', description: 'Pro plan' } });
     vi.spyOn(app.get(Mailer), 'send').mockRejectedValue(new Error('mail provider 503'));
     await outbox.drain();
     let row = await prisma.notification.findUniqueOrThrow({ where: { id: n!.id } });

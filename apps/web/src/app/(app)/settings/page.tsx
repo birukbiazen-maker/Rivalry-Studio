@@ -19,6 +19,9 @@ import { errorMessage, useToast } from '@/components/ui/toast';
 import { api, download, upload } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { useClubs, useMe } from '@/lib/hooks';
+import { clubName } from '@/i18n/data';
+import { useLocale, useT } from '@/i18n/provider';
+import { useRegionName } from '@/i18n/regions';
 
 function Section({ id, title, description, children }: { id: string; title: string; description?: string; children: ReactNode }) {
   return (
@@ -32,14 +35,7 @@ function Section({ id, title, description, children }: { id: string; title: stri
   );
 }
 
-const NOTIF: { key: string; label: string; description: string }[] = [
-  { key: 'comments', label: 'Comments', description: 'When someone comments on your posts' },
-  { key: 'reactions', label: 'Reactions', description: 'When someone reacts to your posts' },
-  { key: 'follows', label: 'New followers', description: 'When a fan follows you' },
-  { key: 'challenges', label: 'Battles & badges', description: 'Results, badges and battle updates' },
-  { key: 'renders', label: 'Video renders', description: 'When your video is ready or fails' },
-  { key: 'matchReminders', label: 'Match reminders', description: 'Before your club plays' },
-];
+const NOTIF = ['comments', 'reactions', 'follows', 'challenges', 'renders', 'matchReminders'] as const;
 
 export default function SettingsPage() {
   const me = useMe();
@@ -47,6 +43,9 @@ export default function SettingsPage() {
   const toast = useToast();
   const qc = useQueryClient();
   const router = useRouter();
+  const t = useT();
+  const { locale, setLocale } = useLocale();
+  const regionName = useRegionName();
   const file = useRef<HTMLInputElement>(null);
   const [displayName, setDisplayName] = useState('');
   const [bio, setBio] = useState('');
@@ -65,11 +64,11 @@ export default function SettingsPage() {
     setRivals(me.data.rivalClubs.map((r) => r.id));
   }, [me.data]);
 
-  const onOk = (data: MeDto, title = 'Saved') => {
+  const onOk = (data: MeDto, title = t.settings.saved) => {
     qc.setQueryData(['me'], data);
     toast({ tone: 'success', title });
   };
-  const onErr = (e: unknown) => toast({ tone: 'error', title: 'Not saved', description: errorMessage(e) });
+  const onErr = (e: unknown) => toast({ tone: 'error', title: t.settings.notSaved, description: errorMessage(e) });
   const profile = useMutation({ mutationFn: (body: object) => api<MeDto>('/me/profile', { method: 'PATCH', body }), onSuccess: (d) => onOk(d), onError: onErr });
   const prefs = useMutation({ mutationFn: (body: object) => api<MeDto>('/me/preferences', { method: 'PATCH', body }), onSuccess: (d) => onOk(d), onError: onErr });
   const avatar = useMutation({
@@ -77,14 +76,14 @@ export default function SettingsPage() {
       const ref = await upload<MediaRef>('/media/upload?purpose=avatar', f);
       return api<MeDto>('/me/profile', { method: 'PATCH', body: { avatarAssetId: ref.id } });
     },
-    onSuccess: (d) => onOk(d, 'Photo updated'),
+    onSuccess: (d) => onOk(d, t.settings.photoUpdated),
     onError: onErr,
   });
   const password = useMutation({
     mutationFn: () => api('/auth/password', { method: 'POST', body: { currentPassword: pw.current, newPassword: pw.next } }),
     onSuccess: () => {
       setPw({ current: '', next: '' });
-      toast({ tone: 'success', title: 'Password changed', description: 'Other devices were signed out.' });
+      toast({ tone: 'success', title: t.settings.passwordChanged, description: t.settings.otherDevicesOut });
     },
     onError: onErr,
   });
@@ -117,49 +116,49 @@ export default function SettingsPage() {
   return (
     <div className="space-y-8">
       <div>
-        <div className="eyebrow text-pitch">Account</div>
-        <h1 className="display mt-1 text-[44px] text-ink">Settings</h1>
+        <div className="eyebrow text-pitch">{t.settings.eyebrow}</div>
+        <h1 className="display mt-1 text-[44px] text-ink">{t.settings.title}</h1>
       </div>
 
-      <Section id="profile" title="Profile" description="How other fans see you.">
+      <Section id="profile" title={t.settings.profile.title} description={t.settings.profile.description}>
         <div className="flex items-center gap-4">
           <Avatar src={u.avatarUrl} name={u.displayName} size={72} ring={u.favoriteClub?.primaryColor} />
           <input ref={file} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={(e) => e.target.files?.[0] && avatar.mutate(e.target.files[0])} />
           <Button variant="secondary" size="sm" icon={<Camera className="size-4" />} loading={avatar.isPending} onClick={() => file.current?.click()}>
-            Change photo
+            {t.settings.changePhoto}
           </Button>
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Display name" htmlFor="s-name">
+          <Field label={t.settings.displayName} htmlFor="s-name">
             <Input id="s-name" value={displayName} maxLength={40} onChange={(e) => setDisplayName(e.target.value)} />
           </Field>
-          <Field label="Country" htmlFor="s-country">
+          <Field label={t.settings.country} htmlFor="s-country">
             <Select id="s-country" value={country} onChange={(e) => setCountry(e.target.value)}>
               {COUNTRIES.map((c) => (
                 <option key={c.code} value={c.code}>
-                  {c.name}
+                  {regionName(c.code, c.name)}
                 </option>
               ))}
             </Select>
           </Field>
         </div>
-        <Field label="Bio" htmlFor="s-bio" hint={`${bio.length}/240`}>
+        <Field label={t.settings.bio} htmlFor="s-bio" hint={`${bio.length}/240`}>
           <Textarea id="s-bio" rows={3} className="min-h-0" value={bio} maxLength={240} onChange={(e) => setBio(e.target.value)} />
         </Field>
         <div className="flex justify-end">
           <Button loading={profile.isPending} onClick={() => profile.mutate({ displayName, bio, country })}>
-            Save profile
+            {t.settings.saveProfile}
           </Button>
         </div>
       </Section>
 
-      <Section id="football" title="Your football" description="Shapes your feed and the Studio’s defaults.">
+      <Section id="football" title={t.settings.football.title} description={t.settings.football.description}>
         <div className="grid gap-3 sm:grid-cols-2">
           <button type="button" onClick={() => setPicking('club')} className="flex items-center gap-3 rounded-2xl bg-white p-3 text-left ring-1 ring-line-2 hover:ring-ink">
             {club ? <ClubCrest club={club} size={40} /> : <span className="size-10 rounded-full bg-chalk-2" />}
             <span>
-              <span className="block text-[11px] font-bold uppercase tracking-wider text-ink-4">Your club</span>
-              <span className="block text-[15px] font-bold text-ink">{club?.name ?? 'Choose'}</span>
+              <span className="block text-[11px] font-bold uppercase tracking-wider text-ink-4">{t.settings.yourClub}</span>
+              <span className="block text-[15px] font-bold text-ink">{club ? clubName(club, club.name, locale) : t.settings.choose}</span>
             </span>
           </button>
           <button type="button" onClick={() => setPicking('rivals')} className="flex items-center gap-3 rounded-2xl bg-white p-3 text-left ring-1 ring-line-2 hover:ring-ink">
@@ -169,28 +168,33 @@ export default function SettingsPage() {
               ))}
             </span>
             <span>
-              <span className="block text-[11px] font-bold uppercase tracking-wider text-ink-4">Rivals</span>
-              <span className="block text-[15px] font-bold text-ink">{u.rivalClubs.map((r) => r.shortName).join(', ') || 'Choose'}</span>
+              <span className="block text-[11px] font-bold uppercase tracking-wider text-ink-4">{t.settings.rivals}</span>
+              <span className="block text-[15px] font-bold text-ink">{u.rivalClubs.map((r) => r.shortName).join(', ') || t.settings.choose}</span>
             </span>
           </button>
         </div>
         <div>
-          <div className="mb-2 text-[13px] font-semibold text-ink-2">Default language</div>
+          <div className="mb-2 text-[13px] font-semibold text-ink-2">{t.settings.language}</div>
           <Segmented
-            ariaLabel="Language"
-            value={u.language}
-            onChange={(v) => prefs.mutate({ language: v })}
+            ariaLabel={t.settings.language}
+            value={locale}
+            onChange={(v) => {
+              setLocale(v);
+              router.refresh();
+              prefs.mutate({ language: v });
+            }}
             options={[
               { value: 'en', label: 'English' },
               { value: 'am', label: 'አማርኛ' },
             ]}
           />
+          <p className="mt-2 text-[12.5px] text-ink-3">{t.settings.languageHint}</p>
         </div>
       </Section>
 
-      <Section id="studio" title="Studio defaults">
+      <Section id="studio" title={t.settings.studio.title}>
         <div>
-          <div className="mb-2 text-[13px] font-semibold text-ink-2">Favourite styles (up to 3)</div>
+          <div className="mb-2 text-[13px] font-semibold text-ink-2">{t.settings.favouriteStyles}</div>
           <div className="flex flex-wrap gap-1.5">
             {HUMOR_STYLES.map((h) => {
               const on = u.humorStyles.includes(h);
@@ -205,100 +209,100 @@ export default function SettingsPage() {
                   }}
                   className={cn('rounded-full px-3 py-1.5 text-[13px] font-semibold ring-1 transition', on ? 'bg-pitch text-chalk ring-pitch' : 'bg-white text-ink-2 ring-line hover:ring-ink-3')}
                 >
-                  {HUMOR_STYLE_META[h].label}
+                  {t.meta.humor[h].label}
                 </button>
               );
             })}
           </div>
         </div>
         <div>
-          <div className="mb-2 text-[13px] font-semibold text-ink-2">Default intensity</div>
-          <Segmented ariaLabel="Intensity" value={u.defaultIntensity} onChange={(v) => prefs.mutate({ defaultIntensity: v })} options={([1, 2, 3] as const).map((i) => ({ value: i, label: INTENSITY_META[i].label }))} />
+          <div className="mb-2 text-[13px] font-semibold text-ink-2">{t.settings.defaultIntensity}</div>
+          <Segmented ariaLabel={t.settings.intensity} value={u.defaultIntensity} onChange={(v) => prefs.mutate({ defaultIntensity: v })} options={([1, 2, 3] as const).map((i) => ({ value: i, label: t.meta.intensity[i].label }))} />
         </div>
       </Section>
 
-      <Section id="notifications" title="Notifications" description="Choose what pings you.">
+      <Section id="notifications" title={t.settings.notifications.title} description={t.settings.notifications.description}>
         <div className="divide-y divide-line">
           {NOTIF.map((n) => (
-            <Switch key={n.key} label={n.label} description={n.description} checked={notifications[n.key] !== false} onCheckedChange={(v) => prefs.mutate({ notifications: { [n.key]: v } })} />
+            <Switch key={n} label={t.settings.notif[n].label} description={t.settings.notif[n].description} checked={notifications[n] !== false} onCheckedChange={(v) => prefs.mutate({ notifications: { [n]: v } })} />
           ))}
         </div>
         <PushSettings />
         <div className="mt-4 rounded-2xl bg-paper p-4 ring-1 ring-line">
           <Switch
-            label="Also email me"
-            description="Video renders and battle results, sent to your email. Receipts and account notices are always emailed once your address is confirmed."
+            label={t.settings.emailMe}
+            description={t.settings.emailMeBody}
             checked={notifications.email === true}
             disabled={!u.emailVerified}
             onCheckedChange={(v) => prefs.mutate({ notifications: { email: v } })}
           />
           <p className="mt-2 text-[13px] text-ink-3">
             {u.emailVerified ? (
-              <>Emails go to <span className="font-semibold text-ink-2">{u.email}</span> (confirmed).</>
+              t.settings.emailsGoTo(u.email)
             ) : (
               <>
-                Confirm <span className="font-semibold text-ink-2">{u.email}</span> to turn this on. <ResendVerificationButton />
+                {t.settings.confirmToTurnOn(u.email)} <ResendVerificationButton />
               </>
             )}
           </p>
         </div>
       </Section>
 
-      <Section id="privacy" title="Privacy & data">
-        <Switch label="Followers-only profile" description="Only fans who follow you can see your posts on your profile." checked={u.profileVisibility === 'followers'} onCheckedChange={(v) => prefs.mutate({ profileVisibility: v ? 'followers' : 'public' })} />
-        <Switch label="Show my club on my profile" checked={u.showClubOnProfile} onCheckedChange={(v) => prefs.mutate({ showClubOnProfile: v })} />
+      <Section id="privacy" title={t.settings.privacy.title}>
+        <Switch label={t.settings.followersOnly} description={t.settings.followersOnlyBody} checked={u.profileVisibility === 'followers'} onCheckedChange={(v) => prefs.mutate({ profileVisibility: v ? 'followers' : 'public' })} />
+        <Switch label={t.settings.showClub} checked={u.showClubOnProfile} onCheckedChange={(v) => prefs.mutate({ showClubOnProfile: v })} />
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
-          <p className="text-[13.5px] text-ink-3">Download a copy of your account data as JSON.</p>
+          <p className="text-[13.5px] text-ink-3">{t.settings.exportBody}</p>
           <Button variant="secondary" size="sm" icon={<Download className="size-4" />} onClick={() => download('/me/export', 'rivalry-data-export.json').catch(onErr)}>
-            Export my data
+            {t.settings.exportData}
           </Button>
         </div>
         <p className="border-t border-line pt-4 text-[13px] text-ink-3">
-          Read the{' '}
-          <Link href="/terms" className="font-semibold text-ink underline">terms</Link>,{' '}
-          <Link href="/privacy" className="font-semibold text-ink underline">privacy notice</Link> and{' '}
-          <Link href="/community-rules" className="font-semibold text-ink underline">community rules</Link>.
+          {t.settings.readThe}{' '}
+          <Link href="/terms" className="font-semibold text-ink underline">{t.settings.terms}</Link>,{' '}
+          <Link href="/privacy" className="font-semibold text-ink underline">{t.settings.privacyNotice}</Link> {t.settings.and}{' '}
+          <Link href="/community-rules" className="font-semibold text-ink underline">{t.settings.rules}</Link>.
         </p>
       </Section>
 
-      <Section id="email" title="Email" description="Where receipts, sign-in links and notifications go.">
+      <Section id="email" title={t.settings.email.title} description={t.settings.email.description}>
         <EmailSettings me={u} />
       </Section>
 
-      <Section id="security" title="Security">
+      <Section id="security" title={t.settings.security.title}>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Current password" htmlFor="pw-cur">
+          <Field label={t.auth.currentPassword} htmlFor="pw-cur">
             <Input id="pw-cur" type="password" autoComplete="current-password" value={pw.current} onChange={(e) => setPw((p) => ({ ...p, current: e.target.value }))} />
           </Field>
-          <Field label="New password" htmlFor="pw-new" hint="10+ characters, letters and numbers">
+          <Field label={t.auth.newPassword} htmlFor="pw-new" hint={t.settings.newPasswordHint}>
             <Input id="pw-new" type="password" autoComplete="new-password" value={pw.next} onChange={(e) => setPw((p) => ({ ...p, next: e.target.value }))} />
           </Field>
         </div>
         <div className="flex flex-wrap justify-between gap-2">
           <div className="flex gap-2">
             <Button variant="ghost" size="sm" icon={<LogOut className="size-4" />} loading={logout.isPending} onClick={() => logout.mutate()}>
-              Sign out
+              {t.settings.signOut}
             </Button>
             <Button variant="ghost" size="sm" loading={logoutAll.isPending} onClick={() => logoutAll.mutate()}>
-              Sign out everywhere
+              {t.settings.signOutEverywhere}
             </Button>
           </div>
           <Button size="sm" disabled={!pw.current || pw.next.length < 10} loading={password.isPending} onClick={() => password.mutate()}>
-            Change password
+            {t.settings.changePassword}
           </Button>
         </div>
       </Section>
 
-      <Section id="danger" title="Delete account" description="This can’t be undone.">
-        <p className="text-[14px] text-ink-2">Your profile is anonymised and your posts, creations and media are removed. Payment and credit records are kept only as long as accounting rules require.</p>
+      <Section id="danger" title={t.settings.danger.title} description={t.settings.danger.description}>
+        <p className="text-[14px] text-ink-2">{t.settings.deleteBody}</p>
         <div>
           <Button variant="danger" icon={<ShieldAlert className="size-4" />} onClick={() => setDeleting(true)}>
-            Delete my account
+            {t.settings.deleteMine}
           </Button>
         </div>
       </Section>
 
-      <Dialog open={picking !== null} onOpenChange={(o) => !o && setPicking(null)} title={picking === 'club' ? 'Your club' : 'Your rivals (up to 3)'} size="lg" footer={picking === 'rivals' ? <Button disabled={!rivals.length} loading={prefs.isPending} onClick={() => prefs.mutateAsync({ rivalClubIds: rivals }).then(() => setPicking(null))}>Save rivals</Button> : undefined}>
+      <Dialog open={picking !== null} onOpenChange={(o) => !o && setPicking(null)} title={picking === 'club' ? t.settings.pickClub : t.settings.pickRivals} size="lg" footer={picking === 'rivals' ? <Button disabled={!rivals.length} loading={prefs.isPending} onClick={() => prefs.mutateAsync({ rivalClubIds: rivals }).then(() => setPicking(null))}>{t.settings.saveRivals}</Button> : undefined}>
         <div className="pb-4">
           {clubs.data && picking === 'club' && (
             <ClubPicker
@@ -315,25 +319,25 @@ export default function SettingsPage() {
       <Dialog
         open={deleting}
         onOpenChange={setDeleting}
-        title="Delete your account?"
-        description="Enter your password and type DELETE to confirm."
+        title={t.settings.deleteTitle}
+        description={t.settings.deleteDescription}
         size="sm"
         footer={
           <>
             <Button variant="ghost" onClick={() => setDeleting(false)}>
-              Cancel
+              {t.common.cancel}
             </Button>
             <Button variant="danger" disabled={del.confirm !== 'DELETE' || !del.password} loading={remove.isPending} onClick={() => remove.mutate()}>
-              Delete forever
+              {t.settings.deleteForever}
             </Button>
           </>
         }
       >
         <div className="space-y-3 pb-4">
-          <Field label="Password" htmlFor="d-pw">
+          <Field label={t.auth.password} htmlFor="d-pw">
             <Input id="d-pw" type="password" autoComplete="current-password" value={del.password} onChange={(e) => setDel((d) => ({ ...d, password: e.target.value }))} />
           </Field>
-          <Field label="Type DELETE" htmlFor="d-confirm">
+          <Field label={t.settings.typeDelete} htmlFor="d-confirm">
             <Input id="d-confirm" value={del.confirm} onChange={(e) => setDel((d) => ({ ...d, confirm: e.target.value }))} />
           </Field>
         </div>

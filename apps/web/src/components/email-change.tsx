@@ -9,11 +9,13 @@ import { Field, Input } from '@/components/ui/form';
 import { errorMessage, useToast } from '@/components/ui/toast';
 import { ResendVerificationButton } from '@/components/verify-email';
 import { api } from '@/lib/api';
+import { useT } from '@/i18n/provider';
 
 /** Settings block: current address, a pending change, and the change form (password re-check). */
 export function EmailSettings({ me }: { me: MeDto }) {
   const qc = useQueryClient();
   const toast = useToast();
+  const t = useT();
   const [form, setForm] = useState({ newEmail: '', password: '' });
   const refresh = () => qc.invalidateQueries({ queryKey: ['me'] });
   const request = useMutation({
@@ -21,23 +23,24 @@ export function EmailSettings({ me }: { me: MeDto }) {
     onSuccess: (r) => {
       setForm({ newEmail: '', password: '' });
       void refresh();
-      toast({ tone: 'success', title: 'Check your new inbox', description: `Open the link we sent to ${r.pendingEmail} to finish.` });
+      toast({ tone: 'success', title: t.emailChange.checkInbox, description: t.emailChange.checkInboxBody(r.pendingEmail) });
     },
-    onError: (e) => toast({ tone: 'error', title: 'Email not changed', description: errorMessage(e) }),
+    onError: (e) => toast({ tone: 'error', title: t.emailChange.notChanged, description: errorMessage(e) }),
   });
   const withdraw = useMutation({
     mutationFn: () => api('/auth/email-change/withdraw', { method: 'POST' }),
     onSuccess: () => void refresh(),
-    onError: (e) => toast({ tone: 'error', title: 'Couldn’t cancel', description: errorMessage(e) }),
+    onError: (e) => toast({ tone: 'error', title: t.emailChange.couldNotCancel, description: errorMessage(e) }),
   });
 
   return (
     <div className="space-y-4">
       <p className="text-[14px] text-ink-2">
-        Signed in as <span className="break-words font-semibold text-ink">{me.email}</span>
-        {me.emailVerified ? ' (confirmed).' : (
+        {t.emailChange.signedInAs(me.email)}
+        {me.emailVerified ? t.emailChange.confirmed : (
           <>
-            {' '}(not confirmed). <ResendVerificationButton />
+            {' '}
+            {t.emailChange.notConfirmed} <ResendVerificationButton />
           </>
         )}
       </p>
@@ -45,10 +48,10 @@ export function EmailSettings({ me }: { me: MeDto }) {
         <div role="status" className="flex flex-wrap items-start gap-3 rounded-2xl bg-lime/25 p-4 ring-1 ring-lime-600/30">
           <MailCheck className="mt-0.5 size-5 shrink-0 text-ink" />
           <p className="min-w-0 flex-1 text-[14px] text-ink-2">
-            Waiting for <span className="break-words font-semibold text-ink">{me.pendingEmail}</span> to confirm. Open the link we sent there within 24 hours. Your current address stays in use until then.
+            {t.emailChange.waiting(me.pendingEmail)}
           </p>
           <Button variant="ghost" size="sm" loading={withdraw.isPending} onClick={() => withdraw.mutate()}>
-            Cancel change
+            {t.emailChange.cancelChange}
           </Button>
         </div>
       )}
@@ -60,17 +63,17 @@ export function EmailSettings({ me }: { me: MeDto }) {
         }}
       >
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="New email" htmlFor="email-new">
+          <Field label={t.emailChange.newEmail} htmlFor="email-new">
             <Input id="email-new" type="email" autoComplete="email" inputMode="email" value={form.newEmail} onChange={(e) => setForm((f) => ({ ...f, newEmail: e.target.value }))} />
           </Field>
-          <Field label="Current password" htmlFor="email-pw" hint="To confirm it’s you">
+          <Field label={t.auth.currentPassword} htmlFor="email-pw" hint={t.emailChange.confirmItsYou}>
             <Input id="email-pw" type="password" autoComplete="current-password" value={form.password} onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))} />
           </Field>
         </div>
-        <p className="text-[13px] text-ink-3">We’ll email a link to the new address and let your current address know, with a way to cancel. When you confirm, every other device is signed out.</p>
+        <p className="text-[13px] text-ink-3">{t.emailChange.explain}</p>
         <div className="flex justify-end">
           <Button type="submit" size="sm" disabled={!form.newEmail.includes('@') || !form.password} loading={request.isPending}>
-            Change email
+            {t.emailChange.submit}
           </Button>
         </div>
       </form>

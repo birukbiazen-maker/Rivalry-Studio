@@ -6,10 +6,12 @@ import { Switch } from '@/components/ui/form';
 import { errorMessage, useToast } from '@/components/ui/toast';
 import { api } from '@/lib/api';
 import { currentSubscription, disablePush, enablePush, type PushConfig, pushSupported } from '@/lib/push';
+import { useT } from '@/i18n/provider';
 
 /** "Push notifications on this device" — hidden when the server has push turned off. */
 export function PushSettings() {
   const toast = useToast();
+  const t = useT();
   const config = useQuery({ queryKey: ['push-config'], queryFn: () => api<PushConfig>('/push/config'), staleTime: 5 * 60_000 });
   const [state, setState] = useState<'loading' | 'unsupported' | 'blocked' | 'on' | 'off'>('loading');
   const [busy, setBusy] = useState(false);
@@ -29,13 +31,13 @@ export function PushSettings() {
       if (on) {
         const result = await enablePush(publicKey);
         setState(result === 'on' ? 'on' : 'blocked');
-        if (result === 'on') toast({ tone: 'success', title: 'Push notifications on', description: 'This device will buzz for renders, battles, comments and more.' });
+        if (result === 'on') toast({ tone: 'success', title: t.push.on, description: t.push.onBody });
       } else {
         await disablePush();
         setState('off');
       }
     } catch (e) {
-      toast({ tone: 'error', title: 'Couldn’t change push notifications', description: errorMessage(e) });
+      toast({ tone: 'error', title: t.push.failed, description: errorMessage(e) });
     } finally {
       setBusy(false);
     }
@@ -44,16 +46,16 @@ export function PushSettings() {
   return (
     <div className="mt-4 rounded-2xl bg-paper p-4 ring-1 ring-line">
       <Switch
-        label="Push notifications on this device"
-        description="Renders, battle results, comments, new followers and receipts, using the same choices as above."
+        label={t.push.label}
+        description={t.push.description}
         checked={state === 'on'}
         disabled={busy || state === 'loading' || state === 'unsupported' || state === 'blocked'}
         onCheckedChange={(v) => void toggle(v)}
       />
       {state === 'unsupported' && (
-        <p className="mt-2 text-[13px] text-ink-3">This browser can’t receive push notifications. On iPhone, add Rivalry to your Home Screen first (Share → Add to Home Screen), then open it from there.</p>
+        <p className="mt-2 text-[13px] text-ink-3">{t.push.unsupported}</p>
       )}
-      {state === 'blocked' && <p className="mt-2 text-[13px] text-ink-3">Notifications are blocked for this site. Allow them in your browser’s site settings, then come back here.</p>}
+      {state === 'blocked' && <p className="mt-2 text-[13px] text-ink-3">{t.push.blocked}</p>}
     </div>
   );
 }

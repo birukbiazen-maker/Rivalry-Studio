@@ -192,7 +192,7 @@ export class UsersService {
     const created = await this.prisma.follow.createMany({ data: [{ followerId: userId, followingId: target.id }], skipDuplicates: true });
     if (created.count) {
       const me = await this.prisma.user.findUniqueOrThrow({ where: { id: userId } });
-      await this.notifications.create({ userId: target.id, type: 'follow', title: `${me.displayName} started following you`, href: `/u/${me.username}`, actorId: userId, dedupeKey: `follow:${userId}:${target.id}` });
+      await this.notifications.create({ userId: target.id, type: 'follow', message: { key: 'follow', actor: me.displayName }, href: `/u/${me.username}`, actorId: userId, dedupeKey: `follow:${userId}:${target.id}` });
     }
     return { following: true };
   }

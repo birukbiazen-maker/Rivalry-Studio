@@ -18,6 +18,14 @@ export function dayLabel(iso: string, locale: Locale) {
   return d.toLocaleDateString(tag(locale), { timeZone: TZ, weekday: 'short', day: 'numeric', month: 'short' });
 }
 
+export function longDate(iso: string | Date, locale: Locale) {
+  return new Date(iso).toLocaleDateString(tag(locale), { timeZone: TZ, dateStyle: 'long' });
+}
+
+export function dateTime(iso: string | Date, locale: Locale) {
+  return new Date(iso).toLocaleString(tag(locale), { timeZone: TZ, dateStyle: 'medium', timeStyle: 'short', hourCycle: 'h23' });
+}
+
 export function shortDate(iso: string | Date, locale: Locale) {
   return new Date(iso).toLocaleDateString(tag(locale), { timeZone: TZ, day: 'numeric', month: 'short', year: 'numeric' });
 }

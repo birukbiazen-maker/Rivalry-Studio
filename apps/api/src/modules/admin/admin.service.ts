@@ -126,7 +126,7 @@ export class AdminService {
       createdById: actorId,
     });
     await this.audit.log({ actorId, action: 'admin.credits_adjusted', targetType: 'user', targetId: input.userId, metadata: { amount: input.amount, reason: input.reason } });
-    if (input.amount > 0) await this.notifications.create({ userId: input.userId, type: 'billing', title: `${input.amount} credits added to your account`, body: input.reason, href: '/billing' });
+    if (input.amount > 0) await this.notifications.create({ userId: input.userId, type: 'billing', message: { key: 'credits_added', amount: input.amount, reason: input.reason }, href: '/billing' });
     return { balance: entry.balanceAfter };
   }
 
@@ -188,8 +188,7 @@ export class AdminService {
       await this.notifications.create({
         userId: r.targetUserId,
         type: 'moderation',
-        title: action === 'suspend_user' ? 'Your account has been suspended' : 'Content removed for breaking community rules',
-        body: 'Rivalry is for banter, not hate, threats or harassment. Reply to support if you think we got this wrong.',
+        message: { key: 'moderation', suspended: action === 'suspend_user' },
         href: '/settings',
       });
     }

@@ -204,7 +204,7 @@ export class PostsService {
     });
     if (created && post.authorId !== userId) {
       const actor = await this.prisma.user.findUniqueOrThrow({ where: { id: userId } });
-      await this.notifications.create({ userId: post.authorId, type: 'reaction', title: `${actor.displayName} reacted to your post`, href: `/p/${postId}`, actorId: userId, dedupeKey: `reaction:${postId}:${userId}` });
+      await this.notifications.create({ userId: post.authorId, type: 'reaction', message: { key: 'reaction', actor: actor.displayName }, href: `/p/${postId}`, actorId: userId, dedupeKey: `reaction:${postId}:${userId}` });
       const total = await this.prisma.reaction.count({ where: { postId } });
       if (total >= 25) await this.gamification.awardBadge(post.authorId, 'crowd_pleaser', postId);
     }
@@ -250,7 +250,7 @@ export class PostsService {
       return created;
     });
     if (post.authorId !== userId) {
-      await this.notifications.create({ userId: post.authorId, type: 'comment', title: `${c.author.displayName} commented on your post`, body: body.slice(0, 120), href: `/p/${postId}`, actorId: userId });
+      await this.notifications.create({ userId: post.authorId, type: 'comment', message: { key: 'comment', actor: c.author.displayName, comment: body.slice(0, 120) }, href: `/p/${postId}`, actorId: userId });
     }
     return { id: c.id, author: await userSummary(c.author, this.media), body: c.body, parentId: c.parentId, createdAt: c.createdAt.toISOString(), isMine: true } satisfies CommentDto;
   }

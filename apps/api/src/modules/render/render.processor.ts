@@ -74,7 +74,7 @@ export class RenderProcessor {
         finishedAt: new Date(),
       });
       await this.prisma.contentProject.update({ where: { id: job.projectId }, data: { status: 'READY' } });
-      await this.notifications.create({ userId: job.userId, type: 'render', title: 'Your video could not be rendered', body: 'Credits were refunded. Open the editor to try again.', href: `/studio/video/${job.projectId}` });
+      await this.notifications.create({ userId: job.userId, type: 'render', message: { key: 'render_failed' }, href: `/studio/video/${job.projectId}` });
       metrics.inc('render_jobs_total', { result: 'failed' });
     } finally {
       await rm(workDir, { recursive: true, force: true }).catch(() => undefined);
@@ -169,7 +169,7 @@ export class RenderProcessor {
     }
     await this.prisma.contentProject.update({ where: { id: project.id }, data: { status: 'RENDERED', outputAssetId: out.id, ...(thumbId ? { thumbnailAssetId: thumbId } : {}) } });
     await this.jobs.updateRender(job.id, { status: 'SUCCEEDED', progress: 100, stage: 'done', message: 'Your video is ready', output: { connect: { id: out.id } }, finishedAt: new Date() });
-    await this.notifications.create({ userId: job.userId, type: 'render', title: 'Your video is ready', body: project.title, href: `/studio/video/${project.id}`, dedupeKey: `render:${job.id}` });
+    await this.notifications.create({ userId: job.userId, type: 'render', message: { key: 'render_ready', title: project.title }, href: `/studio/video/${project.id}`, dedupeKey: `render:${job.id}` });
     await this.gamification.awardBadge(job.userId, 'director', project.id);
   }
 }

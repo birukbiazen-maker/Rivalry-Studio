@@ -221,7 +221,7 @@ export class BillingService {
     });
     if (done) {
       metrics.inc('payments_succeeded_total', { provider: tx.provider, product: tx.productKind });
-      await this.notifications.create({ userId: tx.userId, type: 'billing', title: 'Payment received', body: tx.description, href: '/billing', dedupeKey: `payment:${tx.id}` });
+      await this.notifications.create({ userId: tx.userId, type: 'billing', message: { key: 'payment_received', description: tx.description }, href: '/billing', dedupeKey: `payment:${tx.id}` });
     }
   }
 

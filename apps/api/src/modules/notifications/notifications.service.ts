@@ -6,12 +6,13 @@ import { PushService } from './push.service';
 import { Prisma } from '../../generated/prisma/client';
 import { userSummary, userSummaryInclude } from '../users/user.mapper';
 import type { MediaService } from '../media/media.service';
+import { type NotificationMessage, renderNotification } from './messages';
 
 export interface NotifyInput {
   userId: string;
   type: 'comment' | 'reaction' | 'follow' | 'challenge' | 'render' | 'billing' | 'moderation' | 'badge' | 'match';
-  title: string;
-  body?: string;
+  /** Text rendered in the recipient's language (see messages.ts). */
+  message: NotificationMessage;
   href?: string;
   actorId?: string | null;
   dedupeKey?: string;
@@ -44,7 +45,7 @@ export class NotificationsService {
     const db = tx ?? this.prisma;
     const recipient = await db.user.findUnique({
       where: { id: input.userId },
-      select: { emailVerifiedAt: true, deletedAt: true, preference: { select: { notifications: true } }, _count: { select: { pushSubscriptions: true } } },
+      select: { emailVerifiedAt: true, deletedAt: true, preference: { select: { notifications: true, language: true } }, _count: { select: { pushSubscriptions: true } } },
     });
     if (!recipient || recipient.deletedAt) return null;
     const settings = (recipient.preference?.notifications ?? {}) as Record<string, boolean>;
@@ -52,13 +53,14 @@ export class NotificationsService {
     if (prefKey && settings[prefKey] === false) return null;
     // Written in the same transaction as the notification (an outbox); the worker sends it.
     const email = !!recipient.emailVerifiedAt && (TRANSACTIONAL_EMAIL.has(input.type) || (OPT_IN_EMAIL.has(input.type) && settings.email === true));
+    const text = renderNotification(input.message, recipient.preference?.language ?? 'en');
     try {
       return await db.notification.create({
         data: {
           userId: input.userId,
           type: input.type,
-          title: input.title,
-          body: input.body ?? '',
+          title: text.title,
+          body: text.body,
           href: input.href,
           actorId: input.actorId ?? null,
           dedupeKey: input.dedupeKey,

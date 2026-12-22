@@ -5,6 +5,7 @@ import { metrics } from '../../common/observability';
 import { PrismaService } from '../../common/prisma.service';
 import { Mailer } from '../mail/mailer';
 import { transactional } from '../mail/templates';
+import { EMAIL_TEXT } from './messages';
 
 const MAX_ATTEMPTS = 5;
 const STUCK_MS = 10 * 60_000;
@@ -34,11 +35,12 @@ export class EmailOutboxService {
     for (const { id } of due) {
       const claimed = await this.prisma.notification.updateMany({ where: { id, emailStatus: 'PENDING' }, data: { emailStatus: 'SENDING', emailedAt: new Date(), emailAttempts: { increment: 1 } } });
       if (claimed.count !== 1) continue;
-      const n = await this.prisma.notification.findUniqueOrThrow({ where: { id }, include: { user: { select: { email: true, displayName: true, emailVerifiedAt: true, deletedAt: true } } } });
+      const n = await this.prisma.notification.findUniqueOrThrow({ where: { id }, include: { user: { select: { email: true, displayName: true, emailVerifiedAt: true, deletedAt: true, preference: { select: { language: true } } } } } });
       if (!n.user.emailVerifiedAt || n.user.deletedAt) {
         await this.prisma.notification.update({ where: { id }, data: { emailStatus: 'FAILED' } });
         continue;
       }
+      const lang = n.user.preference?.language ?? 'en';
       try {
         await this.mailer.send(
           transactional({
@@ -46,8 +48,9 @@ export class EmailOutboxService {
             subject: n.title,
             name: n.user.displayName,
             lines: [n.title, ...(n.body ? [n.body] : [])],
-            action: { label: 'Open Rivalry', url: `${env.APP_URL}${n.href ?? '/notifications'}` },
-            footer: `You can choose which emails you get in Settings → Notifications: ${env.APP_URL}/settings`,
+            action: { label: EMAIL_TEXT.open[lang], url: `${env.APP_URL}${n.href ?? '/notifications'}` },
+            footer: EMAIL_TEXT.footer[lang](`${env.APP_URL}/settings`),
+            lang,
           }),
         );
         await this.prisma.notification.update({ where: { id }, data: { emailStatus: 'SENT', emailedAt: new Date() } });

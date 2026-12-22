@@ -187,7 +187,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <header className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-line/80 bg-chalk/90 px-4 py-2.5 backdrop-blur-md lg:hidden">
           <Logo href="/home" />
           <div className="flex items-center gap-2">
-            <LanguageSwitch />
+            <LanguageSwitch signedIn />
             <CreditPill me={user} />
             <Link href="/notifications" className="relative grid size-10 place-items-center rounded-full text-ink-2 hover:bg-ink/5" aria-label={user.unreadNotifications ? t.shell.notificationsUnread(user.unreadNotifications) : t.nav.notifications}>
               <Bell className="size-5" />
@@ -197,7 +197,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </header>
         {/* Desktop utility bar */}
         <div className="sticky top-0 z-20 hidden items-center justify-end gap-3 bg-chalk/85 px-8 py-3 backdrop-blur-md lg:flex">
-          <LanguageSwitch />
+          <LanguageSwitch signedIn />
           <CreditPill me={user} />
           <Link href="/notifications" className="relative grid size-10 place-items-center rounded-full bg-paper text-ink-2 ring-1 ring-line hover:text-ink" aria-label={user.unreadNotifications ? t.shell.notificationsUnread(user.unreadNotifications) : t.nav.notifications}>
             <Bell className="size-[18px]" />

@@ -83,7 +83,7 @@ describe('web push', () => {
     const device = browserSubscription(`/device-${f.id}`);
     await f.a.post('/api/push/subscriptions', device.body).expect(201);
     const notes = app.get(NotificationsService);
-    const n = await notes.create({ userId: f.id, type: 'render', title: 'Your video is ready', body: 'Derby day', href: '/studio/video/x' });
+    const n = await notes.create({ userId: f.id, type: 'render', message: { key: 'render_ready', title: 'Derby day' }, href: '/studio/video/x' });
     expect(n!.pushStatus).toBe('PENDING');
 
     expect(await app.get(PushService).drain()).toEqual({ sent: 1, failed: 0 });
@@ -102,9 +102,9 @@ describe('web push', () => {
     const noDevice = await fan(app, prisma);
     await f.a.post('/api/push/subscriptions', browserSubscription(`/types-${f.id}`).body).expect(201);
     const notes = app.get(NotificationsService);
-    expect((await notes.create({ userId: f.id, type: 'comment', title: 'New comment' }))!.pushStatus).toBe('PENDING');
-    expect((await notes.create({ userId: f.id, type: 'reaction', title: 'New reaction' }))!.pushStatus).toBeNull();
-    expect((await notes.create({ userId: noDevice.id, type: 'comment', title: 'New comment' }))!.pushStatus).toBeNull();
+    expect((await notes.create({ userId: f.id, type: 'comment', message: { key: 'comment', actor: 'Abebe', comment: 'Nice' } }))!.pushStatus).toBe('PENDING');
+    expect((await notes.create({ userId: f.id, type: 'reaction', message: { key: 'reaction', actor: 'Abebe' } }))!.pushStatus).toBeNull();
+    expect((await notes.create({ userId: noDevice.id, type: 'comment', message: { key: 'comment', actor: 'Abebe', comment: 'Nice' } }))!.pushStatus).toBeNull();
   });
 
   it('drops a subscription the push service says is gone (410)', async () => {
@@ -112,7 +112,7 @@ describe('web push', () => {
     const device = browserSubscription(`/gone-${f.id}`);
     answer.set(`/gone-${f.id}`, 410);
     await f.a.post('/api/push/subscriptions', device.body).expect(201);
-    const n = await app.get(NotificationsService).create({ userId: f.id, type: 'follow', title: 'New follower' });
+    const n = await app.get(NotificationsService).create({ userId: f.id, type: 'follow', message: { key: 'follow', actor: 'Abebe' } });
     await app.get(PushService).drain();
     expect(await prisma.pushSubscription.count({ where: { endpoint: device.body.endpoint } })).toBe(0);
     expect((await prisma.notification.findUniqueOrThrow({ where: { id: n!.id } })).pushStatus).toBe('FAILED');
@@ -123,7 +123,7 @@ describe('web push', () => {
     const device = browserSubscription(`/flaky-${f.id}`);
     answer.set(`/flaky-${f.id}`, 503);
     await f.a.post('/api/push/subscriptions', device.body).expect(201);
-    const n = await app.get(NotificationsService).create({ userId: f.id, type: 'billing', title: 'Payment received' });
+    const n = await app.get(NotificationsService).create({ userId: f.id, type: 'billing', message: { key: 'payment_received', description: 'Pro plan' } });
     const push = app.get(PushService);
     await push.drain();
     expect((await prisma.notification.findUniqueOrThrow({ where: { id: n!.id } })).pushStatus).toBe('PENDING');
