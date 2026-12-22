@@ -51,6 +51,7 @@ model User {
   sessions      Session[]
   passwordResets PasswordReset[]
   emailVerifications EmailVerification[]
+  emailChanges  EmailChange[]
   posts         Post[]
   comments      Comment[]
   reactions     Reaction[]
@@ -160,6 +161,26 @@ model EmailVerification {
 
   @@index([userId])
   @@map("email_verifications")
+}
+
+/// A requested change of account email. The new address confirms it; the old
+/// address can cancel it. Only SHA-256 hashes of both tokens are stored.
+model EmailChange {
+  id              String    @id @default(cuid())
+  userId          String
+  newEmail        String
+  tokenHash       String    @unique
+  cancelTokenHash String    @unique
+  expiresAt       DateTime
+  /// Set when confirmed, cancelled or superseded by a newer request.
+  closedAt        DateTime?
+  outcome         String?
+  createdAt       DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("email_changes")
 }
 
 /* ===================================================== football context */

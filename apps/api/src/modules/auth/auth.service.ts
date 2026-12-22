@@ -140,6 +140,136 @@ export class AuthService {
    * "you already have an account" notice. Both paths hash a password and send
    * one email, so timing doesn't tell them apart either.
    */
+  /**
+   * Starts an email change. Re-checks the password, then answers the same
+   * whether or not the new address is free (so it can't probe for accounts):
+   * a pending change is recorded either way, the old address is told with a
+   * cancel link, and the new address gets either the confirmation link or,
+   * if another account uses it, a notice that only that address's owner sees.
+   */
+  async requestEmailChange(userId: string, newEmailRaw: string, password: string, meta: SessionMeta) {
+    if (await hitLimit(this.redis, `email-change:${userId}`, 5, 3600)) throw tooManyRequests(3600);
+    const user = await this.prisma.user.findUniqueOrThrow({ where: { id: userId } });
+    if (!(await verifyPassword(user.passwordHash, password))) throw new AppError(400, 'invalid_password', 'Your current password is not correct.');
+    const newEmail = newEmailRaw.trim().toLowerCase();
+    if (newEmail === user.email) throw new AppError(400, 'same_email', 'That is already your email address.');
+
+    const token = randomBytes(32).toString('base64url');
+    const cancelToken = randomBytes(32).toString('base64url');
+    const expiresAt = new Date(Date.now() + 24 * 3600_000);
+    await this.prisma.$transaction(async (tx) => {
+      await tx.emailChange.updateMany({ where: { userId, closedAt: null }, data: { closedAt: new Date(), outcome: 'superseded' } });
+      await tx.emailChange.create({ data: { userId, newEmail, tokenHash: sha256(token), cancelTokenHash: sha256(cancelToken), expiresAt } });
+      await this.audit.log({ actorId: userId, action: 'auth.email_change_requested', targetType: 'user', targetId: userId, ip: meta.ip }, tx);
+    });
+
+    const inUse = await this.prisma.user.findUnique({ where: { email: newEmail }, select: { id: true } });
+    const sends: Promise<unknown>[] = [
+      this.mailer.send(
+        transactional({
+          to: user.email,
+          subject: 'Your Rivalry email is about to change',
+          name: user.displayName,
+          lines: [
+            `A change of your account email to ${maskEmail(newEmail)} was requested. It happens when the new address confirms it, within 24 hours.`,
+            "If this wasn't you, cancel it now — that also signs out every device — then reset your password.",
+          ],
+          action: { label: 'Cancel this change', url: `${env.APP_URL}/email-change/cancel?token=${cancelToken}` },
+        }),
+      ),
+    ];
+    if (inUse) {
+      if (!(await hitLimit(this.redis, `email-in-use:${newEmail}`, 3, 3600))) {
+        sends.push(
+          this.mailer.send(
+            transactional({
+              to: newEmail,
+              subject: 'This email already has a Rivalry account',
+              name: 'there',
+              lines: ['Someone asked to move a Rivalry account to this email address, but it already belongs to another account, so nothing was changed.', 'If you have two accounts, sign in to the one that uses this address.'],
+              action: { label: 'Sign in to Rivalry', url: `${env.APP_URL}/login` },
+            }),
+          ),
+        );
+      }
+    } else {
+      sends.push(
+        this.mailer.send(
+          transactional({
+            to: newEmail,
+            subject: 'Confirm your new Rivalry email',
+            name: user.displayName,
+            lines: [`Confirm that this is the new email for your Rivalry account @${user.username}. The link is valid for 24 hours.`, "If you didn't ask for this, ignore this email."],
+            action: { label: 'Confirm new email', url: `${env.APP_URL}/email-change/confirm?token=${token}` },
+          }),
+        ),
+      );
+    }
+    for (const r of await Promise.allSettled(sends)) if (r.status === 'rejected') logger.error({ err: r.reason }, 'email change mail failed');
+    return { ok: true as const, pendingEmail: newEmail, expiresAt: expiresAt.toISOString() };
+  }
+
+  /** The new address confirms: switch the email, sign out everywhere, sign in here. */
+  async confirmEmailChange(token: string, meta: SessionMeta): Promise<IssuedTokens> {
+    const row = await this.prisma.emailChange.findUnique({ where: { tokenHash: sha256(token) }, include: { user: true } });
+    if (!row || row.closedAt || row.expiresAt < new Date() || row.user.deletedAt) {
+      throw new AppError(400, 'invalid_token', 'This link has expired, was cancelled or was already used. Request the change again from Settings.');
+    }
+    const oldEmail = row.user.email;
+    let unavailable = false;
+    try {
+      await this.prisma.$transaction(async (tx) => {
+        const claimed = await tx.emailChange.updateMany({ where: { id: row.id, closedAt: null }, data: { closedAt: new Date(), outcome: 'confirmed' } });
+        if (claimed.count !== 1) throw new AppError(400, 'invalid_token', 'This link was already used.');
+        await tx.user.update({ where: { id: row.userId }, data: { email: row.newEmail, emailVerifiedAt: new Date() } });
+        await tx.session.updateMany({ where: { userId: row.userId, revokedAt: null }, data: { revokedAt: new Date() } });
+        await this.audit.log({ actorId: row.userId, action: 'auth.email_changed', targetType: 'user', targetId: row.userId, ip: meta.ip }, tx);
+      });
+    } catch (err) {
+      if (!(err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002')) throw err;
+      unavailable = true;
+    }
+    if (unavailable) {
+      // Another account took the address after the request was made.
+      await this.prisma.emailChange.update({ where: { id: row.id }, data: { closedAt: new Date(), outcome: 'unavailable' } });
+      throw new AppError(409, 'email_unavailable', 'That email address is now used by another account, so your email was not changed.');
+    }
+    try {
+      await this.mailer.send(
+        transactional({
+          to: oldEmail,
+          subject: 'Your Rivalry email was changed',
+          name: row.user.displayName,
+          lines: [`Your account email is now ${maskEmail(row.newEmail)}, and every device was signed out.`, "If this wasn't you, reply to this email or contact support straight away."],
+        }),
+      );
+    } catch (err) {
+      logger.error({ err }, 'email changed notice failed');
+    }
+    return this.issue(row.userId, row.user.role, meta);
+  }
+
+  /** The old address cancels a pending change (and, to be safe, signs out every device). */
+  async cancelEmailChange(cancelToken: string, meta: SessionMeta) {
+    const row = await this.prisma.emailChange.findUnique({ where: { cancelTokenHash: sha256(cancelToken) } });
+    if (!row) throw new AppError(400, 'invalid_token', 'This cancel link is not valid.');
+    if (row.outcome === 'confirmed') {
+      throw new AppError(409, 'already_changed', 'The change was already confirmed. Reset your password and contact support if this was not you.');
+    }
+    await this.prisma.$transaction(async (tx) => {
+      await tx.emailChange.updateMany({ where: { id: row.id, closedAt: null }, data: { closedAt: new Date(), outcome: 'cancelled' } });
+      await tx.session.updateMany({ where: { userId: row.userId, revokedAt: null }, data: { revokedAt: new Date() } });
+      await this.audit.log({ actorId: row.userId, action: 'auth.email_change_cancelled', targetType: 'user', targetId: row.userId, ip: meta.ip }, tx);
+    });
+    return { ok: true as const };
+  }
+
+  /** The signed-in user withdraws their own pending change. */
+  async withdrawEmailChange(userId: string) {
+    await this.prisma.emailChange.updateMany({ where: { userId, closedAt: null }, data: { closedAt: new Date(), outcome: 'cancelled' } });
+    return { ok: true as const };
+  }
+
   async register(input: Omit<RegisterInput, 'acceptTerms'> & { username: string }, meta: SessionMeta): Promise<{ ok: true }> {
     if (meta.ip && (await hitLimit(this.redis, `register:${meta.ip}`, 10, 3600))) throw tooManyRequests(3600);
     if (RESERVED.has(input.username)) throw conflict('That username is reserved. Try another.', 'username_taken');
@@ -314,4 +444,14 @@ export class AuthService {
 
 export function defaultNotificationSettings() {
   return { comments: true, reactions: true, follows: true, challenges: true, renders: true, matchReminders: true, email: false };
+}
+
+function sha256(value: string) {
+  return createHash('sha256').update(value).digest('hex');
+}
+
+/** a•••@gmail.com — enough for the owner to recognise, not enough to harvest. */
+export function maskEmail(email: string) {
+  const [local = '', domain = ''] = email.split('@');
+  return `${local.slice(0, 1)}•••@${domain}`;
 }

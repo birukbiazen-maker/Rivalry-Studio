@@ -50,6 +50,8 @@ export interface MeDto extends UserSummaryDto {
   language: Language;
   onboarded: boolean;
   emailVerified: boolean;
+  /** A requested new email awaiting confirmation from that address, if any. */
+  pendingEmail: string | null;
   createdAt: ISODate;
   rivalClubs: ClubDto[];
   humorStyles: HumorStyle[];

@@ -173,3 +173,37 @@ test.describe('core journeys', () => {
     await expect(page.getByRole('heading', { name: /Comments/ })).toBeVisible();
   });
 });
+
+test.describe('email change', () => {
+  test('change email in settings, confirm from the new inbox, then sign in with it', async ({ page }) => {
+    const fan = await freshFan(page);
+    const next = `${uniq('moved')}@example.test`;
+    await page.goto('/settings#email');
+    await page.getByLabel('New email').fill(next);
+    await page.getByLabel('Current password', { exact: true }).first().fill('Derby-day-2026');
+    await page.getByRole('button', { name: 'Change email' }).click();
+    await expect(page.getByText(`Waiting for ${next} to confirm`)).toBeVisible();
+
+    const link = await lastMailLink(next, '/email-change/confirm?token=');
+    await page.goto(link.slice(link.indexOf('/email-change')));
+    await expect(page.getByText('Your email is changed.')).toBeVisible();
+    await page.getByRole('link', { name: 'Back to settings' }).click();
+    await expect(page.getByText(`Signed in as ${next} (confirmed).`)).toBeVisible();
+
+    await page.getByRole('button', { name: 'Sign out', exact: true }).click();
+    await signIn(page, next, 'Derby-day-2026');
+    void fan;
+  });
+
+  test('the old address can cancel a change, which signs every device out', async ({ page }) => {
+    const fan = await freshFan(page);
+    const mark = await mailMark();
+    const res = await page.request.post('/api/auth/email-change', { headers: { 'X-Requested-With': 'rivalry' }, data: { newEmail: `${uniq('nope')}@example.test`, password: 'Derby-day-2026' } });
+    expect(res.status()).toBe(202);
+    const link = await lastMailLink(fan.email, '/email-change/cancel?token=', mark);
+    await page.goto(link.slice(link.indexOf('/email-change')));
+    await expect(page.getByText('Cancelled. Your email stays the same.')).toBeVisible();
+    await page.goto('/home');
+    await expect(page).toHaveURL(/\/login/);
+  });
+});

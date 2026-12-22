@@ -6,7 +6,7 @@ PostgreSQL 16 via Prisma 7 (`apps/api/prisma/schema.prisma`, migrations in `apps
 
 | Domain | Tables | Notes |
 |---|---|---|
-| Identity | `users`, `user_preferences`, `user_rival_clubs`, `sessions`, `password_resets`, `email_verifications` | Unique email/username; `deletedAt` soft delete + anonymisation; refresh, reset and verification tokens stored only as hashes; sessions grouped in rotation families |
+| Identity | `users`, `user_preferences`, `user_rival_clubs`, `sessions`, `password_resets`, `email_verifications`, `email_changes` | Unique email/username; `deletedAt` soft delete + anonymisation; refresh, reset, verification and email-change (confirm and cancel) tokens stored only as hashes; one open email change per user (older ones closed as `superseded`); sessions grouped in rotation families |
 | Football | `leagues`, `clubs`, `fixtures`, `match_events`, `standings`, `provider_syncs` | `fixtures` unique on `(provider, externalId)`; every row has `retrievedAt`; `isSample` flags development data |
 | Community | `communities`, `community_members`, `posts`, `comments`, `reactions`, `follows` | Reaction PK `(postId, userId)` = one reaction per fan per post; follow PK `(followerId, followingId)`; denormalised counters on posts/communities |
 | Creation | `content_projects`, `content_scenes`, `media_assets`, `generation_jobs`, `render_jobs` | Jobs unique on `(userId, idempotencyKey)`; cost/tokens/provider recorded per job; project holds the full editable video definition (settings JSON + ordered scenes) |
@@ -40,4 +40,4 @@ Feeds: `posts(createdAt)`, `posts(authorId, createdAt)`, `posts(communityId, cre
 
 ## Retention & deletion
 
-Account deletion anonymises `users`, revokes sessions, soft-deletes posts/comments/projects/media (and removes stored files), deletes follows, reactions, memberships, notifications and rival links. `credit_ledger` and `payment_transactions` are retained for accounting.
+Account deletion anonymises `users`, revokes sessions, deletes pending email changes and verification/reset tokens, soft-deletes posts/comments/projects/media (and removes stored files), deletes follows, reactions, memberships, notifications and rival links. `credit_ledger` and `payment_transactions` are retained for accounting.

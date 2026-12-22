@@ -33,11 +33,12 @@ export class UsersService {
       where: { id: userId },
       include: { ...userSummaryInclude, rivalClubs: { include: { club: { include: clubInclude } } } },
     });
-    const [summary, eff, balance, unread] = await Promise.all([
+    const [summary, eff, balance, unread, pending] = await Promise.all([
       userSummary(u, this.media),
       this.plans.effective(userId),
       this.credits.balance(userId),
       this.notifications.unreadCount(userId),
+      this.prisma.emailChange.findFirst({ where: { userId, closedAt: null, expiresAt: { gt: new Date() } }, orderBy: { createdAt: 'desc' }, select: { newEmail: true } }),
     ]);
     const pref = u.preference;
     return {
@@ -49,6 +50,7 @@ export class UsersService {
       language: (pref?.language ?? 'en') as MeDto['language'],
       onboarded: !!u.onboardedAt,
       emailVerified: !!u.emailVerifiedAt,
+      pendingEmail: pending?.newEmail ?? null,
       createdAt: u.createdAt.toISOString(),
       rivalClubs: u.rivalClubs.map((r) => clubDto(r.club)),
       humorStyles: (pref?.humorStyles ?? []) as MeDto['humorStyles'],
@@ -278,6 +280,10 @@ export class UsersService {
       await tx.communityMember.deleteMany({ where: { userId } });
       await tx.notification.deleteMany({ where: { userId } });
       await tx.userRivalClub.deleteMany({ where: { userId } });
+      // Pending email changes hold an address; verification and reset tokens are useless now.
+      await tx.emailChange.deleteMany({ where: { userId } });
+      await tx.emailVerification.deleteMany({ where: { userId } });
+      await tx.passwordReset.deleteMany({ where: { userId } });
       await tx.mediaAsset.updateMany({ where: { ownerId: userId }, data: { deletedAt: now } });
       await this.audit.log({ actorId: userId, action: 'user.deleted', targetType: 'user', targetId: userId, metadata: { assets: assets.length } }, tx);
     });

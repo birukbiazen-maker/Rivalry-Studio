@@ -2,7 +2,7 @@
 
 Base path `/api`. JSON over HTTPS. Auth via `rv_at` access cookie (15 min JWT) with `rv_rt` refresh cookie (30 days, path `/api/auth`, rotated); a `Bearer` header is also accepted. All mutating requests must send `X-Requested-With: rivalry` (except signed webhooks). Generation endpoints accept `Idempotency-Key` (8–80 chars `[A-Za-z0-9_-]`).
 
-Errors: `{ "statusCode": 4xx|5xx, "code": "snake_case", "message": "user-safe text", "details"?: … }`. Notable codes: `validation_failed`, `unauthorized`, `forbidden`, `not_found`, `already_exists`, `email_taken`, `username_taken`, `insufficient_credits` (402), `plan_limit` (402), `project_limit` (402), `quota_exceeded` (429), `rate_limited` (429 + `Retry-After`), `moderation_blocked` (422), `window_closed` (409), `already_voted`, `already_entered`, `payments_unavailable` (503), `email_unverified` (403), `already_verified`, `invalid_token`, `invalid_signature`.
+Errors: `{ "statusCode": 4xx|5xx, "code": "snake_case", "message": "user-safe text", "details"?: … }`. Notable codes: `validation_failed`, `unauthorized`, `forbidden`, `not_found`, `already_exists`, `email_taken`, `username_taken`, `insufficient_credits` (402), `plan_limit` (402), `project_limit` (402), `quota_exceeded` (429), `rate_limited` (429 + `Retry-After`), `moderation_blocked` (422), `window_closed` (409), `already_voted`, `already_entered`, `payments_unavailable` (503), `email_unverified` (403), `already_verified`, `invalid_token`, `same_email`, `email_unavailable`, `already_changed`, `invalid_signature`.
 
 Request/response shapes are the Zod schemas and DTOs in `packages/shared/src/schemas.ts` and `dto.ts`.
 
@@ -16,6 +16,10 @@ Request/response shapes are the Zod schemas and DTOs in `packages/shared/src/sch
 | POST | `/password` | Change password; signs out other sessions |
 | POST | `/forgot` | Always 200; emails a 30-minute single-use link |
 | POST | `/verify-email` | Public. `{ token }` → confirms the address **and signs in** (sets cookies; single use, 48 h) |
+| POST | `/email-change` | Signed in. `{ newEmail, password }` → 202 `{ ok, pendingEmail, expiresAt }`; same answer whether or not the address is free. New address gets a 24 h confirm link (or, if another account uses it, an "in use" notice); old address gets a cancel link. Replaces any earlier pending change. `invalid_password`, `same_email`; 5/h |
+| POST | `/email-change/confirm` | Public. `{ token }` → switches the email, marks it confirmed, revokes every session and signs in here. `invalid_token`; `email_unavailable` (409) if another account took the address meanwhile |
+| POST | `/email-change/cancel` | Public. `{ token }` from the old address → cancels and revokes every session. `already_changed` (409) if it was confirmed first |
+| POST | `/email-change/withdraw` | Signed in. Withdraws your own pending change |
 | POST | `/verify-email/request` | Public. `{ email }` → always 200; sends a new link only if that address is registered and unconfirmed (3/h per email, 20/h per IP) |
 | POST | `/verify-email/resend` | Signed in; 3 per hour; `already_verified` if confirmed |
 | POST | `/reset` | `{ token, password }` |

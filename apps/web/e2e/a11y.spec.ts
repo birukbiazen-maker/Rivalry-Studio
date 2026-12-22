@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { devices, expect, type Page, test } from '@playwright/test';
-import { lastMailLink, signIn, uniq } from './helpers';
+import { freshFan, lastMailLink, signIn, uniq } from './helpers';
 
 /** Fails with the rule, count and first elements of every WCAG 2.1 A/AA violation. */
 async function audit(page: Page, name: string) {
@@ -101,6 +101,20 @@ test.describe('accessibility (axe, WCAG 2.1 AA)', () => {
     await page.goto('/onboarding');
     await expect(page.getByRole('button', { name: 'Continue' })).toBeVisible();
     await audit(page, '/onboarding');
+  });
+
+  test('email change: pending state and link pages', async ({ page }) => {
+    await freshFan(page);
+    const res = await page.request.post('/api/auth/email-change', { headers: { 'X-Requested-With': 'rivalry' }, data: { newEmail: `${uniq('a11y')}@example.test`, password: 'Derby-day-2026' } });
+    expect(res.status()).toBe(202);
+    await page.goto('/settings#email');
+    await expect(page.getByText(/Waiting for .* to confirm/)).toBeVisible();
+    await audit(page, 'settings with a pending email change');
+    for (const path of [`/email-change/confirm?token=${'x'.repeat(43)}`, `/email-change/cancel?token=${'x'.repeat(43)}`]) {
+      await page.goto(path);
+      await expect(page.getByRole('alert').filter({ hasText: /link/i })).toBeVisible();
+      await audit(page, path);
+    }
   });
 
   test('mobile screens', async ({ browser }) => {

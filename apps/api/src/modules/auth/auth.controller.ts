@@ -89,6 +89,45 @@ export class AuthController {
     return { ok: true };
   }
 
+  @RateLimit({ key: 'auth-email-change', limit: 5, windowSec: 3600 })
+  @HttpCode(202)
+  @Post('email-change')
+  requestEmailChange(
+    @CurrentUser() user: AuthUser,
+    @Body(zod(z.object({ newEmail: z.email('Enter a valid email').max(254), password: z.string().min(1).max(200) }))) body: { newEmail: string; password: string },
+    @Req() req: Request,
+  ) {
+    return this.auth.requestEmailChange(user.id, body.newEmail, body.password, meta(req));
+  }
+
+  @HttpCode(200)
+  @Post('email-change/withdraw')
+  withdrawEmailChange(@CurrentUser() user: AuthUser) {
+    return this.auth.withdrawEmailChange(user.id);
+  }
+
+  /** Opened from the new address. Public: the token is the proof. Signs in afterwards. */
+  @Public()
+  @RateLimit({ key: 'auth-email-change-confirm', limit: 20, windowSec: 900, by: 'ip' })
+  @HttpCode(200)
+  @Post('email-change/confirm')
+  async confirmEmailChange(@Body(zod(z.object({ token: z.string().min(20).max(100) }))) body: { token: string }, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    const tokens = await this.auth.confirmEmailChange(body.token, meta(req));
+    setAuthCookies(res, tokens);
+    return { ok: true };
+  }
+
+  /** Opened from the old address. Public: the token is the proof. Signs out every device. */
+  @Public()
+  @RateLimit({ key: 'auth-email-change-cancel', limit: 20, windowSec: 900, by: 'ip' })
+  @HttpCode(200)
+  @Post('email-change/cancel')
+  async cancelEmailChange(@Body(zod(z.object({ token: z.string().min(20).max(100) }))) body: { token: string }, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    const result = await this.auth.cancelEmailChange(body.token, meta(req));
+    clearAuthCookies(res);
+    return result;
+  }
+
   /** For people who can't sign in until they confirm. Always 200 so it can't reveal accounts. */
   @Public()
   @RateLimit({ key: 'auth-verify-resend-public', limit: 5, windowSec: 900, by: 'ip' })

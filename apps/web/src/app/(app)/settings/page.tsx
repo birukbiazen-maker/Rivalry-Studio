@@ -9,6 +9,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { ClubCrest, ClubPicker } from '@/components/club';
 import { Button } from '@/components/ui/button';
 import { Field, Input, Segmented, Select, Switch, Textarea } from '@/components/ui/form';
+import { EmailSettings } from '@/components/email-change';
 import { ResendVerificationButton } from '@/components/verify-email';
 import { Dialog } from '@/components/ui/overlay';
 import { Avatar, Card, Skeleton } from '@/components/ui/primitives';
@@ -245,6 +246,10 @@ export default function SettingsPage() {
           <Link href="/privacy" className="font-semibold text-ink underline">privacy notice</Link> and{' '}
           <Link href="/community-rules" className="font-semibold text-ink underline">community rules</Link>.
         </p>
+      </Section>
+
+      <Section id="email" title="Email" description="Where receipts, sign-in links and notifications go.">
+        <EmailSettings me={u} />
       </Section>
 
       <Section id="security" title="Security">
