@@ -19,6 +19,34 @@ const COST_MICROS = 40_000;
  * forbid logos, real people and text. Output is cropped to the target frame.
  * Status: implemented; requires OPENAI_API_KEY — not exercised in CI.
  */
+/**
+ * Turns an OpenAI error response into a ProviderError whose log message carries
+ * OpenAI's own explanation (and, for setup problems, what to check), while fans
+ * see a short, safe message.
+ */
+export async function imageError(res: Response, model: string): Promise<ProviderError> {
+  const body = (await res.json().catch(() => ({}))) as { error?: { code?: string | null; message?: string } };
+  const detail = body.error?.message?.slice(0, 500) ?? '';
+  const log = (hint: string) => `openai ${res.status}: ${detail || '(no message)'}${hint ? ` — ${hint}` : ''}`;
+  const setup = 'Image generation is not set up correctly yet. Please try again later.';
+  switch (true) {
+    case res.status === 429 || res.status >= 500:
+      return new ProviderError(log(''), 'openai-images', true);
+    case res.status === 400: {
+      const blocked = body.error?.code === 'moderation_blocked' || /safety/i.test(detail);
+      return new ProviderError(log(''), 'openai-images', false, blocked ? 'That image idea was declined by the image model. Try a different description.' : 'The image service rejected this request.');
+    }
+    case res.status === 401:
+      return new ProviderError(log('check OPENAI_API_KEY'), 'openai-images', false, setup);
+    case res.status === 403:
+      return new ProviderError(log(`the key's organisation or project may not have access to "${model}": verify the organisation (platform.openai.com → Settings → Organization) and check the project's allowed models`), 'openai-images', false, setup);
+    case res.status === 404:
+      return new ProviderError(log(`model "${model}" not found: check OPENAI_IMAGE_MODEL`), 'openai-images', false, setup);
+    default:
+      return new ProviderError(log(''), 'openai-images', false);
+  }
+}
+
 export class OpenAIImageProvider implements ImageProvider {
   readonly info = { name: 'openai-images', model: env.OPENAI_IMAGE_MODEL, isDevelopment: false };
   private readonly gate = new Semaphore(4);
@@ -39,13 +67,7 @@ export class OpenAIImageProvider implements ImageProvider {
           headers: { Authorization: `Bearer ${env.OPENAI_API_KEY}`, 'Content-Type': 'application/json' },
           body: JSON.stringify({ model: this.info.model, prompt, size, n: 1 }),
         });
-        if (res.status === 429 || res.status >= 500) throw new ProviderError(`openai ${res.status}`, 'openai-images', true);
-        if (res.status === 400) {
-          const body = (await res.json().catch(() => ({}))) as { error?: { code?: string; message?: string } };
-          const blocked = body.error?.code === 'moderation_blocked' || /safety/i.test(body.error?.message ?? '');
-          throw new ProviderError(`openai 400: ${body.error?.message ?? ''}`, 'openai-images', false, blocked ? 'That image idea was declined by the image model. Try a different description.' : 'The image service rejected this request.');
-        }
-        if (!res.ok) throw new ProviderError(`openai ${res.status}`, 'openai-images', false);
+        if (!res.ok) throw await imageError(res, this.info.model);
         const json = (await res.json()) as { data?: { b64_json?: string }[] };
         const b64 = json.data?.[0]?.b64_json;
         if (!b64) throw new ProviderError('no image returned', 'openai-images', true);
