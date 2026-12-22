@@ -85,7 +85,12 @@ describe('video studio', () => {
     await grant(prisma, f.id, 50);
     const id = await storyboard(f.a, 'am');
     const est = (await f.a.get(`/api/video/projects/${id}/estimate`)).body;
-    expect(est.missingImages).toBe(4);
+    // Four scenes; the one on the pitch is animated (its poster is drawn for free), so three pictures to make.
+    const board = (await f.a.get(`/api/video/projects/${id}`)).body.scenes as { simulation: { beat: number } | null; image: unknown; durationMs: number }[];
+    expect(board.filter((s) => s.simulation)).toHaveLength(1);
+    expect(board.find((s) => s.simulation)).toMatchObject({ simulation: { beat: 1 }, image: expect.anything() });
+    expect(board.find((s) => s.simulation)!.durationMs).toBeGreaterThanOrEqual(2600);
+    expect(est.missingImages).toBe(3);
     const before = (await f.a.get('/api/me')).body.credits;
     const r = await f.a.post(`/api/video/projects/${id}/render`).set('Idempotency-Key', `render-${id}`);
     expect(r.status).toBe(201);

@@ -593,6 +593,8 @@ model ContentScene {
   transition   String   @default("fade")
   imageAssetId String?
   voiceAssetId String?
+  /// An animated scene: { moment, beat } of a pitch moment. The picture is then its poster frame.
+  simulation   Json?
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 

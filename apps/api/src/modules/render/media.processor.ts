@@ -5,10 +5,13 @@ import {
   type AspectRatio,
   type CreateVideoProjectInput,
   defaultVideoSettings,
+  dimensionsFor,
   ethiopicRatio,
   fitDurations,
   type GenerateImageInput,
+  lookBrand,
   MEME_FORMATS,
+  MOMENT_BEAT_MS,
   type VideoSettings,
   videoSettingsSchema,
 } from '@rivalry/shared';
@@ -16,7 +19,7 @@ import { UnrecoverableError } from 'bullmq';
 import { logger } from '../../common/logger';
 import { metrics } from '../../common/observability';
 import { PrismaService } from '../../common/prisma.service';
-import type { Club, ContentProject, ContentScene, GenerationJob, Prisma } from '../../generated/prisma/client';
+import { type Club, type ContentProject, type ContentScene, type GenerationJob, Prisma } from '../../generated/prisma/client';
 import { withRetry } from '../ai/resilience';
 import type { StoryboardInput } from '../ai/text/dev.provider';
 import { IMAGE_PROVIDER, type ImageProvider, ProviderError, SPEECH_PROVIDER, type SpeechProvider, TEXT_PROVIDER, type TextProvider } from '../ai/types';
@@ -29,6 +32,7 @@ import { ModerationService } from '../moderation/moderation.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { sceneCountFor, STORYBOARD_SYSTEM, storyboardPrompt } from '../studio/prompts';
 import { devClub } from '../studio/studio.service';
+import { makeRoomForMoments, MOMENT_BEATS, momentPosterPng } from '../video/moments';
 
 class CancelledError extends Error {}
 
@@ -76,7 +80,8 @@ export class AssetGenerator {
       provider: res.info.name,
       prompt: scene.visualPrompt,
     });
-    await this.prisma.contentScene.update({ where: { id: scene.id }, data: { imageAssetId: asset.id } });
+    // A new picture replaces an animation: the scene becomes a picture scene.
+    await this.prisma.contentScene.update({ where: { id: scene.id }, data: { imageAssetId: asset.id, simulation: Prisma.DbNull } });
     return { asset, cost: res.usage.costMicrosUsd, provider: res.info };
   }
 
@@ -271,7 +276,21 @@ export class MediaProcessor {
     });
 
     const transitionsCount = board.scenes.slice(1).filter((s) => s.transition !== 'cut').length;
-    const durations = fitDurations(board.scenes.map((s) => Math.round(s.durationSec * 1000)), input.durationSec * 1000, transitionsCount);
+    // Scenes the writer set on the pitch are animated: the moment's key beat (the strike, the
+    // tackle, the save), long enough to play out, with its poster frame drawn for free.
+    const moments = board.scenes.map((s) => s.pitchMoment ?? null);
+    const durations = makeRoomForMoments(
+      fitDurations(board.scenes.map((s) => Math.round(s.durationSec * 1000)), input.durationSec * 1000, transitionsCount),
+      moments.map((m) => (m ? MOMENT_BEAT_MS[1] : null)),
+    );
+    const settings = videoSettingsSchema.parse(project.settings ?? defaultVideoSettings(project.language));
+    const { width, height } = dimensionsFor(settings.aspectRatio as AspectRatio, 1080);
+    const brand = lookBrand(project.club, project.rivalClub, project.language === 'am' ? 'am' : 'en');
+    const posters = await Promise.all(
+      moments.map((m) =>
+        m ? this.media.put({ ownerId: job.userId, kind: 'IMAGE', source: 'GENERATED', body: momentPosterPng(m, 1, width, height, brand, project.id), mime: 'image/png', width, height, provider: 'moment-illustrator', prompt: MOMENT_BEATS[m][1].visualPrompt }) : null,
+      ),
+    );
     await this.prisma.$transaction(async (tx) => {
       await tx.contentScene.deleteMany({ where: { projectId: project.id } });
       await tx.contentScene.createMany({
@@ -284,6 +303,7 @@ export class MediaProcessor {
           visualPrompt: s.visualPrompt,
           motion: s.motion,
           transition: i === 0 ? 'fade' : s.transition,
+          ...(moments[i] ? { simulation: { moment: moments[i], beat: 1 }, imageAssetId: posters[i]!.id } : {}),
         })),
       });
       await tx.contentProject.update({

@@ -4,9 +4,21 @@ import path from 'node:path';
 import type { VideoSettings } from '@rivalry/shared';
 import { env, paths } from '../../config/env';
 import { type CaptionCue, buildAss } from './ass';
+import { STICKER_MOTION_EXPR, stickerTilt } from '@rivalry/shared';
 import { type LookBrand, buildMatchdayAss } from './look';
 
 export interface RenderScene {
+  /**
+   * still: a picture, moved by the camera (classic look).
+   * sticker: a matchday sticker (imagePath) popping and floating over `background`.
+   * clip: a ready-made video of the scene (a simulation), used as it is.
+   */
+  kind?: 'still' | 'sticker' | 'clip';
+  background?: string;
+  /** Centre of the sticker in the frame (sticker scenes). */
+  stickerCentre?: { x: number; y: number };
+  /** A simulation playing through the sticker's hole, at this offset in the card (matchday). */
+  stickerClip?: { path: string; x: number; y: number; cardW: number; cardH: number };
   imagePath: string;
   voicePath: string | null;
   voiceDurationMs: number | null;
@@ -73,9 +85,28 @@ export function buildFfmpegArgs(plan: RenderPlan, assPath: string) {
   const { entries, totalMs } = layout(scenes);
   const args = ['-hide_banner', '-loglevel', 'error', '-y', '-progress', 'pipe:1', '-nostats'];
   const filters: string[] = [];
-  // Inputs: one still per scene.
-  scenes.forEach((sc) => args.push('-i', sc.imagePath));
-  let inputIdx = scenes.length;
+  // Inputs: per scene a still, a clip, or a sticker card (+ the clip playing through it).
+  // Pictures are read once and repeated in the filter graph (shared frames, not decoded again).
+  const sceneInput: number[] = [];
+  let inputIdx = 0;
+  scenes.forEach((sc) => {
+    sceneInput.push(inputIdx);
+    // A picture is one frame; at 30 fps so the frames repeated from it keep the video's rate.
+    if (sc.kind === 'sticker') args.push('-framerate', String(FPS));
+    args.push('-i', sc.imagePath);
+    inputIdx += 1;
+    if (sc.kind === 'sticker' && sc.stickerClip) {
+      args.push('-i', sc.stickerClip.path);
+      inputIdx += 1;
+    }
+  });
+  // The club-split background, shared by every sticker scene.
+  const backgrounds = [...new Set(scenes.filter((sc) => sc.kind === 'sticker' && sc.background).map((sc) => sc.background!))];
+  const bgInput = new Map<string, number>();
+  for (const bg of backgrounds) {
+    args.push('-framerate', String(FPS), '-i', bg);
+    bgInput.set(bg, inputIdx++);
+  }
   const voiceInputs: { idx: number; startMs: number; tempo: number; maxMs: number }[] = [];
   if (s.voiceEnabled) {
     scenes.forEach((sc, i) => {
@@ -101,9 +132,45 @@ export function buildFfmpegArgs(plan: RenderPlan, assPath: string) {
   const zoom = matchday ? 1.06 : 1.18;
   const upW = Math.round((W * 1.5) / 2) * 2;
   const upH = Math.round((H * 1.5) / 2) * 2;
+  // Split each shared background into one copy per scene that uses it.
+  for (const bg of backgrounds) {
+    const users = scenes.map((sc, i) => (sc.kind === 'sticker' && sc.background === bg ? i : -1)).filter((i) => i >= 0);
+    filters.push(`[${bgInput.get(bg)}:v]setsar=1,format=yuv420p,split=${users.length}${users.map((i) => `[bgsrc${i}]`).join('')}`);
+  }
+  /** Repeats a single picture for a scene's length (plus a little spare, trimmed later). */
+  const hold = (frames: number) => `loop=loop=${frames + 6}:size=1:start=0,setpts=N/${FPS}/TB`;
+
   scenes.forEach((sc, i) => {
     const frames = Math.max(1, Math.round((sc.durationMs / 1000) * FPS));
-    filters.push(`[${i}:v]scale=${upW}:${upH}:force_original_aspect_ratio=increase,crop=${upW}:${upH},setsar=1,${motionFilter(sc.motion, frames, W, H, zoom)},format=yuv420p,setpts=PTS-STARTPTS[v${i}]`);
+    const k = sceneInput[i]!;
+    const dur = (sc.durationMs / 1000).toFixed(3);
+    if (sc.kind === 'clip') {
+      // A simulation, already animated at the frame size.
+      filters.push(`[${k}:v]setsar=1,fps=${FPS},format=yuv420p,setpts=PTS-STARTPTS,tpad=stop_mode=clone:stop_duration=1,trim=duration=${dur}[v${i}]`);
+    } else if (sc.kind === 'sticker' && sc.background) {
+      // The sticker pops in, then floats over the club split (the same motion as the preview).
+      // Its tilt is fixed per scene, so a picture card is rotated once, not every frame.
+      const m = STICKER_MOTION_EXPR;
+      const c = sc.stickerCentre ?? { x: W / 2, y: H / 2 };
+      const short = Math.min(W, H);
+      const a = (stickerTilt(i) * Math.PI) / 180;
+      const [ca, sa] = [Math.cos(a).toFixed(6), Math.abs(Math.sin(a)).toFixed(6)];
+      const rotate = `rotate=a=${a.toFixed(6)}:c=none:ow='2*ceil((iw*${ca}+ih*${sa})/2)':oh='2*ceil((iw*${sa}+ih*${ca})/2)'`;
+      filters.push(`[bgsrc${i}]${hold(frames)}[bg${i}]`);
+      if (sc.stickerClip) {
+        // The animation plays through the card's hole: the clip, padded to the card, under the card.
+        const cl = sc.stickerClip;
+        filters.push(`[${k}:v]format=rgba,${hold(frames)}[cardsrc${i}]`);
+        filters.push(`[${k + 1}:v]setsar=1,fps=${FPS},format=rgba,setpts=PTS-STARTPTS,tpad=stop_mode=clone:stop_duration=1,pad=w=${cl.cardW}:h=${cl.cardH}:x=${cl.x}:y=${cl.y}:color=0x00000000[clip${i}]`);
+        filters.push(`[clip${i}][cardsrc${i}]overlay=0:0:shortest=1,format=yuva420p,${rotate}[card${i}]`);
+      } else {
+        filters.push(`[${k}:v]format=yuva420p,${rotate},${hold(frames)}[card${i}]`);
+      }
+      filters.push(`[card${i}]scale=w='trunc(iw*(${m.scale})/2)*2':h='trunc(ih*(${m.scale})/2)*2':eval=frame[st${i}]`);
+      filters.push(`[bg${i}][st${i}]overlay=x='${c.x.toFixed(1)}-w/2+(${m.dx})*${short}':y='${c.y.toFixed(1)}-h/2+(${m.dy})*${short}':eval=frame:format=yuv420:shortest=1,format=yuv420p,setpts=PTS-STARTPTS,trim=duration=${dur}[v${i}]`);
+    } else {
+      filters.push(`[${k}:v]scale=${upW}:${upH}:force_original_aspect_ratio=increase,crop=${upW}:${upH},setsar=1,${motionFilter(sc.motion, frames, W, H, zoom)},format=yuv420p,setpts=PTS-STARTPTS[v${i}]`);
+    }
   });
   let last = 'v0';
   for (let i = 1; i < scenes.length; i++) {

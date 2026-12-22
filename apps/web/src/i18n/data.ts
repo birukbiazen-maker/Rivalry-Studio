@@ -93,6 +93,7 @@ const REFUND_REASON_AM: Record<string, string> = {
 const plan = (n: string) => PLAN_AM[n] ?? n;
 const SERVER_PATTERNS_AM: [RegExp, (m: RegExpMatchArray) => string][] = [
   [/^Preparing scene (\d+)…$/, (m) => `ትዕይንት ${m[1]}ን በማዘጋጀት ላይ…`],
+  [/^Animating scene (\d+)…$/, (m) => `ትዕይንት ${m[1]}ን በማንቀሳቀስ ላይ…`],
   [/^(.+) monthly credits · (.+)$/, (m) => `የ${plan(m[1]!)} ወርሃዊ ክሬዲት · ${m[2]}`],
   [/^(.+) plan credits$/, (m) => `የ${plan(m[1]!)} ዕቅድ ክሬዲት`],
   [/^(.+) renewal credits$/, (m) => `የ${plan(m[1]!)} ዕድሳት ክሬዲት`],

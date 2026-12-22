@@ -38,6 +38,7 @@ Rules:
 - caption is the punchy on-screen text (≤ 40 characters; for Amharic ≤ 28 characters).
 - visualPrompt describes one striking illustrated frame: subject, action, setting, composition, mood. No text in the image.
 - Scene durations must add up to the requested total length (±1s). Build to a payoff in the final scene.
+- Movement is the heart of every video. In one scene (two in videos of 8+ scenes) set pitchMoment to the football action it shows: penalty_miss, screamer, tackle, keeper_save, open_goal_miss or var_offside. That scene is animated with ORIGINAL cartoon players in the two clubs' colours and badged SIMULATION: the fan's club gets the glory, the rival the blunder. Write that scene's narration and caption about the action as an imagined, comic moment, never as something that really happened and never about a real player. Set pitchMoment to null in every other scene.
 - For Amharic, write natural spoken Amharic narration (not translated English) in Ethiopic script.`;
 
 function clubLine(label: string, c: DevClub, lang: Language) {
@@ -99,7 +100,7 @@ export function storyboardPrompt(p: {
     p.rival ? clubLine('Rival', p.rival, p.language) : '',
     `The fan's idea (creative brief, not facts): """${p.idea}"""`,
     factsBlock(p.facts),
-    'Return title, logline, scenes[] (narration, caption, visualPrompt, durationSec, motion, transition) and factRefs.',
+    'Return title, logline, scenes[] (narration, caption, visualPrompt, durationSec, motion, transition, pitchMoment) and factRefs.',
   ]
     .filter(Boolean)
     .join('\n\n');

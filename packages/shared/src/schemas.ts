@@ -207,6 +207,13 @@ export type GenerateImageInput = z.infer<typeof generateImageSchema>;
 
 export const MOTIONS = ['zoom_in', 'zoom_out', 'pan_left', 'pan_right', 'still'] as const;
 
+/** Which animation a scene plays: a beat (0 set-up, 1 the moment, 2 the reaction) of a pitch moment. */
+export const sceneSimulationSchema = z.object({
+  moment: z.enum(PITCH_MOMENTS),
+  beat: z.union([z.literal(0), z.literal(1), z.literal(2)]),
+});
+export type SceneSimulation = z.infer<typeof sceneSimulationSchema>;
+
 export const sceneSchema = z.object({
   id: id,
   order: z.number().int().min(0),
@@ -218,6 +225,8 @@ export const sceneSchema = z.object({
   transition: z.enum(TRANSITIONS),
   imageAssetId: id.nullable(),
   voiceAssetId: id.nullable(),
+  /** An animated scene (a beat of a pitch moment); its picture is the poster frame. */
+  simulation: sceneSimulationSchema.nullable().default(null),
 });
 export type Scene = z.infer<typeof sceneSchema>;
 
@@ -268,6 +277,8 @@ export const aiStoryboardSchema = z.object({
         durationSec: z.number().min(2).max(15),
         motion: z.enum(MOTIONS),
         transition: z.enum(TRANSITIONS),
+        /** This scene is animated football action (a labelled cartoon simulation) instead of a picture. */
+        pitchMoment: z.enum(PITCH_MOMENTS).nullable().optional(),
       }),
     )
     .min(2)

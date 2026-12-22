@@ -4,8 +4,8 @@ import path from 'node:path';
 import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
 import { defaultVideoSettings, lookBrand, stickerBox, videoSettingsSchema } from '@rivalry/shared';
-import { VAR_MS, buildMatchdayAss, buildPlate } from '../src/modules/render/look';
-import { captionCues, layout } from '../src/modules/render/renderer';
+import { VAR_MS, buildBackground, buildMatchdayAss, buildSticker } from '../src/modules/render/look';
+import { buildFfmpegArgs, captionCues, layout } from '../src/modules/render/renderer';
 
 const club = (shortName: string, primaryColor: string, secondaryColor: string) => ({ shortName, primaryColor, secondaryColor });
 const SGE = club('SGE', '#F2B705', '#B3121B');
@@ -87,24 +87,56 @@ describe('matchday look: the script', () => {
   });
 });
 
-describe('matchday look: the poster', () => {
-  it('puts the picture on a tilted sticker over the two club colours', async () => {
+describe('matchday look: the sticker and its stage', () => {
+  const pixels = async (file: string) => {
+    const { data, info } = await sharp(file).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    return (x: number, y: number) => {
+      const i = (Math.round(y) * info.width + Math.round(x)) * 4;
+      return { hex: '#' + [data[i]!, data[i + 1]!, data[i + 2]!].map((v) => v.toString(16).padStart(2, '0')).join('').toUpperCase(), alpha: data[i + 3]! };
+    };
+  };
+
+  it('paints the two club colours and the slash behind every scene', async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), 'look-'));
+    const brand = lookBrand(SGE, BUN, 'en');
+    await buildBackground(brand, 1080, 1920, path.join(dir, 'bg.png'));
+    const at = await pixels(path.join(dir, 'bg.png'));
+    expect(at(20, 1900).hex).toBe(brand.home); // bottom-left: club side
+    expect(at(1060, 20).hex).toBe(brand.away); // top-right: rival side
+  });
+
+  it('puts a picture on a card the renderer moves', async () => {
     const dir = await mkdtemp(path.join(os.tmpdir(), 'look-'));
     const pic = path.join(dir, 'pic.png');
     await sharp({ create: { width: 800, height: 800, channels: 3, background: '#E6007E' } }).png().toFile(pic);
-    const out = path.join(dir, 'plate.png');
-    const brand = lookBrand(SGE, BUN, 'en');
-    await buildPlate(pic, out, brand, 1080, 1920, 0);
-    const meta = await sharp(out).metadata();
-    expect([meta.width, meta.height]).toEqual([1080, 1920]);
-    const { data, info } = await sharp(out).raw().toBuffer({ resolveWithObject: true });
-    const at = (x: number, y: number) => {
-      const i = (Math.round(y) * info.width + Math.round(x)) * info.channels;
-      return '#' + [data[i]!, data[i + 1]!, data[i + 2]!].map((v) => v.toString(16).padStart(2, '0')).join('').toUpperCase();
-    };
+    const card = await buildSticker(pic, path.join(dir, 'card.png'), 1080, 1920);
+    const at = await pixels(path.join(dir, 'card.png'));
+    expect(at(card.holeX + card.innerW / 2, card.holeY + card.innerH / 2)).toEqual({ hex: '#E6007E', alpha: 255 });
+    expect(at(2, 2).alpha).toBe(0); // outside the card: transparent, the club colours show through
     const box = stickerBox(1080, 1920);
-    expect(at(box.x + box.w / 2, box.y + box.h / 2)).toBe('#E6007E'); // the picture
-    expect(at(20, 1900)).toBe(brand.home); // bottom-left: club side
-    expect(at(1060, 20)).toBe(brand.away); // top-right: rival side
+    expect([card.cx, card.cy]).toEqual([box.x + box.w / 2, box.y + box.h / 2]);
+  });
+
+  it('leaves a clear hole for an animation: no shadow or card over it', async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), 'look-'));
+    const card = await buildSticker(null, path.join(dir, 'card.png'), 1080, 1920);
+    const at = await pixels(path.join(dir, 'card.png'));
+    // The whole hole is see-through (a shadow under it once dimmed every animation).
+    for (const [fx, fy] of [[0.1, 0.1], [0.5, 0.5], [0.9, 0.9], [0.95, 0.5]]) expect(at(card.holeX + card.innerW * fx!, card.holeY + card.innerH * fy!).alpha).toBe(0);
+    expect(at(card.holeX - 8, card.holeY + card.innerH / 2)).toMatchObject({ hex: '#FFFFFF', alpha: 255 }); // the white border
+    expect(card.innerW % 2 + (card.innerH % 2)).toBe(0); // even, as video needs
+  });
+
+  it('reads each picture once and repeats it at 30 fps (no per-frame decoding, no dropped frames)', () => {
+    const scene = (i: number) => ({ kind: 'sticker' as const, imagePath: `/x/card${i}.png`, background: '/x/bg.png', stickerCentre: { x: 540, y: 700 }, voicePath: null, voiceDurationMs: null, durationMs: 3000, motion: 'zoom_in', transition: 'fade', caption: 'Hi' });
+    const plan = { scenes: [scene(0), { ...scene(1), stickerClip: { path: '/x/sim1.mp4', x: 40, y: 40, cardW: 1100, cardH: 900 } }], settings: { ...defaultVideoSettings('en'), voiceEnabled: false }, width: 1080, height: 1920, musicPath: null, workDir: '/x', outPath: '/x/out.mp4', watermark: false };
+    const { args } = buildFfmpegArgs(plan, '/x/c.ass');
+    expect(args).not.toContain('-loop');
+    const inputs = args.flatMap((a, i) => (a === '-i' ? [[args[i - 2], args[i - 1], args[i + 1]]] : []));
+    expect(inputs.filter((x) => x[2] === '/x/bg.png')).toHaveLength(1); // one shared background
+    for (const png of inputs.filter((x) => x[2]!.endsWith('.png'))) expect(png.slice(0, 2)).toEqual(['-framerate', '30']);
+    const graph = args[args.indexOf('-filter_complex') + 1]!;
+    expect(graph).toContain('loop=loop=');
+    expect(graph.match(/rotate=/g)).toHaveLength(2); // once for the picture card, per frame only for the animated one
   });
 });

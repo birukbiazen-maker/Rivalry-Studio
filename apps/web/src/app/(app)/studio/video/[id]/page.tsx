@@ -12,8 +12,12 @@ import {
   LOOK_COLOURS,
   LOOK_WORDS,
   lookBrand,
+  MOMENT_SCENES,
+  simFrameSvg,
   splitLine,
   stickerBox,
+  stickerHole,
+  stickerMotion,
   stickerTilt,
   type MediaRef,
   MOTIONS,
@@ -38,6 +42,7 @@ import {
   ArrowRight,
   Clapperboard,
   Copy,
+  Film,
   ImageUp,
   Mic,
   Music,
@@ -101,7 +106,7 @@ const FRAME_PX = { '9:16': [1080, 1920], '1:1': [1080, 1080], '16:9': [1920, 108
  * The matchday look in the preview: the clubs' split along the slash, the scene as a
  * tilted sticker, the live-banter label and the ticker, using the renderer's rules.
  */
-function MatchdayStage({ project, scene, index, picture }: { project: VideoProjectDto; scene: SceneView | undefined; index: number; picture: React.ReactNode }) {
+function MatchdayStage({ project, scene, motion, picture }: { project: VideoProjectDto; scene: SceneView | undefined; motion: ReturnType<typeof stickerMotion>; picture: React.ReactNode }) {
   const s = project.settings;
   const lang = project.language === 'am' ? 'am' : 'en';
   const brand = lookBrand(project.club, project.rivalClub, lang);
@@ -113,6 +118,8 @@ function MatchdayStage({ project, scene, index, picture }: { project: VideoProje
   const { ink, lime } = LOOK_COLOURS;
   const slash = Math.min(W, H) * 0.043;
   const clubs = [brand.homeLabel, brand.awayLabel].filter(Boolean).join(' / ');
+  // The sticker's float, in container units (1cqw = 1% of the frame's width), as the renderer moves it.
+  const toCqw = (f: number) => ((f * Math.min(W, H)) / W) * 100;
   return (
     <div className="absolute inset-0" aria-hidden={false}>
       <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="absolute inset-0 size-full" aria-hidden="true">
@@ -123,7 +130,7 @@ function MatchdayStage({ project, scene, index, picture }: { project: VideoProje
       {scene && (
         <div
           className="absolute overflow-hidden rounded-[2.6cqw] border-[0.8cqw] border-[#14161A] bg-white p-[1.9cqw] shadow-[1.2cqw_1.6cqw_0_rgba(20,22,26,0.38)]"
-          style={{ left: pct(box.x, W), top: pct(box.y, H), width: pct(box.w, W), height: pct(box.h, H), transform: `rotate(${stickerTilt(index)}deg)` }}
+          style={{ left: pct(box.x, W), top: pct(box.y, H), width: pct(box.w, W), height: pct(box.h, H), transform: `translate(${toCqw(motion.dx)}cqw, ${toCqw(motion.dy)}cqw) rotate(${motion.tilt}deg) scale(${motion.scale})` }}
         >
           <div className="relative size-full overflow-hidden rounded-[1.6cqw]">{picture}</div>
         </div>
@@ -152,6 +159,20 @@ function MatchdayStage({ project, scene, index, picture }: { project: VideoProje
   );
 }
 
+/**
+ * An animated pitch moment, drawn live by the same engine, colours and cast as the
+ * renderer, so what plays here is what the video shows.
+ */
+function SimPlayer({ project, scene, t, W, H }: { project: VideoProjectDto; scene: SceneView; t: number; W: number; H: number }) {
+  const sim = scene.simulation!;
+  const brand = useMemo(() => lookBrand(project.club, project.rivalClub, project.language === 'am' ? 'am' : 'en'), [project.club, project.rivalClub, project.language]);
+  const svg = useMemo(
+    () => simFrameSvg(MOMENT_SCENES[sim.moment][sim.beat], t, W, H, brand, project.id).replace(/^<svg ([^>]*?)width="[\d.]+" height="[\d.]+"/, '<svg $1width="100%" height="100%" preserveAspectRatio="xMidYMid slice"'),
+    [sim.moment, sim.beat, t, W, H, brand, project.id],
+  );
+  return <div role="img" aria-label={scene.visualPrompt} className="size-full" dangerouslySetInnerHTML={{ __html: svg }} />;
+}
+
 function Animatic({ project, selected, onSelect }: { project: VideoProjectDto; selected: number; onSelect: (i: number) => void }) {
   const t = useT();
   const s = project.settings;
@@ -162,6 +183,16 @@ function Animatic({ project, selected, onSelect }: { project: VideoProjectDto; s
   const music = useRef<HTMLAudioElement | null>(null);
   const scene = project.scenes[selected];
   const timeline = useMemo(() => computeTimeline(project.scenes), [project.scenes]);
+  const [W, H] = FRAME_PX[s.aspectRatio as keyof typeof FRAME_PX] ?? FRAME_PX['9:16'];
+  // Paused at a scene's start, the sticker rests; once playing it pops in and floats.
+  const moving = playing || elapsed > 0;
+  const motion = moving ? stickerMotion(elapsed / 1000, selected) : { scale: 1, tilt: stickerTilt(selected), dx: 0, dy: 0 };
+
+  // Picking another scene while paused starts it from the beginning.
+  useEffect(() => {
+    if (!playing) setElapsed(0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selected]);
 
   useEffect(() => {
     if (!playing || !scene) return;
@@ -220,16 +251,20 @@ function Animatic({ project, selected, onSelect }: { project: VideoProjectDto; s
   return (
     <div className="rounded-[28px] bg-ink p-3 sm:p-4">
       <div className="flex justify-center">
-        <div className="relative overflow-hidden rounded-2xl bg-pitch-800 [container-type:inline-size]" style={frame}>
+        <div data-testid="preview-frame" className="relative overflow-hidden rounded-2xl bg-pitch-800 [container-type:inline-size]" style={frame}>
           {(() => {
-            const picture = scene?.image ? (
+            const hole = stickerHole(W, H);
+            const picture = scene?.simulation ? (
+              <SimPlayer project={project} scene={scene} t={elapsed / 1000} W={matchday ? hole.innerW : W} H={matchday ? hole.innerH : H} />
+            ) : scene?.image ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img
                 key={`${scene.id}-${playing}`}
                 src={scene.image.url}
                 alt={scene.visualPrompt}
                 className="size-full object-cover"
-                style={{ transform: playing ? kbTo : kb, transition: playing ? `transform ${scene.durationMs}ms linear` : 'none' }}
+                // Classic: the camera moves over the picture. Matchday: the sticker itself moves.
+                style={matchday ? undefined : { transform: playing ? kbTo : kb, transition: playing ? `transform ${scene.durationMs}ms linear` : 'none' }}
               />
             ) : (
               <div className="pitch-lines grid size-full place-items-center bg-pitch p-6 text-center">
@@ -240,7 +275,7 @@ function Animatic({ project, selected, onSelect }: { project: VideoProjectDto; s
                 </div>
               </div>
             );
-            return matchday ? <MatchdayStage project={project} scene={scene} index={selected} picture={picture} /> : picture;
+            return matchday ? <MatchdayStage project={project} scene={scene} motion={motion} picture={picture} /> : picture;
           })()}
           {scene && <Caption text={scene.caption} s={s} matchday={matchday} />}
           {s.watermark && (
@@ -313,6 +348,12 @@ function Timeline({ project, selected, onSelect, onReorder, onAdd, onMoment, bus
                 <span className="absolute left-1.5 top-1.5 grid size-5 place-items-center rounded-full bg-ink text-[10px] font-bold text-chalk">{i + 1}</span>
                 <span className="absolute bottom-1.5 right-1.5 rounded bg-ink/80 px-1 text-[10px] font-bold text-chalk tabular">{formatDuration(s.durationMs)}</span>
                 {!s.voice && s.narration.trim() && project.settings.voiceEnabled && <Mic className="absolute right-1.5 top-1.5 size-3.5 text-flare" aria-label={t.videoEditor.noVoiceYet} />}
+                {s.simulation && (
+                  <span className="absolute bottom-1.5 left-1.5 flex items-center gap-0.5 rounded bg-lime px-1 text-[10px] font-bold text-ink">
+                    <Film className="size-3" aria-hidden="true" />
+                    {t.videoEditor.animated}
+                  </span>
+                )}
               </div>
               <div className="truncate bg-paper px-2 py-1 text-[11px] font-semibold text-ink-2">{s.caption || t.videoEditor.noCaption}</div>
             </button>
@@ -408,6 +449,12 @@ function SceneInspector({ project, scene, index, onPatch, onMove, onDuplicate, o
         </Field>
       </div>
       <div className="space-y-3 rounded-2xl bg-chalk p-3.5">
+        {scene.simulation && (
+          <p className="flex gap-2 rounded-xl bg-lime/40 p-2.5 text-[12px] font-semibold text-ink-2">
+            <Film className="mt-0.5 size-4 shrink-0 text-ink" aria-hidden="true" />
+            {t.videoEditor.simulationNote}
+          </p>
+        )}
         <Field label={t.videoEditor.visualDescription} htmlFor="vprompt" hint={t.videoEditor.visualHint}>
           <Textarea id="vprompt" rows={3} className="min-h-0" value={prompt} maxLength={600} onChange={(e) => setPrompt(e.target.value)} onBlur={() => prompt !== scene.visualPrompt && onPatch({ visualPrompt: prompt })} />
         </Field>

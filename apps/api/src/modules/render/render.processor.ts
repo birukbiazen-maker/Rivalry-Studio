@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { type AspectRatio, dimensionsFor, type MusicTrack, type VideoSettings, videoSettingsSchema } from '@rivalry/shared';
+import { type AspectRatio, dimensionsFor, type MusicTrack, type SceneSimulation, sceneSimulationSchema, type VideoSettings, videoSettingsSchema } from '@rivalry/shared';
 import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -12,7 +12,8 @@ import { CreditsService } from '../billing/credits.service';
 import { GamificationService } from '../gamification/gamification.service';
 import { JobsService } from '../jobs/jobs.service';
 import { MediaService } from '../media/media.service';
-import { buildPlate, lookBrand } from './look';
+import { lookBrand } from './look';
+import { prepareScenes } from './prepare';
 import { NotificationsService } from '../notifications/notifications.service';
 import { AssetGenerator } from './media.processor';
 import { musicFile } from './music';
@@ -114,6 +115,7 @@ export class RenderProcessor {
     await this.jobs.updateRender(job.id, { stage: 'assets', progress: 32, message: 'Loading visuals and audio…' });
     await mkdir(path.join(workDir, 'in'), { recursive: true });
     const scenes: RenderScene[] = [];
+    const sims: (SceneSimulation | null)[] = [];
     for (const [i, s] of live.entries()) {
       const row = freshById.get(s.id)!;
       if (!row.image) throw new ProviderError('image missing', 'render', false, 'A scene is missing its visual.');
@@ -126,22 +128,32 @@ export class RenderProcessor {
       }
       // Voice generation may have lengthened the scene; never cut a line short.
       const durationMs = Math.max(s.durationMs, row.durationMs);
+      const sim = sceneSimulationSchema.safeParse(row.simulation);
+      sims.push(sim.success ? sim.data : null);
       scenes.push({ imagePath, voicePath, voiceDurationMs: row.voice?.durationMs ?? null, durationMs, motion: s.motion, transition: i === 0 ? 'fade' : s.transition, caption: s.caption });
     }
 
     // Stage 3 — compose with FFmpeg.
     if (await this.cancelled(job.id)) throw new RenderCancelled();
     const { width, height } = dimensionsFor(settings.aspectRatio as AspectRatio, job.resolution === 720 ? 720 : 1080);
-    // The matchday look: each scene becomes a poster in this video's club colours.
-    const brand = settings.look === 'matchday' ? lookBrand(project.club, project.rivalClub, project.language === 'am' ? 'am' : 'en') : undefined;
-    if (brand) {
-      await this.jobs.updateRender(job.id, { stage: 'assets', progress: 33, message: 'Loading visuals and audio…' });
-      for (const [i, sc] of scenes.entries()) {
-        const plate = path.join(workDir, 'in', `plate${i}.png`);
-        await buildPlate(sc.imagePath, plate, brand, width, height, i);
-        sc.imagePath = plate;
-      }
-    }
+    // Movement for every scene: simulations are animated, pictures pop in and float (matchday).
+    const matchday = settings.look === 'matchday';
+    const colours = lookBrand(project.club, project.rivalClub, project.language === 'am' ? 'am' : 'en');
+    const brand = matchday ? colours : undefined;
+    await prepareScenes({
+      scenes,
+      sims,
+      matchday,
+      brand: colours,
+      width,
+      height,
+      dir: path.join(workDir, 'in'),
+      seed: project.id,
+      beforeAnimate: async (i) => {
+        if (await this.cancelled(job.id)) throw new RenderCancelled();
+        await this.jobs.updateRender(job.id, { stage: 'assets', progress: 33, message: `Animating scene ${i + 1}…` });
+      },
+    });
     const outPath = path.join(workDir, 'out.mp4');
     let lastWrite = 0;
     const handle = await render(

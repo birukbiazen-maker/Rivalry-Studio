@@ -89,14 +89,18 @@ async function main() {
   const levels = arg('levels', '1,2,4').split(',').map(Number).filter((n) => n > 0);
   const lang = arg('lang', 'am') === 'en' ? 'en' : 'am';
   const jsonOut = arg('json', '');
+  const look: 'matchday' | 'classic' = arg('look', 'matchday') === 'classic' ? 'classic' : 'matchday';
+  const simCount = Math.max(0, Math.min(8, Number(arg('sims', '3'))));
 
-  const { defaultVideoSettings, dimensionsFor } = await import('@rivalry/shared');
+  const { defaultVideoSettings, dimensionsFor, lookBrand, MOMENT_BEAT_MS } = await import('@rivalry/shared');
   const { render } = await import('../modules/render/renderer');
+  const { prepareScenes } = await import('../modules/render/prepare');
   const { musicFile } = await import('../modules/render/music');
   const { DevIllustratorProvider } = await import('../modules/ai/image/dev.provider');
   const { EspeakSpeechProvider } = await import('../modules/ai/speech/espeak.provider');
 
-  const settings = defaultVideoSettings(lang, aspect);
+  const settings = { ...defaultVideoSettings(lang, aspect), look };
+  const brand = lookBrand({ shortName: 'SGE', primaryColor: '#C8102E', secondaryColor: '#FFFFFF' }, { shortName: 'BUN', primaryColor: '#FFD100', secondaryColor: '#0B3D91' }, lang);
   const { width, height } = dimensionsFor(aspect, res);
   const sceneCount = 8;
   const sceneMs = Math.round((seconds * 1000 + (sceneCount - 1) * 400) / sceneCount);
@@ -104,7 +108,7 @@ async function main() {
   const assets = path.join(base, 'assets');
   await mkdir(assets, { recursive: true });
 
-  console.log(`Preparing ${sceneCount} scenes (${width}x${height}, ${lang}, ${seconds}s)…`);
+  console.log(`Preparing ${sceneCount} scenes (${width}x${height}, ${lang}, ${seconds}s, ${look} look, ${simCount} animated)…`);
   const images = new DevIllustratorProvider();
   const voice = new EspeakSpeechProvider();
   const narration = lang === 'am' ? NARRATION_AM : NARRATION_EN;
@@ -120,6 +124,9 @@ async function main() {
     await writeFile(voicePath, v.audio);
     scenes.push({ imagePath, voicePath, voiceDurationMs: v.durationMs, durationMs: sceneMs, motion: motions[i % 4]!, transition: transitions[i % 4]!, caption: narration[i]! });
   }
+  // The first `sims` scenes are a pitch moment's beats (a penalty miss, repeated if more than three).
+  const sims = scenes.map((_, i) => (i < simCount ? { moment: 'penalty_miss' as const, beat: (i % 3) as 0 | 1 | 2 } : null));
+  sims.forEach((sim, i) => sim && (scenes[i]!.durationMs = Math.max(scenes[i]!.durationMs, MOMENT_BEAT_MS[sim.beat])));
   const musicPath = await musicFile(settings.musicTrack as never);
 
   const cpus = os.cpus().length;
@@ -127,8 +134,10 @@ async function main() {
   for (const level of levels) {
     const seenCpu = new Map<number, number>();
     const durations: number[] = [];
+    const prepSecs: number[] = [];
     let peakRss = 0;
     const before = await cpuSample();
+    const nodeBefore = process.cpuUsage();
     const started = Date.now();
     let sampling = true;
     const sampler = (async () => {
@@ -142,7 +151,11 @@ async function main() {
         const workDir = path.join(base, `run-${level}-${n}`);
         await mkdir(workDir, { recursive: true });
         const t0 = Date.now();
-        const handle = await render({ scenes, settings, width, height, musicPath, workDir, outPath: path.join(workDir, 'out.mp4'), watermark: true }, () => undefined);
+        // Each run prepares its own copy, as the render job does: animating and stickers count.
+        const own = scenes.map((sc) => ({ ...sc }));
+        await prepareScenes({ scenes: own, sims, matchday: look === 'matchday', brand, width, height, dir: workDir, seed: 'bench' });
+        prepSecs.push((Date.now() - t0) / 1000);
+        const handle = await render({ scenes: own, settings, width, height, musicPath, workDir, outPath: path.join(workDir, 'out.mp4'), watermark: true, brand: look === 'matchday' ? brand : undefined }, () => undefined);
         await handle.done;
         const wallSec = (Date.now() - t0) / 1000;
         const probed = execFileSync(process.env.FFPROBE_PATH ?? 'ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', path.join(workDir, 'out.mp4')]).toString().trim();
@@ -154,16 +167,20 @@ async function main() {
     sampling = false;
     await sampler;
     const after = await cpuSample();
+    const nodeCpu = process.cpuUsage(nodeBefore);
     const util = (after.cpuBusy - before.cpuBusy) / Math.max(1, after.cpuTotal - before.cpuTotal);
     const ffmpegCpuSec = [...seenCpu.values()].reduce((a, b) => a + b, 0);
     const row = {
       concurrency: level,
       wallSec: +wall.toFixed(1),
       perVideoSec: +(walls.reduce((a, b) => a + b, 0) / walls.length).toFixed(1),
+      prepareSec: +(prepSecs.reduce((a, b) => a + b, 0) / prepSecs.length).toFixed(1),
       videoSecondsPerWallSecond: +((level * seconds) / wall).toFixed(2),
       videosPerHour: Math.round((level * 3600) / wall),
       machineCpuPct: Math.round(util * 100),
       ffmpegCpuSecPerVideo: +(ffmpegCpuSec / level).toFixed(1),
+      // Frames of animated scenes are drawn in this (Node) process.
+      drawCpuSecPerVideo: +((nodeCpu.user + nodeCpu.system) / 1e6 / level).toFixed(1),
       peakFfmpegRssMb: Math.round(peakRss),
       outputSec: +Math.min(...durations).toFixed(1),
     };
@@ -171,7 +188,7 @@ async function main() {
     console.log(row);
   }
 
-  const report = { machine: { cpus, model: os.cpus()[0]?.model, memGb: +(os.totalmem() / 2 ** 30).toFixed(1) }, video: { seconds, width, height, aspect, lang, scenes: sceneCount }, results };
+  const report = { machine: { cpus, model: os.cpus()[0]?.model, memGb: +(os.totalmem() / 2 ** 30).toFixed(1) }, video: { seconds, width, height, aspect, lang, look, scenes: sceneCount, animatedScenes: simCount }, results };
   console.table(results);
   if (jsonOut) await writeFile(jsonOut, JSON.stringify(report, null, 2));
   await rm(base, { recursive: true, force: true });

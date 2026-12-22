@@ -146,6 +146,43 @@ test.describe('core journeys', () => {
     await expect.poll(read, { timeout: 15_000 }).toEqual({ visuals: before.visuals - 1, balance: before.balance - 3 });
   });
 
+  test('video editor: the storyboard animates the pitch action, and the preview plays it', async ({ page }, testInfo) => {
+    test.setTimeout(180_000);
+    await freshFan(page, { club: 'arsenal', rival: 'tottenham-hotspur', language: 'en' });
+    await page.goto('/studio/video/new');
+    await page.getByLabel('Your idea').fill('Spurs skies a penalty in the derby while Arsenal fans sip buna');
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await page.getByRole('button', { name: '15s' }).click();
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await page.getByRole('button', { name: /Write my script/ }).click();
+    await expect(page).toHaveURL(/\/studio\/video\/[a-z0-9]+$/, { timeout: 60_000 });
+    await expect(page.getByText(/Timeline · 4 scenes/)).toBeVisible();
+
+    // The writer put one scene on the pitch: it is animated, not a picture.
+    await page.getByRole('button', { name: /Animated/ }).click();
+    await expect(page.getByText(/animated pitch moment, drawn with cartoon players/)).toBeVisible();
+    const stage = page.locator('[role="img"] svg');
+    await expect(stage).toContainText('SIMULATION');
+    await audit(page, 'animated scene');
+    const shot = async (name: string) => {
+      const path = testInfo.outputPath(`${name}.png`);
+      await page.getByTestId('preview-frame').screenshot({ path });
+      await testInfo.attach(name, { path, contentType: 'image/png' });
+    };
+    await shot('paused');
+
+    // Playing, the players, ball and camera move: the drawing changes from moment to moment.
+    const frames: string[] = [];
+    await page.getByRole('button', { name: 'Play preview' }).click();
+    for (let i = 0; i < 3; i++) {
+      await page.waitForTimeout(600);
+      frames.push(await stage.innerHTML());
+      await shot(`playing-${i}`);
+    }
+    await page.getByRole('button', { name: 'Pause preview' }).click();
+    expect(new Set(frames).size).toBe(3);
+  });
+
   test('video editor: a pitch moment adds three drawn scenes after the selected one', async ({ page }) => {
     test.setTimeout(180_000);
     await freshFan(page, { club: 'arsenal', rival: 'tottenham-hotspur', language: 'en' });

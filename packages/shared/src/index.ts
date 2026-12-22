@@ -8,3 +8,5 @@ export * from './video';
 export * from './dto';
 export * from './badges';
 export * from './look';
+export * from './sim';
+export * from './moment-scripts';

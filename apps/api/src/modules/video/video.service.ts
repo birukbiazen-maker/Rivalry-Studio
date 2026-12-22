@@ -4,6 +4,7 @@ import {
   dimensionsFor,
   lookBrand,
   type PitchMoment,
+  sceneSimulationSchema,
   type CreateVideoProjectInput,
   defaultVideoSettings,
   estimateVideoCredits,
@@ -22,7 +23,7 @@ import {
 import { AuditService } from '../../common/audit.service';
 import { AppError, badRequest, conflict, notFound } from '../../common/errors';
 import { PrismaService } from '../../common/prisma.service';
-import type { ContentScene, MediaAsset, Prisma } from '../../generated/prisma/client';
+import { type ContentScene, type MediaAsset, Prisma } from '../../generated/prisma/client';
 import { CreditsService } from '../billing/credits.service';
 import { PlansService } from '../billing/plans.service';
 import { FootballService } from '../football/football.service';
@@ -30,8 +31,7 @@ import { jobDto, JobsService } from '../jobs/jobs.service';
 import { MediaService } from '../media/media.service';
 import { ModerationService } from '../moderation/moderation.service';
 import { projectInclude, StudioService } from '../studio/studio.service';
-import { svgToPng } from '../media/raster';
-import { MOMENT_BEATS, momentSvg } from './moments';
+import { beatDurationMs, MOMENT_BEATS, momentPosterPng } from './moments';
 
 const ACTIVE: ('QUEUED' | 'RUNNING' | 'CANCEL_REQUESTED')[] = ['QUEUED', 'RUNNING', 'CANCEL_REQUESTED'];
 type SceneRow = ContentScene & { image: MediaAsset | null; voice: MediaAsset | null };
@@ -87,6 +87,7 @@ export class VideoService {
           transition: s.transition as Scene['transition'],
           imageAssetId: s.imageAssetId,
           voiceAssetId: s.voiceAssetId,
+          simulation: sceneSimulationSchema.nullable().catch(null).parse(s.simulation ?? null),
           image: await this.media.ref(s.image),
           voice: await this.media.ref(s.voice),
         })),
@@ -223,6 +224,8 @@ export class VideoService {
       data: {
         ...input,
         ...(input.narration !== undefined && input.narration !== scene.narration ? { voiceAssetId: null } : {}),
+        // A fan's own picture replaces an animation: the scene becomes a picture scene.
+        ...(input.imageAssetId ? { simulation: Prisma.DbNull } : {}),
       },
     });
     await this.touch(projectId);
@@ -289,7 +292,7 @@ export class VideoService {
     const beats = MOMENT_BEATS[moment];
     const images: MediaAsset[] = [];
     for (const [b, beat] of beats.entries()) {
-      const png = svgToPng(momentSvg(moment, b as 0 | 1 | 2, width, height, brand, projectId));
+      const png = momentPosterPng(moment, b as 0 | 1 | 2, width, height, brand, projectId);
       images.push(await this.media.put({ ownerId: userId, kind: 'IMAGE', source: 'GENERATED', body: png, mime: 'image/png', width, height, provider: 'moment-illustrator', prompt: beat.visualPrompt }));
     }
     await this.prisma.$transaction(async (tx) => {
@@ -299,13 +302,14 @@ export class VideoService {
           data: {
             projectId,
             order: idx + 1 + b,
-            durationMs: beat.durationMs,
+            durationMs: beatDurationMs(b as 0 | 1 | 2),
             narration: beat.narration[lang],
             caption: beat.caption[lang],
             visualPrompt: beat.visualPrompt,
             motion: beat.motion,
             transition: b === 0 ? 'fade' : 'cut',
             imageAssetId: images[b]!.id,
+            simulation: { moment, beat: b },
           },
         });
       }
@@ -324,8 +328,8 @@ export class VideoService {
     if (!src) throw notFound('That scene');
     await this.prisma.$transaction(async (tx) => {
       for (const s of scenes.filter((x) => x.order > src.order)) await tx.contentScene.update({ where: { id: s.id }, data: { order: s.order + 1 } });
-      const { id: _id, createdAt: _c, updatedAt: _u, ...rest } = src;
-      await tx.contentScene.create({ data: { ...rest, order: src.order + 1 } });
+      const { id: _id, createdAt: _c, updatedAt: _u, simulation, ...rest } = src;
+      await tx.contentScene.create({ data: { ...rest, order: src.order + 1, ...(simulation ? { simulation: simulation as Prisma.InputJsonValue } : {}) } });
     });
     return this.dto(userId, projectId);
   }
