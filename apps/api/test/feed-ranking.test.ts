@@ -23,6 +23,19 @@ async function allIds(a: Agent, tab = 'for_you') {
   return { ids, cursors };
 }
 
+/**
+ * Makes sure there are enough recent posts for several feed pages, so the paging tests
+ * don't depend on what earlier tests or runs left in the database. The last post goes
+ * through the API, which clears the site-wide candidates cached for 15 s (an earlier
+ * test deletes its posts straight from the database, behind that cache's back).
+ */
+async function enoughPosts(n = 45) {
+  const filler = await fan(app, prisma);
+  const t = Date.now() - 3600000;
+  await prisma.post.createMany({ data: Array.from({ length: n }, (_, i) => ({ authorId: filler.id, body: `Filler ${i}`, createdAt: new Date(t + i * 1000) })) });
+  await filler.a.post('/api/posts', { body: `Filler ${Date.now()}`, language: 'en' }).expect(201);
+}
+
 describe('feed ranking', () => {
   it('stores a hot score the database keeps up to date and the app cannot overwrite', async () => {
     const f = await fan(app, prisma);
@@ -60,6 +73,7 @@ describe('feed ranking', () => {
   });
 
   it('pages through one saved order: no repeats, even when new posts arrive mid-scroll', async () => {
+    await enoughPosts();
     const viewer = await fan(app, prisma);
     const poster = await fan(app, prisma);
     const first = await viewer.a.get('/api/feed?tab=for_you').expect(200);
@@ -78,9 +92,11 @@ describe('feed ranking', () => {
   });
 
   it('keeps each fan’s saved order private', async () => {
+    await enoughPosts();
     const a = await fan(app, prisma);
     const b = await fan(app, prisma);
     const page = await a.a.get('/api/feed?tab=for_you').expect(200);
+    expect(page.body.nextCursor).toMatch(/^[\w-]+\.15$/);
     const [key] = String(page.body.nextCursor).split('.');
     const redis = app.get(RedisService).client;
     expect(JSON.parse((await redis.get(`feed:snap:${a.id}:for_you`))!).key).toBe(key);
@@ -91,6 +107,7 @@ describe('feed ranking', () => {
   });
 
   it('keeps one saved order per fan: reopening replaces it and old cursors rank afresh', async () => {
+    await enoughPosts();
     const f = await fan(app, prisma);
     const redis = app.get(RedisService).client;
     const first = await f.a.get('/api/feed?tab=for_you').expect(200);
@@ -98,18 +115,20 @@ describe('feed ranking', () => {
     const keys = await redis.keys(`feed:snap:${f.id}:*`);
     expect(keys).toEqual([`feed:snap:${f.id}:for_you`]);
     expect(JSON.parse((await redis.get(keys[0]!))!).key).toBe(String(second.body.nextCursor).split('.')[0]);
-    if (first.body.nextCursor) {
-      const stale = await f.a.get(`/api/feed?tab=for_you&cursor=${first.body.nextCursor}`).expect(200);
-      expect(stale.body.items.length).toBeGreaterThan(0);
-    }
+    expect(first.body.nextCursor).toMatch(/^[\w-]+\.15$/);
+    expect(second.body.nextCursor).not.toBe(first.body.nextCursor);
+    const stale = await f.a.get(`/api/feed?tab=for_you&cursor=${first.body.nextCursor}`).expect(200);
+    expect(stale.body.items.length).toBeGreaterThan(0);
     expect(await redis.ttl(keys[0]!)).toBeLessThanOrEqual(600);
   });
 
   it('lets signed-out visitors scroll the shared ranking', async () => {
+    await enoughPosts();
     const { agent } = await import('./helpers');
     const anon = agent(app);
     const { ids, cursors } = await allIds(anon);
-    expect(ids.length).toBeGreaterThan(0);
+    expect(cursors.length).toBeGreaterThanOrEqual(2); // really scrolled
+    expect(ids.length).toBeGreaterThan(30);
     expect(new Set(ids).size).toBe(ids.length);
     for (const c of cursors) expect(c).toMatch(/^[\w-]+\.\d+$/);
   });
