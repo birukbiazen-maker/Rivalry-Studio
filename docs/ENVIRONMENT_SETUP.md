@@ -55,6 +55,28 @@ pnpm -F @rivalry/api db:seed:demo   # + development demo content
 
 Then run `pnpm dev:api`, `pnpm dev:worker` and `pnpm dev:web` in separate terminals. The web app proxies `/api/*` to the API (`API_URL`, default `http://localhost:4000`) so cookies stay first-party.
 
+## Testing live providers locally
+
+None of the live adapters have been exercised against the real vendors yet (see PROGRESS.md). To test one, set its variables in the root `.env`, then restart **both** `pnpm dev:api` and `pnpm dev:worker` (the worker runs AI, voice and render jobs). The API refuses to start if an enabled provider is missing a required key, and names the variable.
+
+Turn on one provider at a time so a failure points at one adapter. API logs are JSON; failed vendor calls are logged with the vendor's status code.
+
+| Provider | Set in `.env` | How to check it works |
+|---|---|---|
+| Claude (text) | `AI_TEXT_PROVIDER=anthropic`, `ANTHROPIC_API_KEY` | Studio → generate ideas in Amharic and English. Results should differ from the fixed dev templates, and the job should not fail with a schema error. |
+| Claude (moderation) | `AI_MODERATION_PROVIDER=anthropic` (same key) | Publish posts and comments. There should be no `moderation classifier unavailable` warning in the API log (that warning means it fell back to rules only). |
+| OpenAI (images) | `AI_IMAGE_PROVIDER=openai`, `OPENAI_API_KEY` | Meme editor → generate a background; Video → render. Images should be photographic rather than the procedural SVG style. |
+| Azure Speech | `AI_SPEECH_PROVIDER=azure`, `AZURE_SPEECH_KEY`, `AZURE_SPEECH_REGION` | Render a video with voice-over in Amharic (am-ET) and English; listen to the result. |
+| API-Football | `FOOTBALL_PROVIDER=api-football`, `API_FOOTBALL_KEY`, `FOOTBALL_SEASON` | Sign in as an admin and `POST /api/football/sync` (or use Admin). Check fixtures and tables on Home, and that the source label reads "API-Football". **Verify the league IDs** in `apps/api/src/seed/reference.ts` (Ethiopian Premier League is set to `363`, Premier League to `39`) and the season value against your API-Football dashboard; Ethiopian club names must match the seeded clubs for fixtures to attach. |
+| football-data.org | `FOOTBALL_PROVIDER=football-data`, `FOOTBALL_DATA_KEY` | As above; Premier League only. |
+| Chapa (test mode) | `CHAPA_SECRET_KEY` (test key), `CHAPA_WEBHOOK_SECRET` | Billing → buy a credit pack with Chapa's test card/wallet. Chapa returns you to `/billing?checkout=…`, which verifies the payment server-side and credits the account. Check the ledger and Admin → Payments. |
+| Stripe (test mode) | `STRIPE_SECRET_KEY` (`sk_test_…`), `STRIPE_WEBHOOK_SECRET` | Billing → pay with card `4242 4242 4242 4242`. For webhooks run `stripe listen --forward-to localhost:4000/api/billing/webhooks/stripe` and use the `whsec_…` it prints. |
+| Resend (mail) | `MAIL_PROVIDER=resend`, `RESEND_API_KEY`, `MAIL_FROM` | Forgot password → the reset email should arrive and its link should work. |
+
+**Webhooks** need a public HTTPS URL. Locally, checkout verification on return is enough to test payments; to test webhook delivery, expose the API with a tunnel and point the provider at `https://<tunnel-host>/api/billing/webhooks/{chapa|stripe}`. Set `APP_URL` to the tunnel origin while doing so, because it builds the callback URL.
+
+When an adapter passes, record it in PROGRESS.md (what was tested, with which account mode and date) and re-run `pnpm -F @rivalry/api test` to confirm nothing regressed.
+
 ## Docker
 
 `docker compose up --build` starts Postgres, Redis, MinIO (S3), the API, the worker and the web app. Then:
