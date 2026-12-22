@@ -42,8 +42,9 @@ _Last updated: 2026-12-22_
 | Local storage + signed URLs | Implemented & tested | |
 | S3-compatible storage | Implemented & tested against moto | unit test plus the CI compose stack (seeding writes media to S3); not yet against AWS or R2 |
 | Admin dashboard | Implemented, E2E-tested (moderation) | |
-| Observability: logs, metrics, OTel, Sentry seam | Implemented; OTel/Sentry not integration-tested | API metrics at `/api/metrics`, worker metrics at `:9464/metrics`; queue age, AI spend (24 h) and football freshness gauges; metrics endpoint tested |
-| Alerting | Implemented & tested | 11 Prometheus rules (`infra/monitoring/alerts.yml`) with promtool unit tests, run in CI; not yet deployed to a Prometheus/Alertmanager |
+| Observability: logs, metrics, OTel, Sentry seam | Implemented; OTel/Sentry not integration-tested | API metrics at `/api/metrics`, worker metrics at `:9464/metrics`; request latency histogram, memory, CPU and event-loop lag per process; queue age, AI spend (24 h) and football freshness gauges; metrics endpoint tested |
+| Alerting | Implemented & tested | 13 Prometheus rules (`infra/monitoring/alerts.yml`) with promtool unit tests, run in CI. Verified end to end locally: stopping the worker fired RivalryTargetDown into Alertmanager after 2 min and it cleared on restart. **No receiver configured yet** (email/Telegram/Slack examples in `alertmanager.yml`) |
+| Monitoring stack | Implemented & tested | `docker compose -f infra/monitoring/docker-compose.yml up -d`: Prometheus, Alertmanager and Grafana with the 35-panel Rivalry dashboard (docs/MONITORING.md); every query checked against live data; a test fails if the dashboard or an alert uses a metric the code doesn't produce |
 | Amharic evaluation kit | Implemented & tested (dev provider only) | 100-case set (core, fictional-fixture context, fan briefs, safety probes), `eval:amharic run/sheet/score`, blind grading CSV, scorecard; **no real model evaluated yet** |
 | Amharic interface | Implemented & tested; **Amharic not yet reviewed by native speakers** | Language switch (cookie, browser, profile), every fan-facing screen, API errors/validation/job messages, notifications and their emails in the recipient's language, Abyssinica SIL font; admin and legal text stay English. docs/LOCALIZATION.md |
 | API capacity | Measured | `pnpm -F @rivalry/api load:test` on 20k posts; feed 5× faster after fixes; results and sizing in docs/API_CAPACITY.md |
@@ -60,6 +61,10 @@ Landing · Sign-up/Login (+ forgot/reset) · Onboarding · Home feed · Explore 
 ## Changes on 2026-12-22
 
 Built email verification, notification emails (outbox) and a draft terms page; added Playwright and Docker jobs to CI. Fixed while doing so: the API image could not write its storage/music cache as the `node` user; the web image ran pnpm through corepack at container start (network download); the Prisma CLI was a dev dependency, so `migrate deploy` in the image would have fetched an unpinned version; development logs were pretty-printed even into files (now JSON when not a terminal); Docker Compose ignored most provider settings. The first CI runs then caught three more, all fixed: `next build` refused the job-level `NODE_ENV=development`; `minio/minio` is no longer on Docker Hub (replaced by moto plus an `ensure-bucket` script); and the API image's build and runtime stages detected different OpenSSL versions, so `prisma migrate deploy` tried to download an engine at runtime.
+
+## Monitoring stack (2026-12-22)
+
+One command now runs Prometheus, Alertmanager and Grafana with a ready dashboard (docs/MONITORING.md). Added request-latency and process metrics (memory, CPU, event-loop lag), two alerts (slow API, stalled process) with tests, and CI checks for the Alertmanager config, both Prometheus configs and the compose file. Found while building it: Node's event-loop sampler reports the sampling interval itself (an idle process read 20 ms of "lag"), now subtracted; and an error-rate panel showed "No data" instead of 0% when nothing failed.
 
 ## Amharic interface (2026-12-22)
 
@@ -104,12 +109,9 @@ H4, H6 and H7 from RELEASE_READINESS.md. Found and fixed on the way: job, render
 - Amharic comedy quality and the Amharic interface text are unverified by native speakers.
 - Prediction battles settle only when the provider reports a final result; with the sample provider this happens on its synthetic schedule.
 - Feed ranking scores up to 400 recent candidates in memory — fine for launch scale, needs a precomputed score table later.
-- Account-existence is revealed on registration ("email already exists") — accepted UX trade-off, rate limited.
-- Next.js dev builds require `'unsafe-inline'` scripts in CSP; move to nonces before launch.
 
 ## Next priorities
-1. Provision credentials and run live contract tests for Claude, OpenAI Images, Azure Speech, API-Football, Chapa, Resend.
-2. Native-speaker Amharic evaluation set and prompt tuning.
-3. Extend CI with Playwright E2E and Docker image builds.
-4. Email verification and email/push notifications.
-5. Render worker load test and autoscaling policy.
+1. Owner: provision credentials and run live checks for an AI text provider, API-Football, Chapa, Resend and S3/R2 (then Azure Speech and OpenAI Images).
+2. Owner: native-speaker review of the Amharic comedy (evaluation kit) and the Amharic interface (`pnpm -F @rivalry/web i18n:export`); legal review.
+3. Owner: add an alert receiver in `infra/monitoring/alertmanager.yml`.
+4. Engineering: precomputed feed scores and a soak/multi-process load test; render-worker autoscaling once hosting is chosen; OTel/Sentry backends.

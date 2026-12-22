@@ -60,11 +60,13 @@ jobs:
         run: pnpm -F @rivalry/web test
       - name: Web production build
         run: pnpm -F @rivalry/web build
-      - name: Alert rules (promtool check + unit tests)
+      - name: Monitoring (alert rules + unit tests, Prometheus/Alertmanager configs, compose file)
         run: |
           docker run --rm -v "$PWD/infra/monitoring:/m" -w /m --entrypoint promtool prom/prometheus:v2.53.0 check rules alerts.yml
           docker run --rm -v "$PWD/infra/monitoring:/m" -w /m --entrypoint promtool prom/prometheus:v2.53.0 test rules alerts.test.yml
-          docker run --rm -v "$PWD/infra/monitoring:/m" -w /m --entrypoint promtool prom/prometheus:v2.53.0 check config --syntax-only prometheus.yml
+          docker run --rm -v "$PWD/infra/monitoring:/m" -w /m --entrypoint promtool prom/prometheus:v2.53.0 check config --syntax-only prometheus.yml prometheus.local.yml
+          docker run --rm -v "$PWD/infra/monitoring:/m" -w /m --entrypoint amtool prom/alertmanager:v0.27.0 check-config alertmanager.yml
+          docker compose -f infra/monitoring/docker-compose.yml config --quiet
 
   e2e:
     name: e2e (Playwright on the full stack)

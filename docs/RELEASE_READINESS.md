@@ -28,7 +28,7 @@ _Assessment date: 2026-12-21 · Scope: full platform (API, worker, web, data, in
 | ~~H4~~ | CSP | **Done 2026-12-22:** per-request nonce with `'strict-dynamic'` (`apps/web/src/proxy.ts`); no inline-script allowance; injected HTML and un-nonced scripts are refused (Playwright, dev and production builds). Styles keep `'unsafe-inline'` for React style attributes. Pages now render per request | Keep the CSP tests in CI |
 | H5 | Email verification | Implemented and tested with the log mailer | Verify delivery once B5 is configured |
 | ~~H6~~ | Render capacity | **Done 2026-12-22:** benchmarked (docs/RENDER_CAPACITY.md): about 55 CPU-s and 0.75 GB per 60 s 1080p render; concurrency = vCPUs/2; scale on `queue_oldest_waiting_seconds` | Re-run `render-bench` on the production machine type and wire the autoscaler to the queue-age metric |
-| H7 | Observability | **Alerts done 2026-12-22:** the worker now serves its own metrics (job and render counters were previously invisible); 11 Prometheus alert rules with promtool unit tests in CI (`infra/monitoring`). Still open: OTel and Sentry never pointed at real backends, and no Alertmanager routing | Deploy Prometheus with `infra/monitoring/prometheus.yml`, route alerts, set `OTEL_EXPORTER_OTLP_ENDPOINT` and `SENTRY_DSN` |
+| H7 | Observability | **Monitoring stack done 2026-12-22:** latency and process metrics, 13 tested alert rules, one-command Prometheus + Alertmanager + Grafana with the Rivalry dashboard (docs/MONITORING.md); alert delivery to Alertmanager verified. Still open: no alert receiver configured, OTel and Sentry never pointed at real backends | Add an email/Telegram/Slack receiver in `infra/monitoring/alertmanager.yml`; run the stack on the server with `PROMETHEUS_CONFIG=prometheus.yml`; set `OTEL_EXPORTER_OTLP_ENDPOINT` and `SENTRY_DSN` |
 
 ## Medium
 
@@ -58,4 +58,4 @@ _Assessment date: 2026-12-21 · Scope: full platform (API, worker, web, data, in
 
 ## Test evidence
 
-59 automated tests passing (7 shared unit, 51 API integration on real Postgres/Redis/FFmpeg, 1 S3 driver on moto) and 9 Playwright journeys passing against the running stack — details in TESTING.md. Production web build succeeds.
+Automated: 99 API tests (real Postgres/Redis/FFmpeg), 13 web unit tests, 7 shared unit tests, 29 Playwright journeys on dev and production builds, 13 alert-rule unit tests, the backup restore drill — all passing; details in TESTING.md. Production web build succeeds.

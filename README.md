@@ -19,7 +19,7 @@ apps/api        NestJS modular monolith (REST + SSE), Prisma/PostgreSQL, BullMQ 
 apps/web        Next.js 16 App Router, Tailwind v4, Radix primitives, TanStack Query
 packages/shared Zod contracts & DTOs, meme compositor, crest generator, pricing, timeline maths
 assets/fonts    OFL fonts (Archivo, Anton, Archivo Black, Noto Sans Ethiopic) used by web, meme and video renderers
-docs/           Architecture, PRD, schema, API, AI, design system, setup, testing, progress, release readiness
+docs/           Architecture, PRD, schema, API, AI, design system, setup, testing, monitoring, localization, progress, release readiness
 infra/docker    Container images; docker-compose.yml at the root
 ```
 
@@ -67,6 +67,6 @@ See [docs/PROGRESS.md](docs/PROGRESS.md) for what is fully implemented, what is 
 
 ## Documents
 
-[Architecture](docs/ARCHITECTURE.md) · [PRD](docs/PRD.md) · [Implementation plan](docs/IMPLEMENTATION_PLAN.md) · [Database schema](docs/DATABASE_SCHEMA.md) · [API](docs/API_SPECIFICATION.md) · [AI orchestration](docs/AI_ORCHESTRATION.md) · [Design system](docs/DESIGN_SYSTEM.md) · [Environment setup](docs/ENVIRONMENT_SETUP.md) · [Testing](docs/TESTING.md) · [Progress](docs/PROGRESS.md) · [Release readiness](docs/RELEASE_READINESS.md)
+[Architecture](docs/ARCHITECTURE.md) · [PRD](docs/PRD.md) · [Implementation plan](docs/IMPLEMENTATION_PLAN.md) · [Database schema](docs/DATABASE_SCHEMA.md) · [API](docs/API_SPECIFICATION.md) · [AI orchestration](docs/AI_ORCHESTRATION.md) · [Design system](docs/DESIGN_SYSTEM.md) · [Environment setup](docs/ENVIRONMENT_SETUP.md) · [Testing](docs/TESTING.md) · [Monitoring](docs/MONITORING.md) · [Localization](docs/LOCALIZATION.md) · [Progress](docs/PROGRESS.md) · [Release readiness](docs/RELEASE_READINESS.md)
 
 > Rivalry is an independent fan platform, not affiliated with the Premier League, the Ethiopian Football Federation or any club. Crests are generated artwork; AI jokes are fiction, not statements of fact.

@@ -39,7 +39,13 @@ export async function createApp(): Promise<INestApplication> {
     }),
   );
   app.use((req: { method: string; route?: { path?: string } }, res: { on: (e: string, cb: () => void) => void; statusCode: number }, next: () => void) => {
-    res.on('finish', () => metrics.inc('http_requests_total', { method: req.method, status: String(Math.floor(res.statusCode / 100)) + 'xx' }));
+    const started = process.hrtime.bigint();
+    res.on('finish', () => {
+      const labels = { method: req.method, status: String(Math.floor(res.statusCode / 100)) + 'xx' };
+      metrics.inc('http_requests_total', labels);
+      // Latency without per-route labels (keeps cardinality fixed); routes are in the request logs.
+      metrics.observe('http_request_duration_seconds', Number(process.hrtime.bigint() - started) / 1e9, labels);
+    });
     next();
   });
   // Same-origin in production (served behind the web app's /api rewrite); CORS only for local tooling.

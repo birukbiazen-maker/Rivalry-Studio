@@ -1,0 +1,34 @@
+# Where alerts go. With no receiver configured they are still listed at
+# http://localhost:9093 and in Grafana; add one of the examples below to be told.
+# Validate with: amtool check-config alertmanager.yml
+route:
+  receiver: default
+  group_by: [alertname, job]
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+  routes:
+    # "page" alerts (site down, renders failing, payments broken) repeat sooner.
+    - matchers: [severity="page"]
+      receiver: default
+      repeat_interval: 1h
+
+receivers:
+  - name: default
+    # Email (any SMTP server; for Gmail use an app password):
+    # email_configs:
+    #   - to: you@example.com
+    #     from: alerts@example.com
+    #     smarthost: smtp.example.com:587
+    #     auth_username: alerts@example.com
+    #     auth_password_file: /etc/alertmanager/smtp-password
+    #
+    # Telegram (create a bot with @BotFather; chat_id from the bot's chat):
+    # telegram_configs:
+    #   - bot_token_file: /etc/alertmanager/telegram-token
+    #     chat_id: 123456789
+    #
+    # Slack:
+    # slack_configs:
+    #   - api_url_file: /etc/alertmanager/slack-webhook
+    #     channel: '#rivalry-alerts'

@@ -12,6 +12,9 @@
 | 7 Quality | API/unit tests, Playwright journeys, responsive screenshot review, design fixes, production hardening, docs | Done |
 | 8 Accounts & CI | Email verification, notification emails (outbox), terms draft; CI runs Playwright on the full stack and builds/boots the Docker images | Done (2026-12-22) |
 | 9 Launch hardening | Nonce-based CSP (H4), render benchmark and sizing (H6), worker metrics, queue-age signal and Prometheus alerts with unit tests (H7) | Done (2026-12-22) |
+| 10 Reach | Web Push notifications; confirm-before-sign-in and email change; API load test and feed speed-up; Amharic evaluation kit | Done (2026-12-22) |
+| 11 Amharic interface | Every fan-facing screen, errors, job messages, notifications and all emails in Amharic or English; Abyssinica SIL font; review export | Done (2026-12-22); needs native-speaker review |
+| 12 Monitoring | Process and latency metrics; one-command Prometheus + Alertmanager + Grafana with the Rivalry dashboard; 13 tested alert rules | Done (2026-12-22) |
 
 ## Feature dependency map
 
@@ -26,4 +29,4 @@ gamification ◀── posts, reactions, battles      notifications ◀── so
 ```
 
 ## Next priorities
-See RELEASE_READINESS.md. Remaining blockers need the owner: live verification of Claude, API-Football, Chapa/Stripe, Resend and S3/R2 with real keys; native-speaker evaluation of Amharic comedy; legal review. Engineering items still open: H1–H3 quality upgrades (Azure voices, OpenAI images, model moderation, all credential-gated), OTel/Sentry backends and alert routing, a precomputed feed score table beyond a few API processes, push notifications, a manual screen-reader pass. The Amharic evaluation kit is ready; running it needs keys and graders.
+See RELEASE_READINESS.md. **Needs the owner:** live verification of an AI text provider, API-Football, Chapa/Stripe, Resend and S3/R2 with real keys; native-speaker review of the Amharic comedy and interface; legal review; an alert receiver (email, Telegram or Slack) in `infra/monitoring/alertmanager.yml`. **Engineering, no keys needed:** a precomputed feed score table and a soak/multi-process load test (scale beyond a few API processes); render-worker autoscaling on the queue-age signal once the hosting is chosen; OTel/Sentry backends; a manual screen-reader pass. **Credential-gated quality upgrades:** Azure voices, OpenAI images, model moderation (H1–H3).

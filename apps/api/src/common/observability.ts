@@ -1,4 +1,5 @@
 import { timingSafeEqual } from 'node:crypto';
+import { monitorEventLoopDelay } from 'node:perf_hooks';
 import { env } from '../config/env';
 import { logger } from './logger';
 
@@ -34,10 +35,41 @@ export function reportError(err: unknown, context: Record<string, unknown> = {})
   }
 }
 
+/** Latency buckets in seconds: fast reads through slow uploads and AI calls. */
+export const LATENCY_BUCKETS = [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30];
+
+interface Histogram {
+  name: string;
+  labels: string;
+  buckets: number[];
+  counts: number[];
+  sum: number;
+  count: number;
+}
+
 /** Minimal in-process metrics, exposed at /api/metrics in Prometheus text format. */
 class Metrics {
   private counters = new Map<string, number>();
   private gauges = new Map<string, number>();
+  private histograms = new Map<string, Histogram>();
+  // Event-loop delay is the clearest sign a Node process is overloaded.
+  private static LOOP_RESOLUTION_MS = 20;
+  private loop = monitorEventLoopDelay({ resolution: Metrics.LOOP_RESOLUTION_MS });
+  constructor() {
+    this.loop.enable();
+  }
+  /** Records one observation (e.g. a request duration in seconds) into a histogram. */
+  observe(name: string, value: number, labels: Record<string, string> = {}, buckets = LATENCY_BUCKETS) {
+    const key = this.key(name, labels);
+    let h = this.histograms.get(key);
+    if (!h) {
+      h = { name, labels: key.slice(name.length + 1, -1), buckets, counts: buckets.map(() => 0), sum: 0, count: 0 };
+      this.histograms.set(key, h);
+    }
+    for (let i = 0; i < buckets.length; i++) if (value <= buckets[i]!) h.counts[i]!++;
+    h.sum += value;
+    h.count++;
+  }
   inc(name: string, labels: Record<string, string> = {}, by = 1) {
     const key = this.key(name, labels);
     this.counters.set(key, (this.counters.get(key) ?? 0) + by);
@@ -66,7 +98,46 @@ class Metrics {
     };
     emit(this.counters, 'counter');
     emit(this.gauges, 'gauge');
+    for (const h of [...this.histograms.values()].sort((a, b) => (a.name + a.labels).localeCompare(b.name + b.labels))) {
+      if (!typed.has(h.name)) {
+        typed.add(h.name);
+        lines.push(`# TYPE ${h.name} histogram`);
+      }
+      const l = (extra: string) => `{${[h.labels, extra].filter(Boolean).join(',')}}`;
+      h.buckets.forEach((b, i) => lines.push(`${h.name}_bucket${l(`le="${b}"`)} ${h.counts[i]}`));
+      lines.push(`${h.name}_bucket${l('le="+Inf"')} ${h.count}`);
+      lines.push(`${h.name}_sum${h.labels ? `{${h.labels}}` : ''} ${h.sum}`);
+      lines.push(`${h.name}_count${h.labels ? `{${h.labels}}` : ''} ${h.count}`);
+    }
+    lines.push(...this.processMetrics());
     return `${lines.join('\n')}\n`;
+  }
+
+  /** Memory, CPU, uptime and event-loop lag of this process (API or worker). */
+  private processMetrics(): string[] {
+    const mem = process.memoryUsage();
+    const cpu = process.cpuUsage();
+    // Samples are the time between timer ticks, so they include the sampling interval itself.
+    const lag = (ns: number) => (Number.isFinite(ns) ? Math.max(0, ns / 1e6 - Metrics.LOOP_RESOLUTION_MS) / 1000 : 0);
+    const lagP99 = lag(this.loop.percentile(99));
+    const lagMean = lag(this.loop.mean);
+    this.loop.reset();
+    return [
+      '# TYPE process_resident_memory_bytes gauge',
+      `process_resident_memory_bytes ${mem.rss}`,
+      '# TYPE nodejs_heap_used_bytes gauge',
+      `nodejs_heap_used_bytes ${mem.heapUsed}`,
+      '# TYPE nodejs_heap_total_bytes gauge',
+      `nodejs_heap_total_bytes ${mem.heapTotal}`,
+      '# TYPE process_cpu_seconds_total counter',
+      `process_cpu_seconds_total ${(cpu.user + cpu.system) / 1e6}`,
+      '# TYPE process_uptime_seconds gauge',
+      `process_uptime_seconds ${process.uptime()}`,
+      '# TYPE nodejs_eventloop_lag_p99_seconds gauge',
+      `nodejs_eventloop_lag_p99_seconds ${lagP99}`,
+      '# TYPE nodejs_eventloop_lag_mean_seconds gauge',
+      `nodejs_eventloop_lag_mean_seconds ${lagMean}`,
+    ];
   }
 }
 /**

@@ -25,6 +25,24 @@ groups:
           summary: "More than 2% of API requests are failing with 5xx"
           description: "Check API logs (request ids) and the database/Redis readiness at /api/health/ready."
 
+      - alert: RivalryApiSlow
+        expr: |
+          histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket{job="rivalry-api"}[5m]))) > 2
+          and sum(rate(http_requests_total{job="rivalry-api"}[5m])) > 0.2
+        for: 10m
+        labels: { severity: ticket }
+        annotations:
+          summary: "1 in 20 API requests takes more than 2 seconds"
+          description: "Check database load and slow queries, the event-loop lag panel, and whether one API process is CPU-bound (docs/API_CAPACITY.md)."
+
+      - alert: RivalryEventLoopBlocked
+        expr: max by (job, instance) (nodejs_eventloop_lag_p99_seconds{job=~"rivalry-api|rivalry-worker"}) > 0.5
+        for: 5m
+        labels: { severity: page }
+        annotations:
+          summary: "{{ $labels.job }} on {{ $labels.instance }} is stalling (event loop blocked for over 0.5 s)"
+          description: "The process is overloaded or stuck in synchronous work; every request or job on it waits. Add processes or find the blocking code."
+
   - name: rivalry-jobs
     rules:
       - alert: RenderFailureRate

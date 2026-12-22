@@ -133,3 +133,43 @@ tests:
             exp_annotations:
               summary: "rivalry-worker on worker:9464 is not answering metrics scrapes"
               description: "The process is down or unreachable. With no worker, renders and AI jobs queue up; with no API, the app is offline."
+
+  - name: API slowness raises a ticket only with real traffic
+    interval: 1m
+    input_series:
+      # 1 request/s, 10% under 2.5 s and 90% at 5-10 s -> p95 above 2 s
+      - series: 'http_requests_total{job="rivalry-api",method="GET",status="2xx"}'
+        values: '0+60x30'
+      - series: 'http_request_duration_seconds_bucket{job="rivalry-api",method="GET",status="2xx",le="2.5"}'
+        values: '0+6x30'
+      - series: 'http_request_duration_seconds_bucket{job="rivalry-api",method="GET",status="2xx",le="10"}'
+        values: '0+60x30'
+      - series: 'http_request_duration_seconds_bucket{job="rivalry-api",method="GET",status="2xx",le="+Inf"}'
+        values: '0+60x30'
+      # Same latency, but only a handful of requests -> stays quiet
+      - series: 'http_requests_total{job="rivalry-api-quiet"}'
+        values: '0x30'
+    alert_rule_test:
+      - eval_time: 25m
+        alertname: RivalryApiSlow
+        exp_alerts:
+          - exp_labels: { severity: ticket }
+            exp_annotations:
+              summary: "1 in 20 API requests takes more than 2 seconds"
+              description: "Check database load and slow queries, the event-loop lag panel, and whether one API process is CPU-bound (docs/API_CAPACITY.md)."
+
+  - name: a blocked event loop pages after 5 minutes, a short spike does not
+    interval: 1m
+    input_series:
+      - series: 'nodejs_eventloop_lag_p99_seconds{job="rivalry-worker",instance="w1"}'
+        values: '0.01 0.01 2 2 2 2 2 2 2 2'
+      - series: 'nodejs_eventloop_lag_p99_seconds{job="rivalry-api",instance="a1"}'
+        values: '0.01 3 3 0.01 0.01 0.01 0.01 0.01 0.01 0.01'
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: RivalryEventLoopBlocked
+        exp_alerts:
+          - exp_labels: { severity: page, job: rivalry-worker, instance: w1 }
+            exp_annotations:
+              summary: "rivalry-worker on w1 is stalling (event loop blocked for over 0.5 s)"
+              description: "The process is overloaded or stuck in synchronous work; every request or job on it waits. Add processes or find the blocking code."

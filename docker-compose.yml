@@ -88,6 +88,8 @@ services:
     build: { context: ., dockerfile: infra/docker/api.Dockerfile }
     command: ["node", "--enable-source-maps", "dist/worker.js"]
     environment: *api-env
+    # Worker metrics for infra/monitoring (this computer only).
+    ports: ["127.0.0.1:9464:9464"]
     depends_on:
       postgres: { condition: service_healthy }
       redis: { condition: service_healthy }
