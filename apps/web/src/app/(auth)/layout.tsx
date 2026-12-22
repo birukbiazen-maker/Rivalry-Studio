@@ -2,8 +2,15 @@ import type { ReactNode } from 'react';
 import { Logo, LogoMark } from '@/components/brand';
 import { MemePreview } from '@/components/meme-preview';
 import { DEFAULT_MEME_SPEC } from '@rivalry/shared';
+import { LanguageSwitch } from '@/components/language-switch';
+import { pick } from '@/i18n/core';
+import { dict } from '@/i18n/dict';
+import { requestLocale } from '@/i18n/server';
 
-export default function AuthLayout({ children }: { children: ReactNode }) {
+export default async function AuthLayout({ children }: { children: ReactNode }) {
+  const { locale } = await requestLocale();
+  const t = pick(dict, locale);
+  const other = pick(dict, locale === 'am' ? 'en' : 'am');
   return (
     <div className="grid min-h-dvh lg:grid-cols-[1fr_minmax(480px,0.9fr)]">
       <aside className="relative hidden overflow-hidden bg-pitch p-10 text-chalk lg:flex lg:flex-col">
@@ -19,19 +26,24 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
             />
           </div>
           <blockquote className="mx-auto mt-10 max-w-md text-center">
-            <p className="display text-[40px] leading-[0.95]">Every match is a new meme.</p>
-            <p className="am mt-3 text-[17px] text-chalk/80">እያንዳንዱ ጨዋታ አዲስ ቀልድ ነው።</p>
+            <p className="display text-[40px] leading-[0.95]">{t.auth.sideQuote}</p>
+            <p className="mt-3 text-[17px] text-chalk/80" lang={locale === 'am' ? 'en' : 'am'}>
+              {other.auth.sideQuote}
+            </p>
           </blockquote>
         </div>
-        <p className="relative text-[12px] text-chalk/60">Independent fan platform. Not affiliated with any league or club.</p>
+        <p className="relative text-[12px] text-chalk/60">{t.common.independent}</p>
       </aside>
       <main className="flex flex-col px-5 py-8 sm:px-10">
-        <div className="lg:hidden">
-          <Logo />
+        <div className="flex items-center justify-between gap-3">
+          <span className="lg:hidden">
+            <Logo />
+          </span>
+          <LanguageSwitch className="ml-auto" />
         </div>
         <div className="mx-auto my-auto w-full max-w-[420px] py-10">{children}</div>
         <div className="flex items-center justify-center gap-2 text-[12px] text-ink-4">
-          <LogoMark size={16} /> Heat, not hate.
+          <LogoMark size={16} /> {t.common.heatNotHate}
         </div>
       </main>
     </div>

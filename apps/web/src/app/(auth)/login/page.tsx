@@ -11,12 +11,14 @@ import { Button } from '@/components/ui/button';
 import { Field, Input } from '@/components/ui/form';
 import { RequestVerificationLink } from '@/components/verify-email';
 import { api, ApiError } from '@/lib/api';
+import { useT } from '@/i18n/provider';
 
 function safeNext(next: string | null) {
   return next && next.startsWith('/') && !next.startsWith('//') ? next : '/home';
 }
 
 function LoginForm() {
+  const t = useT();
   const router = useRouter();
   const params = useSearchParams();
   const qc = useQueryClient();
@@ -39,12 +41,12 @@ function LoginForm() {
 
   return (
     <>
-      <h1 className="display text-[52px] text-ink">Welcome back.</h1>
-      <p className="mt-2 text-[15px] text-ink-3">Your rivals have been busy. Time to answer back.</p>
+      <h1 className="display text-[52px] text-ink">{t.auth.login.title}</h1>
+      <p className="mt-2 text-[15px] text-ink-3">{t.auth.login.subtitle}</p>
       {unverified && (
         <div role="alert" className="mt-8 rounded-2xl bg-gold-50 p-4 ring-1 ring-gold/30">
-          <p className="text-[14px] font-semibold text-ink">Confirm your email to sign in.</p>
-          <p className="mt-1 text-[14px] text-ink-2">Open the link we sent to {unverified}, or get a new one.</p>
+          <p className="text-[14px] font-semibold text-ink">{t.auth.login.unverifiedTitle}</p>
+          <p className="mt-1 text-[14px] text-ink-2">{t.auth.login.unverifiedBody(unverified)}</p>
           <RequestVerificationLink email={unverified} className="mt-3" />
         </div>
       )}
@@ -54,20 +56,20 @@ function LoginForm() {
             {error}
           </div>
         )}
-        <Field label="Email" htmlFor="email" error={formState.errors.email?.message}>
+        <Field label={t.auth.email} htmlFor="email" error={formState.errors.email?.message}>
           <Input id="email" type="email" autoComplete="email" inputMode="email" invalid={!!formState.errors.email} {...register('email')} />
         </Field>
-        <Field label="Password" htmlFor="password" error={formState.errors.password?.message} hint={<Link href="/forgot-password" className="font-semibold text-ink-2 underline">Forgot your password?</Link>}>
+        <Field label={t.auth.password} htmlFor="password" error={formState.errors.password?.message} hint={<Link href="/forgot-password" className="font-semibold text-ink-2 underline">{t.auth.login.forgot}</Link>}>
           <Input id="password" type="password" autoComplete="current-password" invalid={!!formState.errors.password} {...register('password')} />
         </Field>
         <Button type="submit" variant="primary" size="lg" className="w-full" loading={formState.isSubmitting}>
-          Sign in
+          {t.auth.login.submit}
         </Button>
       </form>
       <p className="mt-6 text-center text-[14px] text-ink-3">
-        New to Rivalry?{' '}
+        {t.auth.login.newHere}{' '}
         <Link href="/signup" className="font-bold text-ink underline decoration-lime decoration-[3px] underline-offset-4">
-          Create an account
+          {t.auth.login.createAccount}
         </Link>
       </p>
     </>

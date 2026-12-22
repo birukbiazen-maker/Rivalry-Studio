@@ -10,27 +10,29 @@ import { Button } from '@/components/ui/button';
 import { Checkbox, Field, Input } from '@/components/ui/form';
 import { RequestVerificationLink } from '@/components/verify-email';
 import { api, ApiError } from '@/lib/api';
+import { useFormat, useT } from '@/i18n/provider';
 
 /** Shown after every sign-up: the same screen whether or not the email already had an account. */
 function CheckInbox({ email, onBack }: { email: string; onBack: () => void }) {
+  const t = useT();
   return (
     <>
       <span className="grid size-14 place-items-center rounded-2xl bg-lime text-ink">
         <MailCheck className="size-7" />
       </span>
-      <h1 className="display mt-6 text-[52px] text-ink">Check your inbox.</h1>
+      <h1 className="display mt-6 text-[52px] text-ink">{t.auth.inbox.title}</h1>
       <p className="mt-3 text-[15px] leading-relaxed text-ink-3">
-        We sent a link to <span className="break-words font-semibold text-ink">{email}</span>. Open it to confirm your email — that signs you in and you can pick your club.
+        {t.auth.inbox.body(email)}
       </p>
-      <p className="mt-3 text-[14px] text-ink-3">Already have an account with this email? The message tells you how to sign in instead.</p>
+      <p className="mt-3 text-[14px] text-ink-3">{t.auth.inbox.alreadyHave}</p>
       <div className="mt-8 rounded-2xl bg-paper p-4 ring-1 ring-line">
-        <p className="mb-3 text-[14px] font-semibold text-ink">Nothing after a few minutes?</p>
+        <p className="mb-3 text-[14px] font-semibold text-ink">{t.auth.inbox.nothingYet}</p>
         <RequestVerificationLink email={email} />
       </div>
       <p className="mt-6 text-center text-[14px] text-ink-3">
-        Wrong email?{' '}
+        {t.auth.inbox.wrongEmail}{' '}
         <button type="button" onClick={onBack} className="font-bold text-ink underline decoration-lime decoration-[3px] underline-offset-4">
-          Start again
+          {t.auth.inbox.startAgain}
         </button>
       </p>
     </>
@@ -38,6 +40,8 @@ function CheckInbox({ email, onBack }: { email: string; onBack: () => void }) {
 }
 
 export default function SignupPage() {
+  const fmt = useFormat();
+  const t = useT();
   const [error, setError] = useState<string | null>(null);
   const [sentTo, setSentTo] = useState<string | null>(null);
   const { register, handleSubmit, formState, control, setError: setFieldError } = useForm<RegisterInput>({
@@ -60,8 +64,8 @@ export default function SignupPage() {
 
   return (
     <>
-      <h1 className="display text-[52px] text-ink">Pick a side.</h1>
-      <p className="mt-2 text-[15px] text-ink-3">Free forever. Takes 30 seconds — then choose your club and your rivals.</p>
+      <h1 className="display text-[52px] text-ink">{t.auth.signup.title}</h1>
+      <p className="mt-2 text-[15px] text-ink-3">{t.auth.signup.subtitle}</p>
       <form onSubmit={onSubmit} className="mt-8 space-y-4" noValidate>
         {error && (
           <div role="alert" className="rounded-xl bg-danger-50 px-4 py-3 text-[14px] font-medium text-danger">
@@ -69,17 +73,17 @@ export default function SignupPage() {
           </div>
         )}
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Display name" htmlFor="displayName" error={formState.errors.displayName?.message}>
-            <Input id="displayName" autoComplete="name" placeholder="Abebe K." invalid={!!formState.errors.displayName} {...register('displayName')} />
+          <Field label={t.auth.signup.displayName} htmlFor="displayName" error={formState.errors.displayName?.message}>
+            <Input id="displayName" autoComplete="name" placeholder={t.auth.signup.displayNamePlaceholder} invalid={!!formState.errors.displayName} {...register('displayName')} />
           </Field>
-          <Field label="Username" htmlFor="username" error={formState.errors.username?.message}>
+          <Field label={t.auth.signup.username} htmlFor="username" error={formState.errors.username?.message}>
             <Input id="username" autoComplete="username" placeholder="abebe_gunner" invalid={!!formState.errors.username} {...register('username')} />
           </Field>
         </div>
-        <Field label="Email" htmlFor="email" error={formState.errors.email?.message}>
+        <Field label={t.auth.email} htmlFor="email" error={formState.errors.email?.message}>
           <Input id="email" type="email" autoComplete="email" inputMode="email" invalid={!!formState.errors.email} {...register('email')} />
         </Field>
-        <Field label="Password" htmlFor="password" error={formState.errors.password?.message} hint="At least 10 characters with letters and numbers.">
+        <Field label={t.auth.password} htmlFor="password" error={formState.errors.password?.message} hint={t.auth.passwordHint}>
           <Input id="password" type="password" autoComplete="new-password" invalid={!!formState.errors.password} {...register('password')} />
         </Field>
         <Controller
@@ -92,34 +96,34 @@ export default function SignupPage() {
                 onChange={(v) => field.onChange(v)}
                 label={
                   <>
-                    I’ll keep it to football banter — no hate, threats or harassment. I agree to the{' '}
+                    {t.auth.signup.consentStart}{' '}
                     <Link href="/terms" target="_blank" className="font-semibold text-ink underline">
-                      terms
+                      {t.auth.signup.terms}
                     </Link>
                     ,{' '}
                     <Link href="/community-rules" target="_blank" className="font-semibold text-ink underline">
-                      community rules
+                      {t.auth.signup.rules}
                     </Link>{' '}
-                    and{' '}
+                    {t.auth.signup.and}{' '}
                     <Link href="/privacy" target="_blank" className="font-semibold text-ink underline">
-                      privacy notice
+                      {t.auth.signup.privacy}
                     </Link>
                     .
                   </>
                 }
               />
-              {formState.errors.acceptTerms && <p className="mt-1 text-[13px] font-medium text-danger">{formState.errors.acceptTerms.message}</p>}
+              {formState.errors.acceptTerms && <p className="mt-1 text-[13px] font-medium text-danger">{fmt.validation(formState.errors.acceptTerms.message)}</p>}
             </div>
           )}
         />
         <Button type="submit" variant="accent" size="lg" className="w-full" loading={formState.isSubmitting}>
-          Create account
+          {t.auth.signup.submit}
         </Button>
       </form>
       <p className="mt-6 text-center text-[14px] text-ink-3">
-        Already a member?{' '}
+        {t.auth.signup.haveAccount}{' '}
         <Link href="/login" className="font-bold text-ink underline decoration-lime decoration-[3px] underline-offset-4">
-          Sign in
+          {t.auth.signup.signIn}
         </Link>
       </p>
     </>

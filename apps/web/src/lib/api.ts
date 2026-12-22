@@ -1,6 +1,8 @@
 'use client';
 
 import type { ApiErrorBody } from '@rivalry/shared';
+import { clientLocale } from '@/i18n/client-locale';
+import { localizeError } from '@/i18n/errors';
 
 export class ApiError extends Error {
   constructor(
@@ -47,7 +49,8 @@ async function toError(res: Response): Promise<ApiError> {
       : res.status === 404
         ? 'We could not find that.'
         : 'That did not work. Please try again.';
-  return new ApiError(res.status, body.code ?? 'http_error', body.message ?? fallback, body.details);
+  const code = body.code ?? 'http_error';
+  return new ApiError(res.status, code, localizeError(code, body.message ?? fallback, clientLocale()), body.details);
 }
 
 export async function api<T>(path: string, opts: Options = {}): Promise<T> {
@@ -68,7 +71,7 @@ export async function api<T>(path: string, opts: Options = {}): Promise<T> {
     res = await doFetch();
   } catch (err) {
     if ((err as Error).name === 'AbortError') throw err;
-    throw new ApiError(0, 'network_error', "You're offline or our servers can't be reached. Check your connection and try again.");
+    throw new ApiError(0, 'network_error', localizeError('network_error', "You're offline or our servers can't be reached. Check your connection and try again.", clientLocale()));
   }
   if (res.status === 401 && !opts.noRefresh && (await refreshSession())) res = await doFetch();
   if (!res.ok) throw await toError(res);

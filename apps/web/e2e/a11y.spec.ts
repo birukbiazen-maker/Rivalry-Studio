@@ -55,6 +55,9 @@ test.describe('accessibility (axe, WCAG 2.1 AA)', () => {
     await audit(page, 'create sheet');
     await page.keyboard.press('Escape');
 
+    // Generate as a brand-new fan: the demo admin's daily AI quota runs out over repeated local runs.
+    await page.context().clearCookies();
+    await freshFan(page);
     await page.goto('/studio');
     await page.getByRole('button', { name: 'Generate ideas' }).first().click();
     await expect(page.getByRole('button', { name: 'Customise' }).first()).toBeVisible();

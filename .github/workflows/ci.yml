@@ -56,6 +56,8 @@ jobs:
         run: pnpm -F @rivalry/shared test
       - name: API integration tests (real Postgres, Redis, FFmpeg)
         run: pnpm -F @rivalry/api test
+      - name: Web unit tests (Amharic dictionary, errors, formatting)
+        run: pnpm -F @rivalry/web test
       - name: Web production build
         run: pnpm -F @rivalry/web build
       - name: Alert rules (promtool check + unit tests)

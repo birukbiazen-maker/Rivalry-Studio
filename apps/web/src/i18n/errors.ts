@@ -1,0 +1,91 @@
+import type { Locale } from './core';
+
+/**
+ * Amharic for API error codes. The API's English message is used as-is in
+ * English, and as the fallback for codes not listed here.
+ */
+const AM: Record<string, string> = {
+  network_error: 'ከመስመር ውጭ ነዎት ወይም አገልጋዮቻችን አይገኙም። ግንኙነትዎን አረጋግጠው እንደገና ይሞክሩ።',
+  http_error: 'የሆነ ችግር ተፈጥሯል። እባክዎ እንደገና ይሞክሩ።',
+  internal_error: 'በእኛ በኩል ችግር ተፈጥሯል። እባክዎ ትንሽ ቆይተው እንደገና ይሞክሩ።',
+  unauthorized: 'ለመቀጠል እባክዎ ይግቡ።',
+  forbidden: 'ይህን ለማድረግ ፈቃድ የለዎትም።',
+  not_found: 'የሚፈልጉት አልተገኘም።',
+  validation_failed: 'አንዳንድ መረጃዎች ትክክል አይደሉም። እባክዎ ያስተካክሉና እንደገና ይሞክሩ።',
+  rate_limited: 'በጣም ብዙ ሙከራዎች። እባክዎ ትንሽ ቆይተው እንደገና ይሞክሩ።',
+  invalid_credentials: 'ኢሜይሉ እና የይለፍ ቃሉ አይዛመዱም።',
+  email_unverified: 'ለመግባት ኢሜይልዎን ያረጋግጡ። ማስፈንጠሪያውን በኢሜይልዎ ይፈልጉ ወይም አዲስ ያስልኩ።',
+  suspended: 'ይህ መለያ ታግዷል። ስህተት ነው ብለው ካሰቡ ድጋፍ ሰጪዎችን ያግኙ።',
+  username_taken: 'ይህ የተጠቃሚ ስም ተይዟል። ሌላ ይሞክሩ።',
+  invalid_token: 'ይህ ማስፈንጠሪያ ጊዜው አልፎበታል ወይም ቀድሞ ጥቅም ላይ ውሏል።',
+  already_verified: 'ኢሜይልዎ አስቀድሞ ተረጋግጧል።',
+  invalid_password: 'የአሁኑ የይለፍ ቃልዎ ትክክል አይደለም።',
+  same_email: 'ይህ አስቀድሞ የእርስዎ ኢሜይል ነው።',
+  email_unavailable: 'ይህ ኢሜይል በሌላ መለያ ጥቅም ላይ ስለዋለ ኢሜይልዎ አልተቀየረም።',
+  already_changed: 'ለውጡ አስቀድሞ ተረጋግጧል። ይህ እርስዎ ካልሆኑ የይለፍ ቃልዎን ይቀይሩና ድጋፍ ሰጪዎችን ያግኙ።',
+  insufficient_credits: 'በቂ ክሬዲት የለዎትም። ክሬዲት ይግዙ ወይም ዕቅድዎን ያሳድጉ።',
+  plan_limit: 'ይህ ከዕቅድዎ ገደብ በላይ ነው። ለመቀጠል ዕቅድዎን ያሳድጉ።',
+  project_limit: 'የተቀመጡ ሥራዎች ገደብ ላይ ደርሰዋል። አንዳንዶቹን ይሰርዙ ወይም ዕቅድዎን ያሳድጉ።',
+  quota_exceeded: 'የዛሬውን ገደብ ጨርሰዋል። ነገ እንደገና ይሞክሩ ወይም ዕቅድዎን ያሳድጉ።',
+  moderation_blocked: 'ይህ ጽሑፍ የማህበረሰብ ደንቦቻችንን ይጥሳል። እባክዎ ያስተካክሉት — ቀልድ ይሁን፣ ጥላቻ አይሁን።',
+  window_closed: 'የዚህ ውድድር ጊዜ ተዘግቷል።',
+  already_voted: 'አስቀድመው ድምፅ ሰጥተዋል።',
+  already_entered: 'አስቀድመው ተሳትፈዋል።',
+  payments_unavailable: 'ክፍያ በዚህ አገልጋይ ላይ ገና አልተከፈተም።',
+  push_unavailable: 'የግፋ ማሳወቂያዎች በዚህ አገልጋይ ላይ አልተከፈቱም።',
+  invalid_endpoint: 'ይህ አሳሽ የሚደገፍ የማሳወቂያ አገልግሎት አይጠቀምም።',
+  email_taken: 'በዚህ ኢሜይል መለያ አለ። እባክዎ ይግቡ።',
+  slug_taken: 'ይህ የማህበረሰብ አድራሻ ተይዟል። ሌላ ይሞክሩ።',
+  already_reported: 'ይህን አስቀድመው ሪፖርት አድርገዋል። አወያዮቻችን ይመለከቱታል።',
+  payment_provider_error: 'የክፍያ አቅራቢውን ማግኘት አልቻልንም። ምንም ገንዘብ አልተወሰደም — እባክዎ ትንሽ ቆይተው ይሞክሩ።',
+  project_busy: 'ይህ ሥራ አሁንም እየተዘጋጀ ነው — ጥቂት ሰከንዶች ይጠብቁ።',
+  render_in_progress: 'ለዚህ ሥራ ቪዲዮ አስቀድሞ እየተሰራ ነው።',
+  in_progress: 'ይህ ፈጠራ አስቀድሞ እየሄደ ነው።',
+  generation_failed: 'AI ሃሳቦችን መፍጠር አልቻለም። ይህ ሙከራ አልተቆጠረም — እባክዎ እንደገና ይሞክሩ።',
+  service_unavailable: 'ይህ አገልግሎት ለጊዜው አይገኝም። እባክዎ ትንሽ ቆይተው ይሞክሩ።',
+};
+
+export const AMHARIC_ERROR_CODES = () => Object.keys(AM);
+
+export function localizeError(code: string, serverMessage: string, locale: Locale) {
+  return locale === 'am' ? (AM[code] ?? serverMessage) : serverMessage;
+}
+
+/** Amharic for the shared form-validation messages (the schemas are English). */
+const VALIDATION_AM: Record<string, string> = {
+  'Enter a valid email': 'ትክክለኛ ኢሜይል ያስገቡ',
+  'Mix letters and numbers': 'ፊደሎችንና ቁጥሮችን ያቀላቅሉ',
+  'Please accept the community rules': 'እባክዎ የማህበረሰብ ደንቦቹን ይቀበሉ',
+  'Type DELETE to confirm': 'ለማረጋገጥ DELETE ብለው ይጻፉ',
+  'Write something or attach a creation': 'የሆነ ነገር ይጻፉ ወይም ሥራ ያያይዙ',
+  'Amount cannot be zero': 'መጠኑ ዜሮ ሊሆን አይችልም',
+  'Enter your password': 'የይለፍ ቃልዎን ያስገቡ',
+  'Give the AI a little more to work with': 'ለAI ትንሽ ተጨማሪ ሃሳብ ይስጡት',
+  'Letters, numbers and underscores only': 'ፊደሎች፣ ቁጥሮችና ሰረዝ (_) ብቻ',
+  'Lowercase letters, numbers and dashes': 'ትንንሽ ፊደሎች፣ ቁጥሮችና ሰረዝ (-) ብቻ',
+  'Pick at least one rival': 'ቢያንስ አንድ ተቀናቃኝ ይምረጡ',
+  'Predictions need a fixture': 'ግምት ጨዋታ ያስፈልገዋል',
+  'Say something': 'የሆነ ነገር ይበሉ',
+  'Submissions must close after opening': 'ማስገቢያው ከተከፈተ በኋላ መዘጋት አለበት',
+  'Tell us what to call you': 'ምን ብለን እንጥራዎ?',
+  'Three rivals is plenty': 'ሦስት ተቀናቃኞች ይበቃሉ',
+  'Voting must close after submissions close': 'ድምፅ መስጫው ከማስገቢያው በኋላ መዘጋት አለበት',
+};
+const PATTERNS_AM: [RegExp, (m: RegExpMatchArray) => string][] = [
+  [/^At least (\d+) characters?$/i, (m) => `ቢያንስ ${m[1]} ፊደላት`],
+  [/^At most (\d+) characters?$/i, (m) => `ቢበዛ ${m[1]} ፊደላት`],
+  [/^Use at least (\d+) characters?$/i, (m) => `ቢያንስ ${m[1]} ፊደላት ይጠቀሙ`],
+  [/^Too small: expected string to have >=(\d+) characters?$/i, (m) => `ቢያንስ ${m[1]} ፊደላት ያስፈልጋሉ`],
+  [/^Too big: expected string to have <=(\d+) characters?$/i, (m) => `ከ${m[1]} ፊደላት መብለጥ የለበትም`],
+  [/^Use (\d+)[–-](\d+) characters/i, (m) => `${m[1]}–${m[2]} ፊደላት ይጠቀሙ`],
+];
+
+export function localizeValidation(message: string | undefined, locale: Locale) {
+  if (!message || locale !== 'am') return message;
+  if (VALIDATION_AM[message]) return VALIDATION_AM[message];
+  for (const [re, f] of PATTERNS_AM) {
+    const m = message.match(re);
+    if (m) return f(m);
+  }
+  return message;
+}

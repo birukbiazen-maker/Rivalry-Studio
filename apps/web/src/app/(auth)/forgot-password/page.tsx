@@ -5,19 +5,21 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Field, Input } from '@/components/ui/form';
 import { api } from '@/lib/api';
+import { useT } from '@/i18n/provider';
 
 export default function ForgotPassword() {
+  const t = useT();
   const [email, setEmail] = useState('');
   const [sent, setSent] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   return (
     <>
-      <h1 className="display text-[52px] text-ink">Lost your password?</h1>
-      <p className="mt-2 text-[15px] text-ink-3">Happens to the best of us after a derby loss. We’ll email you a reset link.</p>
+      <h1 className="display text-[52px] text-ink">{t.auth.forgot.title}</h1>
+      <p className="mt-2 text-[15px] text-ink-3">{t.auth.forgot.subtitle}</p>
       {sent ? (
         <div role="status" className="mt-8 rounded-2xl bg-lime-50 p-5 text-[15px] text-ink ring-1 ring-lime/60">
-          If an account exists for <strong>{email}</strong>, a reset link is on its way. It works for 30 minutes.
+          {t.auth.forgot.sent(email)}
         </div>
       ) : (
         <form
@@ -38,17 +40,17 @@ export default function ForgotPassword() {
           }}
         >
           {error && <p role="alert" className="rounded-xl bg-danger-50 px-4 py-3 text-[14px] font-medium text-danger">{error}</p>}
-          <Field label="Email" htmlFor="email">
+          <Field label={t.auth.email} htmlFor="email">
             <Input id="email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
           </Field>
           <Button type="submit" size="lg" className="w-full" loading={loading} disabled={!email.includes('@')}>
-            Send reset link
+            {t.auth.forgot.submit}
           </Button>
         </form>
       )}
       <p className="mt-6 text-center text-[14px] text-ink-3">
         <Link href="/login" className="font-bold text-ink underline decoration-lime decoration-[3px] underline-offset-4">
-          Back to sign in
+          {t.auth.forgot.back}
         </Link>
       </p>
     </>

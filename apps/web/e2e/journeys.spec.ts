@@ -31,11 +31,16 @@ test.describe('core journeys', () => {
     await page.getByRole('button', { name: 'Continue' }).click();
     await page.getByRole('button', { name: /Ethiopian Coffee/ }).first().click();
     await page.getByRole('button', { name: 'Continue' }).click();
+    // Choosing Amharic switches the interface on the spot.
     await page.getByRole('button', { name: /አማርኛ · Amharic/ }).click();
-    await page.getByRole('button', { name: 'Continue' }).click();
-    await page.getByRole('button', { name: 'Let’s go' }).click();
-
+    await expect(page.locator('html')).toHaveAttribute('lang', 'am');
+    await page.getByRole('button', { name: 'ቀጥል' }).click();
+    await page.getByRole('button', { name: 'እንጀምር' }).click();
     await expect(page).toHaveURL(/\/home/);
+    await expect(page.getByRole('navigation', { name: 'ዋና' }).first()).toContainText('መነሻ');
+    // The rest of this journey checks English copy: switch back.
+    await page.getByRole('button', { name: /መገናኛውን ወደ እንግሊዝኛ ቀይር/ }).first().click();
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
     await expect(page.getByRole('button', { name: 'Write matchday banter' }).or(page.getByRole('link', { name: /Write matchday banter|Open the Studio/ }))).toBeVisible();
     // Fresh Free-plan account gets its monthly credits; the address is already confirmed.
     await expect(page.getByRole('link', { name: /40 credits/ }).first()).toBeVisible();

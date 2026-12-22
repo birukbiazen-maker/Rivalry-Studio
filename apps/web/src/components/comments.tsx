@@ -1,6 +1,6 @@
 'use client';
 
-import { type CommentDto, containsEthiopic, timeAgo } from '@rivalry/shared';
+import { type CommentDto, containsEthiopic } from '@rivalry/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Flag, Reply, Trash2 } from 'lucide-react';
 import Link from 'next/link';
@@ -12,8 +12,11 @@ import { Button } from './ui/button';
 import { Textarea } from './ui/form';
 import { Avatar, Skeleton } from './ui/primitives';
 import { errorMessage, useToast } from './ui/toast';
+import { useFormat, useT } from '@/i18n/provider';
 
 export function Comments({ postId, signedIn }: { postId: string; signedIn: boolean }) {
+  const t = useT();
+  const fmt = useFormat();
   const toast = useToast();
   const qc = useQueryClient();
   const [body, setBody] = useState('');
@@ -27,12 +30,12 @@ export function Comments({ postId, signedIn }: { postId: string; signedIn: boole
       setReplyTo(null);
       qc.invalidateQueries({ queryKey: ['comments', postId] });
     },
-    onError: (e) => toast({ tone: 'error', title: 'Comment not posted', description: errorMessage(e) }),
+    onError: (e) => toast({ tone: 'error', title: t.comments.notPosted, description: errorMessage(e) }),
   });
   const del = useMutation({
     mutationFn: (id: string) => api(`/comments/${id}`, { method: 'DELETE' }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['comments', postId] }),
-    onError: (e) => toast({ tone: 'error', title: 'Could not delete', description: errorMessage(e) }),
+    onError: (e) => toast({ tone: 'error', title: t.comments.couldNotDelete, description: errorMessage(e) }),
   });
   const roots = (q.data ?? []).filter((c) => !c.parentId);
   const replies = (id: string) => (q.data ?? []).filter((c) => c.parentId === id);
@@ -46,7 +49,7 @@ export function Comments({ postId, signedIn }: { postId: string; signedIn: boole
             <Link href={`/u/${c.author.username}`} className="text-[13.5px] font-bold text-ink hover:underline">
               {c.author.displayName}
             </Link>
-            <span className="text-[11.5px] text-ink-4">{timeAgo(c.createdAt)}</span>
+            <span className="text-[11.5px] text-ink-4">{fmt.timeAgo(c.createdAt)}</span>
           </div>
           <p lang={containsEthiopic(c.body) ? 'am' : 'en'} className={cn('mt-0.5 whitespace-pre-line text-[14.5px] text-ink-2', containsEthiopic(c.body) && 'am')}>
             {c.body}
@@ -56,12 +59,12 @@ export function Comments({ postId, signedIn }: { postId: string; signedIn: boole
           <div className="mt-1 flex gap-3 pl-2 text-[12px] font-semibold text-ink-3">
             {!nested && (
               <button type="button" onClick={() => setReplyTo(c)} className="flex items-center gap-1 hover:text-ink">
-                <Reply className="size-3.5" /> Reply
+                <Reply className="size-3.5" /> {t.comments.reply}
               </button>
             )}
             {c.isMine ? (
               <button type="button" onClick={() => del.mutate(c.id)} className="flex items-center gap-1 hover:text-danger">
-                <Trash2 className="size-3.5" /> Delete
+                <Trash2 className="size-3.5" /> {t.common.delete}
               </button>
             ) : (
               <button type="button" onClick={() => setReporting(c.id)} className="flex items-center gap-1 hover:text-danger">
@@ -76,7 +79,7 @@ export function Comments({ postId, signedIn }: { postId: string; signedIn: boole
 
   return (
     <section id="comments" className="scroll-mt-24">
-      <h2 className="mb-4 text-[17px] font-bold text-ink">Comments {q.data ? `· ${q.data.length}` : ''}</h2>
+      <h2 className="mb-4 text-[17px] font-bold text-ink">{t.comments.title} {q.data ? `· ${q.data.length}` : ''}</h2>
       {signedIn ? (
         <form
           className="mb-6"
@@ -87,38 +90,38 @@ export function Comments({ postId, signedIn }: { postId: string; signedIn: boole
         >
           {replyTo && (
             <div className="mb-2 flex items-center justify-between rounded-xl bg-sky-50 px-3 py-1.5 text-[12.5px] text-ink-2">
-              Replying to {replyTo.author.displayName}
+              {t.comments.replyingTo(replyTo.author.displayName)}
               <button type="button" className="font-semibold" onClick={() => setReplyTo(null)}>
-                Cancel
+                {t.common.cancel}
               </button>
             </div>
           )}
-          <Textarea value={body} onChange={(e) => setBody(e.target.value)} maxLength={500} placeholder="Add to the banter (keep it about football)" aria-label="Write a comment" className="min-h-20" />
+          <Textarea value={body} onChange={(e) => setBody(e.target.value)} maxLength={500} placeholder={t.comments.placeholder} aria-label={t.comments.write} className="min-h-20" />
           <div className="mt-2 flex justify-end">
             <Button type="submit" size="sm" disabled={!body.trim()} loading={add.isPending}>
-              Comment
+              {t.comments.comment}
             </Button>
           </div>
         </form>
       ) : (
         <p className="mb-6 rounded-2xl bg-chalk p-4 text-[14px] text-ink-2">
           <Link href="/signup" className="font-bold text-ink underline">
-            Join Rivalry
+            {t.comments.join}
           </Link>{' '}
-          to comment and react.
+          {t.comments.toComment}
         </p>
       )}
       {q.isLoading ? (
         <Skeleton className="h-24" />
       ) : roots.length === 0 ? (
-        <p className="text-[14px] text-ink-3">No comments yet. First one gets the bragging rights.</p>
+        <p className="text-[14px] text-ink-3">{t.comments.none}</p>
       ) : (
         <ul className="space-y-4">
           {roots.map((c) => (
             <li key={c.id} className="space-y-3">
               <Item c={c} />
               {replies(c.id).length > 0 && (
-                <ul className="space-y-3" aria-label={`Replies to ${c.author.displayName}`}>
+                <ul className="space-y-3" aria-label={t.comments.repliesTo(c.author.displayName)}>
                   {replies(c.id).map((r) => (
                     <li key={r.id}>
                       <Item c={r} nested />

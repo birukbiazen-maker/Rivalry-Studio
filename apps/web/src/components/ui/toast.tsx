@@ -4,6 +4,9 @@ import * as RToast from '@radix-ui/react-toast';
 import { AlertTriangle, CheckCircle2, Info, X } from 'lucide-react';
 import { createContext, useCallback, useContext, useState, type ReactNode } from 'react';
 import { cn } from '@/lib/cn';
+import { clientLocale } from '@/i18n/client-locale';
+import { localizeError } from '@/i18n/errors';
+import { useT } from '@/i18n/provider';
 
 type Tone = 'success' | 'error' | 'info';
 interface Toast {
@@ -20,6 +23,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const push = useCallback((t: Omit<Toast, 'id'>) => setToasts((all) => [...all.slice(-2), { ...t, id: Date.now() + Math.random() }]), []);
   const Icon = { success: CheckCircle2, error: AlertTriangle, info: Info };
+  const tr = useT();
   return (
     <Ctx.Provider value={push}>
       <RToast.Provider swipeDirection="down" duration={5000}>
@@ -42,13 +46,13 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                   {t.action.label}
                 </RToast.Action>
               )}
-              <RToast.Close aria-label="Dismiss" className="rounded-full p-1 text-chalk/60 hover:text-chalk">
+              <RToast.Close aria-label={tr.common.dismiss} className="rounded-full p-1 text-chalk/60 hover:text-chalk">
                 <X className="size-4" />
               </RToast.Close>
             </RToast.Root>
           );
         })}
-        <RToast.Viewport className="fixed bottom-24 left-1/2 z-[60] flex w-[min(92vw,420px)] -translate-x-1/2 flex-col gap-2 outline-none lg:bottom-6 lg:left-auto lg:right-6 lg:translate-x-0" />
+        <RToast.Viewport label={tr.common.notificationsRegion.replace(" (F8)", " ({hotkey})")} className="fixed bottom-24 left-1/2 z-[60] flex w-[min(92vw,420px)] -translate-x-1/2 flex-col gap-2 outline-none lg:bottom-6 lg:left-auto lg:right-6 lg:translate-x-0" />
       </RToast.Provider>
     </Ctx.Provider>
   );
@@ -58,5 +62,6 @@ export const useToast = () => useContext(Ctx);
 
 /** Shows an API/unknown error as a friendly toast. */
 export function errorMessage(err: unknown) {
-  return err instanceof Error ? err.message : 'Something went wrong. Please try again.';
+  // ApiError messages are already in the interface language (see lib/api.ts).
+  return err instanceof Error ? err.message : localizeError('http_error', 'Something went wrong. Please try again.', clientLocale());
 }

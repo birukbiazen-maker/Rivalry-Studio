@@ -5,6 +5,7 @@ import { CheckCircle2 } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/api';
+import { useT } from '@/i18n/provider';
 
 /**
  * Runs a one-shot POST with the `token` from the URL (emailed links), once,
@@ -13,8 +14,9 @@ import { api } from '@/lib/api';
 export function TokenAction({ endpoint, working, done, failed }: { endpoint: string; working: string; done: ReactNode; failed: (message: string) => ReactNode }) {
   const token = useSearchParams().get('token') ?? '';
   const qc = useQueryClient();
+  const t = useT();
   const started = useRef(false);
-  const [state, setState] = useState<{ status: 'working' | 'done' | 'error'; message?: string }>({ status: token ? 'working' : 'error', message: token ? undefined : 'This link is missing its token.' });
+  const [state, setState] = useState<{ status: 'working' | 'done' | 'error'; message?: string }>({ status: token ? 'working' : 'error', message: token ? undefined : t.auth.emailChange.missingToken });
 
   useEffect(() => {
     if (!token || started.current) return;

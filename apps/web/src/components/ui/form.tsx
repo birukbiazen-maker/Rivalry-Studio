@@ -5,21 +5,24 @@ import * as RSwitch from '@radix-ui/react-switch';
 import { Check, ChevronDown } from 'lucide-react';
 import { forwardRef, useId, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react';
 import { cn } from '@/lib/cn';
+import { useFormat, useT } from '@/i18n/provider';
 
 const control =
   'w-full rounded-xl bg-white px-3.5 text-[15px] text-ink ring-1 ring-line-2 transition placeholder:text-ink-4 focus:outline-none focus:ring-2 focus:ring-ink aria-[invalid=true]:ring-danger disabled:opacity-60';
 
 export function Field({ label, hint, error, children, htmlFor, optional }: { label: string; hint?: ReactNode; error?: string; children: ReactNode; htmlFor?: string; optional?: boolean }) {
+  const t = useT();
+  const fmt = useFormat();
   return (
     <div className="space-y-1.5">
       <label htmlFor={htmlFor} className="flex items-baseline justify-between text-[13px] font-semibold text-ink-2">
         <span>{label}</span>
-        {optional && <span className="text-[11px] font-medium text-ink-4">Optional</span>}
+        {optional && <span className="text-[11px] font-medium text-ink-4">{t.common.optional}</span>}
       </label>
       {children}
       {error ? (
         <p className="text-[13px] font-medium text-danger" role="alert">
-          {error}
+          {fmt.validation(error)}
         </p>
       ) : hint ? (
         <p className="text-[12px] text-ink-3">{hint}</p>

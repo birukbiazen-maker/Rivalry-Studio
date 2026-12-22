@@ -2,7 +2,16 @@ import { expect, type Page } from '@playwright/test';
 
 export const DEMO_PASSWORD = 'Rivalry-demo-2026';
 
-export async function signIn(page: Page, email: string, password = DEMO_PASSWORD) {
+/**
+ * Pick the interface language, as the switch does. Without a choice the app follows the
+ * browser and then the profile language, and several demo fans have Amharic profiles.
+ */
+export async function chooseLanguage(page: Page, locale: 'en' | 'am') {
+  await page.context().addCookies([{ name: 'rv_lang', value: locale, url: process.env.E2E_BASE_URL ?? 'http://localhost:3000' }]);
+}
+
+export async function signIn(page: Page, email: string, password = DEMO_PASSWORD, locale: 'en' | 'am' = 'en') {
+  await chooseLanguage(page, locale);
   await page.goto('/login');
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Password').fill(password);
@@ -47,6 +56,7 @@ export async function lastMailLink(to: string, contains: string, since = 0): Pro
  * emailed link, which leaves the page signed in (not yet onboarded).
  */
 export async function verifiedFan(page: Page) {
+  await chooseLanguage(page, 'en');
   const name = uniq('fan');
   const email = `${name}@example.test`;
   const reg = await page.request.post('/api/auth/register', { headers: { 'X-Requested-With': 'rivalry' }, data: { email, username: name, displayName: 'Fresh Fan', password: 'Derby-day-2026', acceptTerms: true } });

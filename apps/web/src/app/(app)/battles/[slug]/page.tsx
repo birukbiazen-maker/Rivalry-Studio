@@ -6,7 +6,8 @@ import { Check, Clock, Crown, Minus, Plus, Trophy, Vote } from 'lucide-react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useState } from 'react';
-import { deadlineLabel, PHASE_META } from '@/components/challenge-card';
+import { deadlineLabel, PHASE_TONE } from '@/components/challenge-card';
+import { useFormat, useT } from '@/i18n/provider';
 import { ClubCrest } from '@/components/club';
 import { FixtureCard } from '@/components/fixture-card';
 import { PostCard } from '@/components/post-card';
@@ -99,6 +100,8 @@ export default function BattlePage() {
     },
     onError: (e) => toast({ tone: 'error', title: 'Entry not accepted', description: errorMessage(e) }),
   });
+  const t = useT();
+  const fmt = useFormat();
   const vote = useMutation({
     mutationFn: (entryId: string) => api(`/challenges/${slug}/votes`, { method: 'POST', body: { entryId } }),
     onSuccess: () => {
@@ -114,7 +117,6 @@ export default function BattlePage() {
   const homeClub = b.homeClub ?? b.fixture?.homeClub ?? null;
   const awayClub = b.awayClub ?? b.fixture?.awayClub ?? null;
   const prediction = b.type === 'score_prediction';
-  const phase = PHASE_META[b.phase];
   const list = entries.data ?? [];
 
   return (
@@ -124,7 +126,7 @@ export default function BattlePage() {
         <div className="pitch-lines absolute inset-0 opacity-40" aria-hidden />
         <div className="relative p-6 sm:p-8">
           <div className="flex flex-wrap gap-1.5">
-            <Badge tone={phase.tone}>{phase.label}</Badge>
+            <Badge tone={PHASE_TONE[b.phase]}>{t.meta.challengePhase[b.phase]}</Badge>
             <Badge tone="ink">{CHALLENGE_TYPE_META[b.type].label}</Badge>
             {b.community && (
               <Link href={`/c/${b.community.slug}`}>
@@ -143,7 +145,7 @@ export default function BattlePage() {
             <div className="flex flex-wrap gap-x-6 gap-y-2 text-[14px] font-semibold">
               <span className="flex items-center gap-1.5">
                 <Clock className="size-4 text-lime" />
-                {deadlineLabel(b)}
+                {deadlineLabel(b, t, fmt.countdown)}
               </span>
               <span>{b.entryCount} entries</span>
               {!prediction && <span>{b.voteCount} votes</span>}

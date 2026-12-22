@@ -6,8 +6,10 @@ import * as RTooltip from '@radix-ui/react-tooltip';
 import { X } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { cn } from '@/lib/cn';
+import { useT } from '@/i18n/provider';
 
 export function Dialog({ open, onOpenChange, title, description, children, footer, size = 'md' }: { open: boolean; onOpenChange: (o: boolean) => void; title: ReactNode; description?: ReactNode; children?: ReactNode; footer?: ReactNode; size?: 'sm' | 'md' | 'lg' }) {
+  const closeLabel = useT().common.close;
   return (
     <RDialog.Root open={open} onOpenChange={onOpenChange}>
       <RDialog.Portal>
@@ -27,7 +29,7 @@ export function Dialog({ open, onOpenChange, title, description, children, foote
               <RDialog.Title className="display display-normal text-[24px] leading-tight text-ink">{title}</RDialog.Title>
               {description && <RDialog.Description className="mt-1 text-[14px] text-ink-3">{description}</RDialog.Description>}
             </div>
-            <RDialog.Close className="grid size-9 shrink-0 place-items-center rounded-full text-ink-3 hover:bg-ink/5 hover:text-ink" aria-label="Close">
+            <RDialog.Close className="grid size-9 shrink-0 place-items-center rounded-full text-ink-3 hover:bg-ink/5 hover:text-ink" aria-label={closeLabel}>
               <X className="size-5" />
             </RDialog.Close>
           </div>

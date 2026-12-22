@@ -1,6 +1,6 @@
 'use client';
 
-import { containsEthiopic, type PostDto, REACTION_KINDS, REACTION_META, type ReactionKind, timeAgo } from '@rivalry/shared';
+import { containsEthiopic, type PostDto, REACTION_KINDS, type ReactionKind } from '@rivalry/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Flag, Flame, Goal, Handshake, Laugh, type LucideIcon, MessageCircle, MoreHorizontal, Play, Share2, Snowflake, Sparkles, Trash2 } from 'lucide-react';
 import Link from 'next/link';
@@ -14,6 +14,8 @@ import { IconButton } from './ui/button';
 import { Menu } from './ui/overlay';
 import { Avatar, Badge } from './ui/primitives';
 import { errorMessage, useToast } from './ui/toast';
+import { feedReason } from '@/i18n/data';
+import { useFormat, useT } from '@/i18n/provider';
 
 export const REACTION_ICONS: Record<ReactionKind, { icon: LucideIcon; color: string }> = {
   laugh: { icon: Laugh, color: 'text-gold' },
@@ -24,6 +26,7 @@ export const REACTION_ICONS: Record<ReactionKind, { icon: LucideIcon; color: str
 };
 
 function Media({ post }: { post: PostDto }) {
+  const t = useT();
   const p = post.project;
   const [playing, setPlaying] = useState(false);
   if (!p) return null;
@@ -33,7 +36,7 @@ function Media({ post }: { post: PostDto }) {
         {playing ? (
           <video src={p.output.url} poster={p.thumbnail?.url} controls autoPlay playsInline className="size-full object-contain" />
         ) : (
-          <button type="button" onClick={() => setPlaying(true)} className="group absolute inset-0" aria-label={`Play video: ${p.title}`}>
+          <button type="button" onClick={() => setPlaying(true)} className="group absolute inset-0" aria-label={t.post.playVideo(p.title)}>
             {p.thumbnail && (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={p.thumbnail.url} alt="" className="size-full object-cover" loading="lazy" />
@@ -58,14 +61,15 @@ function Media({ post }: { post: PostDto }) {
 
 export function ReactionBar({ post, onChange }: { post: PostDto; onChange: (p: PostDto) => void }) {
   const toast = useToast();
+  const t = useT();
   const m = useMutation({
     mutationFn: (kind: ReactionKind | null) =>
       kind ? api<PostDto>(`/posts/${post.id}/reactions`, { method: 'POST', body: { kind } }) : api<PostDto>(`/posts/${post.id}/reactions`, { method: 'DELETE' }),
     onSuccess: onChange,
-    onError: (e) => toast({ tone: 'error', title: 'Reaction not saved', description: errorMessage(e) }),
+    onError: (e) => toast({ tone: 'error', title: t.post.reactionNotSaved, description: errorMessage(e) }),
   });
   return (
-    <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Reactions">
+    <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={t.post.reactions}>
       {REACTION_KINDS.map((k) => {
         const { icon: I, color } = REACTION_ICONS[k];
         const mine = post.myReaction === k;
@@ -75,8 +79,8 @@ export function ReactionBar({ post, onChange }: { post: PostDto; onChange: (p: P
             key={k}
             type="button"
             aria-pressed={mine}
-            aria-label={`${REACTION_META[k].label}${n ? `, ${n}` : ''}`}
-            title={REACTION_META[k].label}
+            aria-label={`${t.meta.reaction[k]}${n ? `, ${n}` : ''}`}
+            title={t.meta.reaction[k]}
             disabled={m.isPending}
             onClick={() => m.mutate(mine ? null : k)}
             className={cn(
@@ -99,6 +103,8 @@ export function PostCard({ post: initial, onDeleted, linkToDetail = true }: { po
   const toast = useToast();
   const qc = useQueryClient();
   const am = containsEthiopic(post.body);
+  const t = useT();
+  const fmt = useFormat();
 
   async function share() {
     const url = `${window.location.origin}/p/${post.id}`;
@@ -106,23 +112,23 @@ export function PostCard({ post: initial, onDeleted, linkToDetail = true }: { po
       if (navigator.share) await navigator.share({ title: post.project?.title ?? 'Rivalry', text: post.body.slice(0, 120), url });
       else {
         await navigator.clipboard.writeText(url);
-        toast({ tone: 'success', title: 'Link copied', description: 'Paste it in your group chat.' });
+        toast({ tone: 'success', title: t.common.linkCopied, description: t.post.linkCopiedBody });
       }
       const r = await api<{ shareCount: number }>(`/posts/${post.id}/share`, { method: 'POST' });
       setPost((p) => ({ ...p, shareCount: r.shareCount }));
     } catch (e) {
-      if ((e as Error).name !== 'AbortError') toast({ tone: 'error', title: 'Could not share', description: errorMessage(e) });
+      if ((e as Error).name !== 'AbortError') toast({ tone: 'error', title: t.post.couldNotShare, description: errorMessage(e) });
     }
   }
 
   async function remove() {
     try {
       await api(`/posts/${post.id}`, { method: 'DELETE' });
-      toast({ tone: 'success', title: 'Post deleted' });
+      toast({ tone: 'success', title: t.post.deleted });
       qc.invalidateQueries({ queryKey: ['feed'] });
       onDeleted?.();
     } catch (e) {
-      toast({ tone: 'error', title: 'Could not delete', description: errorMessage(e) });
+      toast({ tone: 'error', title: t.post.couldNotDelete, description: errorMessage(e) });
     }
   }
 
@@ -138,13 +144,13 @@ export function PostCard({ post: initial, onDeleted, linkToDetail = true }: { po
               {post.author.displayName}
             </Link>
             {post.author.favoriteClub && <ClubCrest club={post.author.favoriteClub} size={18} />}
-            <span className="text-[12px] font-semibold text-ink-4">Lv {post.author.level}</span>
+            <span className="text-[12px] font-semibold text-ink-4">{t.common.level(post.author.level)}</span>
           </div>
           <div className="flex flex-wrap items-center gap-x-1.5 text-[12.5px] text-ink-3">
             <span>@{post.author.username}</span>
             <span aria-hidden>·</span>
             <Link href={`/p/${post.id}`} className="hover:underline">
-              <time dateTime={post.createdAt}>{timeAgo(post.createdAt)}</time>
+              <time dateTime={post.createdAt}>{fmt.timeAgo(post.createdAt)}</time>
             </Link>
             {post.community && (
               <>
@@ -158,22 +164,22 @@ export function PostCard({ post: initial, onDeleted, linkToDetail = true }: { po
         </div>
         <Menu
           trigger={
-            <IconButton label="Post options" size="sm">
+            <IconButton label={t.post.options} size="sm">
               <MoreHorizontal className="size-5" />
             </IconButton>
           }
           items={[
-            { label: 'Copy link', icon: <Share2 className="size-4" />, onSelect: share },
+            { label: t.common.copyLink, icon: <Share2 className="size-4" />, onSelect: share },
             ...(post.isMine
-              ? [{ label: 'Delete post', icon: <Trash2 className="size-4" />, onSelect: remove, danger: true }]
-              : [{ label: 'Report', icon: <Flag className="size-4" />, onSelect: () => setReporting(true), danger: true }]),
+              ? [{ label: t.post.deletePost, icon: <Trash2 className="size-4" />, onSelect: remove, danger: true }]
+              : [{ label: t.common.report, icon: <Flag className="size-4" />, onSelect: () => setReporting(true), danger: true }]),
           ]}
         />
       </header>
 
       {(post.reason || post.fixture) && (
         <div className="mt-3 flex flex-wrap gap-1.5">
-          {post.reason && <Badge tone="lime" icon={<Sparkles className="size-3" />}>{post.reason}</Badge>}
+          {post.reason && <Badge tone="lime" icon={<Sparkles className="size-3" />}>{feedReason(post.reason, t)}</Badge>}
           {post.fixture && <Badge tone="sky">{`${post.fixture.homeName} v ${post.fixture.awayName}`}</Badge>}
         </div>
       )}
@@ -187,13 +193,13 @@ export function PostCard({ post: initial, onDeleted, linkToDetail = true }: { po
       {post.project && (
         <div className="mt-3">
           {linkToDetail && post.project.kind !== 'VIDEO' ? (
-            <Link href={`/p/${post.id}`} aria-label="Open post">
+            <Link href={`/p/${post.id}`} aria-label={t.post.open}>
               <Media post={post} />
             </Link>
           ) : (
             <Media post={post} />
           )}
-          {post.project.isFictional && <p className="mt-2 text-[11.5px] font-medium text-ink-4">Fan-made banter · fiction, not fact</p>}
+          {post.project.isFictional && <p className="mt-2 text-[11.5px] font-medium text-ink-4">{t.post.fiction}</p>}
         </div>
       )}
 
@@ -203,12 +209,12 @@ export function PostCard({ post: initial, onDeleted, linkToDetail = true }: { po
           <Link href={`/p/${post.id}#comments`} className="inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 text-[13px] font-semibold text-ink-3 hover:bg-chalk hover:text-ink">
             <MessageCircle className="size-4" />
             <span className="tabular">{post.commentCount}</span>
-            <span className="sr-only">comments</span>
+            <span className="sr-only">{t.post.comments}</span>
           </Link>
           <button type="button" onClick={share} className="inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 text-[13px] font-semibold text-ink-3 hover:bg-chalk hover:text-ink">
             <Share2 className="size-4" />
             <span className="tabular">{post.shareCount || ''}</span>
-            <span className="sr-only">Share</span>
+            <span className="sr-only">{t.common.share}</span>
           </button>
         </div>
       </footer>

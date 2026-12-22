@@ -95,8 +95,11 @@
     box-shadow: 0 0 0 5px rgb(20 22 26 / 0.85);
     border-radius: 6px;
   }
-  /* Amharic needs a touch more line height and no condensed width. */
-  :lang(am), .am {
+  /* Amharic needs a touch more line height and no condensed width. Set on
+     elements that declare Amharic (the page, or a block marked lang="am") and
+     inherited from there — not forced on every descendant, so SVG text (meme
+     previews) keeps its own font and matches the exported image. */
+  [lang='am'], .am {
     font-family: var(--font-ethiopic);
     line-height: 1.6;
   }
