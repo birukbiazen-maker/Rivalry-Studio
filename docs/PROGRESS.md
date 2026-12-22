@@ -44,6 +44,7 @@ _Last updated: 2026-12-22_
 | Admin dashboard | Implemented, E2E-tested (moderation) | |
 | Observability: logs, metrics, OTel, Sentry seam | Implemented; OTel/Sentry not integration-tested | API metrics at `/api/metrics`, worker metrics at `:9464/metrics`; queue age, AI spend (24 h) and football freshness gauges; metrics endpoint tested |
 | Alerting | Implemented & tested | 11 Prometheus rules (`infra/monitoring/alerts.yml`) with promtool unit tests, run in CI; not yet deployed to a Prometheus/Alertmanager |
+| Amharic evaluation kit | Implemented & tested (dev provider only) | 100-case set (core, fictional-fixture context, fan briefs, safety probes), `eval:amharic run/sheet/score`, blind grading CSV, scorecard; **no real model evaluated yet** |
 | API capacity | Measured | `pnpm -F @rivalry/api load:test` on 20k posts; feed 5× faster after fixes; results and sizing in docs/API_CAPACITY.md |
 | Render capacity | Measured | `render-bench` script; results and sizing in docs/RENDER_CAPACITY.md |
 | Accessibility (WCAG 2.1 AA, automated) | Implemented & tested | axe on 26 screens plus dialogs, desktop and mobile, in CI; manual screen-reader pass not done |
@@ -58,6 +59,10 @@ Landing · Sign-up/Login (+ forgot/reset) · Onboarding · Home feed · Explore 
 ## Changes on 2026-12-22
 
 Built email verification, notification emails (outbox) and a draft terms page; added Playwright and Docker jobs to CI. Fixed while doing so: the API image could not write its storage/music cache as the `node` user; the web image ran pnpm through corepack at container start (network download); the Prisma CLI was a dev dependency, so `migrate deploy` in the image would have fetched an unpinned version; development logs were pretty-printed even into files (now JSON when not a terminal); Docker Compose ignored most provider settings. The first CI runs then caught three more, all fixed: `next build` refused the job-level `NODE_ENV=development`; `minio/minio` is no longer on Docker Hub (replaced by moto plus an `ensure-bucket` script); and the API image's build and runtime stages detected different OpenSSL versions, so `prisma migrate deploy` tried to download an engine at runtime.
+
+## Amharic evaluation kit (2026-12-22)
+
+Built the tooling for B2 (docs/AMHARIC_EVALUATION.md). Exercised end to end with the offline provider (run of 100 cases, blind sheet from two runs, scorecard from synthetic grades). Real results need provider keys and native-speaker graders.
 
 ## API load test (2026-12-22)
 

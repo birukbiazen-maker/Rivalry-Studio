@@ -16,7 +16,8 @@
     "db:seed:demo": "node --enable-source-maps dist/seed/seed.js --demo",
     "test": "vitest run",
     "test:watch": "vitest",
-    "load:test": "node load/api-load.mjs"
+    "load:test": "node load/api-load.mjs",
+    "eval:amharic": "node dist/scripts/amharic-eval.js"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.23.0",

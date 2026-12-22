@@ -16,3 +16,4 @@ test-results/
 *.tsbuildinfo
 .DS_Store
 dump.rdb
+eval-out/
