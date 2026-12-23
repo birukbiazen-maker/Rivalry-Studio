@@ -25,6 +25,8 @@ export function defaultVideoSettings(language: Language, aspectRatio: AspectRati
     look: 'matchday',
     heroNumber: null,
     celebration: 'auto',
+    soundEffects: true,
+    soundVolume: 1,
   };
 }
 

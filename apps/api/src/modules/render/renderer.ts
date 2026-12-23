@@ -34,6 +34,8 @@ export interface RenderPlan {
   width: number;
   height: number;
   musicPath: string | null;
+  /** Sound effects for the whole video (mono WAV), mixed with the music under the voice. */
+  soundTrack?: string | null;
   workDir: string;
   outPath: string;
   watermark: boolean;
@@ -125,6 +127,11 @@ export function buildFfmpegArgs(plan: RenderPlan, assPath: string) {
     args.push('-stream_loop', '-1', '-i', plan.musicPath);
     musicIdx = inputIdx++;
   }
+  let sfxIdx: number | null = null;
+  if (plan.soundTrack) {
+    args.push('-i', plan.soundTrack);
+    sfxIdx = inputIdx++;
+  }
 
   // Video: per-scene motion, then an xfade chain.
   const matchday = s.look === 'matchday';
@@ -193,15 +200,23 @@ export function buildFfmpegArgs(plan: RenderPlan, assPath: string) {
   });
   if (voiceLabels.length) filters.push(`${voiceLabels.join('')}amix=inputs=${voiceLabels.length}:normalize=0:dropout_transition=0,apad[vox]`);
   if (musicIdx !== null) {
-    filters.push(`[${musicIdx}:a]aresample=44100,aformat=channel_layouts=stereo,atrim=0:${totalSec},volume=${s.musicVolume.toFixed(2)},afade=t=out:st=${Math.max(0, totalMs / 1000 - 1.5).toFixed(3)}:d=1.5[mus]`);
+    filters.push(`[${musicIdx}:a]aresample=44100,aformat=channel_layouts=stereo,atrim=0:${totalSec},volume=${s.musicVolume.toFixed(2)},afade=t=out:st=${Math.max(0, totalMs / 1000 - 1.5).toFixed(3)}:d=1.5[music]`);
   }
-  if (voiceLabels.length && musicIdx !== null) {
+  // The bed under the voice: music and sound effects together.
+  if (sfxIdx !== null) {
+    filters.push(`[${sfxIdx}:a]aresample=44100,aformat=channel_layouts=stereo,apad,atrim=0:${totalSec},volume=${s.soundVolume.toFixed(2)}[sfx]`);
+    filters.push(musicIdx !== null ? '[music][sfx]amix=inputs=2:normalize=0:duration=first[mus]' : '[sfx]anull[mus]');
+  } else if (musicIdx !== null) {
+    filters.push('[music]anull[mus]');
+  }
+  const bed = musicIdx !== null || sfxIdx !== null;
+  if (voiceLabels.length && bed) {
     filters.push('[vox]asplit=2[vox1][vox2]');
     filters.push('[mus][vox1]sidechaincompress=threshold=0.04:ratio=6:attack=15:release=350[duck]');
     filters.push(`[duck][vox2]amix=inputs=2:normalize=0:duration=first,atrim=0:${totalSec}[aout]`);
   } else if (voiceLabels.length) {
     filters.push(`[vox]atrim=0:${totalSec}[aout]`);
-  } else if (musicIdx !== null) {
+  } else if (bed) {
     filters.push('[mus]anull[aout]');
   } else {
     filters.push(`anullsrc=r=44100:cl=stereo,atrim=0:${totalSec}[aout]`);

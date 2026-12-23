@@ -29,6 +29,12 @@ import {
   type RenderJobDto,
   type Scene,
   SIM_CAMERAS,
+  simSoundCues,
+  SOUND_LEVEL,
+  SOUND_RATE,
+  type SoundCue,
+  type SoundKind,
+  synthSound,
   type SimCamera,
   TRANSITIONS,
   type UpdateSceneInput,
@@ -178,6 +184,64 @@ function SimPlayer({ project, scene, t, W, H }: { project: VideoProjectDto; scen
   return <div role="img" aria-label={scene.visualPrompt} className="size-full" dangerouslySetInnerHTML={{ __html: svg }} />;
 }
 
+/* -------------------------------------------------------------- sound */
+
+let audio: AudioContext | null = null;
+const soundCache = new Map<string, AudioBuffer>();
+/** One synthesised sound as an audio buffer (the murmur for a given length). */
+function soundBuffer(ctx: AudioContext, kind: SoundKind, dur = 3) {
+  const key = kind === 'murmur' ? `murmur:${dur.toFixed(1)}` : kind;
+  let buf = soundCache.get(key);
+  if (!buf) {
+    const samples = synthSound(kind, SOUND_RATE, dur);
+    buf = ctx.createBuffer(1, samples.length, SOUND_RATE);
+    buf.getChannelData(0).set(samples);
+    soundCache.set(key, buf);
+  }
+  return buf;
+}
+
+/**
+ * Plays a scene's sound effects from `from` seconds into it, exactly as the render
+ * places them. Returns a function that stops them (pause, next scene).
+ */
+function playSceneSound({ scene, matchday, volume, from }: { scene: SceneView; matchday: boolean; volume: number; from: number }) {
+  const cues: SoundCue[] = scene.simulation ? simSoundCues(MOMENT_SCENES[scene.simulation.moment][scene.simulation.beat], scene.durationMs / 1000) : [];
+  if (matchday) cues.push({ t: 0.03, kind: 'pop', gain: 1 });
+  if (!cues.length || typeof window === 'undefined' || !('AudioContext' in window)) return () => undefined;
+  audio ??= new AudioContext();
+  const ctx = audio;
+  void ctx.resume().catch(() => undefined);
+  const out = ctx.createGain();
+  out.gain.value = volume;
+  out.connect(ctx.destination);
+  const now = ctx.currentTime + 0.02;
+  const sources: AudioBufferSourceNode[] = [];
+  for (const c of cues) {
+    const remaining = c.kind === 'murmur' ? (c.dur ?? 0) - from : 1;
+    if ((c.kind !== 'murmur' && c.t < from - 0.05) || remaining <= 0) continue;
+    const src = ctx.createBufferSource();
+    src.buffer = c.kind === 'murmur' ? soundBuffer(ctx, 'murmur', c.dur) : soundBuffer(ctx, c.kind);
+    const g = ctx.createGain();
+    g.gain.value = c.gain * SOUND_LEVEL[c.kind];
+    src.connect(g).connect(out);
+    // A murmur already under way starts part-way through; everything else at its moment.
+    if (c.kind === 'murmur') src.start(now, Math.max(0, from - c.t));
+    else src.start(now + Math.max(0, c.t - from));
+    sources.push(src);
+  }
+  return () => {
+    for (const src of sources) {
+      try {
+        src.stop();
+      } catch {
+        // already finished
+      }
+    }
+    out.disconnect();
+  };
+}
+
 function Animatic({ project, selected, onSelect }: { project: VideoProjectDto; selected: number; onSelect: (i: number) => void }) {
   const t = useT();
   const s = project.settings;
@@ -243,6 +307,15 @@ function Animatic({ project, selected, onSelect }: { project: VideoProjectDto; s
   }, [playing, s.musicTrack, s.musicVolume]);
 
   useEffect(() => () => music.current?.pause(), []);
+
+  // Sound effects for this scene (kicks, the net, the whistle, the crowd), as the render mixes them.
+  const elapsedNow = useRef(0);
+  elapsedNow.current = elapsed;
+  useEffect(() => {
+    if (!playing || !scene || !s.soundEffects) return;
+    return playSceneSound({ scene, matchday, volume: s.soundVolume, from: elapsedNow.current / 1000 });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [playing, selected, scene?.id, scene?.simulation?.moment, scene?.simulation?.beat, scene?.durationMs, s.soundEffects, s.soundVolume, matchday]);
 
   // Size from height for portrait/square (fits the screen), from width for landscape.
   const frame =
@@ -565,6 +638,8 @@ function ProjectSettings({ project, onChange, premiumVoices, canRemoveWatermark 
           </IconButton>
         </div>
         <Slider label={t.videoEditor.musicVolume} value={s.musicVolume} min={0} max={1} step={0.02} onChange={(v) => onChange({ musicVolume: v })} format={(v) => `${Math.round(v * 100)}%`} />
+        <Switch label={t.videoEditor.soundEffects} description={t.videoEditor.soundEffectsHint} checked={s.soundEffects} onCheckedChange={(v) => onChange({ soundEffects: v })} />
+        {s.soundEffects && <Slider label={t.videoEditor.soundVolume} value={s.soundVolume} min={0} max={1.5} step={0.05} onChange={(v) => onChange({ soundVolume: v })} format={(v) => `${Math.round(v * 100)}%`} />}
         <p className="text-[11.5px] text-ink-4">{t.videoEditor.musicNote}</p>
       </section>
       <section className="space-y-3 border-t border-line pt-4">
