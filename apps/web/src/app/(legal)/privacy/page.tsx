@@ -15,8 +15,11 @@ export default function Privacy() {
       </ul>
       <h2>AI providers</h2>
       <p>To generate content, the prompts you write and the clubs/match context you choose are sent to the AI providers configured for the service. Uploaded images are stripped of location and camera metadata before storage.</p>
+      <h2>Your saved voice</h2>
+      <p>If you choose to save your voice (Settings → My voice), your two recordings and your name are sent to the voice service configured for SceneAi, which makes an AI copy of your voice. It is used only to speak your own scripts, and videos that use it are labelled. We delete the reading sample as soon as the copy is made, and keep the recording of you agreeing while the voice exists. Deleting your voice, or your account, deletes the recordings at once and tells the voice service to delete its copy.</p>
       <h2>Your controls</h2>
       <ul>
+        <li>Delete your saved voice at any time from Settings → My voice.</li>
         <li>Download a copy of your data from Settings → Privacy.</li>
         <li>Make your profile visible to followers only, and hide your club from your profile.</li>
         <li>Delete your account from Settings. Your profile is anonymised and your posts, creations and media are removed; payment and credit records are retained only as required for accounting.</li>

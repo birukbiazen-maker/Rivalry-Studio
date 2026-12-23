@@ -12,6 +12,7 @@ import {
   type GenerateImageInput,
   lookBrand,
   MEME_FORMATS,
+  MY_VOICE,
   type AnimatedScene,
   isFanScene,
   simSceneMs,
@@ -39,6 +40,7 @@ import { sceneCountFor, STORYBOARD_SYSTEM, storyboardPrompt } from '../studio/pr
 import { devClub } from '../studio/studio.service';
 import { animatedBeats, makeRoomForMoments, momentPosterPng } from '../video/moments';
 import { animateSceneInPlace } from '../video/animate';
+import { VoiceProfilesService } from '../voice/voice-profiles.service';
 import { lengthForVoice } from '../video/scene-length';
 
 class CancelledError extends Error {}
@@ -54,6 +56,7 @@ export class AssetGenerator {
     @Inject(IMAGE_PROVIDER) private readonly images: ImageProvider,
     @Inject(SPEECH_PROVIDER) private readonly speech: SpeechProvider,
     @Inject(VIDEO_CLIP_PROVIDER) private readonly clips: VideoClipProvider,
+    private readonly voices: VoiceProfilesService,
   ) {}
 
   palette(project: ProjectWithClubs) {
@@ -130,7 +133,9 @@ export class AssetGenerator {
   }
 
   async sceneVoice(project: ProjectWithClubs, scene: ContentScene, settings: VideoSettings, signal?: AbortSignal) {
-    const res = await withRetry({ retries: 2, label: 'scene-voice' }, () => this.speech.synthesize({ text: scene.narration, language: project.language, voiceId: settings.voiceId, signal }));
+    const res = await withRetry({ retries: 2, label: 'scene-voice' }, () =>
+      settings.voiceId === MY_VOICE ? this.voices.speak(project.ownerId, scene.narration, project.language, signal) : this.speech.synthesize({ text: scene.narration, language: project.language, voiceId: settings.voiceId, signal }),
+    );
     const asset = await this.media.put({
       ownerId: project.ownerId,
       kind: 'AUDIO',
@@ -158,6 +163,7 @@ export class MediaProcessor {
     private readonly moderation: ModerationService,
     private readonly notifications: NotificationsService,
     private readonly assets: AssetGenerator,
+    private readonly voices: VoiceProfilesService,
     @Inject(TEXT_PROVIDER) private readonly text: TextProvider,
     @Inject(IMAGE_PROVIDER) private readonly images: ImageProvider,
   ) {}
@@ -191,6 +197,11 @@ export class MediaProcessor {
         case 'SCENE_CLIP':
           await this.sceneAsset(job);
           break;
+        case 'VOICE_PROFILE':
+          await this.jobs.updateGeneration(job.id, { stage: 'voice', progress: 30, message: 'Learning your voice…' });
+          await this.voices.build((job.input as { voiceProfileId: string }).voiceProfileId);
+          await this.jobs.updateGeneration(job.id, { status: 'SUCCEEDED', progress: 100, stage: 'done', message: 'Your voice is ready', finishedAt: new Date() });
+          break;
         default:
           throw new ProviderError(`unknown job type ${job.type}`, 'worker', false, 'Unsupported job.');
       }
@@ -212,6 +223,7 @@ export class MediaProcessor {
   private async fail(job: GenerationJob, err: unknown) {
     const message = err instanceof ProviderError ? err.userMessage : 'Generation failed. Your credits have been refunded — please try again.';
     logger.error({ err, jobId: job.id, type: job.type }, 'generation job failed');
+    if (job.type === 'VOICE_PROFILE') await this.voices.failed((job.input as { voiceProfileId: string }).voiceProfileId, err instanceof ProviderError ? err.userMessage : 'We could not make your voice. Please record it again.');
     await this.credits.refundCharge(`gen:${job.id}`, `${job.type.toLowerCase().replace('_', ' ')} failed`);
     await this.jobs.updateGeneration(job.id, { status: 'FAILED', error: message, message: null, finishedAt: new Date() });
     if (job.type === 'STORYBOARD' && job.projectId) await this.prisma.contentProject.update({ where: { id: job.projectId }, data: { status: 'FAILED' } });

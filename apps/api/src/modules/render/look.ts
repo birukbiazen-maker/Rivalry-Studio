@@ -1,6 +1,6 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import sharp from 'sharp';
-import { CAPTION_FONTS, type CaptionFont, containsEthiopic, LOOK_COLOURS, LOOK_WORDS, type LookBrand, type LookClub, lookBrand, splitLine, stickerBox, stickerHole, stickerTilt, type VideoSettings } from '@sceneai/shared';
+import { AI_VOICE_LABEL, CAPTION_FONTS, type CaptionFont, containsEthiopic, LOOK_COLOURS, LOOK_WORDS, type LookBrand, type LookClub, lookBrand, splitLine, stickerBox, stickerHole, stickerTilt, type VideoSettings } from '@sceneai/shared';
 import { assColor, assTime, type CaptionCue } from './ass';
 
 /**
@@ -83,7 +83,7 @@ export interface LookTimeline {
 }
 
 /** The ASS script for the Matchday Slam overlays and captions. */
-export function buildMatchdayAss(cues: CaptionCue[], s: VideoSettings, W: number, H: number, watermark: boolean, brand: LookBrand, timeline: LookTimeline): string {
+export function buildMatchdayAss(cues: CaptionCue[], s: VideoSettings, W: number, H: number, watermark: boolean, brand: LookBrand, timeline: LookTimeline, aiVoice = false): string {
   const u = Math.min(W, H) / 1080;
   const words = LOOK_WORDS[brand.language];
   const am = brand.language === 'am';
@@ -116,6 +116,7 @@ export function buildMatchdayAss(cues: CaptionCue[], s: VideoSettings, W: number
     style('Stamp', am ? 'Noto Sans Ethiopic' : 'Anton', Math.round((am ? 64 : 96) * u), INK, VAR_ORANGE, 3, Math.round(22 * u), 0, 5, 1),
     style('Tag', am ? 'Noto Sans Ethiopic' : 'Anton', Math.round((am ? 54 : 76) * u), INK, LIME, 3, Math.round(18 * u), 0, 8, 1),
     style('Watermark', 'Archivo Black', Math.round(22 * u), '#FFFFFF', INK, 3, Math.round(8 * u), 0, 9),
+    style('AiVoice', am ? 'Noto Sans Ethiopic' : 'Archivo Black', Math.round((am ? 24 : 22) * u), '#FFFFFF', INK, 3, Math.round(8 * u), 0, 9, 1),
     '',
     '[Events]',
     'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text',
@@ -158,6 +159,8 @@ export function buildMatchdayAss(cues: CaptionCue[], s: VideoSettings, W: number
     ev(5, 0, totalMs, 'LabelDark', `{\\an7\\pos(${labelX},${labelY + Math.round(labelSize * 1.9)})\\fnArchivo Black}${clubs}`);
   }
   if (watermark) ev(5, 0, totalMs, 'Watermark', `{\\an9\\pos(${W - Math.round(48 * u)},${labelY})}MADE WITH SceneAi`);
+  // A voice-over in the creator's saved (cloned) voice always says so, on every plan and in "clean".
+  if (aiVoice) ev(5, 0, totalMs, 'AiVoice', `{\\an9\\pos(${W - Math.round(48 * u)},${watermark ? labelY + Math.round(46 * u) : labelY})}${AI_VOICE_LABEL[brand.language]}`);
 
   // Slash wipe across each scene change.
   const slashW = Math.round(W * 0.55);

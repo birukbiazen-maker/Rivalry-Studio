@@ -14,11 +14,11 @@ const MIN_VOICE_MS = 400;
 export interface VoiceLimits {
   min: number;
   max: number;
-  short: string;
-  long: string;
+  /** Error code and message for a recording outside the limits. */
+  error: [code: string, message: string];
 }
 /** A line for one scene. */
-const SCENE_LINE: VoiceLimits = { min: MIN_VOICE_MS, max: MAX_VOICE_MS, short: "We couldn't hear anything in that recording. Check your microphone and try again.", long: 'Keep it under 20 seconds: that is the longest a scene can be.' };
+const SCENE_LINE: VoiceLimits = { min: MIN_VOICE_MS, max: MAX_VOICE_MS, error: ['voice_too_long', 'Keep it under 20 seconds: that is the longest a scene can be.'] };
 /** The loudness of the app's generated voices, so a recording sits the same in the mix. */
 const TARGET_LUFS = -20;
 
@@ -92,8 +92,7 @@ export async function cleanVoice(input: Buffer, limits: VoiceLimits = SCENE_LINE
     const wav = await readFile(out);
     const durationMs = wav.length > 44 ? wavDurationMs(wav) : 0;
     if (durationMs < MIN_VOICE_MS) throw new AppError(400, 'voice_no_sound', "We couldn't hear anything in that recording. Check your microphone and try again.");
-    if (durationMs < limits.min) throw new AppError(400, 'voice_too_short', limits.short);
-    if (durationMs > limits.max) throw new AppError(400, 'voice_too_long', limits.long);
+    if (durationMs < limits.min || durationMs > limits.max) throw new AppError(400, ...limits.error);
     return { wav, durationMs };
   } finally {
     await rm(dir, { recursive: true, force: true });

@@ -79,9 +79,51 @@ model User {
   notificationsSent Notification[] @relation("NotificationActor")
   usage         UsageCounter[]
   challengesCreated Challenge[]
+  voiceProfiles VoiceProfile[]
 
   @@index([createdAt])
   @@map("users")
+}
+
+enum VoiceProfileStatus {
+  PENDING
+  READY
+  FAILED
+  /// Deleted by its owner; the row goes once the voice service has deleted its copy too.
+  REMOVING
+}
+
+/// A creator's own voice, saved once and used to speak their scripts. Biometric data:
+/// only its owner uses it, and deleting it deletes the recordings and the service's copy.
+model VoiceProfile {
+  id              String             @id @default(cuid())
+  userId          String
+  /// The user's id while this is their saved voice, null once it is being removed: one voice each.
+  activeUserId    String?            @unique
+  status          VoiceProfileStatus @default(PENDING)
+  provider        String
+  language        Language
+  speakerName     String
+  companyName     String
+  /// The exact sentence shown and read aloud.
+  consentText     String
+  /// Kept while the voice exists, as proof of consent.
+  consentAssetId  String?            @unique
+  /// Deleted as soon as the voice is made.
+  sampleAssetId   String?            @unique
+  /// The voice service's id for the voice. Never sent to a browser.
+  externalVoiceId String?
+  error           String?
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+
+  user    User        @relation(fields: [userId], references: [id], onDelete: Restrict)
+  consent MediaAsset? @relation("VoiceConsent", fields: [consentAssetId], references: [id], onDelete: SetNull)
+  sample  MediaAsset? @relation("VoiceSample", fields: [sampleAssetId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([status])
+  @@map("voice_profiles")
 }
 
 model UserPreference {
@@ -635,6 +677,8 @@ model MediaAsset {
   sceneImages   ContentScene[]   @relation("SceneImage")
   sceneVoices   ContentScene[]   @relation("SceneVoice")
   sceneClips    ContentScene[]   @relation("SceneClip")
+  voiceConsent  VoiceProfile?    @relation("VoiceConsent")
+  voiceSample   VoiceProfile?    @relation("VoiceSample")
   renderOutputs RenderJob[]
 
   @@index([ownerId, createdAt])

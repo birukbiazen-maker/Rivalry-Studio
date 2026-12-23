@@ -172,6 +172,16 @@ export interface VideoProjectDto extends ProjectDto {
   latestRender: RenderJobDto | null;
 }
 
+/** The creator's saved voice (Settings → My voice). Only its owner ever sees this. */
+export interface MyVoiceDto {
+  /** Whether voices can be saved on this server; `development` = a stand-in that sounds like a robot. */
+  available: boolean;
+  development: boolean;
+  /** The company named in the consent sentence. */
+  company: string;
+  voice: { status: 'PENDING' | 'READY' | 'FAILED'; language: Language; speakerName: string; error: string | null; createdAt: ISODate } | null;
+}
+
 export interface IdeaDto {
   id: string;
   title: string;

@@ -12,6 +12,7 @@ import {
   estimateVideoCredits,
   type JobDto,
   MAX_SCENES,
+  MY_VOICE,
   MIN_SCENES,
   type Scene,
   totalDurationMs,
@@ -24,6 +25,7 @@ import {
 } from '@sceneai/shared';
 import { AuditService } from '../../common/audit.service';
 import { VIDEO_CLIP_PROVIDER, type VideoClipProvider } from '../ai/types';
+import { VoiceProfilesService } from '../voice/voice-profiles.service';
 import { AppError, badRequest, conflict, notFound } from '../../common/errors';
 import { PrismaService } from '../../common/prisma.service';
 import { type ContentScene, type MediaAsset, Prisma } from '../../generated/prisma/client';
@@ -55,6 +57,7 @@ export class VideoService {
     private readonly football: FootballService,
     private readonly audit: AuditService,
     @Inject(VIDEO_CLIP_PROVIDER) private readonly clips: VideoClipProvider,
+    private readonly voices: VoiceProfilesService,
   ) {}
 
   private async ownedVideo(userId: string, id: string) {
@@ -216,7 +219,8 @@ export class VideoService {
       const [row] = await tx.$queryRaw<{ settings: unknown }[]>`SELECT settings FROM content_projects WHERE id = ${id} FOR UPDATE`;
       const current = videoSettingsSchema.parse(row?.settings ?? defaultVideoSettings(p.language));
       const next = videoSettingsSchema.parse({ ...current, ...(input.settings ?? {}) });
-      if (VOICES[next.voiceId as VoiceId].premium && !limits.premiumVoices && next.voiceId !== current.voiceId) {
+      if (next.voiceId === MY_VOICE && current.voiceId !== MY_VOICE) await this.voices.assertUsable(userId, next.voiceId);
+      if (VOICES[next.voiceId as VoiceId]?.premium && !limits.premiumVoices && next.voiceId !== current.voiceId) {
         throw new AppError(402, 'plan_limit', 'That voice is part of Creator Pro.');
       }
       if (!next.watermark && !limits.watermarkRemoval) throw new AppError(402, 'plan_limit', 'Removing the watermark needs the Creator plan or higher.');
@@ -448,6 +452,7 @@ export class VideoService {
     return {
       missingImages,
       missingVoices,
+      voiceId: settings.voiceId,
       durationMs,
       assetCredits: assets,
       renderCredits: render,
@@ -469,6 +474,7 @@ export class VideoService {
     await this.assertNoActiveAssetJob(projectId);
     const est = await this.estimate(userId, projectId);
     if (!est.missingImages && !est.missingVoices) throw badRequest('Every scene already has its visuals and voiceover.');
+    if (est.missingVoices) await this.voices.assertUsable(userId, est.voiceId);
     const job = await this.prisma.$transaction(async (tx) => {
       const j = await tx.generationJob.create({
         data: {
@@ -501,6 +507,7 @@ export class VideoService {
       const settings = videoSettingsSchema.parse(p.settings ?? defaultVideoSettings(p.language));
       if (!scene.narration.trim()) throw badRequest('Write some narration for this scene first.');
       if (!settings.voiceEnabled) throw badRequest('Voiceover is switched off for this project.');
+      await this.voices.assertUsable(userId, settings.voiceId);
     }
     if (what === 'clip' && !this.clips.available) throw new AppError(400, 'clips_unavailable', 'AI video clips are not available yet.');
     // A clip is priced by its length: the shortest the service makes that covers the scene.
@@ -534,6 +541,7 @@ export class VideoService {
     if (est.durationMs > (limits.maxVideoSeconds + 2) * 1000) {
       throw new AppError(402, 'plan_limit', `This cut runs ${Math.round(est.durationMs / 1000)}s; your plan renders up to ${limits.maxVideoSeconds}s. Trim scenes or upgrade.`);
     }
+    if (est.missingVoices) await this.voices.assertUsable(userId, settings.voiceId);
     if (!settings.watermark && !limits.watermarkRemoval) settings.watermark = true;
     const snapshot = { settings, scenes: scenes.map((s) => ({ id: s.id, order: s.order, durationMs: s.durationMs, caption: s.caption, narration: s.narration, motion: s.motion, transition: s.transition, visualPrompt: s.visualPrompt })) };
     const job = await this.prisma.$transaction(async (tx) => {

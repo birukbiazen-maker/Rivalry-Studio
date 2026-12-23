@@ -51,6 +51,8 @@ import {
   VISUAL_STYLE_KEYS,
   VIDEO_LOOKS,
   VISUAL_STYLES,
+  AI_VOICE_LABEL,
+  MY_VOICE,
   VOICE_IDS,
   VOICES,
 } from '@sceneai/shared';
@@ -73,6 +75,7 @@ import {
   SkipForward,
   Trash2,
   Wand2,
+  AudioLines,
 } from 'lucide-react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
@@ -82,6 +85,7 @@ import { Field, Input, Select, Slider, Switch, Textarea } from '@/components/ui/
 import { Dialog } from '@/components/ui/overlay';
 import { Badge, Card, ProgressBar, Skeleton } from '@/components/ui/primitives';
 import { ErrorState } from '@/components/ui/states';
+import { useMyVoice } from '@/components/my-voice';
 import { errorMessage, useToast } from '@/components/ui/toast';
 import { api, ApiError, newKey, upload } from '@/lib/api';
 import { cn } from '@/lib/cn';
@@ -413,6 +417,10 @@ function Animatic({ project, selected, onSelect }: { project: VideoProjectDto; s
           {scene && <Caption text={scene.caption} s={s} matchday={matchday} />}
           {s.watermark && (
             <span className={cn('absolute right-[3%] text-[2.4cqw] font-black tracking-widest', matchday ? 'top-[3.4%] bg-ink px-[1cqw] py-[0.4cqw] text-white' : 'top-[3%] text-white/70')}>MADE WITH SceneAi</span>
+          )}
+          {s.voiceEnabled && s.voiceId === MY_VOICE && (
+            // As in the render: a copied voice always says so, on every plan.
+            <span className={cn('absolute right-[3%] text-[2.4cqw] font-black tracking-widest', project.language === 'am' && 'am', s.watermark ? 'top-[7.2cqw]' : 'top-[3%]', 'mt-[4cqw] bg-ink px-[1cqw] py-[0.4cqw] text-white')}>{AI_VOICE_LABEL[project.language === 'am' ? 'am' : 'en']}</span>
           )}
         </div>
       </div>
@@ -766,6 +774,8 @@ function ProjectSettings({ project, onChange, premiumVoices, canRemoveWatermark 
   const [musicPreview, setMusicPreview] = useState<HTMLAudioElement | null>(null);
   useEffect(() => () => musicPreview?.pause(), [musicPreview]);
   const voices = VOICE_IDS.filter((v) => VOICES[v].language === project.language);
+  const mine = useMyVoice().data;
+  const mineReady = mine?.voice?.status === 'READY';
   return (
     <div className="space-y-5">
       <section className="space-y-3">
@@ -781,8 +791,20 @@ function ProjectSettings({ project, onChange, premiumVoices, canRemoveWatermark 
                 {VOICES[v].premium ? (premiumVoices ? t.videoEditor.pro : t.videoEditor.proOnly) : ''}
               </option>
             ))}
+            {(mine?.available || s.voiceId === MY_VOICE) && (
+              <option value={MY_VOICE} disabled={!mineReady}>
+                {t.myVoice.title}
+                {mineReady ? '' : t.videoEditor.myVoiceNotSaved}
+              </option>
+            )}
           </Select>
         </Field>
+        {mine?.available && !mineReady && (
+          <Link href="/settings#my-voice" className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-ink underline">
+            <AudioLines className="size-4" aria-hidden /> {t.videoEditor.saveMyVoice}
+          </Link>
+        )}
+        {s.voiceId === MY_VOICE && <p className="text-[12.5px] text-ink-3">{t.videoEditor.myVoiceNote}</p>}
         <Slider label={t.videoEditor.voiceVolume} value={s.voiceVolume} min={0} max={1.5} step={0.05} onChange={(v) => onChange({ voiceVolume: v })} format={(v) => `${Math.round(v * 100)}%`} />
       </section>
       <section className="space-y-3 border-t border-line pt-4">

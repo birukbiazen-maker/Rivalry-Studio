@@ -126,6 +126,8 @@ jobs:
       RATE_LIMIT_MULTIPLIER: "50"
       # AI video clips through the labelled local stand-in (no AI video service in CI).
       AI_VIDEO_PROVIDER: dev
+      # "My voice" through a robot stand-in (no voice cloning service in CI).
+      AI_VOICE_PROVIDER: dev
       API_URL: http://localhost:4000
       E2E_BASE_URL: http://localhost:3000
       E2E_API_LOG: ${{ github.workspace }}/e2e-logs/api.log
