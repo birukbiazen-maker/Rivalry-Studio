@@ -3,10 +3,15 @@ import { NestFactory } from '@nestjs/core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { lookBrand, MOMENT_BEAT_MS, PITCH_MOMENTS, stickerBox } from '@rivalry/shared';
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { mkdir, mkdtemp, readFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import type { PrismaService } from '../src/common/prisma.service';
 import { MediaService } from '../src/modules/media/media.service';
 import { MediaProcessor } from '../src/modules/render/media.processor';
 import { RenderProcessor } from '../src/modules/render/render.processor';
+import { prepareScenes } from '../src/modules/render/prepare';
 import { layout } from '../src/modules/render/renderer';
 import { makeRoomForMoments, MOMENT_BEATS, momentFromText, momentSvg } from '../src/modules/video/moments';
 import { WorkerModule } from '../src/worker.module';
@@ -60,7 +65,7 @@ describe('pitch moments', () => {
     expect(scenes.slice(2, 4).map((s) => s.transition)).toEqual(['cut', 'cut']);
     expect(scenes[4]!.id).toBe(before.scenes[1].id); // the rest moved along
     // The three new scenes are animations (their picture is the poster frame), each beat its own length.
-    expect(scenes.slice(1, 4).map((s) => s.simulation)).toEqual([0, 1, 2].map((beat) => ({ moment: 'penalty_miss', beat })));
+    expect(scenes.slice(1, 4).map((s) => s.simulation)).toEqual([0, 1, 2].map((beat) => ({ moment: 'penalty_miss', beat, camera: 'match' })));
     expect(scenes.slice(1, 4).map((s) => s.durationMs)).toEqual([...MOMENT_BEAT_MS]);
     expect(scenes[0]!.simulation).toBeNull();
     expect(await prisma.mediaAsset.count({ where: { ownerId: f.id, provider: 'moment-illustrator' } })).toBe(posters + 3);
@@ -84,7 +89,7 @@ describe('pitch moments', () => {
     const added = (await f.a.post(`/api/video/projects/${id}/moments`, { moment: 'tackle', afterSceneId: null }).expect(201)).body.scenes;
     const kick = added[added.length - 2];
     const dup = (await f.a.post(`/api/video/projects/${id}/scenes/${kick.id}/duplicate`).expect(201)).body.scenes;
-    expect(dup[dup.length - 2].simulation).toEqual({ moment: 'tackle', beat: 1 });
+    expect(dup[dup.length - 2].simulation).toEqual({ moment: 'tackle', beat: 1, camera: 'match' });
     const job = await f.a.post(`/api/video/projects/${id}/scenes/${kick.id}/regenerate`, { what: 'image' }).set('Idempotency-Key', `redraw-${kick.id}`).expect(201);
     await worker.get(MediaProcessor).process(job.body.id, 1, 3);
     const after = (await f.a.get(`/api/video/projects/${id}`)).body.scenes.find((s: { id: string }) => s.id === kick.id);
@@ -138,7 +143,65 @@ describe('pitch moments', () => {
     const res = await f.a.post(`/api/video/projects/${id}/moments`, { moment: 'red_card', afterSceneId: null }).expect(201);
     const last = res.body.scenes.slice(-3) as { caption: string; simulation: unknown }[];
     expect(last.map((s) => s.caption)).toEqual(MOMENT_BEATS.red_card.map((b) => b.caption.am));
-    expect(last.map((s) => s.simulation)).toEqual([0, 1, 2].map((beat) => ({ moment: 'red_card', beat })));
+    expect(last.map((s) => s.simulation)).toEqual([0, 1, 2].map((beat) => ({ moment: 'red_card', beat, camera: 'match' })));
+  });
+
+  it('saves the fan’s player (number, celebration) and each animated scene’s camera', async () => {
+    const f = await fan(app, prisma);
+    const id = await video(f.a, 'en');
+    const ok = await f.a.patch(`/api/video/projects/${id}`, { settings: { heroNumber: 23, celebration: 'shush' } }).expect(200);
+    expect(ok.body.settings).toMatchObject({ heroNumber: 23, celebration: 'shush' });
+    await f.a.patch(`/api/video/projects/${id}`, { settings: { heroNumber: null } }).expect(200);
+    for (const bad of [{ heroNumber: 0 }, { heroNumber: 100 }, { heroNumber: 7.5 }, { celebration: 'backflip' }]) await f.a.patch(`/api/video/projects/${id}`, { settings: bad }).expect(400);
+
+    const scenes = (await f.a.post(`/api/video/projects/${id}/moments`, { moment: 'nutmeg', afterSceneId: null }).expect(201)).body.scenes as { id: string; simulation: { camera: string } | null }[];
+    const animated = scenes.at(-2)!;
+    expect(animated.simulation!.camera).toBe('match');
+    const closer = await f.a.patch(`/api/video/projects/${id}/scenes/${animated.id}`, { camera: 'close' }).expect(200);
+    expect(closer.body.scenes.find((s: { id: string }) => s.id === animated.id).simulation).toEqual({ moment: 'nutmeg', beat: 1, camera: 'close' });
+    const picture = scenes.find((s) => !s.simulation)!;
+    await f.a.patch(`/api/video/projects/${id}/scenes/${picture.id}`, { camera: 'wide' }).expect(400);
+  });
+
+  it('changing one setting leaves the others as they were', async () => {
+    const f = await fan(app, prisma);
+    const id = await video(f.a, 'en');
+    await f.a.patch(`/api/video/projects/${id}`, { settings: { look: 'classic', heroNumber: 23 } }).expect(200);
+    await f.a.patch(`/api/video/projects/${id}`, { settings: { musicVolume: 0.3 } }).expect(200);
+    await f.a.patch(`/api/video/projects/${id}`, { settings: { celebration: 'dance' } }).expect(200);
+    // Partial edits once picked up the defaults of fields they didn't send, resetting the look and the number.
+    expect((await f.a.get(`/api/video/projects/${id}`)).body.settings).toMatchObject({ look: 'classic', heroNumber: 23, musicVolume: 0.3, celebration: 'dance' });
+  });
+
+  it('keeps both of two settings changes saved at the same moment (no lost update)', async () => {
+    const f = await fan(app, prisma);
+    const id = await video(f.a, 'en');
+    for (let round = 0; round < 8; round++) {
+      const n = 10 + round;
+      const celebration = round % 2 ? 'dance' : 'shush';
+      await Promise.all([
+        f.a.patch(`/api/video/projects/${id}`, { settings: { heroNumber: n } }).expect(200),
+        f.a.patch(`/api/video/projects/${id}`, { settings: { celebration } }).expect(200),
+      ]);
+      const got = (await f.a.get(`/api/video/projects/${id}`)).body.settings;
+      if (got.heroNumber !== n || got.celebration !== celebration) console.log('LOST round', round, { want: { n, celebration }, got: { heroNumber: got.heroNumber, celebration: got.celebration } });
+      expect(got).toMatchObject({ heroNumber: n, celebration });
+    }
+  });
+
+  it('renders the fan’s choices into the animation', async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), 'choices-'));
+    const brand = lookBrand(null, null, 'en');
+    const clip = async (name: string, camera: 'match' | 'close', player?: { heroNumber: number | null; celebration: 'auto' | 'dance' }) => {
+      const scenes = [{ imagePath: '', voicePath: null, voiceDurationMs: null, durationMs: 400, motion: 'still', transition: 'fade', caption: '' }];
+      const sub = path.join(dir, name);
+      await mkdir(sub);
+      await prepareScenes({ scenes, sims: [{ moment: 'screamer', beat: 2, camera }], matchday: false, brand, width: 180, height: 320, dir: sub, seed: 'v', player });
+      return createHash('md5').update(await readFile(scenes[0]!.imagePath)).digest('hex');
+    };
+    const plain = await clip('plain', 'match');
+    expect(await clip('chosen', 'close', { heroNumber: 23, celebration: 'dance' })).not.toBe(plain);
+    expect(await clip('again', 'match', { heroNumber: null, celebration: 'auto' })).toBe(plain); // same choices, same clip
   });
 
   it('only for the video’s owner', async () => {

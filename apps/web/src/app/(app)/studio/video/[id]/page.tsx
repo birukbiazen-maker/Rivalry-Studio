@@ -3,6 +3,7 @@
 import {
   ASPECT_RATIO_KEYS,
   CAPTION_FONT_KEYS,
+  CELEBRATIONS,
   CAPTION_FONTS,
   CAPTION_POSITIONS,
   computeTimeline,
@@ -27,7 +28,10 @@ import {
   type PitchMoment,
   type RenderJobDto,
   type Scene,
+  SIM_CAMERAS,
+  type SimCamera,
   TRANSITIONS,
+  type UpdateSceneInput,
   type VideoProjectDto,
   type VideoSettings,
   VISUAL_STYLE_KEYS,
@@ -59,7 +63,7 @@ import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, ButtonLink, IconButton } from '@/components/ui/button';
-import { Field, Select, Slider, Switch, Textarea } from '@/components/ui/form';
+import { Field, Input, Select, Slider, Switch, Textarea } from '@/components/ui/form';
 import { Dialog } from '@/components/ui/overlay';
 import { Badge, Card, ProgressBar, Skeleton } from '@/components/ui/primitives';
 import { ErrorState } from '@/components/ui/states';
@@ -167,8 +171,9 @@ function SimPlayer({ project, scene, t, W, H }: { project: VideoProjectDto; scen
   const sim = scene.simulation!;
   const brand = useMemo(() => lookBrand(project.club, project.rivalClub, project.language === 'am' ? 'am' : 'en'), [project.club, project.rivalClub, project.language]);
   const svg = useMemo(
-    () => simFrameSvg(MOMENT_SCENES[sim.moment][sim.beat], t, W, H, brand, project.id).replace(/^<svg ([^>]*?)width="[\d.]+" height="[\d.]+"/, '<svg $1width="100%" height="100%" preserveAspectRatio="xMidYMid slice"'),
-    [sim.moment, sim.beat, t, W, H, brand, project.id],
+    () =>
+      simFrameSvg(MOMENT_SCENES[sim.moment][sim.beat], t, W, H, brand, project.id, { heroNumber: project.settings.heroNumber, celebration: project.settings.celebration, camera: sim.camera }).replace(/^<svg ([^>]*?)width="[\d.]+" height="[\d.]+"/, '<svg $1width="100%" height="100%" preserveAspectRatio="xMidYMid slice"'),
+    [sim.moment, sim.beat, sim.camera, t, W, H, brand, project.id, project.settings.heroNumber, project.settings.celebration],
   );
   return <div role="img" aria-label={scene.visualPrompt} className="size-full" dangerouslySetInnerHTML={{ __html: svg }} />;
 }
@@ -375,7 +380,7 @@ function SceneInspector({ project, scene, index, onPatch, onMove, onDuplicate, o
   project: VideoProjectDto;
   scene: SceneView;
   index: number;
-  onPatch: (patch: Partial<Scene>) => void;
+  onPatch: (patch: UpdateSceneInput) => void;
   onMove: (dir: -1 | 1) => void;
   onDuplicate: () => void;
   onDelete: () => void;
@@ -429,15 +434,28 @@ function SceneInspector({ project, scene, index, onPatch, onMove, onDuplicate, o
       </Field>
       <Slider label={t.videoEditor.duration} value={duration} min={1500} max={20000} step={100} onChange={setDuration} format={(v) => formatDuration(v)} />
       <div className="grid grid-cols-2 gap-3">
-        <Field label={t.videoEditor.camera} htmlFor="motion">
-          <Select id="motion" value={scene.motion} onChange={(e) => onPatch({ motion: e.target.value as Scene['motion'] })}>
-            {MOTIONS.map((m) => (
-              <option key={m} value={m}>
-                {t.videoEditor.motion[m]}
-              </option>
-            ))}
-          </Select>
-        </Field>
+        {scene.simulation ? (
+          // An animated scene: how it is framed (a picture's camera move doesn't apply).
+          <Field label={t.videoEditor.camera} htmlFor="simcamera">
+            <Select id="simcamera" value={scene.simulation.camera} onChange={(e) => onPatch({ camera: e.target.value as SimCamera })}>
+              {SIM_CAMERAS.map((c) => (
+                <option key={c} value={c}>
+                  {t.videoEditor.cameras[c]}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        ) : (
+          <Field label={t.videoEditor.camera} htmlFor="motion">
+            <Select id="motion" value={scene.motion} onChange={(e) => onPatch({ motion: e.target.value as Scene['motion'] })}>
+              {MOTIONS.map((m) => (
+                <option key={m} value={m}>
+                  {t.videoEditor.motion[m]}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        )}
         <Field label={t.videoEditor.transitionIn} htmlFor="transition">
           <Select id="transition" value={scene.transition} disabled={index === 0} onChange={(e) => onPatch({ transition: e.target.value as Scene['transition'] })}>
             {TRANSITIONS.map((tr) => (
@@ -619,7 +637,56 @@ function ProjectSettings({ project, onChange, premiumVoices, canRemoveWatermark 
         </div>
         <Switch label={t.videoEditor.watermark} description={canRemoveWatermark ? undefined : t.videoEditor.creatorRemoves} checked={s.watermark || !canRemoveWatermark} disabled={!canRemoveWatermark} onCheckedChange={(v) => onChange({ watermark: v })} />
       </section>
+      <PlayerSettings s={s} onChange={onChange} />
     </div>
+  );
+}
+
+/** The fan's player in pitch moments: a shirt number (never a name) and a celebration. */
+function PlayerSettings({ s, onChange }: { s: VideoSettings; onChange: (s: Partial<VideoSettings>) => void }) {
+  const t = useT();
+  const [number, setNumber] = useState(s.heroNumber ? String(s.heroNumber) : '');
+  useEffect(() => setNumber(s.heroNumber ? String(s.heroNumber) : ''), [s.heroNumber]);
+  const commit = () => {
+    const n = Number(number);
+    if (!number.trim()) {
+      if (s.heroNumber !== null) onChange({ heroNumber: null });
+    } else if (Number.isInteger(n) && n >= 1 && n <= 99) {
+      if (n !== s.heroNumber) onChange({ heroNumber: n });
+    } else setNumber(s.heroNumber ? String(s.heroNumber) : ''); // not a shirt number: put it back
+  };
+  return (
+    <section className="space-y-3 border-t border-line pt-4">
+      <h3 className="flex items-center gap-2 text-[14px] font-bold text-ink">
+        <Film className="size-4" /> {t.videoEditor.playerTitle}
+      </h3>
+      <p className="text-[12px] text-ink-3">{t.videoEditor.playerHint}</p>
+      <div className="grid grid-cols-2 gap-3">
+        <Field label={t.videoEditor.shirtNumber} htmlFor="heronumber" hint={t.videoEditor.shirtNumberHint}>
+          <Input
+            id="heronumber"
+            type="number"
+            inputMode="numeric"
+            min={1}
+            max={99}
+            placeholder={t.videoEditor.shirtNumberAuto}
+            value={number}
+            onChange={(e) => setNumber(e.target.value)}
+            onBlur={commit}
+            onKeyDown={(e) => e.key === 'Enter' && commit()}
+          />
+        </Field>
+        <Field label={t.videoEditor.celebration} htmlFor="celebration">
+          <Select id="celebration" value={s.celebration} onChange={(e) => onChange({ celebration: e.target.value as VideoSettings['celebration'] })}>
+            {CELEBRATIONS.map((c) => (
+              <option key={c} value={c}>
+                {t.videoEditor.celebrations[c]}
+              </option>
+            ))}
+          </Select>
+        </Field>
+      </div>
+    </section>
   );
 }
 
@@ -666,7 +733,7 @@ export default function VideoEditor() {
     qc.setQueryData(key, p);
     refreshEstimate();
   };
-  const patchScene = useMutation({ mutationFn: ({ sceneId, patch }: { sceneId: string; patch: Partial<Scene> }) => api<VideoProjectDto>(`/video/projects/${id}/scenes/${sceneId}`, { method: 'PATCH', body: patch }), onSuccess: apply, onError });
+  const patchScene = useMutation({ mutationFn: ({ sceneId, patch }: { sceneId: string; patch: UpdateSceneInput }) => api<VideoProjectDto>(`/video/projects/${id}/scenes/${sceneId}`, { method: 'PATCH', body: patch }), onSuccess: apply, onError });
   const patchProject = useMutation({ mutationFn: (body: { title?: string; settings?: Partial<VideoSettings> }) => api<VideoProjectDto>(`/video/projects/${id}`, { method: 'PATCH', body }), onSuccess: apply, onError });
   const reorder = useMutation({ mutationFn: (sceneIds: string[]) => api<VideoProjectDto>(`/video/projects/${id}/scenes/reorder`, { method: 'POST', body: { sceneIds } }), onSuccess: apply, onError });
   const moment = useMutation({
