@@ -1,9 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import {
+  type AnimatedScene,
+  isFanScene,
   type AspectRatio,
   dimensionsFor,
   lookBrand,
-  type PitchMoment,
   sceneSimulationSchema,
   type CreateVideoProjectInput,
   defaultVideoSettings,
@@ -31,7 +32,7 @@ import { jobDto, JobsService } from '../jobs/jobs.service';
 import { MediaService } from '../media/media.service';
 import { ModerationService } from '../moderation/moderation.service';
 import { projectInclude, StudioService } from '../studio/studio.service';
-import { beatDurationMs, MOMENT_BEATS, momentPosterPng } from './moments';
+import { animatedBeats, animationFromText, beatDurationMs, momentPosterPng } from './moments';
 
 const ACTIVE: ('QUEUED' | 'RUNNING' | 'CANCEL_REQUESTED')[] = ['QUEUED', 'RUNNING', 'CANCEL_REQUESTED'];
 type SceneRow = ContentScene & { image: MediaAsset | null; voice: MediaAsset | null };
@@ -281,35 +282,38 @@ export class VideoService {
   }
 
   /**
-   * Adds a simulated pitch moment: three scenes (set-up, the moment, the reaction)
-   * drawn with original cartoon players in the video's club and rival colours,
-   * each picture badged SIMULATION. Drawn here, free: no AI service is involved.
+   * Adds an animated scene: a pitch moment's three scenes (set-up, the moment, the
+   * reaction) or a fan scene off the pitch (one), drawn with original cartoon people
+   * in the video's club and rival colours, each picture badged SIMULATION. Drawn
+   * here, free: no AI service is involved.
    */
-  async addMoment(userId: string, projectId: string, moment: PitchMoment, afterSceneId: string | null) {
+  async addMoment(userId: string, projectId: string, moment: AnimatedScene, afterSceneId: string | null) {
     const p = await this.ownedVideo(userId, projectId);
     await this.assertEditable(projectId);
     const scenes = await this.prisma.contentScene.findMany({ where: { projectId }, orderBy: { order: 'asc' } });
-    if (scenes.length + 3 > MAX_SCENES) throw badRequest(`A pitch moment adds 3 scenes, and videos can have up to ${MAX_SCENES}. Remove a scene first.`);
+    const beats = animatedBeats(moment);
+    const n = beats.length;
+    if (scenes.length + n > MAX_SCENES)
+      throw badRequest(n === 1 ? `Videos can have up to ${MAX_SCENES} scenes. Remove a scene first.` : `A pitch moment adds ${n} scenes, and videos can have up to ${MAX_SCENES}. Remove a scene first.`);
     const idx = afterSceneId ? scenes.findIndex((s) => s.id === afterSceneId) : scenes.length - 1;
     if (afterSceneId && idx < 0) throw notFound('That scene');
     const lang = p.language === 'am' ? 'am' : 'en';
     const settings = videoSettingsSchema.parse(p.settings ?? defaultVideoSettings(p.language));
     const { width, height } = dimensionsFor(settings.aspectRatio as AspectRatio, 1080);
     const brand = lookBrand(p.club, p.rivalClub, lang);
-    const beats = MOMENT_BEATS[moment];
     const images: MediaAsset[] = [];
     for (const [b, beat] of beats.entries()) {
       const png = momentPosterPng(moment, b as 0 | 1 | 2, width, height, brand, projectId, { heroNumber: settings.heroNumber, celebration: settings.celebration });
       images.push(await this.media.put({ ownerId: userId, kind: 'IMAGE', source: 'GENERATED', body: png, mime: 'image/png', width, height, provider: 'moment-illustrator', prompt: beat.visualPrompt }));
     }
     await this.prisma.$transaction(async (tx) => {
-      for (const s of [...scenes.slice(idx + 1)].reverse()) await tx.contentScene.update({ where: { id: s.id }, data: { order: s.order + 3 } });
+      for (const s of [...scenes.slice(idx + 1)].reverse()) await tx.contentScene.update({ where: { id: s.id }, data: { order: s.order + n } });
       for (const [b, beat] of beats.entries()) {
         await tx.contentScene.create({
           data: {
             projectId,
             order: idx + 1 + b,
-            durationMs: beatDurationMs(b as 0 | 1 | 2),
+            durationMs: beatDurationMs(moment, b as 0 | 1 | 2),
             narration: beat.narration[lang],
             caption: beat.caption[lang],
             visualPrompt: beat.visualPrompt,
@@ -323,6 +327,44 @@ export class VideoService {
     });
     await this.touch(projectId);
     await this.audit.log({ actorId: userId, action: 'video.moment_added', targetType: 'project', targetId: projectId, metadata: { moment } });
+    return this.dto(userId, projectId);
+  }
+
+  /**
+   * Turns a scene into an animation, in place: the one named, or the one that shows what
+   * the scene's words are about (a shot plays the shot, keeper and crowd reacting). Its
+   * words stay; its picture becomes the animation's poster; it runs at least as long as
+   * the animation. Drawn here with original cartoon people, badged SIMULATION: free.
+   */
+  async animateScene(userId: string, projectId: string, sceneId: string, choice: { moment?: AnimatedScene; beat?: 0 | 1 | 2 }) {
+    const p = await this.ownedVideo(userId, projectId);
+    await this.assertEditable(projectId);
+    const scenes = await this.prisma.contentScene.findMany({ where: { projectId }, orderBy: { order: 'asc' } });
+    const scene = scenes.find((s) => s.id === sceneId);
+    if (!scene) throw notFound('That scene');
+    const sims = scenes.map((s) => sceneSimulationSchema.nullable().catch(null).parse(s.simulation ?? null));
+    // The video's own pitch moment, if it has one: a scene with nothing to go on shows the fans' reaction to it.
+    const videoMoment = sims.find((s) => s && !isFanScene(s.moment))?.moment ?? null;
+    const picked = choice.moment
+      ? { moment: choice.moment, beat: isFanScene(choice.moment) ? 0 : (choice.beat ?? 1) }
+      : animationFromText([scene.visualPrompt, scene.caption, scene.narration].join('\n'), videoMoment && !isFanScene(videoMoment) ? videoMoment : null);
+    const lang = p.language === 'am' ? 'am' : 'en';
+    const settings = videoSettingsSchema.parse(p.settings ?? defaultVideoSettings(p.language));
+    const { width, height } = dimensionsFor(settings.aspectRatio as AspectRatio, 1080);
+    const png = momentPosterPng(picked.moment, picked.beat as 0 | 1 | 2, width, height, lookBrand(p.club, p.rivalClub, lang), projectId, { heroNumber: settings.heroNumber, celebration: settings.celebration });
+    const prompt = animatedBeats(picked.moment)[picked.beat]!.visualPrompt;
+    const poster = await this.media.put({ ownerId: userId, kind: 'IMAGE', source: 'GENERATED', body: png, mime: 'image/png', width, height, provider: 'moment-illustrator', prompt });
+    const camera = sims[scenes.indexOf(scene)]?.camera ?? 'match';
+    await this.prisma.contentScene.update({
+      where: { id: sceneId },
+      data: {
+        imageAssetId: poster.id,
+        simulation: { moment: picked.moment, beat: picked.beat, camera },
+        durationMs: Math.max(scene.durationMs, beatDurationMs(picked.moment, picked.beat as 0 | 1 | 2)),
+      },
+    });
+    await this.touch(projectId);
+    await this.audit.log({ actorId: userId, action: 'video.scene_animated', targetType: 'project', targetId: projectId, metadata: { sceneId, ...picked, chosen: Boolean(choice.moment) } });
     return this.dto(userId, projectId);
   }
 

@@ -13,7 +13,6 @@ import {
   LOOK_COLOURS,
   LOOK_WORDS,
   lookBrand,
-  MOMENT_SCENES,
   simFrameSvg,
   splitLine,
   stickerBox,
@@ -25,6 +24,11 @@ import {
   MUSIC_TRACK_KEYS,
   MUSIC_TRACKS,
   PITCH_MOMENTS,
+  FAN_SCENES,
+  simSceneOf,
+  type AnimatedScene,
+  type AnimateSceneInput,
+  isFanScene,
   type PitchMoment,
   type RenderJobDto,
   type Scene,
@@ -170,15 +174,15 @@ function MatchdayStage({ project, scene, motion, picture }: { project: VideoProj
 }
 
 /**
- * An animated pitch moment, drawn live by the same engine, colours and cast as the
- * renderer, so what plays here is what the video shows.
+ * An animated scene (a pitch moment or a fan scene), drawn live by the same engine,
+ * colours and cast as the renderer, so what plays here is what the video shows.
  */
 function SimPlayer({ project, scene, t, W, H }: { project: VideoProjectDto; scene: SceneView; t: number; W: number; H: number }) {
   const sim = scene.simulation!;
   const brand = useMemo(() => lookBrand(project.club, project.rivalClub, project.language === 'am' ? 'am' : 'en'), [project.club, project.rivalClub, project.language]);
   const svg = useMemo(
     () =>
-      simFrameSvg(MOMENT_SCENES[sim.moment][sim.beat], t, W, H, brand, project.id, { heroNumber: project.settings.heroNumber, celebration: project.settings.celebration, camera: sim.camera }).replace(/^<svg ([^>]*?)width="[\d.]+" height="[\d.]+"/, '<svg $1width="100%" height="100%" preserveAspectRatio="xMidYMid slice"'),
+      simFrameSvg(simSceneOf(sim), t, W, H, brand, project.id, { heroNumber: project.settings.heroNumber, celebration: project.settings.celebration, camera: sim.camera }).replace(/^<svg ([^>]*?)width="[\d.]+" height="[\d.]+"/, '<svg $1width="100%" height="100%" preserveAspectRatio="xMidYMid slice"'),
     [sim.moment, sim.beat, sim.camera, t, W, H, brand, project.id, project.settings.heroNumber, project.settings.celebration],
   );
   return <div role="img" aria-label={scene.visualPrompt} className="size-full" dangerouslySetInnerHTML={{ __html: svg }} />;
@@ -206,7 +210,7 @@ function soundBuffer(ctx: AudioContext, kind: SoundKind, dur = 3) {
  * places them. Returns a function that stops them (pause, next scene).
  */
 function playSceneSound({ scene, matchday, volume, from }: { scene: SceneView; matchday: boolean; volume: number; from: number }) {
-  const cues: SoundCue[] = scene.simulation ? simSoundCues(MOMENT_SCENES[scene.simulation.moment][scene.simulation.beat], scene.durationMs / 1000) : [];
+  const cues: SoundCue[] = scene.simulation ? simSoundCues(simSceneOf(scene.simulation), scene.durationMs / 1000) : [];
   if (matchday) cues.push({ t: 0.03, kind: 'pop', gain: 1 });
   if (!cues.length || typeof window === 'undefined' || !('AudioContext' in window)) return () => undefined;
   audio ??= new AudioContext();
@@ -449,7 +453,7 @@ function Timeline({ project, selected, onSelect, onReorder, onAdd, onMoment, bus
 
 /* ------------------------------------------------------------- inspectors */
 
-function SceneInspector({ project, scene, index, onPatch, onMove, onDuplicate, onDelete, onRegenerate, onReplace, busy }: {
+function SceneInspector({ project, scene, index, onPatch, onMove, onDuplicate, onDelete, onRegenerate, onAnimate, onReplace, busy }: {
   project: VideoProjectDto;
   scene: SceneView;
   index: number;
@@ -458,6 +462,8 @@ function SceneInspector({ project, scene, index, onPatch, onMove, onDuplicate, o
   onDuplicate: () => void;
   onDelete: () => void;
   onRegenerate: (what: 'image' | 'voice') => void;
+  /** Animates the scene: as `choice`, or from its words (`unsaved`: words typed but not yet saved). */
+  onAnimate: (choice: AnimateSceneInput, unsaved: Pick<UpdateSceneInput, 'visualPrompt' | 'caption' | 'narration'>) => void;
   onReplace: (file: File) => void;
   busy: boolean;
 }) {
@@ -541,16 +547,68 @@ function SceneInspector({ project, scene, index, onPatch, onMove, onDuplicate, o
       </div>
       <div className="space-y-3 rounded-2xl bg-chalk p-3.5">
         {scene.simulation && (
-          <p className="flex gap-2 rounded-xl bg-lime/40 p-2.5 text-[12px] font-semibold text-ink-2">
-            <Film className="mt-0.5 size-4 shrink-0 text-ink" aria-hidden="true" />
-            {t.videoEditor.simulationNote}
-          </p>
+          <>
+            <p className="flex gap-2 rounded-xl bg-lime/40 p-2.5 text-[12px] font-semibold text-ink-2">
+              <Film className="mt-0.5 size-4 shrink-0 text-ink" aria-hidden="true" />
+              {t.videoEditor.simulationNote}
+            </p>
+            {/* Which animation plays: Redraw picks one from the words; the fan can pick another. */}
+            <Field label={t.videoEditor.animation} htmlFor="simanimation">
+              <Select
+                id="simanimation"
+                value={`${scene.simulation.moment}:${scene.simulation.beat}`}
+                disabled={busy}
+                onChange={(e) => {
+                  const [moment, beat] = e.target.value.split(':');
+                  onAnimate({ moment: moment as AnimatedScene, beat: Number(beat) as 0 | 1 | 2 }, {});
+                }}
+              >
+                <optgroup label={t.videoEditor.onPitch}>
+                  {PITCH_MOMENTS.flatMap((m) =>
+                    ([0, 1, 2] as const).map((b) => (
+                      <option key={`${m}:${b}`} value={`${m}:${b}`}>
+                        {`${t.videoEditor.moments[m]} · ${t.videoEditor.beats[b]}`}
+                      </option>
+                    )),
+                  )}
+                </optgroup>
+                <optgroup label={t.videoEditor.offPitch}>
+                  {FAN_SCENES.map((m) => (
+                    <option key={m} value={`${m}:0`}>
+                      {t.videoEditor.fanScenes[m]}
+                    </option>
+                  ))}
+                </optgroup>
+              </Select>
+            </Field>
+          </>
         )}
         <Field label={t.videoEditor.visualDescription} htmlFor="vprompt" hint={t.videoEditor.visualHint}>
           <Textarea id="vprompt" rows={3} className="min-h-0" value={prompt} maxLength={600} onChange={(e) => setPrompt(e.target.value)} onBlur={() => prompt !== scene.visualPrompt && onPatch({ visualPrompt: prompt })} />
         </Field>
         <div className="flex flex-wrap gap-2">
-          <Button size="sm" variant="primary" icon={<Wand2 className="size-4" />} disabled={busy} onClick={() => onRegenerate('image')}>
+          <Button
+            size="sm"
+            variant="primary"
+            icon={<Wand2 className="size-4" />}
+            disabled={busy}
+            onClick={() =>
+              onAnimate(
+                {},
+                Object.fromEntries(
+                  (
+                    [
+                      ['visualPrompt', prompt, scene.visualPrompt],
+                      ['caption', caption, scene.caption],
+                      ['narration', narration, scene.narration],
+                    ] as const
+                  )
+                    .filter(([, now, saved]) => now !== saved)
+                    .map(([k, now]) => [k, now]),
+                ),
+              )
+            }
+          >
             {scene.image ? t.videoEditor.redraw : t.videoEditor.draw}
           </Button>
           <input ref={file} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={(e) => e.target.files?.[0] && onReplace(e.target.files[0])} />
@@ -812,7 +870,7 @@ export default function VideoEditor() {
   const patchProject = useMutation({ mutationFn: (body: { title?: string; settings?: Partial<VideoSettings> }) => api<VideoProjectDto>(`/video/projects/${id}`, { method: 'PATCH', body }), onSuccess: apply, onError });
   const reorder = useMutation({ mutationFn: (sceneIds: string[]) => api<VideoProjectDto>(`/video/projects/${id}/scenes/reorder`, { method: 'POST', body: { sceneIds } }), onSuccess: apply, onError });
   const moment = useMutation({
-    mutationFn: (m: PitchMoment) => api<VideoProjectDto>(`/video/projects/${id}/moments`, { method: 'POST', body: { moment: m, afterSceneId: q.data?.scenes[selected]?.id ?? null } }),
+    mutationFn: (m: AnimatedScene) => api<VideoProjectDto>(`/video/projects/${id}/moments`, { method: 'POST', body: { moment: m, afterSceneId: q.data?.scenes[selected]?.id ?? null } }),
     onSuccess: (p) => {
       apply(p);
       setMomentOpen(false);
@@ -825,6 +883,21 @@ export default function VideoEditor() {
   const dup = useMutation({ mutationFn: (sceneId: string) => api<VideoProjectDto>(`/video/projects/${id}/scenes/${sceneId}/duplicate`, { method: 'POST' }), onSuccess: apply, onError });
   const del = useMutation({ mutationFn: (sceneId: string) => api<VideoProjectDto>(`/video/projects/${id}/scenes/${sceneId}`, { method: 'DELETE' }), onSuccess: (p) => { apply(p); setSelected((s) => Math.min(s, p.scenes.length - 1)); }, onError });
   const regen = useMutation({ mutationFn: ({ sceneId, what }: { sceneId: string; what: 'image' | 'voice' }) => api<JobDto>(`/video/projects/${id}/scenes/${sceneId}/regenerate`, { method: 'POST', body: { what }, idempotencyKey: newKey() }), onSuccess: (j) => { setJobId(j.id); me.refetch(); refreshEstimate(); }, onError });
+  // Redraw: the scene becomes the animation that shows it (free, drawn by the engine).
+  const animate = useMutation({
+    mutationFn: async ({ sceneId, choice, unsaved }: { sceneId: string; choice: AnimateSceneInput; unsaved: Pick<UpdateSceneInput, 'visualPrompt' | 'caption' | 'narration'> }) => {
+      // Words typed but not yet saved go first, so the animation reads what is on screen.
+      if (Object.keys(unsaved).length) await api<VideoProjectDto>(`/video/projects/${id}/scenes/${sceneId}`, { method: 'PATCH', body: unsaved });
+      return api<VideoProjectDto>(`/video/projects/${id}/scenes/${sceneId}/animate`, { method: 'POST', body: choice });
+    },
+    onSuccess: (p, { sceneId }) => {
+      apply(p);
+      refreshEstimate();
+      const sim = p.scenes.find((s) => s.id === sceneId)?.simulation;
+      if (sim) toast({ tone: 'success', title: t.videoEditor.animatedAs(isFanScene(sim.moment) ? t.videoEditor.fanScenes[sim.moment] : `${t.videoEditor.moments[sim.moment]} · ${t.videoEditor.beats[sim.beat]}`) });
+    },
+    onError,
+  });
   const replace = useMutation({
     mutationFn: async ({ sceneId, file }: { sceneId: string; file: File }) => {
       const ref = await upload<MediaRef>('/media/upload?purpose=scene', file);
@@ -956,6 +1029,7 @@ export default function VideoEditor() {
                 onDuplicate={() => dup.mutate(scene.id)}
                 onDelete={() => del.mutate(scene.id)}
                 onRegenerate={(what) => regen.mutate({ sceneId: scene.id, what })}
+                onAnimate={(choice, unsaved) => animate.mutate({ sceneId: scene.id, choice, unsaved })}
                 onReplace={(file) => replace.mutate({ sceneId: scene.id, file })}
               />
             ) : (
@@ -966,20 +1040,33 @@ export default function VideoEditor() {
       )}
 
       <Dialog open={momentOpen} onOpenChange={setMomentOpen} title={t.videoEditor.momentTitle} description={t.videoEditor.momentIntro}>
-        <div className="grid gap-2 sm:grid-cols-2">
-          {PITCH_MOMENTS.map((m) => (
-            <button
-              key={m}
-              type="button"
-              disabled={moment.isPending}
-              onClick={() => moment.mutate(m)}
-              className="rounded-2xl border border-line bg-white p-4 text-left transition hover:border-ink hover:bg-chalk disabled:opacity-60"
-            >
-              <span className="block text-[15px] font-bold text-ink">{t.videoEditor.moments[m]}</span>
-              <span className="mt-1 block text-[13px] leading-snug text-ink-3">{t.videoEditor.momentBlurbs[m]}</span>
-            </button>
-          ))}
-        </div>
+        {(
+          [
+            { id: 'on-pitch', title: t.videoEditor.onPitch, hint: t.videoEditor.onPitchHint, items: PITCH_MOMENTS.map((m) => ({ m: m as AnimatedScene, name: t.videoEditor.moments[m], blurb: t.videoEditor.momentBlurbs[m] })) },
+            { id: 'off-pitch', title: t.videoEditor.offPitch, hint: t.videoEditor.offPitchHint, items: FAN_SCENES.map((m) => ({ m: m as AnimatedScene, name: t.videoEditor.fanScenes[m], blurb: t.videoEditor.fanSceneBlurbs[m] })) },
+          ] as const
+        ).map((group) => (
+          <section key={group.id} aria-labelledby={`${group.id}-title`} className="mt-1 first:mt-0">
+            <h3 id={`${group.id}-title`} className="text-[13px] font-bold uppercase tracking-wide text-ink">
+              {group.title}
+            </h3>
+            <p className="mb-2 text-[12px] text-ink-3">{group.hint}</p>
+            <div className="mb-4 grid gap-2 sm:grid-cols-2">
+              {group.items.map(({ m, name, blurb }) => (
+                <button
+                  key={m}
+                  type="button"
+                  disabled={moment.isPending}
+                  onClick={() => moment.mutate(m)}
+                  className="rounded-2xl border border-line bg-white p-4 text-left transition hover:border-ink hover:bg-chalk disabled:opacity-60"
+                >
+                  <span className="block text-[15px] font-bold text-ink">{name}</span>
+                  <span className="mt-1 block text-[13px] leading-snug text-ink-3">{blurb}</span>
+                </button>
+              ))}
+            </div>
+          </section>
+        ))}
       </Dialog>
       <Dialog
         open={rewriteOpen}

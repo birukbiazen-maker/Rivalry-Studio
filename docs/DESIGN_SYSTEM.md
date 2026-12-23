@@ -73,12 +73,32 @@ Animated scenes are acted by **original cartoon players** (never real people, fa
 - **Camera per scene:** match view as made, close-up (30 % closer, mostly on the fan's player) or wide.
 - **Honesty:** every frame is badged SIMULATION (ምናባዊ ትዕይንት in Amharic videos).
 - **Matchday look:** the animation plays inside the sticker; classic: it fills the frame.
+- **Redraw animates:** Redraw (and Draw on an empty scene) turns the scene into the animation its words describe, free: the description, caption and voiceover are matched against every animation's own script and the football words in them (a shot plays the shot, keeper and crowd reacting; a corner set-up the set-up; a coffee house the watch party). With nothing to go on, it plays the fans' reaction to the video's own pitch moment. The scene's **Animation** menu changes it to any other.
+
+## Off the pitch: fan scenes
+
+Six animated scenes away from the pitch (`fan-scripts.ts`, sets in `sim-world.ts`), one scene each, 3.4 s, the same original cartoon people and the same honesty badge:
+
+| Scene | Set | What happens |
+|---|---|---|
+| Coffee-house watch party | warm wall, window, zigzag border in both clubs' colours, a jebena with steaming cups | the TV plays the screamer; ours leap off their stools; theirs sprays his coffee, then facepalms |
+| Sofa scream | living room, lamp, rug, sofa | the TV shows their penalty flying over; ours jumps up, popcorn everywhere; theirs hides his face |
+| Pundit desk | studio with moving light beams, the desk split in the clubs' colours | the screen replays their own goal; our pundit points and laughs, theirs shrugs and gives up |
+| Terrace drums | a giant rippling flag over bobbing rows, the rail | a drummer on the beat, scarves up, a flag waving |
+| Minibus to the match | sky, parallax city, road | a blue-and-white minibus of our fans, scarves out of the windows, music notes, horn |
+| Street party | painted house fronts, bunting | dancing, flags, confetti; one of theirs slinks past |
+
+- **People:** fans wear their club's shirt (a stripe in the trim colour) and jeans, never a number; pundits a dark suit with a tie in their club's colour. Props: a drum (both hands land on its head, on the sound), a flag, a scarf held high, a coffee cup, a popcorn tub; café fans sit on low stools.
+- **The TV is real:** a scene with a TV plays a pitch moment inside it with the same engine (the same cast, the fan's number), without its own badge; the room's reactions are timed to it.
+- **Effects:** confetti in the clubs' colours, a spray (coffee or popcorn), sung notes.
+- **Rendering note:** nothing fades with an `opacity` attribute (resvg panics on some faded layers at the frame's edge); shapes use `fill-opacity`/`stroke-opacity`, effects shrink out, and the frame's overflow is painted over rather than clipped. A test keeps it that way.
 
 ## Sound: the action you can hear
 
 Animated scenes sound like football, from `packages/shared/src/sound.ts`. Nothing is sampled: every sound is synthesised from noise and tones, so there is nothing to license, and the preview and the render use the same code.
 
 - **Cues come from the script:** a kick when the ball leaves a foot (a dead ball struck, a shot after a dribble); a thud when it meets a player mid-flight (a header, a save, a deflection) and silence where it only passes through the air; light taps while a player dribbles; a trap when a pass arrives; the net when it ends in the goal; the referee's whistle when the card goes up or VAR decides; a roar or a groan when a side's crowd turns; a cartoon "boing" for a "?"; a murmur under every animated scene; a pop as each matchday sticker appears.
-- **The sounds:** kick (a pitch-dropping thump near 110 Hz with a boot click), thud, trap, net (a swish of high noise with a rattle), whistle (a 2.9 kHz pea whistle with its trill), roar (two bands of swelling noise), groan (an "ohhh" with falling formants), boing, murmur, pop.
+- **The sounds:** kick (a pitch-dropping thump near 110 Hz with a boot click), thud, trap, net (a swish of high noise with a rattle), whistle (a 2.9 kHz pea whistle with its trill), roar (two bands of swelling noise), groan (an "ohhh" with falling formants), boing, murmur, pop; off the pitch: drum (a deep skin falling from 90 to 48 Hz, and the slap), honk (a two-tone horn, 0.3 s blasts), cheer (a room of fans), splash.
+- **Off the pitch:** the TV's match is heard through the set (its kicks, net and crowd at 35 %, shifted to when it plays); the room cheers when our fans leap up (once, however many) and groans when theirs give up; the drum sounds on every stroke, twice a second; a script can call any sound at a set volume (the minibus horn before the fans' cheer, so it is heard; the terrace crowd at 45 % under the drum).
 - **In the mix:** one effects track for the video, mixed with the music and ducked with it under the voice; the fan can turn it off or change its volume (Video settings → Music).
 

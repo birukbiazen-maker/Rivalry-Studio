@@ -85,12 +85,16 @@ describe('video studio', () => {
     await grant(prisma, f.id, 50);
     const id = await storyboard(f.a, 'am');
     const est = (await f.a.get(`/api/video/projects/${id}/estimate`)).body;
-    // Four scenes; the one on the pitch is animated (its poster is drawn for free), so three pictures to make.
-    const board = (await f.a.get(`/api/video/projects/${id}`)).body.scenes as { simulation: { beat: number } | null; image: unknown; durationMs: number }[];
-    expect(board.filter((s) => s.simulation)).toHaveLength(1);
+    // Four scenes: the one on the pitch and the fans' reaction at the end are animated (their
+    // posters are drawn for free), so two pictures to make.
+    const board = (await f.a.get(`/api/video/projects/${id}`)).body.scenes as { simulation: { moment: string; beat: number } | null; image: unknown; durationMs: number }[];
+    expect(board.filter((s) => s.simulation)).toHaveLength(2);
     expect(board.find((s) => s.simulation)).toMatchObject({ simulation: { beat: 1 }, image: expect.anything() });
     expect(board.find((s) => s.simulation)!.durationMs).toBeGreaterThanOrEqual(2600);
-    expect(est.missingImages).toBe(3);
+    expect(board.at(-1)).toMatchObject({ simulation: { moment: expect.stringMatching(/^(buna_watch|sofa_scream|pundit_desk|terrace_drums|minibus_ride|street_party)$/), beat: 0 }, image: expect.anything() });
+    expect(board.at(-1)!.durationMs).toBeGreaterThanOrEqual(3400);
+    expect(board[0]!.simulation).toBeNull();
+    expect(est.missingImages).toBe(2);
     const before = (await f.a.get('/api/me')).body.credits;
     const r = await f.a.post(`/api/video/projects/${id}/render`).set('Idempotency-Key', `render-${id}`);
     expect(r.status).toBe(201);

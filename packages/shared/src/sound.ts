@@ -5,9 +5,10 @@
  * there is nothing to license; the editor preview and the renderer use the same
  * code, so what the fan hears in the preview is what the video plays.
  */
-import { simActorAt, type BallKey, type SimScene } from './sim';
+import { MOMENT_SCENES } from './moment-scripts';
+import { simActorAt, type BallKey, type SimPose, type SimScene } from './sim';
 
-export const SOUND_KINDS = ['kick', 'thud', 'trap', 'net', 'whistle', 'roar', 'groan', 'boing', 'murmur', 'pop'] as const;
+export const SOUND_KINDS = ['kick', 'thud', 'trap', 'net', 'whistle', 'roar', 'groan', 'boing', 'murmur', 'pop', 'drum', 'honk', 'cheer', 'splash'] as const;
 export type SoundKind = (typeof SOUND_KINDS)[number];
 
 export interface SoundCue {
@@ -97,9 +98,44 @@ export function simSoundCues(scene: SimScene, length: number): SoundCue[] {
     else if (c.home === 'groan' && before?.home !== 'groan') cues.push({ t: c.t, kind: 'groan', gain: 0.8 * level });
   });
 
-  for (const e of scene.effects ?? []) if (e.kind === 'question') cues.push({ t: e.t, kind: 'boing', gain: 1 });
+  for (const e of scene.effects ?? []) {
+    if (e.kind === 'question') cues.push({ t: e.t, kind: 'boing', gain: 1 });
+    if (e.kind === 'spray') cues.push({ t: e.t, kind: 'splash', gain: 1 });
+    if (e.kind === 'sound' && e.sound) cues.push({ t: e.t, kind: e.sound, gain: e.gain ?? 1 });
+  }
+
+  // Off the pitch: the TV's match heard through the set, the room's reactions, the drum.
+  if (scene.tv) {
+    const tv = scene.tv;
+    for (const c of simSoundCues(MOMENT_SCENES[tv.moment][tv.beat], length - tv.at)) {
+      if (TV_HEARD.has(c.kind)) cues.push({ ...c, t: c.t + tv.at, gain: c.gain * 0.35 });
+    }
+  }
+  let lastCheer = -1;
+  for (const a of scene.actors) {
+    if (!a.outfit || a.outfit === 'kit') continue;
+    a.keys.forEach((k, i) => {
+      const before = a.keys[i - 1]?.pose;
+      if (a.role === 'hero' && CHEERING.has(k.pose) && before && !CHEERING.has(before) && k.t - lastCheer > 0.3) {
+        cues.push({ t: k.t, kind: 'cheer', gain: 0.8 });
+        lastCheer = k.t;
+      }
+      if (a.role === 'villain' && DESPAIRING.has(k.pose) && before && !DESPAIRING.has(before)) cues.push({ t: k.t, kind: 'groan', gain: 0.45 });
+    });
+    // The drummer: a hit on each stroke, twice a second (the arms' cycle in sim.ts).
+    a.keys.forEach((k, i) => {
+      if (k.pose !== 'drum') return;
+      const until = a.keys[i + 1]?.t ?? length;
+      for (let t = Math.ceil(k.t * 2) / 2; t < until; t += 0.5) cues.push({ t, kind: 'drum', gain: t % 1 === 0 ? 1 : 0.75 });
+    });
+  }
   return cues.filter((c) => c.t >= 0 && c.t < length).sort((a, b) => a.t - b.t);
 }
+
+/** What of a match on a TV is heard in the room. */
+const TV_HEARD = new Set<SoundKind>(['kick', 'thud', 'net', 'whistle', 'roar', 'groan']);
+const CHEERING = new Set<SimPose>(['celebrate', 'sitCheer', 'dance', 'point', 'airplane', 'kneeSlide']);
+const DESPAIRING = new Set<SimPose>(['facepalm', 'sitFacepalm', 'handsOnHead', 'knees']);
 
 /* ------------------------------------------------------------- synthesis */
 
@@ -128,7 +164,7 @@ function bandpass() {
   };
 }
 
-const DURATION: Record<Exclude<SoundKind, 'murmur'>, number> = { kick: 0.3, thud: 0.22, trap: 0.15, net: 0.7, whistle: 0.8, roar: 2.8, groan: 1.6, boing: 0.7, pop: 0.09 };
+const DURATION: Record<Exclude<SoundKind, 'murmur'>, number> = { kick: 0.3, thud: 0.22, trap: 0.15, net: 0.7, whistle: 0.8, roar: 2.8, groan: 1.6, boing: 0.7, pop: 0.09, drum: 0.4, honk: 0.3, cheer: 1.4, splash: 0.35 };
 
 /** Synthesises one sound as mono samples in -1..1. `dur` sets the murmur's length. */
 export function synthSound(kind: SoundKind, rate = SOUND_RATE, dur = 3): Float32Array {
@@ -193,6 +229,30 @@ export function synthSound(kind: SoundKind, rate = SOUND_RATE, dur = 3): Float32
         v = (1.1 * bp1(n, 420, 0.5, rate) + 0.4 * bp2(n, 1300, 0.8, rate)) * env * (0.85 + 0.15 * Math.sin(2 * Math.PI * 0.6 * t));
         break;
       }
+      case 'drum': {
+        // A big terrace drum: a deep skin that drops in pitch, and the stick's slap.
+        phase += (2 * Math.PI * (48 + 42 * Math.exp(-t * 18))) / rate;
+        v = 0.95 * Math.sin(phase) * Math.exp(-t * 9) + 0.4 * bp1(n, 900, 0.7, rate) * Math.exp(-t * 60);
+        break;
+      }
+      case 'honk': {
+        // A minibus horn: two buzzy tones a third apart, clipped.
+        const env = Math.min(1, t / 0.02) * Math.min(1, (DURATION.honk - t) / 0.05);
+        const tone = Math.sin(2 * Math.PI * 392 * t) + 0.8 * Math.sin(2 * Math.PI * 494 * t);
+        v = 0.5 * Math.tanh(2.5 * tone) * env;
+        break;
+      }
+      case 'cheer': {
+        // A room of fans cheering: brighter and quicker than the stadium's roar.
+        const env = Math.min(1, t / 0.08) * Math.exp(-Math.max(0, t - 0.3) * 2.2);
+        v = (1.8 * bp1(n, 1150, 0.7, rate) + 1 * bp2(n, 2600, 1, rate)) * env * (0.75 + 0.25 * Math.sin(2 * Math.PI * 7 * t));
+        break;
+      }
+      case 'splash': {
+        // A mouthful of coffee, everywhere.
+        v = (1.6 * bp1(n, 850, 0.6, rate) + 0.8 * bp2(n, 3500, 1.2, rate)) * Math.min(1, t / 0.01) * Math.exp(-t * 12);
+        break;
+      }
       case 'pop': {
         phase += (2 * Math.PI * (700 - 380 * (t / DURATION.pop))) / rate;
         v = 0.6 * Math.sin(phase) * Math.exp(-t * 45);
@@ -205,7 +265,7 @@ export function synthSound(kind: SoundKind, rate = SOUND_RATE, dur = 3): Float32
 }
 
 /** How loud each kind sits in the mix, before the cue's own gain. */
-export const SOUND_LEVEL: Record<SoundKind, number> = { kick: 0.9, thud: 0.8, trap: 0.6, net: 0.7, whistle: 0.55, roar: 0.55, groan: 0.5, boing: 0.45, murmur: 0.18, pop: 0.35 };
+export const SOUND_LEVEL: Record<SoundKind, number> = { kick: 0.9, thud: 0.8, trap: 0.6, net: 0.7, whistle: 0.55, roar: 0.55, groan: 0.5, boing: 0.45, murmur: 0.18, pop: 0.35, drum: 0.85, honk: 0.75, cheer: 0.6, splash: 0.6 };
 
 /**
  * Mixes cues placed on a timeline (seconds from the video's start) into one mono
