@@ -26,24 +26,30 @@ async function main() {
   const render = ctx.get(RenderProcessor);
   const maintenance = ctx.get(MaintenanceProcessor);
 
+  const takes = new Set(env.WORKER_QUEUES);
   // Pre-synthesise music beds so the first render isn't slowed down.
-  for (const t of ['terrace_drums', 'matchday_pulse', 'tension', 'comedy_bounce'] as const) {
-    await musicFile(t).catch((err) => logger.warn({ err, track: t }, 'music synthesis failed'));
+  if (takes.has('render')) {
+    for (const t of ['terrace_drums', 'matchday_pulse', 'tension', 'comedy_bounce'] as const) {
+      await musicFile(t).catch((err) => logger.warn({ err, track: t }, 'music synthesis failed'));
+    }
   }
 
+  // Only the queues this worker takes (WORKER_QUEUES), so render and AI capacity scale apart.
   const workers = [
-    new Worker(QUEUE.media, (job) => media.process(job.data.generationJobId, job.attemptsMade + 1, job.opts.attempts ?? 1), {
-      connection: createRedis(),
-      concurrency: 4,
-      lockDuration: 5 * 60_000,
-    }),
-    new Worker(QUEUE.render, (job) => render.process(job.data.renderJobId, job.attemptsMade + 1, job.opts.attempts ?? 1), {
-      connection: createRedis(),
-      concurrency: env.RENDER_CONCURRENCY,
-      lockDuration: 10 * 60_000,
-    }),
-    new Worker(QUEUE.maintenance, (job) => maintenance.process(job.name as never), { connection: createRedis(), concurrency: 1 }),
-  ];
+    takes.has('media') &&
+      new Worker(QUEUE.media, (job) => media.process(job.data.generationJobId, job.attemptsMade + 1, job.opts.attempts ?? 1), {
+        connection: createRedis(),
+        concurrency: env.MEDIA_CONCURRENCY,
+        lockDuration: 5 * 60_000,
+      }),
+    takes.has('render') &&
+      new Worker(QUEUE.render, (job) => render.process(job.data.renderJobId, job.attemptsMade + 1, job.opts.attempts ?? 1), {
+        connection: createRedis(),
+        concurrency: env.RENDER_CONCURRENCY,
+        lockDuration: 10 * 60_000,
+      }),
+    takes.has('maintenance') && new Worker(QUEUE.maintenance, (job) => maintenance.process(job.name as never), { connection: createRedis(), concurrency: 1 }),
+  ].filter(<W,>(w: W | false): w is W => w !== false);
   for (const w of workers) {
     w.on('failed', (job, err) => logger.warn({ queue: w.name, jobId: job?.id, err: err.message }, 'queue job failed'));
     w.on('error', (err) => logger.error({ err, queue: w.name }, 'worker error'));
@@ -55,7 +61,7 @@ async function main() {
   await q.maintenance.upsertJobScheduler('reap-stale-jobs', { every: 5 * 60_000 }, { name: 'reap-stale-jobs' });
   await q.maintenance.upsertJobScheduler('send-emails', { every: 60_000 }, { name: 'send-emails' });
   await q.maintenance.upsertJobScheduler('send-push', { every: 10_000 }, { name: 'send-push' });
-  await q.maintenance.add('football-sync', {}, { jobId: `football-sync-boot-${Date.now()}` });
+  if (takes.has('maintenance')) await q.maintenance.add('football-sync', {}, { jobId: `football-sync-boot-${Date.now()}` });
   // Job, render and AI counters live in this process; serve them for Prometheus.
   const metricsServer = createServer((req, res) => {
     void (async () => {
@@ -73,7 +79,7 @@ async function main() {
     })();
   });
   if (env.WORKER_METRICS_PORT) metricsServer.listen(env.WORKER_METRICS_PORT);
-  logger.info({ renderConcurrency: env.RENDER_CONCURRENCY, metricsPort: env.WORKER_METRICS_PORT || null }, 'Rivalry worker ready');
+  logger.info({ queues: env.WORKER_QUEUES, renderConcurrency: env.RENDER_CONCURRENCY, mediaConcurrency: env.MEDIA_CONCURRENCY, metricsPort: env.WORKER_METRICS_PORT || null }, 'Rivalry worker ready');
 
   const shutdown = async (signal: string) => {
     logger.info({ signal }, 'worker shutting down — finishing active jobs');

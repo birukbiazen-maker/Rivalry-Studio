@@ -42,6 +42,10 @@ All configuration is environment-based and validated at boot (`apps/api/src/conf
 | `METRICS_TOKEN` | | required in production; protects `/api/metrics` and the worker's `/metrics` |
 | `WEB_PUSH_PUBLIC_KEY`, `WEB_PUSH_PRIVATE_KEY`, `WEB_PUSH_SUBJECT` | key pair from `pnpm -F @rivalry/api push:keys`; `mailto:` or `https:` contact | optional; push is off unless both keys are set. Keep the private key secret and stable (changing it invalidates every device's subscription) |
 | `WORKER_METRICS_PORT` | default `9464`; `0` disables | the worker's metrics port; scrape it alongside the API (`infra/monitoring/prometheus.yml`) |
+| `DATABASE_POOL_MAX` | default `20` | database connections each API or worker process may open; keep processes × this below PostgreSQL's limit (100 by default) or use PgBouncer (docs/SCALING.md) |
+| `RENDER_CONCURRENCY` | default `2` | videos each worker renders at once; half its CPUs (docs/SCALING.md) |
+| `MEDIA_CONCURRENCY` | default `4` | script, picture and voice jobs each worker runs at once; they mostly wait on the AI services, so raise it for bursts if their rate limits allow |
+| `WORKER_QUEUES` | default `media,render,maintenance` | the queues a worker takes; run render-only and media-only workers to scale video rendering and AI work separately (docs/SCALING.md) |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | | enables OpenTelemetry traces |
 | `SENTRY_DSN` | | enables error forwarding |
 | `COOKIE_SECURE` | `true` in production | enforced |
@@ -94,7 +98,7 @@ When an adapter passes, record it in PROGRESS.md (what was tested, with which ac
 promtool test rules infra/monitoring/alerts.test.yml
 ```
 
-Set the AI budget in `AiDailySpendHigh`, route `severity: page` and `severity: ticket` in Alertmanager, and size render workers with docs/RENDER_CAPACITY.md.
+Set the AI budget in `AiDailySpendHigh`, route `severity: page` and `severity: ticket` in Alertmanager, and size every part (API, web, workers, database connections) with docs/SCALING.md.
 
 ## Docker
 

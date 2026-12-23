@@ -60,6 +60,10 @@ x-api-env: &api-env
   WEB_PUSH_SUBJECT: ${WEB_PUSH_SUBJECT:-}
   RESEND_API_KEY: ${RESEND_API_KEY:-}
   MAIL_FROM: ${MAIL_FROM:-Chewie AI <no-reply@chewie-ai.local>}
+  RENDER_CONCURRENCY: ${RENDER_CONCURRENCY:-2}
+  DATABASE_POOL_MAX: ${DATABASE_POOL_MAX:-20}
+  MEDIA_CONCURRENCY: ${MEDIA_CONCURRENCY:-4}
+  WORKER_QUEUES: ${WORKER_QUEUES:-media,render,maintenance}
 
 services:
   postgres:

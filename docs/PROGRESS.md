@@ -49,6 +49,8 @@ _Last updated: 2026-12-22_
 | Amharic interface | Implemented & tested; **Amharic not yet reviewed by native speakers** | Language switch (cookie, browser, profile), every fan-facing screen, API errors/validation/job messages, notifications and their emails in the recipient's language, Abyssinica SIL font; admin and legal text stay English. docs/LOCALIZATION.md |
 | API capacity | Measured | `pnpm -F @rivalry/api load:test` on 20k posts; feed 5× faster after fixes; results and sizing in docs/API_CAPACITY.md |
 | Render capacity | Measured | `render-bench` script; results and sizing in docs/RENDER_CAPACITY.md |
+| Web capacity | Measured | `pnpm -F @rivalry/api load:web` against a production build; results in docs/SCALING.md |
+| Scaling plan | Written | every part's limit, signals, a sizing worksheet and launch / derby-day examples: docs/SCALING.md |
 | Accessibility (WCAG 2.1 AA, automated) | Implemented & tested | axe on 26 screens plus dialogs, desktop and mobile, in CI; manual screen-reader pass not done |
 | Backups and restore | Scripts, runbook and drill tested | `infra/backup/`; drill verifies row counts, migrations, ledger trigger and constraints, runs in CI; scheduling and PITR are deployment tasks |
 | Content Security Policy | Implemented & tested | nonce + `'strict-dynamic'` per request; 5 Playwright checks on dev and production builds |
@@ -61,6 +63,14 @@ Landing · Sign-up/Login (+ forgot/reset) · Onboarding · Home feed · Explore 
 ## Changes on 2026-12-22
 
 Built email verification, notification emails (outbox) and a draft terms page; added Playwright and Docker jobs to CI. Fixed while doing so: the API image could not write its storage/music cache as the `node` user; the web image ran pnpm through corepack at container start (network download); the Prisma CLI was a dev dependency, so `migrate deploy` in the image would have fetched an unpinned version; development logs were pretty-printed even into files (now JSON when not a terminal); Docker Compose ignored most provider settings. The first CI runs then caught three more, all fixed: `next build` refused the job-level `NODE_ENV=development`; `minio/minio` is no longer on Docker Hub (replaced by moto plus an `ensure-bucket` script); and the API image's build and runtime stages detected different OpenSSL versions, so `prisma migrate deploy` tried to download an engine at runtime.
+
+## Scaling plan and settings (2026-12-23)
+
+docs/SCALING.md says how each part grows, what to watch and how big to go, with worked examples for a launch and a derby day. The web app's capacity was measured for the first time: a page costs 3.5–9 ms of server CPU, and passing an API call through the web's `/api` proxy about 0.5 ms (routing `/api` straight to the API at the load balancer saves it). Three settings make the plan possible:
+- `WORKER_QUEUES` lets a worker take only renders, or only AI jobs, so the two scale apart (one worker took every queue before).
+- `MEDIA_CONCURRENCY` sets how many script, picture and voice jobs a worker runs at once (fixed at 4 before).
+- `DATABASE_POOL_MAX` sets each process's database connections (fixed at 20, so PostgreSQL's default 100 ran out at the sixth process).
+`RENDER_CONCURRENCY` and the new settings are now passed through Docker Compose; before, setting them in `.env` had no effect in Docker.
 
 ## Movement first: animated scenes (2026-12-22)
 

@@ -38,6 +38,8 @@ const schema = z
     COOKIE_SECURE: bool,
 
     DATABASE_URL: z.string().min(1),
+    /** Database connections each API or worker process may open. Keep processes × this under the server's limit (docs/SCALING.md). */
+    DATABASE_POOL_MAX: z.coerce.number().int().min(1).max(100).default(20),
     REDIS_URL: z.string().default('redis://localhost:6379'),
 
     STORAGE_DRIVER: z.enum(['local', 's3']).default('local'),
@@ -119,6 +121,14 @@ const schema = z
     FFPROBE_PATH: z.string().default('ffprobe'),
     FONTS_DIR: z.string().default('../../assets/fonts'),
     RENDER_CONCURRENCY: z.coerce.number().int().min(1).max(16).default(2),
+    /** Script, picture and voice jobs each worker runs at once (mostly waiting on AI services). */
+    MEDIA_CONCURRENCY: z.coerce.number().int().min(1).max(32).default(4),
+    /** Queues this worker takes: any of media, render, maintenance. Lets render and AI capacity scale apart. */
+    WORKER_QUEUES: z
+      .string()
+      .default('media,render,maintenance')
+      .transform((v) => [...new Set(v.split(',').map((q) => q.trim()).filter(Boolean))])
+      .pipe(z.array(z.enum(['media', 'render', 'maintenance'])).min(1)),
     /** Scales every rate-limit ceiling (tests raise it; never set above 1 in production). */
     RATE_LIMIT_MULTIPLIER: z.coerce.number().min(1).max(1000).default(1),
   })
