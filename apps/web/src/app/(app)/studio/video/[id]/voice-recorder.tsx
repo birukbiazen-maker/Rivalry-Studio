@@ -173,7 +173,7 @@ export function VoiceRecorder({ open, onOpenChange, script, language, sending, o
         )}
 
         <div className="flex flex-wrap items-center gap-2 border-t border-line pt-3">
-          <span className="flex-1 text-[12px] text-ink-3">{t.orUpload}</span>
+          <span className="min-w-40 flex-1 text-[12px] text-ink-3">{t.orUpload}</span>
           <input
             ref={file}
             type="file"

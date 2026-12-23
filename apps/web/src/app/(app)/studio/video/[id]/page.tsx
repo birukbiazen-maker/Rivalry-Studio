@@ -484,13 +484,13 @@ function Timeline({ project, selected, onSelect, onReorder, onAdd, onMoment, bus
                 {s.simulation && (
                   <span className="absolute bottom-1.5 left-1.5 flex items-center gap-0.5 rounded bg-lime px-1 text-[10px] font-bold text-ink">
                     <Film className="size-3" aria-hidden="true" />
-                    {t.videoEditor.animated}
+                    <span className="max-sm:sr-only">{t.videoEditor.animated}</span>
                   </span>
                 )}
                 {s.clip && (
                   <span className="absolute bottom-1.5 left-1.5 flex items-center gap-0.5 rounded bg-sky-50 px-1 text-[10px] font-bold text-sky-700">
                     <Clapperboard className="size-3" aria-hidden="true" />
-                    {t.videoEditor.aiClip}
+                    <span className="max-sm:sr-only">{t.videoEditor.aiClip}</span>
                   </span>
                 )}
               </div>
@@ -730,7 +730,7 @@ function SceneInspector({ project, scene, index, onPatch, onMove, onDuplicate, o
         <div className="space-y-2 rounded-2xl bg-chalk p-3.5">
           <div className="flex flex-wrap items-center gap-2">
             <Mic className="size-4 text-ink-3" />
-            <span className="flex-1 text-[13px] font-semibold text-ink-2">
+            <span className="min-w-36 flex-1 text-[13px] font-semibold text-ink-2">
               {scene.voice ? (scene.ownVoice ? t.videoEditor.ownVoiceLabel(formatDuration(scene.voice.durationMs ?? 0)) : t.videoEditor.voiceover(formatDuration(scene.voice.durationMs ?? 0))) : t.videoEditor.noVoiceYet}
             </span>
             {scene.voice && (
@@ -1135,7 +1135,7 @@ export default function VideoEditor() {
             aria-label={t.videoEditor.videoTitle}
             maxLength={120}
             onBlur={(e) => e.target.value.trim() && e.target.value !== project.title && patchProject.mutate({ title: e.target.value.trim() })}
-            className={cn('display display-normal mt-1 block w-full bg-transparent text-[30px] text-ink outline-none decoration-lime decoration-4 focus:underline', project.language === 'am' && 'am font-bold')}
+            className={cn('display display-normal mt-1 block w-full text-ellipsis bg-transparent text-[24px] text-ink outline-none sm:text-[30px] decoration-lime decoration-4 focus:underline', project.language === 'am' && 'am font-bold')}
           />
           <div className="mt-1 flex flex-wrap gap-1.5">
             <Badge tone="ink">{t.videoEditor.target(project.durationSec)}</Badge>
@@ -1187,8 +1187,9 @@ export default function VideoEditor() {
       {project.latestRender?.status === 'SUCCEEDED' && project.latestRender.output && (
         <Card className="flex flex-wrap items-center gap-3 p-3 pr-4">
           <Badge tone="lime">{t.videoEditor.rendered}</Badge>
-          <span className="flex-1 text-[13.5px] text-ink-2">{t.videoEditor.lastRenderReady}</span>
-          <ButtonLink href={`/studio/video/${id}/render/${project.latestRender.id}`} size="sm" variant="secondary">
+          {/* A minimum width, so on a phone the button drops below instead of squeezing the text. */}
+          <span className="min-w-44 flex-1 text-[13.5px] text-ink-2">{t.videoEditor.lastRenderReady}</span>
+          <ButtonLink href={`/studio/video/${id}/render/${project.latestRender.id}`} size="sm" variant="secondary" className="max-sm:w-full">
             {t.videoEditor.watchShare}
           </ButtonLink>
         </Card>
