@@ -14,3 +14,4 @@ export * from './sound';
 export * from './sim-world';
 export * from './fan-scripts';
 export * from './my-voice';
+export * from './links';

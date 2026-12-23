@@ -16,8 +16,8 @@ import {
 } from '@sceneai/shared';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { ArrowLeft, ArrowRight, Clapperboard, Coins, Lock, PenLine, Sparkles } from 'lucide-react';
-import { useRouter } from 'next/navigation';
-import { useEffect, useMemo, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { Suspense, useEffect, useMemo, useState, useRef } from 'react';
 import { ClubCrest } from '@/components/club';
 import { FixtureCard } from '@/components/fixture-card';
 import { ClapperArt } from '@/components/illustrations';
@@ -28,6 +28,8 @@ import { errorMessage, useToast } from '@/components/ui/toast';
 import { api, ApiError, newKey } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { useClubs, useMe } from '@/lib/hooks';
+import { useReply } from '@/lib/use-reply';
+import { ReplyingTo } from '@/components/replying-to';
 import { useJob } from '@/lib/use-job';
 import { useFormat, useT } from '@/i18n/provider';
 import { pick } from '@/i18n/core';
@@ -37,7 +39,15 @@ import { clubName, serverText } from '@/i18n/data';
 const STEPS = ['idea', 'settings', 'review'] as const;
 const SCENES_FOR: Record<number, number> = { 15: 4, 30: 6, 45: 8, 60: 10 };
 
-export default function NewVideo() {
+export default function NewVideoPage() {
+  return (
+    <Suspense>
+      <NewVideo />
+    </Suspense>
+  );
+}
+
+function NewVideo() {
   const router = useRouter();
   const toast = useToast();
   const t = useT();
@@ -66,6 +76,19 @@ export default function NewVideo() {
     setClubId((v) => v || me.data.favoriteClub?.id || '');
     setRivalId((v) => v || me.data.rivalClubs[0]?.id || '');
   }, [me.data]);
+
+  // Answering a shared post: its rivalry from the other side, and an idea to start from.
+  const reply = useReply(useSearchParams().get('reply'), me.data);
+  const answered = useRef(false);
+  useEffect(() => {
+    if (!reply || !me.data || answered.current) return;
+    answered.current = true;
+    if (reply.clubId) setClubId(reply.clubId);
+    if (reply.rivalClubId) setRivalId(reply.rivalClubId);
+    // In the video's language, which starts as the fan's own.
+    const words = pick(dict, me.data.language).common;
+    setIdea((v) => v || words.replyIdea(reply.title));
+  }, [reply, me.data]);
 
   const fixtures = useQuery({ queryKey: ['fixtures', 'video', clubId], queryFn: () => api<FixturesResponse>(`/football/fixtures?window=all&limit=6${clubId ? `&clubId=${clubId}` : ''}`), enabled: !!clubId });
   const maxSeconds = billing.data?.plan.limits.maxVideoSeconds ?? 15;
@@ -123,6 +146,7 @@ export default function NewVideo() {
         <div>
           <div className="eyebrow text-pitch">{t.videoNew.stepOf(step + 1)}</div>
           <h1 className="display mt-1 text-[44px] text-ink sm:text-[52px]">{t.videoNew.stepTitles[STEPS[step]!]}</h1>
+          {reply && <ReplyingTo reply={reply} />}
         </div>
         <div className="hidden w-48 sm:block">
           <ProgressBar value={((step + 1) / 3) * 100} label={t.videoNew.wizardStep} />

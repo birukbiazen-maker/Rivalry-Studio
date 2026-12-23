@@ -64,6 +64,14 @@ Landing · Sign-up/Login (+ forgot/reset) · Onboarding · Home feed · Explore 
 
 Built email verification, notification emails (outbox) and a draft terms page; added Playwright and Docker jobs to CI. Fixed while doing so: the API image could not write its storage/music cache as the `node` user; the web image ran pnpm through corepack at container start (network download); the Prisma CLI was a dev dependency, so `migrate deploy` in the image would have fetched an unpinned version; development logs were pretty-printed even into files (now JSON when not a terminal); Docker Compose ignored most provider settings. The first CI runs then caught three more, all fixed: `next build` refused the job-level `NODE_ENV=development`; `minio/minio` is no longer on Docker Hub (replaced by moto plus an `ensure-bucket` script); and the API image's build and runtime stages detected different OpenSSL versions, so `prisma migrate deploy` tried to download an engine at runtime.
 
+## Sharing that brings people in (2026-12-23)
+
+A shared post used to look the same as every other SceneAi link: the general title, no picture. Now Telegram, WhatsApp, Facebook, X and other apps show the post's own title, words and picture, in its language, and nothing once it is removed or hidden. Finished videos and memes can go straight to other apps from the phone's share sheet (render page, My creations, meme editor), not only by downloading. And a shared post has a **Make your own reply** button: it opens the Studio or video wizard with the rivalry already set, from the other side, and something to answer. A new fan who follows it ends up there after signing up, even when the confirmation email opens in a different browser than the link, which is usual on phones.
+
+Fixed on the way: a sign-in link could send people to another site (`/login?next=/\evil.example` passed the old check); shares of removed posts were still counted; and a signed-out fan sent to sign in lost the rest of the address (`?reply=…`).
+
+**To check once the site is online:** the real apps can't reach a computer at home, so send a post to yourself in Telegram and WhatsApp. If a preview looks old, Telegram's @WebpageBot refreshes it. Set `APP_URL` for the web app to the public address.
+
 ## My voice: save your voice once (2026-12-23)
 
 Creators can save their own voice once and have AI speak their scripts in it, in Amharic and English (**Settings → My voice**, then "My voice" as the narrator). They record a consent sentence and a short text live, on a phone or computer; the voice service makes a copy; every new voice-over in that video uses it, for the same credits as any voice-over. Only the project's owner can use their voice. Videos say AI VOICE. The sample is deleted as soon as the copy exists. Deleting the voice, replacing it or deleting the account deletes the recordings at once and the service's copy in the background, retried until it is gone.

@@ -53,8 +53,8 @@ export const postPage = {
   joinFree: ['Join free', 'በነጻ ይቀላቀሉ'],
   unavailable: ['This post isn’t available', 'ይህ ልጥፍ አይገኝም'],
   comeback: ['Got a better comeback?', 'የተሻለ መልስ አለዎት?'],
-  comebackBody: ['Make memes and videos about your rivalry in Amharic or English.', 'ስለ ፉክክርዎ ሚሞችንና ቪዲዮዎችን በአማርኛ ወይም በእንግሊዝኛ ይስሩ።'],
-  start: ['Start creating', 'መፍጠር ይጀምሩ'],
+  comebackBody: ['Answer it with your own meme or video, in Amharic or English. Free to start.', 'በራስዎ ሚም ወይም ቪዲዮ፣ በአማርኛ ወይም በእንግሊዝኛ ይመልሱ። መጀመር ነጻ ነው።'],
+  reply: ['Make your own reply', 'የራስዎን መልስ ይሥሩ'],
   rules: ['Community rules', 'የማህበረሰብ ደንቦች'],
 } as const;
 

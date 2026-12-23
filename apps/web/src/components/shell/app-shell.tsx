@@ -16,6 +16,7 @@ import { VerifyEmailBanner } from '@/components/verify-email';
 import { LanguageSwitch } from '@/components/language-switch';
 import type { AppMessages } from '@/i18n/dict';
 import { useLocale, useT } from '@/i18n/provider';
+import { withNext } from '@/lib/next-path';
 
 type NavKey = keyof AppMessages['nav'];
 interface NavItem {
@@ -113,8 +114,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   }, [chosen, me.data?.language, locale, setLocale]);
 
   useEffect(() => {
-    if (me.error instanceof ApiError && me.error.status === 401) router.replace(`/login?next=${encodeURIComponent(pathname)}`);
-    if (me.data && !me.data.onboarded) router.replace('/onboarding');
+    if (me.error instanceof ApiError && me.error.status === 401) router.replace(withNext('/login', pathname + window.location.search));
+    if (me.data && !me.data.onboarded) router.replace(pathname === '/home' ? '/onboarding' : withNext('/onboarding', pathname + window.location.search));
   }, [me.error, me.data, pathname, router]);
 
   if (!me.data) {

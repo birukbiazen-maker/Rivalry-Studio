@@ -7,6 +7,9 @@ const nextConfig: NextConfig = {
   agentRules: false,
   experimental: { agentUpgrade: false },
   poweredByHeader: false,
+  // Put every page's title and preview tags in <head> before anything is sent: the apps that read
+  // links for previews are many, and not all are on Next.js's list of ones that need this.
+  htmlLimitedBots: /.*/,
   turbopack: {
     rules: {
       '*.css': { loaders: ['@tailwindcss/turbopack'] },

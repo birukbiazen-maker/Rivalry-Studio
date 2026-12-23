@@ -1,4 +1,5 @@
-import { Body, Controller, Delete, Get, Param, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Post, Query, Res } from '@nestjs/common';
+import type { Response } from 'express';
 import {
   createCommentSchema,
   createCommunitySchema,
@@ -48,6 +49,25 @@ export class CommunityController {
   @Get('posts/:id')
   get(@OptionalUser() user: AuthUser | null, @Param('id') id: string) {
     return this.posts.get(id, user?.id ?? null);
+  }
+
+  /** What a link to the post shows in other apps; read by the post page for its meta tags. */
+  @Public()
+  @Get('posts/:id/preview')
+  preview(@Param('id') id: string) {
+    return this.posts.preview(id);
+  }
+
+  /** The preview's picture: a permanent address (unlike signed media links), refused once the post is gone. */
+  @Public()
+  @RateLimit({ key: 'post-preview', limit: 300, windowSec: 60, by: 'ip' })
+  @Get('posts/:id/preview.jpg')
+  async previewImage(@Param('id') id: string, @Res() res: Response) {
+    const jpeg = await this.posts.previewImage(id);
+    res.setHeader('Content-Type', 'image/jpeg');
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+    res.end(jpeg);
   }
 
   @Delete('posts/:id')

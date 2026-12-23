@@ -5,7 +5,7 @@ import { logger } from '../../common/logger';
 import { Mailer } from '../mail/mailer';
 import { transactional } from '../mail/templates';
 import { AUTH_EMAILS, type Lang } from '../mail/auth-emails';
-import type { LoginInput, RegisterInput } from '@sceneai/shared';
+import { type LoginInput, type RegisterInput, safeNextPath } from '@sceneai/shared';
 import { AuditService } from '../../common/audit.service';
 import { AppError, conflict, tooManyRequests, unauthorized } from '../../common/errors';
 import { PrismaService } from '../../common/prisma.service';
@@ -85,7 +85,7 @@ export class AuthService {
   }
 
   /** Emails a single-use verification link (valid 48 hours). Best effort: failures are logged. */
-  async sendVerification(userId: string, opts: { manual?: boolean } = {}) {
+  async sendVerification(userId: string, opts: { manual?: boolean; next?: string } = {}) {
     const user = await this.prisma.user.findUniqueOrThrow({ where: { id: userId }, include: PREF_LANG });
     if (user.emailVerifiedAt) throw new AppError(400, 'already_verified', 'Your email is already verified.');
     if (opts.manual && (await hitLimit(this.redis, `verify-resend:${userId}`, 3, 3600))) throw tooManyRequests(3600);
@@ -93,7 +93,8 @@ export class AuthService {
     await this.prisma.emailVerification.create({
       data: { userId, tokenHash: createHash('sha256').update(token).digest('hex'), expiresAt: new Date(Date.now() + 48 * 3600_000) },
     });
-    const link = `${env.APP_URL}/verify-email?token=${token}`;
+    const next = safeNextPath(opts.next);
+    const link = `${env.APP_URL}/verify-email?token=${token}${next ? `&next=${encodeURIComponent(next)}` : ''}`;
     try {
       await this.mailer.send(accountMail(user.email, user.displayName, langOf(user), AUTH_EMAILS.verify(langOf(user)), link));
     } catch (err) {
@@ -248,7 +249,7 @@ export class AuthService {
     if (existing) {
       if (!existing.deletedAt) {
         if (existing.emailVerifiedAt) await this.sendAlreadyRegistered(existing.id);
-        else await this.sendVerification(existing.id).catch((err) => logger.error({ err }, 'could not send verification email'));
+        else await this.sendVerification(existing.id, { next: input.next }).catch((err) => logger.error({ err }, 'could not send verification email'));
       }
       await this.audit.log({ actorId: existing.id, action: 'auth.register_existing_email', targetType: 'user', targetId: existing.id, ip: meta.ip });
       return { ok: true };
@@ -271,7 +272,7 @@ export class AuthService {
         await this.audit.log({ actorId: u.id, action: 'auth.register', targetType: 'user', targetId: u.id, ip: meta.ip }, tx);
         return u;
       });
-      await this.sendVerification(user.id).catch((err) => logger.error({ err }, 'could not send verification email'));
+      await this.sendVerification(user.id, { next: input.next }).catch((err) => logger.error({ err }, 'could not send verification email'));
       return { ok: true };
     } catch (err) {
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
@@ -297,12 +298,12 @@ export class AuthService {
   }
 
   /** Public resend for people who can't sign in yet. Always succeeds from the caller's view. */
-  async resendVerificationByEmail(email: string, meta: SessionMeta) {
+  async resendVerificationByEmail(email: string, meta: SessionMeta, next?: string) {
     if (await hitLimit(this.redis, `verify-resend-email:${email}`, 3, 3600)) return;
     if (meta.ip && (await hitLimit(this.redis, `verify-resend-ip:${meta.ip}`, 20, 3600))) return;
     const user = await this.prisma.user.findUnique({ where: { email } });
     if (!user || user.deletedAt || user.suspendedAt || user.emailVerifiedAt) return;
-    await this.sendVerification(user.id).catch((err) => logger.error({ err }, 'could not send verification email'));
+    await this.sendVerification(user.id, { next }).catch((err) => logger.error({ err }, 'could not send verification email'));
   }
 
   async login(input: { email: string; password: string }, meta: SessionMeta): Promise<IssuedTokens> {

@@ -17,7 +17,7 @@ import {
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Check, ChevronDown, Copy, Database, ImagePlus, Info, Pencil, RefreshCw, Save, Send, Sparkles, Wand2 } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Suspense, useEffect, useMemo, useState } from 'react';
+import { Suspense, useEffect, useMemo, useState, useRef } from 'react';
 import { ClubCrest, ClubPicker } from '@/components/club';
 import { FixtureCard } from '@/components/fixture-card';
 import { MegaphoneArt } from '@/components/illustrations';
@@ -33,6 +33,10 @@ import { api, newKey } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { MEME_DRAFT_KEY } from '@/lib/drafts';
 import { useClubs, useMe } from '@/lib/hooks';
+import { useReply } from '@/lib/use-reply';
+import { pick } from '@/i18n/core';
+import { dict } from '@/i18n/dict';
+import { ReplyingTo } from '@/components/replying-to';
 import { useFormat, useT } from '@/i18n/provider';
 import { clubName, serverText } from '@/i18n/data';
 
@@ -208,6 +212,18 @@ function Studio() {
     setIntensity(me.data.defaultIntensity);
   }, [me.data]);
 
+  // Answering a shared post: its rivalry from the other side, and what to answer.
+  const reply = useReply(params.get('reply'), me.data);
+  const answered = useRef(false);
+  useEffect(() => {
+    if (!reply || !me.data || answered.current) return;
+    answered.current = true;
+    if (reply.clubId) setClubId(reply.clubId);
+    if (reply.rivalClubId) setRivalId(reply.rivalClubId);
+    setContextKind('custom');
+    setNote(pick(dict, me.data.language).common.replyIdea(reply.title));
+  }, [reply, me.data]);
+
   const club = clubs.data?.find((c) => c.id === clubId);
   const rival = clubs.data?.find((c) => c.id === rivalId);
   const fixtures = useQuery({
@@ -248,6 +264,7 @@ function Studio() {
         <div className="mb-4">
           <div className="eyebrow text-pitch">{t.studio.eyebrow}</div>
           <h1 className="display mt-1 text-[44px] text-ink">{t.studio.title}</h1>
+          {reply && <ReplyingTo reply={reply} />}
         </div>
         <Card className="space-y-5 p-4 sm:p-5">
           <div className="grid grid-cols-2 gap-2">
