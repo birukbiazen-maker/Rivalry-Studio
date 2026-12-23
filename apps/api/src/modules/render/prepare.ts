@@ -1,8 +1,9 @@
+import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { type Celebration, type LookBrand, MOMENT_SCENES, type SceneSimulation } from '@rivalry/shared';
+import { type Celebration, type LookBrand, mixSoundTrack, MOMENT_SCENES, type SceneSimulation, simSoundCues, type SoundCue, wavBytes } from '@rivalry/shared';
 import { buildBackground, buildSticker } from './look';
 import { renderSimClip } from './sim-clip';
-import type { RenderScene } from './renderer';
+import { layout, type RenderScene } from './renderer';
 
 /**
  * Gives every scene its movement before the final encode. Simulations are animated
@@ -24,9 +25,11 @@ export async function prepareScenes(opts: {
   seed: string;
   /** The fan's player in every animated scene: their shirt number and celebration. */
   player?: { heroNumber: number | null; celebration: Celebration };
+  /** Build the sound-effects track (kicks, the net, the whistle, the crowd). */
+  soundEffects?: boolean;
   /** Called before each simulation is animated; throw from it to stop (e.g. the render was cancelled). */
   beforeAnimate?: (sceneIndex: number) => Promise<void>;
-}) {
+}): Promise<{ soundTrack: string | null }> {
   const { scenes, width: W, height: H, dir, brand } = opts;
   const background = path.join(dir, 'background.png');
   if (opts.matchday) await buildBackground(brand, W, H, background);
@@ -55,6 +58,26 @@ export async function prepareScenes(opts: {
       Object.assign(sc, { kind: 'sticker', imagePath: sticker, background, stickerCentre: { x: card.cx, y: card.cy } } satisfies Partial<RenderScene>);
     }
   }
+  return { soundTrack: opts.soundEffects ? await writeSoundTrack(scenes, opts.sims, opts.matchday, path.join(dir, 'sfx.wav')) : null };
+}
+
+/**
+ * The video's sound effects on one track: each animated scene's sounds at its
+ * place on the timeline, and a pop as each matchday sticker appears. Null when
+ * nothing in the video makes a sound.
+ */
+export async function writeSoundTrack(scenes: RenderScene[], sims: (SceneSimulation | null)[], matchday: boolean, outPath: string) {
+  const { entries, totalMs } = layout(scenes);
+  const cues: SoundCue[] = [];
+  scenes.forEach((sc, i) => {
+    const start = entries[i]!.startMs / 1000;
+    const sim = sims[i];
+    if (sim) for (const c of simSoundCues(MOMENT_SCENES[sim.moment][sim.beat], sc.durationMs / 1000)) cues.push({ ...c, t: start + c.t });
+    if (matchday) cues.push({ t: start + 0.03, kind: 'pop', gain: 1 });
+  });
+  if (!cues.length) return null;
+  await writeFile(outPath, wavBytes(mixSoundTrack(cues, totalMs / 1000)));
+  return outPath;
 }
 
 /** How many of a video's animated scenes draw at once (each on its own core). */

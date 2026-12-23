@@ -1,0 +1,238 @@
+/**
+ * Sound for animated scenes: cues derived from the simulation itself (a kick when
+ * the ball leaves a foot, a thud when it meets a player, the net, the whistle, the
+ * crowd), and the sounds, synthesised from noise and tones. Nothing is sampled, so
+ * there is nothing to license; the editor preview and the renderer use the same
+ * code, so what the fan hears in the preview is what the video plays.
+ */
+import { simActorAt, type BallKey, type SimScene } from './sim';
+
+export const SOUND_KINDS = ['kick', 'thud', 'trap', 'net', 'whistle', 'roar', 'groan', 'boing', 'murmur', 'pop'] as const;
+export type SoundKind = (typeof SOUND_KINDS)[number];
+
+export interface SoundCue {
+  /** Seconds from the scene's start. */
+  t: number;
+  kind: SoundKind;
+  /** 0–1, relative loudness. */
+  gain: number;
+  /** For sustained sounds (the crowd murmur): how long, in seconds. */
+  dur?: number;
+}
+
+export const SOUND_RATE = 44100;
+/** Seconds between a dribbler's touches. */
+const DRIBBLE_STEP = 0.42;
+
+/* ------------------------------------------------------------------ cues */
+
+/** Is the point on (or very near) a player at time t? A ball that meets a player makes a sound. */
+function touchesPlayer(scene: SimScene, x: number, y: number, t: number) {
+  return scene.actors.some((a) => {
+    const st = simActorAt(a, t);
+    const reach = 60 * st.s;
+    return Math.abs(x - st.x) < reach && y <= st.y + 20 && y >= st.y - 260 * st.s - 40;
+  });
+}
+
+function inGoal(scene: SimScene, x: number, y: number) {
+  if (!scene.goal) return false;
+  const [gx, gy] = scene.goal;
+  return x >= gx - 10 && x <= gx + 160 && y >= gy - 40 && y <= gy + 230;
+}
+
+/** The ball's contacts: kicks, touches, traps, dribbling taps and the net. Points it only passes through in the air make no sound. */
+function ballCues(scene: SimScene, keys: BallKey[], length: number): SoundCue[] {
+  const cues: SoundCue[] = [];
+  keys.forEach((k, i) => {
+    // Dribbling: light touches while the ball stays at a player's feet.
+    if (k.attach !== undefined) {
+      const until = keys[i + 1]?.t ?? length;
+      for (let t = k.t + 0.15; t < until - 0.1; t += DRIBBLE_STEP) cues.push({ t, kind: 'trap', gain: 0.3 });
+    }
+    const prev = keys[i - 1];
+    const fromFeet = !prev || prev.attach !== undefined;
+    const last = i === keys.length - 1;
+    if (k.attach !== undefined) {
+      if (i > 0 && keys[i - 1]!.attach === undefined) cues.push({ t: k.t, kind: 'trap', gain: 0.5 }); // a pass collected
+    } else if (k.feet !== undefined) {
+      cues.push(last || keys[i + 1]?.attach !== undefined ? { t: k.t, kind: 'trap', gain: 0.5 } : { t: k.t, kind: 'kick', gain: 1 });
+    } else if (i === 0) {
+      if (k.t > 0 && keys.length > 1) cues.push({ t: k.t, kind: 'kick', gain: 1 }); // a dead ball struck (a penalty)
+    } else if (last) {
+      if (inGoal(scene, k.x, k.y)) cues.push({ t: k.t, kind: 'net', gain: 1 });
+      else if (touchesPlayer(scene, k.x, k.y, k.t)) cues.push({ t: k.t, kind: 'thud', gain: 0.8 });
+    } else if (touchesPlayer(scene, k.x, k.y, k.t)) {
+      cues.push({ t: k.t, kind: fromFeet ? 'kick' : 'thud', gain: fromFeet ? 1 : 0.9 });
+    }
+  });
+  return cues;
+}
+
+/**
+ * Every sound an animated scene makes, in time order. `length` is the scene's
+ * length in seconds (the crowd murmurs under all of it).
+ */
+export function simSoundCues(scene: SimScene, length: number): SoundCue[] {
+  const cues: SoundCue[] = [{ t: 0, kind: 'murmur', gain: 1, dur: length }];
+  if (scene.ball) cues.push(...ballCues(scene, scene.ball, length));
+
+  // The referee's whistle as the card goes up; VAR's verdict.
+  for (const a of scene.actors) {
+    a.keys.forEach((k, i) => {
+      if (k.pose === 'cardUp' && i > 0 && a.keys[i - 1]!.pose !== 'cardUp') cues.push({ t: k.t, kind: 'whistle', gain: 1 });
+    });
+  }
+  if (scene.varScreen) cues.push({ t: scene.varScreen.verdictAt, kind: 'whistle', gain: 1 });
+
+  // The crowd: a roar when a side starts cheering, a groan when it starts despairing.
+  const crowd = scene.crowd ?? [];
+  crowd.forEach((c, i) => {
+    const before = crowd[i - 1];
+    // A scene that opens mid-celebration carries on more quietly than the moment itself.
+    const level = i === 0 ? 0.6 : 1;
+    if (c.home === 'cheer' && before?.home !== 'cheer') cues.push({ t: c.t, kind: 'roar', gain: level });
+    else if (c.away === 'cheer' && before?.away !== 'cheer') cues.push({ t: c.t, kind: 'roar', gain: 0.75 * level });
+    if (c.away === 'groan' && before?.away !== 'groan') cues.push({ t: c.t, kind: 'groan', gain: 0.7 * level });
+    else if (c.home === 'groan' && before?.home !== 'groan') cues.push({ t: c.t, kind: 'groan', gain: 0.8 * level });
+  });
+
+  for (const e of scene.effects ?? []) if (e.kind === 'question') cues.push({ t: e.t, kind: 'boing', gain: 1 });
+  return cues.filter((c) => c.t >= 0 && c.t < length).sort((a, b) => a.t - b.t);
+}
+
+/* ------------------------------------------------------------- synthesis */
+
+/** A seeded noise source, so every render of a video sounds the same. */
+function noise(seed: number) {
+  let s = seed >>> 0 || 1;
+  return () => {
+    s = (s + 0x6d2b79f5) >>> 0;
+    let r = Math.imul(s ^ (s >>> 15), 1 | s);
+    r = (r + Math.imul(r ^ (r >>> 7), 61 | r)) ^ r;
+    return (((r ^ (r >>> 14)) >>> 0) / 4294967296) * 2 - 1;
+  };
+}
+
+/** A band-pass filter (RBJ biquad), retunable per sample. */
+function bandpass() {
+  let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+  return (x: number, f: number, q: number, rate: number) => {
+    const w = (2 * Math.PI * f) / rate;
+    const alpha = Math.sin(w) / (2 * q);
+    const a0 = 1 + alpha;
+    const b0 = alpha / a0, b2 = -alpha / a0, a1 = (-2 * Math.cos(w)) / a0, a2 = (1 - alpha) / a0;
+    const y = b0 * x + b2 * x2 - a1 * y1 - a2 * y2;
+    x2 = x1; x1 = x; y2 = y1; y1 = y;
+    return y;
+  };
+}
+
+const DURATION: Record<Exclude<SoundKind, 'murmur'>, number> = { kick: 0.3, thud: 0.22, trap: 0.15, net: 0.7, whistle: 0.8, roar: 2.8, groan: 1.6, boing: 0.7, pop: 0.09 };
+
+/** Synthesises one sound as mono samples in -1..1. `dur` sets the murmur's length. */
+export function synthSound(kind: SoundKind, rate = SOUND_RATE, dur = 3): Float32Array {
+  const len = Math.round((kind === 'murmur' ? dur : DURATION[kind]) * rate);
+  const out = new Float32Array(len);
+  const rnd = noise(0x5eed + SOUND_KINDS.indexOf(kind) * 7919);
+  const bp1 = bandpass();
+  const bp2 = bandpass();
+  let phase = 0;
+  for (let i = 0; i < len; i++) {
+    const t = i / rate;
+    const n = rnd();
+    let v = 0;
+    switch (kind) {
+      case 'kick': {
+        // A low thump whose pitch drops, and the click of the boot.
+        phase += (2 * Math.PI * (55 + 95 * Math.exp(-t * 30))) / rate;
+        v = 0.95 * Math.sin(phase) * Math.exp(-t * 20) + 0.5 * bp1(n, 3200, 0.8, rate) * Math.exp(-t * 260);
+        break;
+      }
+      case 'thud':
+      case 'trap': {
+        phase += (2 * Math.PI * (95 + 120 * Math.exp(-t * 40))) / rate;
+        v = 0.8 * Math.sin(phase) * Math.exp(-t * 30) + 0.45 * bp1(n, 1500, 1, rate) * Math.exp(-t * 90);
+        break;
+      }
+      case 'net': {
+        // The swish of the net, with a little rattle.
+        const env = Math.min(1, t / 0.015) * Math.exp(-t * 6);
+        v = 1.6 * bp1(n, 3200, 0.6, rate) * env * (0.75 + 0.25 * Math.sin(2 * Math.PI * 34 * t));
+        break;
+      }
+      case 'whistle': {
+        // A pea whistle: a high tone with its fast trill.
+        phase += (2 * Math.PI * (2900 + 45 * Math.sin(2 * Math.PI * 6 * t))) / rate;
+        const env = Math.min(1, t / 0.01) * Math.min(1, (DURATION.whistle - t) / 0.06);
+        v = 0.45 * Math.sin(phase) * (0.6 + 0.4 * Math.sin(2 * Math.PI * 28 * t)) * env;
+        break;
+      }
+      case 'roar': {
+        // Thousands of voices: two bands of noise that swell, with a slow ripple.
+        const env = Math.min(1, t / 0.35) * Math.min(1, (DURATION.roar - t) / 1.2);
+        const ripple = 0.8 + 0.2 * Math.sin(2 * Math.PI * 4.3 * t) * Math.sin(2 * Math.PI * 1.7 * t);
+        v = (2.2 * bp1(n, 750, 0.6, rate) + 1.1 * bp2(n, 2100, 0.9, rate)) * env * ripple;
+        break;
+      }
+      case 'groan': {
+        // "Ohhh": a vowel whose formants fall.
+        const u = t / DURATION.groan;
+        const env = Math.min(1, t / 0.15) * Math.min(1, (DURATION.groan - t) / 0.5);
+        v = (2.4 * bp1(n, 650 - 260 * u, 4, rate) + 1.2 * bp2(n, 1150 - 320 * u, 5, rate)) * env;
+        break;
+      }
+      case 'boing': {
+        phase += (2 * Math.PI * (300 + 180 * Math.sin(2 * Math.PI * 9 * t) * Math.exp(-t * 3))) / rate;
+        v = 0.55 * Math.sin(phase) * Math.exp(-t * 3.5) * Math.min(1, t / 0.005);
+        break;
+      }
+      case 'murmur': {
+        // The stadium between moments: a low, restless hum of voices.
+        const env = Math.min(1, t / 0.3) * Math.min(1, (dur - t) / 0.3);
+        v = (1.1 * bp1(n, 420, 0.5, rate) + 0.4 * bp2(n, 1300, 0.8, rate)) * env * (0.85 + 0.15 * Math.sin(2 * Math.PI * 0.6 * t));
+        break;
+      }
+      case 'pop': {
+        phase += (2 * Math.PI * (700 - 380 * (t / DURATION.pop))) / rate;
+        v = 0.6 * Math.sin(phase) * Math.exp(-t * 45);
+        break;
+      }
+    }
+    out[i] = Math.max(-1, Math.min(1, v));
+  }
+  return out;
+}
+
+/** How loud each kind sits in the mix, before the cue's own gain. */
+export const SOUND_LEVEL: Record<SoundKind, number> = { kick: 0.9, thud: 0.8, trap: 0.6, net: 0.7, whistle: 0.55, roar: 0.55, groan: 0.5, boing: 0.45, murmur: 0.18, pop: 0.35 };
+
+/**
+ * Mixes cues placed on a timeline (seconds from the video's start) into one mono
+ * track, softly limited so stacked sounds never clip.
+ */
+export function mixSoundTrack(cues: SoundCue[], length: number, rate = SOUND_RATE): Float32Array {
+  const out = new Float32Array(Math.max(1, Math.round(length * rate)));
+  const cache = new Map<SoundKind, Float32Array>();
+  for (const c of cues) {
+    const samples = c.kind === 'murmur' ? synthSound('murmur', rate, c.dur ?? 3) : (cache.get(c.kind) ?? cache.set(c.kind, synthSound(c.kind, rate)).get(c.kind)!);
+    const start = Math.round(c.t * rate);
+    const g = c.gain * SOUND_LEVEL[c.kind];
+    for (let i = 0; i < samples.length && start + i < out.length; i++) if (start + i >= 0) out[start + i]! += samples[i]! * g;
+  }
+  for (let i = 0; i < out.length; i++) out[i] = Math.tanh(out[i]!);
+  return out;
+}
+
+/** 16-bit mono PCM WAV of a track. */
+export function wavBytes(samples: Float32Array, rate = SOUND_RATE): Uint8Array {
+  const data = samples.length * 2;
+  const buf = new ArrayBuffer(44 + data);
+  const v = new DataView(buf);
+  const str = (o: number, s: string) => [...s].forEach((ch, i) => v.setUint8(o + i, ch.charCodeAt(0)));
+  str(0, 'RIFF'); v.setUint32(4, 36 + data, true); str(8, 'WAVE'); str(12, 'fmt ');
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, rate, true);
+  v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); str(36, 'data'); v.setUint32(40, data, true);
+  for (let i = 0; i < samples.length; i++) v.setInt16(44 + i * 2, Math.round(Math.max(-1, Math.min(1, samples[i]!)) * 32767), true);
+  return new Uint8Array(buf);
+}

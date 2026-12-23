@@ -10,3 +10,4 @@ export * from './badges';
 export * from './look';
 export * from './sim';
 export * from './moment-scripts';
+export * from './sound';

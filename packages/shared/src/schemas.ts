@@ -255,6 +255,9 @@ const videoSettingsFields = {
   heroNumber: z.number().int().min(1).max(99).nullable(),
   /** How the fan's player celebrates in pitch moments. */
   celebration: z.enum(CELEBRATIONS),
+  /** Sound effects in animated scenes: kicks, the net, the whistle, the crowd. */
+  soundEffects: z.boolean(),
+  soundVolume: z.number().min(0).max(1.5),
 };
 
 /** A video's full settings. Settings added later have defaults, so videos saved before them still load. */
@@ -263,6 +266,8 @@ export const videoSettingsSchema = z.object({
   look: videoSettingsFields.look.default('matchday'),
   heroNumber: videoSettingsFields.heroNumber.default(null),
   celebration: videoSettingsFields.celebration.default('auto'),
+  soundEffects: videoSettingsFields.soundEffects.default(true),
+  soundVolume: videoSettingsFields.soundVolume.default(1),
 });
 /**
  * An edit: only the settings sent, and no defaults. (A `.partial()` of the full schema

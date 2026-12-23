@@ -1,7 +1,7 @@
 import type { INestApplication, INestApplicationContext } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { lookBrand, MOMENT_BEAT_MS, PITCH_MOMENTS, stickerBox } from '@rivalry/shared';
+import { defaultVideoSettings, lookBrand, MOMENT_BEAT_MS, PITCH_MOMENTS, stickerBox } from '@rivalry/shared';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, readFile } from 'node:fs/promises';
@@ -12,7 +12,7 @@ import { MediaService } from '../src/modules/media/media.service';
 import { MediaProcessor } from '../src/modules/render/media.processor';
 import { RenderProcessor } from '../src/modules/render/render.processor';
 import { prepareScenes } from '../src/modules/render/prepare';
-import { layout } from '../src/modules/render/renderer';
+import { layout, render } from '../src/modules/render/renderer';
 import { makeRoomForMoments, MOMENT_BEATS, momentFromText, momentSvg } from '../src/modules/video/moments';
 import { WorkerModule } from '../src/worker.module';
 import { bootApp, clubId, fan, grant, shutdown } from './helpers';
@@ -152,7 +152,8 @@ describe('pitch moments', () => {
     const ok = await f.a.patch(`/api/video/projects/${id}`, { settings: { heroNumber: 23, celebration: 'shush' } }).expect(200);
     expect(ok.body.settings).toMatchObject({ heroNumber: 23, celebration: 'shush' });
     await f.a.patch(`/api/video/projects/${id}`, { settings: { heroNumber: null } }).expect(200);
-    for (const bad of [{ heroNumber: 0 }, { heroNumber: 100 }, { heroNumber: 7.5 }, { celebration: 'backflip' }]) await f.a.patch(`/api/video/projects/${id}`, { settings: bad }).expect(400);
+    for (const bad of [{ heroNumber: 0 }, { heroNumber: 100 }, { heroNumber: 7.5 }, { celebration: 'backflip' }, { soundVolume: 2 }, { soundEffects: 'yes' }]) await f.a.patch(`/api/video/projects/${id}`, { settings: bad }).expect(400);
+    expect((await f.a.patch(`/api/video/projects/${id}`, { settings: { soundEffects: false, soundVolume: 0.5 } }).expect(200)).body.settings).toMatchObject({ soundEffects: false, soundVolume: 0.5, heroNumber: null, celebration: 'shush' });
 
     const scenes = (await f.a.post(`/api/video/projects/${id}/moments`, { moment: 'nutmeg', afterSceneId: null }).expect(201)).body.scenes as { id: string; simulation: { camera: string } | null }[];
     const animated = scenes.at(-2)!;
@@ -203,6 +204,33 @@ describe('pitch moments', () => {
     expect(await clip('chosen', 'close', { heroNumber: 23, celebration: 'dance' })).not.toBe(plain);
     expect(await clip('again', 'match', { heroNumber: null, celebration: 'auto' })).toBe(plain); // same choices, same clip
   });
+
+  it('puts the sounds of the action into the video, on time, and nothing when they are off', async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), 'sound-'));
+    const brand = lookBrand(null, null, 'en');
+    // Loudness of the video's sound in 50 ms windows (mono, 8 kHz).
+    const loudness = async (name: string, soundEffects: boolean) => {
+      const sub = path.join(dir, name);
+      await mkdir(sub);
+      const scenes = [{ imagePath: '', voicePath: null, voiceDurationMs: null, durationMs: 2600, motion: 'still', transition: 'fade', caption: '' }];
+      const { soundTrack } = await prepareScenes({ scenes, sims: [{ moment: 'screamer', beat: 1, camera: 'match' }], matchday: false, brand, width: 180, height: 320, dir: sub, seed: 'v', soundEffects });
+      const out = path.join(sub, 'out.mp4');
+      const settings = { ...defaultVideoSettings('en'), look: 'classic' as const, musicTrack: 'none', voiceEnabled: false, captionsEnabled: false, watermark: false };
+      const h = await render({ scenes, settings, width: 180, height: 320, musicPath: null, soundTrack, workDir: sub, outPath: out, watermark: false }, () => undefined);
+      await h.done;
+      const pcm = execFileSync('ffmpeg', ['-v', 'error', '-i', out, '-ac', '1', '-ar', '8000', '-f', 's16le', '-']);
+      const samples = new Int16Array(pcm.buffer, pcm.byteOffset, pcm.length / 2);
+      return Array.from({ length: Math.floor(samples.length / 400) }, (_, w) => Math.sqrt(samples.slice(w * 400, (w + 1) * 400).reduce((sum, v) => sum + v * v, 0) / 400));
+    };
+    const on = await loudness('on', true);
+    const win = (t: number) => Math.max(...on.slice(Math.floor(t / 0.05), Math.floor(t / 0.05) + 2));
+    const murmur = Math.max(...on.slice(4, 8)); // 0.2–0.4 s: only the crowd's murmur
+    expect(murmur).toBeGreaterThan(30); // the stadium is audible…
+    expect(win(0.45)).toBeGreaterThan(murmur * 3); // …and the strike stands out of it (measured 10×)
+    expect(win(1.05)).toBeGreaterThan(murmur * 2); // the net and the roar (measured 3.6×)
+    const off = await loudness('off', false);
+    expect(Math.max(...off)).toBeLessThan(5); // effects off: silence (no music or voice in this video)
+  }, 120_000);
 
   it('only for the video’s owner', async () => {
     const owner = await fan(app, prisma);

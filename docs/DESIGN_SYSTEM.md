@@ -74,3 +74,11 @@ Animated scenes are acted by **original cartoon players** (never real people, fa
 - **Honesty:** every frame is badged SIMULATION (ምናባዊ ትዕይንት in Amharic videos).
 - **Matchday look:** the animation plays inside the sticker; classic: it fills the frame.
 
+## Sound: the action you can hear
+
+Animated scenes sound like football, from `packages/shared/src/sound.ts`. Nothing is sampled: every sound is synthesised from noise and tones, so there is nothing to license, and the preview and the render use the same code.
+
+- **Cues come from the script:** a kick when the ball leaves a foot (a dead ball struck, a shot after a dribble); a thud when it meets a player mid-flight (a header, a save, a deflection) and silence where it only passes through the air; light taps while a player dribbles; a trap when a pass arrives; the net when it ends in the goal; the referee's whistle when the card goes up or VAR decides; a roar or a groan when a side's crowd turns; a cartoon "boing" for a "?"; a murmur under every animated scene; a pop as each matchday sticker appears.
+- **The sounds:** kick (a pitch-dropping thump near 110 Hz with a boot click), thud, trap, net (a swish of high noise with a rattle), whistle (a 2.9 kHz pea whistle with its trill), roar (two bands of swelling noise), groan (an "ohhh" with falling formants), boing, murmur, pop.
+- **In the mix:** one effects track for the video, mixed with the music and ducked with it under the voice; the fan can turn it off or change its volume (Video settings → Music).
+

@@ -153,9 +153,9 @@ async function main() {
         const t0 = Date.now();
         // Each run prepares its own copy, as the render job does: animating and stickers count.
         const own = scenes.map((sc) => ({ ...sc }));
-        await prepareScenes({ scenes: own, sims, matchday: look === 'matchday', brand, width, height, dir: workDir, seed: 'bench' });
+        const { soundTrack } = await prepareScenes({ scenes: own, sims, matchday: look === 'matchday', brand, width, height, dir: workDir, seed: 'bench', soundEffects: true });
         prepSecs.push((Date.now() - t0) / 1000);
-        const handle = await render({ scenes: own, settings, width, height, musicPath, workDir, outPath: path.join(workDir, 'out.mp4'), watermark: true, brand: look === 'matchday' ? brand : undefined }, () => undefined);
+        const handle = await render({ scenes: own, settings, width, height, musicPath, soundTrack, workDir, outPath: path.join(workDir, 'out.mp4'), watermark: true, brand: look === 'matchday' ? brand : undefined }, () => undefined);
         await handle.done;
         const wallSec = (Date.now() - t0) / 1000;
         const probed = execFileSync(process.env.FFPROBE_PATH ?? 'ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', path.join(workDir, 'out.mp4')]).toString().trim();

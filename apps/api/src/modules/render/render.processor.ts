@@ -140,7 +140,7 @@ export class RenderProcessor {
     const matchday = settings.look === 'matchday';
     const colours = lookBrand(project.club, project.rivalClub, project.language === 'am' ? 'am' : 'en');
     const brand = matchday ? colours : undefined;
-    await prepareScenes({
+    const { soundTrack } = await prepareScenes({
       scenes,
       sims,
       matchday,
@@ -150,6 +150,7 @@ export class RenderProcessor {
       dir: path.join(workDir, 'in'),
       seed: project.id,
       player: { heroNumber: settings.heroNumber, celebration: settings.celebration },
+      soundEffects: settings.soundEffects,
       beforeAnimate: async (i) => {
         if (await this.cancelled(job.id)) throw new RenderCancelled();
         await this.jobs.updateRender(job.id, { stage: 'assets', progress: 33, message: `Animating scene ${i + 1}…` });
@@ -158,7 +159,7 @@ export class RenderProcessor {
     const outPath = path.join(workDir, 'out.mp4');
     let lastWrite = 0;
     const handle = await render(
-      { scenes, settings, width, height, musicPath: await musicFile(settings.musicTrack as MusicTrack), workDir, outPath, watermark: settings.watermark, brand },
+      { scenes, settings, width, height, musicPath: await musicFile(settings.musicTrack as MusicTrack), soundTrack, workDir, outPath, watermark: settings.watermark, brand },
       (fraction) => {
         const now = Date.now();
         if (now - lastWrite < 900) return;

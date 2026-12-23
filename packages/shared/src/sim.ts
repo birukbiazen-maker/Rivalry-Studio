@@ -228,6 +228,12 @@ function actorAt(a: SimActor, T: number, phase: number): ActorState {
   };
 }
 
+/** Where an actor is, and how big, at time t (for sound: did the ball meet a player?). */
+export function simActorAt(a: SimActor, t: number) {
+  const st = actorAt(a, t, 0);
+  return { x: st.x, y: st.y, s: st.s };
+}
+
 /* ---------------------------------------------------------------- drawing */
 
 const luminance = (hex: string) => {

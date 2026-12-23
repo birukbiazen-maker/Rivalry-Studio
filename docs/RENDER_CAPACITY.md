@@ -30,6 +30,8 @@ Options: `--look matchday|classic` (default matchday) and `--sims N`, how many o
 | 2 | 30 s | 8 s | 236 | 75 % | 34 CPU-s | 11 CPU-s | 1.0 GB |
 | 4 | 49 s | 14 s | 290 | 95 % | 35 CPU-s | 12 CPU-s | 2.0 GB |
 
+**With sound effects** (now on by default, as in this benchmark since 2026-12-23): 60.5 s per video and 119 an hour at 1080p two at a time, against 59 s and 122 before them; the effects track costs about a second.
+
 **Without animation** (`--sims 0`, pictures only), 1080 × 1920: 26 s per video alone (47 FFmpeg CPU-s), 30 s and 241 videos an hour two at a time. The classic look: 22 s alone, 49 CPU-s, the same as before the Matchday look. Moving stickers cost about as much as the classic look's camera moves.
 
 ## What this means
