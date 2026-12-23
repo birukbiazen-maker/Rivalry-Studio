@@ -45,6 +45,23 @@ describe('matchday look: the script', () => {
     return { text: buildMatchdayAss(captionCues(sc), defaultVideoSettings(lang), 1080, 1920, true, brand, layout(sc)), sc };
   };
 
+  it('in "clean" screen text keeps only the captions, the progress bars and the watermark', () => {
+    const sc = Array.from({ length: 4 }, (_, i) => ({ imagePath: '', voicePath: null, voiceDurationMs: null, durationMs: 3000, motion: 'still', transition: i ? 'cut' : 'fade', caption: `Line ${i + 1}` }));
+    const make = (screenText: 'full' | 'clean') => buildMatchdayAss(captionCues(sc), { ...defaultVideoSettings('en'), screenText }, 1080, 1920, true, lookBrand(SGE, BUN, 'en'), layout(sc));
+    const full = make('full');
+    const clean = make('clean');
+    for (const style of ['Ticker', 'Label', 'LabelDark', 'Stamp', 'Tag']) {
+      expect(full, style).toMatch(new RegExp(`^Dialogue: [^\\n]*,${style},`, 'm'));
+      expect(clean, style).not.toMatch(new RegExp(`^Dialogue: [^\\n]*,${style},`, 'm'));
+    }
+    expect(clean.match(/^Dialogue: [^\n]*,Slam,/gm)).toHaveLength(4); // every caption
+    expect(clean).toMatch(/,Watermark,/);
+    expect(clean.match(/\\clip\(\d+,\d+,\d+,\d+\)\\t\(0,/g)).toHaveLength(4); // the progress bars
+    // Without the VAR stamp, the last caption isn't held back for it.
+    const lastCaption = (t: string) => t.split('\n').filter((l) => /,Slam,/.test(l)).at(-1)!.split(',')[1];
+    expect(lastCaption(clean) < lastCaption(full)).toBe(true);
+  });
+
   it('sweeps a slash across each scene change and fills one progress bar per scene', () => {
     const { text } = script(4);
     expect(text.match(/,Shape,.*\\move\(/g)).toHaveLength(3);

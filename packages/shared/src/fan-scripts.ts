@@ -99,3 +99,40 @@ export function simSceneMs(sim: { moment: AnimatedScene; beat: 0 | 1 | 2 }): num
   return isFanScene(sim.moment) ? FAN_SCENE_MS : MOMENT_BEAT_MS[sim.beat];
 }
 
+/** One part of what an animated scene plays: a script, from `start` to `end` seconds into the scene. */
+export interface SimPart {
+  scene: SimScene;
+  beat: 0 | 1 | 2;
+  start: number;
+  end: number;
+}
+
+/**
+ * What an animated scene plays across its whole length, so the action doesn't stop halfway:
+ * its beat, then the moment's following beats (the strike after the set-up, the reaction
+ * after the strike) while at least a second is left and the next scene isn't already
+ * showing them. A fan scene plays once; its people's cycles and the camera keep moving.
+ */
+export function simPlaylist(sim: { moment: AnimatedScene; beat: 0 | 1 | 2 }, durationMs: number, next?: { moment: AnimatedScene; beat: 0 | 1 | 2 } | null): SimPart[] {
+  const total = durationMs / 1000;
+  const parts: SimPart[] = [];
+  let t = 0;
+  let beat = sim.beat;
+  for (;;) {
+    parts.push({ scene: simSceneOf({ moment: sim.moment, beat }), beat, start: t, end: 0 });
+    t += simSceneMs({ moment: sim.moment, beat }) / 1000;
+    const following = beat + 1;
+    if (isFanScene(sim.moment) || following > 2 || total - t < 1 || (next && next.moment === sim.moment && next.beat === following)) break;
+    beat = following as 0 | 1 | 2;
+  }
+  parts.forEach((p, i) => (p.end = i + 1 < parts.length ? parts[i + 1]!.start : Math.max(total, p.start)));
+  return parts;
+}
+
+/** The part playing `T` seconds into the scene, and the time within it. */
+export function simPartAt(parts: SimPart[], T: number): { scene: SimScene; t: number } {
+  let part = parts[0]!;
+  for (const p of parts) if (T >= p.start) part = p;
+  return { scene: part.scene, t: T - part.start };
+}
+

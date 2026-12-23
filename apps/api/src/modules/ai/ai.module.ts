@@ -4,17 +4,21 @@ import { DevIllustratorProvider } from './image/dev.provider';
 import { openAIImageFromEnv } from './image/openai.provider';
 import { AzureSpeechProvider } from './speech/azure.provider';
 import { EspeakSpeechProvider } from './speech/espeak.provider';
+import { DevVideoProvider } from './video/dev.provider';
+import { openAIVideoFromEnv } from './video/openai.provider';
 import { AnthropicTextProvider } from './text/anthropic.provider';
 import { DevTextProvider } from './text/dev.provider';
 import { OpenAICompatibleTextProvider } from './text/openai-compatible.provider';
 import { IMAGE_PROVIDER, SPEECH_PROVIDER, TEXT_PROVIDER, VIDEO_CLIP_PROVIDER, type VideoClipProvider } from './types';
 
-/** No generative-video vendor is wired in v1: scenes are stills + motion graphics. */
+/** AI_VIDEO_PROVIDER=none: no AI video clips (the editor hides the button, the API refuses). */
 export const unavailableVideoClips: VideoClipProvider = {
   info: { name: 'none', model: 'none', isDevelopment: false },
   available: false,
   generate: () => Promise.reject(new Error('No video clip provider is configured')),
 };
+export const videoClipProviderFactory = (): VideoClipProvider =>
+  env.AI_VIDEO_PROVIDER === 'openai' ? openAIVideoFromEnv() : env.AI_VIDEO_PROVIDER === 'dev' ? new DevVideoProvider() : unavailableVideoClips;
 
 export const textProviderFactory = () => {
   switch (env.AI_TEXT_PROVIDER) {
@@ -43,7 +47,7 @@ export const speechProviderFactory = () => (env.AI_SPEECH_PROVIDER === 'azure' ?
     { provide: TEXT_PROVIDER, useFactory: textProviderFactory },
     { provide: IMAGE_PROVIDER, useFactory: imageProviderFactory },
     { provide: SPEECH_PROVIDER, useFactory: speechProviderFactory },
-    { provide: VIDEO_CLIP_PROVIDER, useValue: unavailableVideoClips },
+    { provide: VIDEO_CLIP_PROVIDER, useFactory: videoClipProviderFactory },
   ],
   exports: [TEXT_PROVIDER, IMAGE_PROVIDER, SPEECH_PROVIDER, VIDEO_CLIP_PROVIDER],
 })

@@ -2,12 +2,14 @@ import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { Worker } from 'node:worker_threads';
-import { type LookBrand, type SimFrameOptions, type SimScene, simFrameSvg } from '@rivalry/shared';
+import { type LookBrand, type SimFrameOptions, type SimPart, simPartAt, type SimScene, simFrameSvg } from '@rivalry/shared';
 import { env } from '../../config/env';
 import { svgToRgba } from '../media/raster';
 
 export interface SimClipJob {
-  scene: SimScene;
+  /** One script, or a playlist of them (a moment's beats one after another, see simPlaylist). */
+  scene?: SimScene;
+  parts?: SimPart[];
   durationMs: number;
   /** The clip's size: the sticker's hole (matchday) or the whole frame (classic). */
   W: number;
@@ -40,7 +42,8 @@ export async function encodeSimClip(job: SimClipJob) {
   const closed = new Promise<void>((resolve) => ff.once('close', () => resolve()));
   try {
     for (let f = 0; f < frames && ff.exitCode === null; f++) {
-      if (!ff.stdin.write(svgToRgba(simFrameSvg(job.scene, f / fps, job.W, job.H, job.brand, job.seed, job.options)))) {
+      const { scene, t } = job.parts?.length ? simPartAt(job.parts, f / fps) : { scene: job.scene!, t: f / fps };
+      if (!ff.stdin.write(svgToRgba(simFrameSvg(scene, t, job.W, job.H, job.brand, job.seed, job.options)))) {
         await Promise.race([new Promise<void>((resolve) => ff.stdin.once('drain', () => resolve())), closed]);
       }
     }

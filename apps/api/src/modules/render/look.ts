@@ -143,14 +143,17 @@ export function buildMatchdayAss(cues: CaptionCue[], s: VideoSettings, W: number
     if (e.endMs < totalMs) ev(4, e.endMs, totalMs, 'Bar', `{\\an7\\pos(0,0)\\p1}${shape}`);
   });
 
+  // 'clean': captions only, no ticker, labels or stamps over the action.
+  const full = s.screenText !== 'clean';
+
   // Live-banter label, with a blinking dot, and the clubs under it.
   const labelY = Math.round(62 * u);
   const labelX = Math.round(48 * u);
-  ev(5, 0, totalMs, 'Label', `{\\an7\\pos(${labelX},${labelY})}CHEWIE AI`);
+  if (full) ev(5, 0, totalMs, 'Label', `{\\an7\\pos(${labelX},${labelY})}CHEWIE AI`);
   const liveX = labelX + Math.round(('CHEWIE AI'.length * 0.74 + 1.5) * labelSize);
-  ev(5, 0, totalMs, 'LabelDark', `{\\an7\\pos(${liveX},${labelY})}{\\c${assColor(VAR_ORANGE)}}●{\\c&HFFFFFF&} ${escapeAss(words.live)}`);
-  for (let t = 600; t < totalMs; t += 1200) ev(6, t, Math.min(totalMs, t + 500), 'LabelDark', `{\\an7\\pos(${liveX},${labelY})\\bord0\\shad0\\c${assColor(INK)}}●`);
-  if (brand.homeLabel || brand.awayLabel) {
+  if (full) ev(5, 0, totalMs, 'LabelDark', `{\\an7\\pos(${liveX},${labelY})}{\\c${assColor(VAR_ORANGE)}}●{\\c&HFFFFFF&} ${escapeAss(words.live)}`);
+  if (full) for (let t = 600; t < totalMs; t += 1200) ev(6, t, Math.min(totalMs, t + 500), 'LabelDark', `{\\an7\\pos(${liveX},${labelY})\\bord0\\shad0\\c${assColor(INK)}}●`);
+  if (full && (brand.homeLabel || brand.awayLabel)) {
     const clubs = [brand.homeLabel, brand.awayLabel].filter(Boolean).map((c) => escapeAss(c!)).join(` {\\c${assColor(LIME)}}/{\\c&HFFFFFF&} `);
     ev(5, 0, totalMs, 'LabelDark', `{\\an7\\pos(${labelX},${labelY + Math.round(labelSize * 1.9)})\\fnArchivo Black}${clubs}`);
   }
@@ -169,18 +172,18 @@ export function buildMatchdayAss(cues: CaptionCue[], s: VideoSettings, W: number
   // Banter ticker along the bottom for the whole video.
   const bandH = Math.round(64 * u);
   const bandY = H - bandH;
-  ev(8, 0, totalMs, 'Bar', `{\\an7\\pos(0,0)\\c${assColor(INK)}\\p1}${rect(0, bandY, W, bandH)}`);
+  if (full) ev(8, 0, totalMs, 'Bar', `{\\an7\\pos(0,0)\\c${assColor(INK)}\\p1}${rect(0, bandY, W, bandH)}`);
   const clubsLine = brand.homeLabel && brand.awayLabel ? `${brand.homeLabel} ${words.vs} ${brand.awayLabel}` : 'CHEWIE AI';
   const unit = [words.tag, clubsLine, words.brand].map(escapeAss).join(` {\\c${assColor(LIME)}}/{\\c&HFFFFFF&} `) + ` {\\c${assColor(LIME)}}/{\\c&HFFFFFF&} `;
   const unitChars = [words.tag, clubsLine, 'CHEWIE AI'].join(' / ').length + 3;
   const speed = W * 0.16; // px per second
   const travel = (speed * totalMs) / 1000;
   const repeats = Math.max(2, Math.ceil((travel + W) / (unitChars * tickerSize * 0.66)) + 1);
-  ev(9, 0, totalMs, 'Ticker', `{\\q2\\an4\\move(${Math.round(W * 0.04)},${bandY + Math.round(bandH / 2)},${Math.round(W * 0.04 - travel)},${bandY + Math.round(bandH / 2)})}${unit.repeat(repeats)}`);
+  if (full) ev(9, 0, totalMs, 'Ticker', `{\\q2\\an4\\move(${Math.round(W * 0.04)},${bandY + Math.round(bandH / 2)},${Math.round(W * 0.04 - travel)},${bandY + Math.round(bandH / 2)})}${unit.repeat(repeats)}`);
 
   // Captions: the line lands with a bump, its words appear one after another.
   const last = n - 1;
-  const varShown = n >= 3;
+  const varShown = full && n >= 3;
   cues.forEach((c, i) => {
     if (!c.text.trim()) return;
     const amText = containsEthiopic(c.text);
@@ -203,7 +206,7 @@ export function buildMatchdayAss(cues: CaptionCue[], s: VideoSettings, W: number
   // "Tag a rival" for the last moments.
   const tagFrom = Math.max(0, totalMs - 1700);
   const tagY = Math.round(stickerBox(W, H).y - 20 * u);
-  ev(11, tagFrom, totalMs, 'Tag', `{\\an8\\pos(${Math.round(W / 2)},${tagY})\\frz-3\\fscx160\\fscy160\\t(0,140,\\fscx100\\fscy100)}${escapeAss(words.tag)}`);
+  if (full) ev(11, tagFrom, totalMs, 'Tag', `{\\an8\\pos(${Math.round(W / 2)},${tagY})\\frz-3\\fscx160\\fscy160\\t(0,140,\\fscx100\\fscy100)}${escapeAss(words.tag)}`);
 
   return `${lines.join('\n')}\n`;
 }

@@ -119,6 +119,7 @@ export const CREDIT_ACTIONS = [
   'scene_image',
   'scene_voiceover',
   'video_render_per_15s',
+  'scene_clip_second',
 ] as const;
 export type CreditAction = (typeof CREDIT_ACTIONS)[number];
 
@@ -128,6 +129,8 @@ export const DEFAULT_CREDIT_COSTS: Record<CreditAction, number> = {
   scene_image: 3,
   scene_voiceover: 1,
   video_render_per_15s: 2,
+  // An AI video clip costs the platform about $0.10 a second (Sora 2); a credit sells for $0.02-0.025.
+  scene_clip_second: 8,
 };
 
 export const CREDIT_ACTION_LABELS: Record<CreditAction, string> = {
@@ -136,6 +139,7 @@ export const CREDIT_ACTION_LABELS: Record<CreditAction, string> = {
   scene_image: 'Scene illustration',
   scene_voiceover: 'Scene voiceover',
   video_render_per_15s: 'Video render (per 15 seconds)',
+  scene_clip_second: 'AI video clip (per second)',
 };
 
 export interface CreditPack {
@@ -158,10 +162,23 @@ export function formatMoney(cents: number, currency: 'ETB' | 'USD'): string {
 }
 
 /** Estimate credits a full video build will cost, shown before the user commits. */
-export function estimateVideoCredits(sceneCount: number, durationSec: number, costs = DEFAULT_CREDIT_COSTS) {
+/**
+ * What a video costs from start to finish. Scenes are animated from their words for free
+ * unless the fan chooses AI pictures (`pictures`), which cost per scene.
+ */
+export function estimateVideoCredits(sceneCount: number, durationSec: number, costs = DEFAULT_CREDIT_COSTS, opts: { pictures?: boolean } = {}) {
   const storyboard = costs.video_storyboard;
-  const images = sceneCount * costs.scene_image;
+  const images = opts.pictures ? sceneCount * costs.scene_image : 0;
   const voice = sceneCount * costs.scene_voiceover;
   const render = Math.ceil(durationSec / 15) * costs.video_render_per_15s;
   return { storyboard, images, voice, render, total: storyboard + images + voice + render };
+}
+
+/** The lengths an AI video clip can be made in, in seconds (the services' own steps). */
+export const AI_CLIP_SECONDS = [4, 8, 12] as const;
+
+/** The clip length that covers a scene: the shortest step at least as long, or the longest (the last frame then holds). */
+export function clipSecondsFor(durationMs: number): number {
+  const need = Math.ceil(durationMs / 1000 - 0.05);
+  return AI_CLIP_SECONDS.find((s) => s >= need) ?? 12;
 }

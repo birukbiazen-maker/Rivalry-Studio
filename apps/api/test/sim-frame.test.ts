@@ -1,4 +1,4 @@
-import { FAN_SCENE_SCRIPTS, lookBrand, MOMENT_SCENES, type SimScene, simFrameSvg } from '@rivalry/shared';
+import { FAN_SCENE_SCRIPTS, lookBrand, MOMENT_SCENES, type SimScene, simFrameSvg, simSoundCues } from '@rivalry/shared';
 import { execFileSync } from 'node:child_process';
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import os from 'node:os';
@@ -42,6 +42,24 @@ describe('animations fill the video’s shape', () => {
     const terrace = await colours(FAN_SCENE_SCRIPTS.terrace_drums, 1.2, 540, 960, { x: 0, y: 0, w: 1, h: 0.08 });
     expect(terrace.get('#7A4E2D') ?? 0).toBeGreaterThan(300);
   });
+
+  it('fills a long scene with the moment’s next beat in the render and its sound, instead of holding the last frame', async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), 'chain-'));
+    const scenes = [{ imagePath: '', voicePath: null, voiceDurationMs: null, durationMs: 6000, motion: 'still', transition: 'fade', caption: '' }];
+    const sims = [{ moment: 'screamer' as const, beat: 1 as const, camera: 'match' as const }];
+    await prepareScenes({ scenes, sims, matchday: false, brand, width: 180, height: 320, dir, seed: 's' });
+    // A frame from the clip 5 s in, against the reaction beat (2.4 s into it) and the strike's last frame, drawn directly.
+    const clipFrame = execFileSync('ffmpeg', ['-v', 'error', '-ss', '5', '-i', scenes[0]!.imagePath, '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-']);
+    const drawn = async (scene: SimScene, t: number) => (await sharp(svgToPng(simFrameSvg(scene, t, 180, 320, brand, 's'))).removeAlpha().raw().toBuffer());
+    const diff = (a: Buffer, b: Buffer) => a.reduce((sum, v, i) => sum + Math.abs(v - b[i]!), 0) / a.length;
+    const reaction = diff(clipFrame, await drawn(MOMENT_SCENES.screamer[2], 2.4));
+    const held = diff(clipFrame, await drawn(MOMENT_SCENES.screamer[1], 2.6));
+    expect(reaction).toBeLessThan(held / 3);
+    // The reaction's sounds come after the strike's, shifted by its length (2.6 s).
+    const cues = videoSoundCues(scenes, sims, false).cues;
+    const own = (scene: SimScene, len: number) => simSoundCues(scene, len).filter((c) => c.kind !== 'murmur');
+    for (const c of own(MOMENT_SCENES.screamer[2], 3.4)) expect(cues.some((x) => x.kind === c.kind && Math.abs(x.t - (c.t + 2.6)) < 1e-6), c.kind).toBe(true);
+  }, 60_000);
 
   it('in the matchday look, plays an animation over the whole frame (no sticker), and pops only for pictures', async () => {
     const dir = await mkdtemp(path.join(os.tmpdir(), 'fill-'));

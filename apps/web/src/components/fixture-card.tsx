@@ -41,7 +41,7 @@ export function FixtureCard({ f, compact, className, action }: { f: FixtureDto; 
               </Badge>
             ))}
           {live ? (
-            <Badge tone="flare" className="animate-pulse-soft">
+            <Badge tone="flare" icon={<span aria-hidden className="size-1.5 animate-pulse-soft rounded-full bg-current" />}>
               {f.status === 'HALFTIME' ? t.fixture.ht : t.fixture.live(f.minute != null ? `${f.minute}'` : '')}
             </Badge>
           ) : done ? (

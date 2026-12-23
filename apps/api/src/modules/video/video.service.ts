@@ -1,6 +1,7 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import {
   type AnimatedScene,
+  clipSecondsFor,
   isFanScene,
   type AspectRatio,
   dimensionsFor,
@@ -22,6 +23,7 @@ import {
   type VoiceId,
 } from '@rivalry/shared';
 import { AuditService } from '../../common/audit.service';
+import { VIDEO_CLIP_PROVIDER, type VideoClipProvider } from '../ai/types';
 import { AppError, badRequest, conflict, notFound } from '../../common/errors';
 import { PrismaService } from '../../common/prisma.service';
 import { type ContentScene, type MediaAsset, Prisma } from '../../generated/prisma/client';
@@ -33,11 +35,12 @@ import { MediaService } from '../media/media.service';
 import { ModerationService } from '../moderation/moderation.service';
 import { projectInclude, StudioService } from '../studio/studio.service';
 import { cleanVoice } from '../media/voice-intake';
-import { animatedBeats, animationFromText, beatDurationMs, momentPosterPng } from './moments';
+import { animatedBeats, beatDurationMs, momentPosterPng } from './moments';
+import { animateSceneInPlace } from './animate';
 import { lengthForVoice } from './scene-length';
 
 const ACTIVE: ('QUEUED' | 'RUNNING' | 'CANCEL_REQUESTED')[] = ['QUEUED', 'RUNNING', 'CANCEL_REQUESTED'];
-type SceneRow = ContentScene & { image: MediaAsset | null; voice: MediaAsset | null };
+type SceneRow = ContentScene & { image: MediaAsset | null; voice: MediaAsset | null; clip: MediaAsset | null };
 
 @Injectable()
 export class VideoService {
@@ -51,6 +54,7 @@ export class VideoService {
     private readonly moderation: ModerationService,
     private readonly football: FootballService,
     private readonly audit: AuditService,
+    @Inject(VIDEO_CLIP_PROVIDER) private readonly clips: VideoClipProvider,
   ) {}
 
   private async ownedVideo(userId: string, id: string) {
@@ -64,16 +68,17 @@ export class VideoService {
   }
 
   private async scenes(projectId: string): Promise<SceneRow[]> {
-    return this.prisma.contentScene.findMany({ where: { projectId }, orderBy: { order: 'asc' }, include: { image: true, voice: true } });
+    return this.prisma.contentScene.findMany({ where: { projectId }, orderBy: { order: 'asc' }, include: { image: true, voice: true, clip: true } });
   }
 
   async dto(userId: string, id: string): Promise<VideoProjectDto> {
     const p = await this.ownedVideo(userId, id);
-    const [base, scenes, activeJob, latestRender] = await Promise.all([
+    const [base, scenes, activeJob, latestRender, clipCost] = await Promise.all([
       this.studio.projectDto(p),
       this.scenes(p.id),
       this.prisma.generationJob.findFirst({ where: { projectId: p.id, status: { in: ACTIVE } }, orderBy: { createdAt: 'desc' } }),
       this.prisma.renderJob.findFirst({ where: { projectId: p.id }, orderBy: { createdAt: 'desc' }, include: { output: true } }),
+      this.plans.cost('scene_clip_second'),
     ]);
     return {
       ...base,
@@ -99,8 +104,10 @@ export class VideoService {
           ownVoice: s.voice?.source === 'UPLOAD' && !s.voice.deletedAt,
           image: await this.media.ref(s.image),
           voice: await this.media.ref(s.voice),
+          clip: s.clip && !s.clip.deletedAt ? await this.media.ref(s.clip) : null,
         })),
       ),
+      aiClips: { available: this.clips.available, development: this.clips.available && this.clips.info.isDevelopment, creditsPerSecond: clipCost },
       activeJob: activeJob ? jobDto(activeJob) : null,
       latestRender: latestRender ? await this.jobs.renderDto(latestRender) : null,
     };
@@ -247,8 +254,8 @@ export class VideoService {
         ...fields,
         ...(camera && sim && !input.imageAssetId ? { simulation: { ...sim, camera } } : {}),
         ...(staleVoice ? { voiceAssetId: null } : {}),
-        // A fan's own picture replaces an animation: the scene becomes a picture scene.
-        ...(input.imageAssetId ? { simulation: Prisma.DbNull } : {}),
+        // A fan's own picture replaces an animation or an AI clip: the scene becomes a picture scene.
+        ...(input.imageAssetId ? { simulation: Prisma.DbNull, clipAssetId: null } : {}),
       },
     });
     await this.touch(projectId);
@@ -354,30 +361,10 @@ export class VideoService {
   async animateScene(userId: string, projectId: string, sceneId: string, choice: { moment?: AnimatedScene; beat?: 0 | 1 | 2 }) {
     const p = await this.ownedVideo(userId, projectId);
     await this.assertEditable(projectId);
-    const scenes = await this.prisma.contentScene.findMany({ where: { projectId }, orderBy: { order: 'asc' } });
-    const scene = scenes.find((s) => s.id === sceneId);
-    if (!scene) throw notFound('That scene');
-    const sims = scenes.map((s) => sceneSimulationSchema.nullable().catch(null).parse(s.simulation ?? null));
-    // The video's own pitch moment, if it has one: a scene with nothing to go on shows the fans' reaction to it.
-    const videoMoment = sims.find((s) => s && !isFanScene(s.moment))?.moment ?? null;
-    const picked = choice.moment
-      ? { moment: choice.moment, beat: isFanScene(choice.moment) ? 0 : (choice.beat ?? 1) }
-      : animationFromText([scene.visualPrompt, scene.caption, scene.narration].join('\n'), videoMoment && !isFanScene(videoMoment) ? videoMoment : null);
-    const lang = p.language === 'am' ? 'am' : 'en';
+    const scene = await this.prisma.contentScene.findUnique({ where: { id: sceneId } });
+    if (!scene || scene.projectId !== projectId) throw notFound('That scene');
     const settings = videoSettingsSchema.parse(p.settings ?? defaultVideoSettings(p.language));
-    const { width, height } = dimensionsFor(settings.aspectRatio as AspectRatio, 1080);
-    const png = momentPosterPng(picked.moment, picked.beat as 0 | 1 | 2, width, height, lookBrand(p.club, p.rivalClub, lang), projectId, { heroNumber: settings.heroNumber, celebration: settings.celebration, banner: await this.media.bannerForFrames(settings.bannerAssetId) });
-    const prompt = animatedBeats(picked.moment)[picked.beat]!.visualPrompt;
-    const poster = await this.media.put({ ownerId: userId, kind: 'IMAGE', source: 'GENERATED', body: png, mime: 'image/png', width, height, provider: 'moment-illustrator', prompt });
-    const camera = sims[scenes.indexOf(scene)]?.camera ?? 'match';
-    await this.prisma.contentScene.update({
-      where: { id: sceneId },
-      data: {
-        imageAssetId: poster.id,
-        simulation: { moment: picked.moment, beat: picked.beat, camera },
-        durationMs: Math.max(scene.durationMs, beatDurationMs(picked.moment, picked.beat as 0 | 1 | 2)),
-      },
-    });
+    const { picked } = await animateSceneInPlace({ prisma: this.prisma, media: this.media }, p, scene, settings, choice);
     await this.touch(projectId);
     await this.audit.log({ actorId: userId, action: 'video.scene_animated', targetType: 'project', targetId: projectId, metadata: { sceneId, ...picked, chosen: Boolean(choice.moment) } });
     return this.dto(userId, projectId);
@@ -455,7 +442,9 @@ export class VideoService {
     const missingVoices = settings.voiceEnabled ? scenes.filter((s) => !s.voiceAssetId && s.narration.trim()).length : 0;
     const durationMs = totalDurationMs(scenes.map((s) => ({ id: s.id, durationMs: s.durationMs, transition: s.transition as Scene['transition'] })));
     const render = Math.ceil(durationMs / 15000) * costs.video_render_per_15s;
-    const assets = missingImages * costs.scene_image + missingVoices * costs.scene_voiceover;
+    // Scenes without a picture are animated from their words (free) unless the fan chose AI pictures.
+    const pictures = settings.visuals === 'pictures';
+    const assets = missingImages * (pictures ? costs.scene_image : 0) + missingVoices * costs.scene_voiceover;
     return {
       missingImages,
       missingVoices,
@@ -464,7 +453,7 @@ export class VideoService {
       renderCredits: render,
       totalCredits: assets + render,
       balance: await this.credits.balance(userId),
-      fullBuildEstimate: estimateVideoCredits(scenes.length, Math.round(durationMs / 1000), costs).total,
+      fullBuildEstimate: estimateVideoCredits(scenes.length, Math.round(durationMs / 1000), costs, { pictures }).total,
     };
   }
 
@@ -501,7 +490,7 @@ export class VideoService {
     return jobDto(job);
   }
 
-  async regenerateScene(userId: string, projectId: string, sceneId: string, what: 'image' | 'voice', idempotencyKey: string): Promise<JobDto> {
+  async regenerateScene(userId: string, projectId: string, sceneId: string, what: 'image' | 'voice' | 'clip', idempotencyKey: string): Promise<JobDto> {
     const existing = await this.prisma.generationJob.findUnique({ where: { userId_idempotencyKey: { userId, idempotencyKey } } });
     if (existing) return jobDto(existing);
     const p = await this.ownedVideo(userId, projectId);
@@ -513,12 +502,17 @@ export class VideoService {
       if (!scene.narration.trim()) throw badRequest('Write some narration for this scene first.');
       if (!settings.voiceEnabled) throw badRequest('Voiceover is switched off for this project.');
     }
-    const cost = await this.plans.cost(what === 'image' ? 'scene_image' : 'scene_voiceover');
+    if (what === 'clip' && !this.clips.available) throw new AppError(400, 'clips_unavailable', 'AI video clips are not available yet.');
+    // A clip is priced by its length: the shortest the service makes that covers the scene.
+    const seconds = clipSecondsFor(scene.durationMs);
+    const cost = what === 'clip' ? seconds * (await this.plans.cost('scene_clip_second')) : await this.plans.cost(what === 'image' ? 'scene_image' : 'scene_voiceover');
+    const type = { image: 'SCENE_IMAGE', voice: 'SCENE_VOICE', clip: 'SCENE_CLIP' }[what];
+    const label = { image: 'Scene illustration', voice: 'Scene voiceover', clip: `AI video clip (${seconds}s)` }[what];
     const job = await this.prisma.$transaction(async (tx) => {
       const j = await tx.generationJob.create({
-        data: { userId, projectId, sceneId, type: what === 'image' ? 'SCENE_IMAGE' : 'SCENE_VOICE', status: 'QUEUED', idempotencyKey, input: { sceneId }, creditsCharged: cost, stage: 'queued' },
+        data: { userId, projectId, sceneId, type, status: 'QUEUED', idempotencyKey, input: what === 'clip' ? { sceneId, seconds } : { sceneId }, creditsCharged: cost, stage: 'queued' },
       });
-      await this.credits.charge(userId, cost, `gen:${j.id}`, what === 'image' ? 'Scene illustration' : 'Scene voiceover', { type: 'generation', id: j.id }, tx);
+      await this.credits.charge(userId, cost, `gen:${j.id}`, label, { type: 'generation', id: j.id }, tx);
       return j;
     });
     await this.jobs.enqueueMedia(job.id);
