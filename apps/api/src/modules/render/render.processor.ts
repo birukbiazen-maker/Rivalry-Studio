@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { type AspectRatio, dimensionsFor, type MusicTrack, type SceneSimulation, sceneSimulationSchema, type VideoSettings, videoSettingsSchema } from '@sceneai/shared';
+import { MY_VOICE, type AspectRatio, dimensionsFor, type MusicTrack, type SceneSimulation, sceneSimulationSchema, type VideoSettings, videoSettingsSchema } from '@sceneai/shared';
 import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -119,6 +119,7 @@ export class RenderProcessor {
     const scenes: RenderScene[] = [];
     const sims: (SceneSimulation | null)[] = [];
     const clips: (string | null)[] = [];
+    let aiVoice = false;
     for (const [i, s] of live.entries()) {
       const row = freshById.get(s.id)!;
       if (!row.image) throw new ProviderError('image missing', 'render', false, 'A scene is missing its visual.');
@@ -128,6 +129,7 @@ export class RenderProcessor {
       if (settings.voiceEnabled && row.voice) {
         voicePath = path.join(workDir, 'in', `voice${i}.${row.voice.mime === 'audio/mpeg' ? 'mp3' : 'wav'}`);
         await this.media.downloadTo(row.voice, voicePath);
+        if (row.voice.source === 'GENERATED' && row.voice.prompt?.startsWith(`${MY_VOICE}|`)) aiVoice = true;
       }
       // Voice generation may have lengthened the scene; never cut a line short.
       const durationMs = Math.max(s.durationMs, row.durationMs);
@@ -172,7 +174,7 @@ export class RenderProcessor {
     const outPath = path.join(workDir, 'out.mp4');
     let lastWrite = 0;
     const handle = await render(
-      { scenes, settings, width, height, musicPath: await musicFile(settings.musicTrack as MusicTrack), soundTrack, workDir, outPath, watermark: settings.watermark, brand },
+      { scenes, settings, width, height, musicPath: await musicFile(settings.musicTrack as MusicTrack), soundTrack, workDir, outPath, watermark: settings.watermark, aiVoice: aiVoice ? (project.language === 'am' ? 'am' : 'en') : null, brand },
       (fraction) => {
         const now = Date.now();
         if (now - lastWrite < 900) return;

@@ -155,6 +155,8 @@ export const VOICES = {
 } as const;
 export type VoiceId = keyof typeof VOICES;
 export const VOICE_IDS = Object.keys(VOICES) as VoiceId[];
+/** The narrator that is the creator's own saved voice (Settings → My voice), not one of the built-in ones. */
+export const MY_VOICE = 'my_voice';
 
 /** Original, procedurally synthesised music beds (no licensing exposure). */
 export const MUSIC_TRACKS = {

@@ -91,11 +91,25 @@ export async function upload<T>(path: string, file: Blob, opts: { name?: string;
   const form = new FormData();
   for (const [k, v] of Object.entries(opts.fields ?? {})) form.append(k, v);
   form.append('file', file, opts.name ?? (file instanceof File ? file.name : 'upload'));
+  return uploadForm<T>(path, form);
+}
+
+/** Sends a form with files. */
+export async function uploadForm<T>(path: string, form: FormData): Promise<T> {
   const send = () => fetch(`/api${path}`, { method: 'POST', credentials: 'same-origin', headers: { 'X-Requested-With': 'sceneai' }, body: form });
   let res = await send();
   if (res.status === 401 && (await refreshSession())) res = await send();
   if (!res.ok) throw await toError(res);
   return (await res.json()) as T;
+}
+
+/** Fetches a file from the API (a sound to play, say). */
+export async function fetchBlob(path: string): Promise<Blob> {
+  const send = () => fetch(`/api${path}`, { credentials: 'same-origin', headers: { 'X-Requested-With': 'sceneai' } });
+  let res = await send();
+  if (res.status === 401 && (await refreshSession())) res = await send();
+  if (!res.ok) throw await toError(res);
+  return res.blob();
 }
 
 /** Downloads a binary API response as a file. */

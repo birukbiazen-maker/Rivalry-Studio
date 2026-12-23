@@ -8,6 +8,7 @@ import { JobsService } from '../jobs/jobs.service';
 import { getQueues, type MaintenanceJobName } from '../jobs/queues';
 import { EmailOutboxService } from '../notifications/email-outbox.service';
 import { PushService } from '../notifications/push.service';
+import { VoiceProfilesService } from '../voice/voice-profiles.service';
 
 const STALE_MS = 20 * 60 * 1000;
 
@@ -21,6 +22,7 @@ export class MaintenanceProcessor {
     private readonly jobs: JobsService,
     private readonly emails: EmailOutboxService,
     private readonly push: PushService,
+    private readonly voices: VoiceProfilesService,
   ) {}
 
   async process(name: MaintenanceJobName) {
@@ -35,6 +37,8 @@ export class MaintenanceProcessor {
         return this.emails.drain();
       case 'send-push':
         return this.push.drain();
+      case 'voice-cleanup':
+        return this.voices.cleanup();
     }
   }
 
@@ -49,6 +53,7 @@ export class MaintenanceProcessor {
       if (live && ((await live.isActive()) || (await live.isWaiting()) || (await live.isDelayed()))) continue;
       await this.credits.refundCharge(`gen:${g.id}`, 'job interrupted');
       await this.jobs.updateGeneration(g.id, { status: 'FAILED', error: 'This job was interrupted. Your credits have been refunded — please try again.', finishedAt: new Date() });
+      if (g.type === 'VOICE_PROFILE') await this.voices.failed((g.input as { voiceProfileId: string }).voiceProfileId, 'Making your voice was interrupted. Please record it again.');
       if (g.type === 'STORYBOARD' && g.projectId) await this.prisma.contentProject.update({ where: { id: g.projectId }, data: { status: 'FAILED' } });
       reaped++;
     }

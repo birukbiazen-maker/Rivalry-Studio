@@ -100,6 +100,18 @@ const schema = z
     /** Send the scene's own generated picture as the clip's first frame (never a fan's upload). Turn off if the service declines cartoon faces. */
     AI_VIDEO_START_FROM_PICTURE: bool.default(true),
     AI_VIDEO_PORTRAIT_SIZE: z.string().regex(/^\d{3,4}x\d{3,4}$/, 'WIDTHxHEIGHT, e.g. 720x1280').default('720x1280'),
+    /**
+     * "My voice": a creator saves their own voice once and voice-overs speak in it. none: hidden;
+     * dev: a labelled robot stand-in (development only); azure: Azure personal voice (AZURE_SPEECH_KEY
+     * and _REGION of a paid resource that Microsoft has approved for it).
+     */
+    AI_VOICE_PROVIDER: z.enum(['none', 'dev', 'azure']).default('none'),
+    /** azure: DragonLatestNeural (closest to the speaker) or PhoenixLatestNeural (more accurate pronunciation). */
+    AI_VOICE_MODEL: z.string().regex(/^[A-Za-z0-9]+$/).default('DragonLatestNeural'),
+    /** The company named in the consent sentence: must be the owner of the Azure resource. */
+    AI_VOICE_COMPANY: z.string().trim().min(2).max(80).default('SceneAi'),
+    /** USD per million characters spoken in saved voices, for cost accounting. */
+    AI_VOICE_PRICE_PER_MCHAR: optionalPrice,
     AI_SPEECH_PROVIDER: z.enum(['azure', 'espeak']).default('espeak'),
     AZURE_SPEECH_KEY: optional,
     AZURE_SPEECH_REGION: optional,
@@ -160,6 +172,7 @@ const schema = z
     req(env.AI_IMAGE_PROVIDER === 'openai-compatible' && !env.AI_IMAGE_BASE_URL, 'AI_IMAGE_BASE_URL', 'required when AI_IMAGE_PROVIDER=openai-compatible: the service address ending in /v1');
     req(env.AI_IMAGE_PROVIDER === 'openai-compatible' && !env.AI_IMAGE_MODEL, 'AI_IMAGE_MODEL', 'required when AI_IMAGE_PROVIDER=openai-compatible: the model id the service serves');
     req(env.AI_VIDEO_PROVIDER === 'openai' && !env.OPENAI_API_KEY, 'OPENAI_API_KEY', 'required when AI_VIDEO_PROVIDER=openai');
+    req(env.AI_VOICE_PROVIDER === 'azure' && !(env.AZURE_SPEECH_KEY && env.AZURE_SPEECH_REGION), 'AZURE_SPEECH_KEY', 'AZURE_SPEECH_KEY and AZURE_SPEECH_REGION required when AI_VOICE_PROVIDER=azure');
     req(env.AI_SPEECH_PROVIDER === 'azure' && !(env.AZURE_SPEECH_KEY && env.AZURE_SPEECH_REGION), 'AZURE_SPEECH_KEY', 'AZURE_SPEECH_KEY and AZURE_SPEECH_REGION required when AI_SPEECH_PROVIDER=azure');
     req(env.FOOTBALL_PROVIDER === 'api-football' && !env.API_FOOTBALL_KEY, 'API_FOOTBALL_KEY', 'required when FOOTBALL_PROVIDER=api-football');
     req(env.FOOTBALL_PROVIDER === 'football-data' && !env.FOOTBALL_DATA_KEY, 'FOOTBALL_DATA_KEY', 'required when FOOTBALL_PROVIDER=football-data');
@@ -173,6 +186,7 @@ const schema = z
       // Development stand-ins must never serve real users.
       req(env.FOOTBALL_PROVIDER === 'sample', 'FOOTBALL_PROVIDER', 'sample football data is not allowed in production');
       req(env.AI_TEXT_PROVIDER === 'dev', 'AI_TEXT_PROVIDER', 'the dev text provider is not allowed in production');
+      req(env.AI_VOICE_PROVIDER === 'dev', 'AI_VOICE_PROVIDER', 'the dev voice stand-in is not allowed in production (it is not the creator’s voice): use azure or none');
       req(env.AI_VIDEO_PROVIDER === 'dev', 'AI_VIDEO_PROVIDER', 'the dev video stand-in is not allowed in production (it would charge credits for a placeholder): use openai or none');
       req(!env.COOKIE_SECURE, 'COOKIE_SECURE', 'must be true in production');
       req(env.STORAGE_DRIVER === 'local', 'STORAGE_DRIVER', 'use s3-compatible storage in production');

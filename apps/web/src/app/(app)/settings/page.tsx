@@ -10,6 +10,7 @@ import { ClubCrest, ClubPicker } from '@/components/club';
 import { Button } from '@/components/ui/button';
 import { Field, Input, Segmented, Select, Switch, Textarea } from '@/components/ui/form';
 import { EmailSettings } from '@/components/email-change';
+import { MyVoiceSettings, useMyVoice } from '@/components/my-voice';
 import { PushSettings } from '@/components/push-settings';
 import { disablePush } from '@/lib/push';
 import { ResendVerificationButton } from '@/components/verify-email';
@@ -40,6 +41,7 @@ const NOTIF = ['comments', 'reactions', 'follows', 'challenges', 'renders', 'mat
 export default function SettingsPage() {
   const me = useMe();
   const clubs = useClubs();
+  const voice = useMyVoice();
   const toast = useToast();
   const qc = useQueryClient();
   const router = useRouter();
@@ -264,6 +266,13 @@ export default function SettingsPage() {
           <Link href="/community-rules" className="font-semibold text-ink underline">{t.settings.rules}</Link>.
         </p>
       </Section>
+
+      {/* A saved voice can always be deleted, even where saving new ones is switched off. */}
+      {voice.data && (voice.data.available || voice.data.voice) && (
+        <Section id="my-voice" title={t.myVoice.title} description={t.myVoice.description}>
+          <MyVoiceSettings data={voice.data} />
+        </Section>
+      )}
 
       <Section id="email" title={t.settings.email.title} description={t.settings.email.description}>
         <EmailSettings me={u} />

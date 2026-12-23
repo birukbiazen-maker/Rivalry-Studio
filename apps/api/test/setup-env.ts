@@ -15,6 +15,7 @@ Object.assign(process.env, {
   AI_IMAGE_PROVIDER: 'dev',
   AI_SPEECH_PROVIDER: 'espeak',
   AI_VIDEO_PROVIDER: 'dev',
+  AI_VOICE_PROVIDER: 'dev',
   AI_MODERATION_PROVIDER: 'rules',
   FOOTBALL_PROVIDER: 'sample',
   CHAPA_SECRET_KEY: 'CHASECK_TEST-not-a-real-key',

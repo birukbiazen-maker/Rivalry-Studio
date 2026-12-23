@@ -39,6 +39,8 @@ export interface RenderPlan {
   workDir: string;
   outPath: string;
   watermark: boolean;
+  /** The video's language, when a voice-over is an AI copy of the creator's voice: the video says so. */
+  aiVoice?: 'en' | 'am' | null;
   /** Colours and club names for the matchday look (from the video's club and rival). */
   brand?: LookBrand;
 }
@@ -255,8 +257,8 @@ export async function render(plan: RenderPlan, onProgress: (fraction: number) =>
   const cues = plan.settings.captionsEnabled ? captionCues(plan.scenes) : [];
   const script =
     plan.settings.look === 'matchday' && plan.brand
-      ? buildMatchdayAss(cues, plan.settings, plan.width, plan.height, plan.watermark, plan.brand, layout(plan.scenes))
-      : buildAss(cues, plan.settings, plan.width, plan.height, plan.watermark);
+      ? buildMatchdayAss(cues, plan.settings, plan.width, plan.height, plan.watermark, plan.brand, layout(plan.scenes), !!plan.aiVoice)
+      : buildAss(cues, plan.settings, plan.width, plan.height, plan.watermark, plan.aiVoice ?? null);
   await writeFile(assPath, script, 'utf8');
   const { args, totalMs } = buildFfmpegArgs(plan, assPath);
   const proc = spawn(env.FFMPEG_PATH, args, { stdio: ['ignore', 'pipe', 'pipe'] });

@@ -1,4 +1,4 @@
-import { CAPTION_FONTS, type CaptionFont, containsEthiopic, type VideoSettings } from '@sceneai/shared';
+import { AI_VOICE_LABEL, CAPTION_FONTS, type CaptionFont, containsEthiopic, type VideoSettings } from '@sceneai/shared';
 
 /** #RRGGBB → ASS &HAABBGGRR */
 export function assColor(hex: string, alpha = 0) {
@@ -27,7 +27,7 @@ export interface CaptionCue {
 }
 
 /** Builds an ASS subtitle script. Ethiopic captions get their own style so libass shapes them with Noto Sans Ethiopic. */
-export function buildAss(cues: CaptionCue[], s: VideoSettings, width: number, height: number, watermark: boolean): string {
+export function buildAss(cues: CaptionCue[], s: VideoSettings, width: number, height: number, watermark: boolean, aiVoice: 'en' | 'am' | null = null): string {
   const scale = width / 1080;
   const size = Math.round(s.captionSize * scale);
   const align = s.captionPosition === 'top' ? 8 : s.captionPosition === 'middle' ? 5 : 2;
@@ -51,6 +51,7 @@ export function buildAss(cues: CaptionCue[], s: VideoSettings, width: number, he
     style('Caption', latinFont, size, 0),
     style('CaptionAm', 'Noto Sans Ethiopic', Math.round(size * 0.92), 1),
     `Style: Watermark,Archivo Black,${Math.round(26 * scale)},${assColor('#FFFFFF', 0x50)},${assColor('#FFFFFF')},${assColor('#14161A', 0x60)},${assColor('#000000', 0xff)},0,0,0,0,100,100,3,0,1,2,0,9,${Math.round(40 * scale)},${Math.round(40 * scale)},${Math.round(50 * scale)},1`,
+    `Style: AiVoice,${aiVoice === 'am' ? 'Noto Sans Ethiopic' : 'Archivo Black'},${Math.round(26 * scale)},${assColor('#FFFFFF')},${assColor('#FFFFFF')},${assColor('#14161A', 0x30)},${assColor('#000000', 0xff)},1,0,0,0,100,100,1,0,1,2,0,9,${Math.round(40 * scale)},${Math.round(40 * scale)},${Math.round(50 * scale)},1`,
     '',
     '[Events]',
     'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text',
@@ -67,5 +68,7 @@ export function buildAss(cues: CaptionCue[], s: VideoSettings, width: number, he
   }
   const end = Math.max(0, ...cues.map((c) => c.endMs));
   if (watermark) lines.push(`Dialogue: 2,${assTime(0)},${assTime(end + 1000)},Watermark,,0,0,0,,MADE WITH SceneAi`);
+  // Second line under the watermark (or in its place): the voice-over is an AI copy of the creator's own voice.
+  if (aiVoice) lines.push(`Dialogue: 2,${assTime(0)},${assTime(end + 1000)},AiVoice,,0,0,${Math.round((watermark ? 92 : 48) * scale)},,${AI_VOICE_LABEL[aiVoice]}`);
   return `${lines.join('\n')}\n`;
 }

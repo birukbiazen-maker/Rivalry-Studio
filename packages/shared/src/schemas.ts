@@ -16,6 +16,7 @@ import {
   VIDEO_FORMATS,
   VIDEO_LOOKS,
   VISUAL_STYLE_KEYS,
+  MY_VOICE,
   VOICE_IDS,
   CELEBRATIONS,
   SIM_CAMERAS,
@@ -243,7 +244,7 @@ export type Scene = z.infer<typeof sceneSchema>;
 /** Every video setting, without defaults (see videoSettingsSchema and videoSettingsPatchSchema). */
 const videoSettingsFields = {
   aspectRatio: z.enum(ASPECT_RATIO_KEYS as [string, ...string[]]),
-  voiceId: z.enum(VOICE_IDS as [string, ...string[]]),
+  voiceId: z.enum([MY_VOICE, ...VOICE_IDS] as [string, ...string[]]),
   voiceEnabled: z.boolean(),
   voiceVolume: z.number().min(0).max(1.5),
   musicTrack: z.enum(MUSIC_TRACK_KEYS as [string, ...string[]]),

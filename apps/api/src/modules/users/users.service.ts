@@ -12,6 +12,7 @@ import { GamificationService } from '../gamification/gamification.service';
 import { MediaService } from '../media/media.service';
 import { ModerationService } from '../moderation/moderation.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { VoiceProfilesService } from '../voice/voice-profiles.service';
 import { userSummary, userSummaryInclude } from './user.mapper';
 
 @Injectable()
@@ -25,6 +26,7 @@ export class UsersService {
     private readonly notifications: NotificationsService,
     private readonly gamification: GamificationService,
     private readonly audit: AuditService,
+    private readonly voices: VoiceProfilesService,
   ) {}
 
   async me(userId: string): Promise<MeDto> {
@@ -238,7 +240,8 @@ export class UsersService {
     ]);
     const { passwordHash: _omit, ...safeUser } = user;
     await this.audit.log({ actorId: userId, action: 'user.data_exported', targetType: 'user', targetId: userId });
-    return { exportedAt: new Date().toISOString(), user: safeUser, posts, comments, projects, creditLedger: ledger, payments };
+    const voice = await this.prisma.voiceProfile.findUnique({ where: { activeUserId: userId }, select: { status: true, language: true, speakerName: true, companyName: true, consentText: true, createdAt: true } });
+    return { exportedAt: new Date().toISOString(), user: safeUser, savedVoice: voice, posts, comments, projects, creditLedger: ledger, payments };
   }
 
   /**
@@ -283,12 +286,15 @@ export class UsersService {
       // Pending email changes hold an address; verification and reset tokens are useless now.
       await tx.emailChange.deleteMany({ where: { userId } });
       await tx.pushSubscription.deleteMany({ where: { userId } });
+      // Their saved voice: out of use now, and deleted from the voice service by the worker.
+      await this.voices.retire(tx, userId);
       await tx.emailVerification.deleteMany({ where: { userId } });
       await tx.passwordReset.deleteMany({ where: { userId } });
       await tx.mediaAsset.updateMany({ where: { ownerId: userId }, data: { deletedAt: now } });
       await this.audit.log({ actorId: userId, action: 'user.deleted', targetType: 'user', targetId: userId, metadata: { assets: assets.length } }, tx);
     });
     await Promise.allSettled(assets.map((a) => this.media.storage.delete(a.storageKey)));
+    await this.voices.requestCleanup();
     return { ok: true };
   }
 }
