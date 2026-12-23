@@ -40,11 +40,37 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
+      # The toolchain's packages (about 80 MB) come from GitHub's cache, not the runner's Ubuntu
+      # mirror, which has been slow enough to time this step out. The key rolls weekly: the first
+      # run of a week restores last week's packages, downloads only what Ubuntu updated, and saves.
+      - name: Week (for the package cache key)
+        id: aptweek
+        run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+      - name: Restore media toolchain packages
+        id: aptcache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/apt-archives
+          key: media-apt-${{ runner.os }}-${{ steps.aptweek.outputs.week }}
+          restore-keys: media-apt-${{ runner.os }}-
       - name: Media toolchain (FFmpeg with libass, espeak-ng, Ethiopic fonts)
-        timeout-minutes: 10
+        timeout-minutes: 15
         env:
           DEBIAN_FRONTEND: noninteractive
-        run: sudo -E apt-get -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 -o Acquire::Retries=3 update && sudo -E apt-get -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 -o Acquire::Retries=3 install -y --no-install-recommends ffmpeg espeak-ng fonts-noto-core
+        run: |
+          mkdir -p ~/.cache/apt-archives/partial
+          # A stalled mirror fails a request in 30 s and is retried; packages are read from (and kept in) the cache directory.
+          APT_OPTS="-o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 -o Acquire::Retries=3 -o Dir::Cache::Archives=$HOME/.cache/apt-archives -o APT::Keep-Downloaded-Packages=true"
+          sudo -E apt-get $APT_OPTS update
+          sudo -E apt-get $APT_OPTS install -y --no-install-recommends ffmpeg espeak-ng fonts-noto-core
+          sudo chown -R "$(id -u):$(id -g)" ~/.cache/apt-archives
+          echo "cached packages: $(ls ~/.cache/apt-archives/*.deb | wc -l)"
+      - name: Save media toolchain packages
+        if: steps.aptcache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.cache/apt-archives
+          key: media-apt-${{ runner.os }}-${{ steps.aptweek.outputs.week }}
       - run: pnpm install --frozen-lockfile
       - name: Build shared contracts
         run: pnpm -F @rivalry/shared build
@@ -110,11 +136,37 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
+      # The toolchain's packages (about 80 MB) come from GitHub's cache, not the runner's Ubuntu
+      # mirror, which has been slow enough to time this step out. The key rolls weekly: the first
+      # run of a week restores last week's packages, downloads only what Ubuntu updated, and saves.
+      - name: Week (for the package cache key)
+        id: aptweek
+        run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+      - name: Restore media toolchain packages
+        id: aptcache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/apt-archives
+          key: media-apt-${{ runner.os }}-${{ steps.aptweek.outputs.week }}
+          restore-keys: media-apt-${{ runner.os }}-
       - name: Media toolchain (FFmpeg with libass, espeak-ng, Ethiopic fonts)
-        timeout-minutes: 10
+        timeout-minutes: 15
         env:
           DEBIAN_FRONTEND: noninteractive
-        run: sudo -E apt-get -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 -o Acquire::Retries=3 update && sudo -E apt-get -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 -o Acquire::Retries=3 install -y --no-install-recommends ffmpeg espeak-ng fonts-noto-core
+        run: |
+          mkdir -p ~/.cache/apt-archives/partial
+          # A stalled mirror fails a request in 30 s and is retried; packages are read from (and kept in) the cache directory.
+          APT_OPTS="-o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 -o Acquire::Retries=3 -o Dir::Cache::Archives=$HOME/.cache/apt-archives -o APT::Keep-Downloaded-Packages=true"
+          sudo -E apt-get $APT_OPTS update
+          sudo -E apt-get $APT_OPTS install -y --no-install-recommends ffmpeg espeak-ng fonts-noto-core
+          sudo chown -R "$(id -u):$(id -g)" ~/.cache/apt-archives
+          echo "cached packages: $(ls ~/.cache/apt-archives/*.deb | wc -l)"
+      - name: Save media toolchain packages
+        if: steps.aptcache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.cache/apt-archives
+          key: media-apt-${{ runner.os }}-${{ steps.aptweek.outputs.week }}
       - run: pnpm install --frozen-lockfile
       - name: Build shared contracts and API
         run: pnpm -F @rivalry/shared build && pnpm -F @rivalry/api build
