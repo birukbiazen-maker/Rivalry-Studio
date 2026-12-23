@@ -163,6 +163,32 @@ describe('pitch moments', () => {
     await f.a.patch(`/api/video/projects/${id}/scenes/${picture.id}`, { camera: 'wide' }).expect(400);
   });
 
+  it('changing one setting leaves the others as they were', async () => {
+    const f = await fan(app, prisma);
+    const id = await video(f.a, 'en');
+    await f.a.patch(`/api/video/projects/${id}`, { settings: { look: 'classic', heroNumber: 23 } }).expect(200);
+    await f.a.patch(`/api/video/projects/${id}`, { settings: { musicVolume: 0.3 } }).expect(200);
+    await f.a.patch(`/api/video/projects/${id}`, { settings: { celebration: 'dance' } }).expect(200);
+    // Partial edits once picked up the defaults of fields they didn't send, resetting the look and the number.
+    expect((await f.a.get(`/api/video/projects/${id}`)).body.settings).toMatchObject({ look: 'classic', heroNumber: 23, musicVolume: 0.3, celebration: 'dance' });
+  });
+
+  it('keeps both of two settings changes saved at the same moment (no lost update)', async () => {
+    const f = await fan(app, prisma);
+    const id = await video(f.a, 'en');
+    for (let round = 0; round < 8; round++) {
+      const n = 10 + round;
+      const celebration = round % 2 ? 'dance' : 'shush';
+      await Promise.all([
+        f.a.patch(`/api/video/projects/${id}`, { settings: { heroNumber: n } }).expect(200),
+        f.a.patch(`/api/video/projects/${id}`, { settings: { celebration } }).expect(200),
+      ]);
+      const got = (await f.a.get(`/api/video/projects/${id}`)).body.settings;
+      if (got.heroNumber !== n || got.celebration !== celebration) console.log('LOST round', round, { want: { n, celebration }, got: { heroNumber: got.heroNumber, celebration: got.celebration } });
+      expect(got).toMatchObject({ heroNumber: n, celebration });
+    }
+  });
+
   it('renders the fan’s choices into the animation', async () => {
     const dir = await mkdtemp(path.join(os.tmpdir(), 'choices-'));
     const brand = lookBrand(null, null, 'en');

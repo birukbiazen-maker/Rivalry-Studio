@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computeTimeline, DEFAULT_MEME_SPEC, estimateVideoCredits, ethiopicRatio, fitDurations, memeSpecSchema, registerSchema, renderMemeSvg, wrapText } from './index';
+import { computeTimeline, DEFAULT_MEME_SPEC, defaultVideoSettings, estimateVideoCredits, ethiopicRatio, fitDurations, memeSpecSchema, registerSchema, renderMemeSvg, videoSettingsPatchSchema, videoSettingsSchema, wrapText } from './index';
 
 describe('text', () => {
   it('detects Ethiopic script', () => {
@@ -51,3 +51,16 @@ describe('auth schema', () => {
     expect(ok).toMatchObject({ email: 'a@b.co', username: 'abc_1' });
   });
 });
+
+describe('video settings', () => {
+  it('an edit carries only what was sent: no defaults for the rest', () => {
+    expect(videoSettingsPatchSchema.parse({ celebration: 'dance' })).toEqual({ celebration: 'dance' });
+    expect(videoSettingsPatchSchema.parse({ musicVolume: 0.3 })).toEqual({ musicVolume: 0.3 });
+  });
+
+  it('full settings saved before newer options existed still load, with their defaults', () => {
+    const { look: _l, heroNumber: _h, celebration: _c, ...old } = defaultVideoSettings('en');
+    expect(videoSettingsSchema.parse(old)).toMatchObject({ look: 'matchday', heroNumber: null, celebration: 'auto' });
+  });
+});
+

@@ -188,14 +188,17 @@ export class VideoService {
   async updateProject(userId: string, id: string, input: { title?: string; settings?: Partial<VideoSettings> }) {
     const p = await this.ownedVideo(userId, id);
     const limits = await this.plans.limits(userId);
-    const current = videoSettingsSchema.parse(p.settings ?? defaultVideoSettings(p.language));
-    const next = videoSettingsSchema.parse({ ...current, ...(input.settings ?? {}) });
-    if (VOICES[next.voiceId as VoiceId].premium && !limits.premiumVoices && next.voiceId !== current.voiceId) {
-      throw new AppError(402, 'plan_limit', 'That voice is part of Creator Pro.');
-    }
-    if (!next.watermark && !limits.watermarkRemoval) throw new AppError(402, 'plan_limit', 'Removing the watermark needs the Creator plan or higher.');
     if (input.title) await this.moderation.assertAllowed(input.title, { surface: 'post' });
     await this.prisma.$transaction(async (tx) => {
+      // Read the settings under a row lock: two changes saved at the same moment (a number,
+      // then a celebration) apply one after the other instead of the second undoing the first.
+      const [row] = await tx.$queryRaw<{ settings: unknown }[]>`SELECT settings FROM content_projects WHERE id = ${id} FOR UPDATE`;
+      const current = videoSettingsSchema.parse(row?.settings ?? defaultVideoSettings(p.language));
+      const next = videoSettingsSchema.parse({ ...current, ...(input.settings ?? {}) });
+      if (VOICES[next.voiceId as VoiceId].premium && !limits.premiumVoices && next.voiceId !== current.voiceId) {
+        throw new AppError(402, 'plan_limit', 'That voice is part of Creator Pro.');
+      }
+      if (!next.watermark && !limits.watermarkRemoval) throw new AppError(402, 'plan_limit', 'Removing the watermark needs the Creator plan or higher.');
       await tx.contentProject.update({ where: { id }, data: { title: input.title, settings: next as unknown as Prisma.InputJsonValue } });
       // A new voice makes existing voiceovers stale.
       if (next.voiceId !== current.voiceId) await tx.contentScene.updateMany({ where: { projectId: id }, data: { voiceAssetId: null } });

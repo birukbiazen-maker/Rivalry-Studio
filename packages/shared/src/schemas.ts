@@ -233,7 +233,8 @@ export const sceneSchema = z.object({
 });
 export type Scene = z.infer<typeof sceneSchema>;
 
-export const videoSettingsSchema = z.object({
+/** Every video setting, without defaults (see videoSettingsSchema and videoSettingsPatchSchema). */
+const videoSettingsFields = {
   aspectRatio: z.enum(ASPECT_RATIO_KEYS as [string, ...string[]]),
   voiceId: z.enum(VOICE_IDS as [string, ...string[]]),
   voiceEnabled: z.boolean(),
@@ -249,13 +250,25 @@ export const videoSettingsSchema = z.object({
   backgroundColor: hex,
   visualStyle: z.enum(VISUAL_STYLE_KEYS as [string, ...string[]]),
   watermark: z.boolean(),
-  /** Videos saved before looks existed get the default look. */
-  look: z.enum(VIDEO_LOOKS).default('matchday'),
+  look: z.enum(VIDEO_LOOKS),
   /** The fan's player in pitch moments: their shirt number (null: picked for the video). */
-  heroNumber: z.number().int().min(1).max(99).nullable().default(null),
+  heroNumber: z.number().int().min(1).max(99).nullable(),
   /** How the fan's player celebrates in pitch moments. */
-  celebration: z.enum(CELEBRATIONS).default('auto'),
+  celebration: z.enum(CELEBRATIONS),
+};
+
+/** A video's full settings. Settings added later have defaults, so videos saved before them still load. */
+export const videoSettingsSchema = z.object({
+  ...videoSettingsFields,
+  look: videoSettingsFields.look.default('matchday'),
+  heroNumber: videoSettingsFields.heroNumber.default(null),
+  celebration: videoSettingsFields.celebration.default('auto'),
 });
+/**
+ * An edit: only the settings sent, and no defaults. (A `.partial()` of the full schema
+ * fills in the defaults of fields an edit didn't send, which reset the look and the number.)
+ */
+export const videoSettingsPatchSchema = z.object(videoSettingsFields).partial();
 export type VideoSettings = z.infer<typeof videoSettingsSchema>;
 
 export const createVideoProjectSchema = z.object({
@@ -296,7 +309,7 @@ export type AiStoryboard = z.infer<typeof aiStoryboardSchema>;
 
 export const updateVideoProjectSchema = z.object({
   title: z.string().trim().min(1).max(120).optional(),
-  settings: videoSettingsSchema.partial().optional(),
+  settings: videoSettingsPatchSchema.optional(),
 });
 
 /** Adds a simulated pitch moment (three scenes) after a scene, or at the end. */
