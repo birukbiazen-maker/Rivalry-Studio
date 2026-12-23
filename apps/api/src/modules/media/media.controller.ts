@@ -25,7 +25,9 @@ export class MediaController {
     const asset =
       purpose === 'avatar'
         ? await this.media.ingestImageUpload(user.id, file.buffer, { maxEdge: 512, square: true })
-        : await this.media.ingestImageUpload(user.id, file.buffer, { maxEdge: 2048 });
+        : purpose === 'banner'
+          ? await this.media.ingestBannerUpload(user.id, file.buffer)
+          : await this.media.ingestImageUpload(user.id, file.buffer, { maxEdge: 2048 });
     return this.media.ref(asset);
   }
 

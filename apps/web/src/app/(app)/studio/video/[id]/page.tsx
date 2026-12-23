@@ -57,6 +57,7 @@ import {
   Clapperboard,
   Copy,
   Film,
+  Flag,
   ImageUp,
   Mic,
   Music,
@@ -183,8 +184,8 @@ function SimPlayer({ project, scene, t, W, H }: { project: VideoProjectDto; scen
   const brand = useMemo(() => lookBrand(project.club, project.rivalClub, project.language === 'am' ? 'am' : 'en'), [project.club, project.rivalClub, project.language]);
   const svg = useMemo(
     () =>
-      simFrameSvg(simSceneOf(sim), t, W, H, brand, project.id, { heroNumber: project.settings.heroNumber, celebration: project.settings.celebration, camera: sim.camera }).replace(/^<svg ([^>]*?)width="[\d.]+" height="[\d.]+"/, '<svg $1width="100%" height="100%" preserveAspectRatio="xMidYMid slice"'),
-    [sim.moment, sim.beat, sim.camera, t, W, H, brand, project.id, project.settings.heroNumber, project.settings.celebration],
+      simFrameSvg(simSceneOf(sim), t, W, H, brand, project.id, { heroNumber: project.settings.heroNumber, celebration: project.settings.celebration, camera: sim.camera, banner: project.banner ? { href: project.banner.url, aspect: project.banner.width && project.banner.height ? project.banner.width / project.banner.height : null } : null }).replace(/^<svg ([^>]*?)width="[\d.]+" height="[\d.]+"/, '<svg $1width="100%" height="100%" preserveAspectRatio="xMidYMid slice"'),
+    [sim.moment, sim.beat, sim.camera, t, W, H, brand, project.id, project.settings.heroNumber, project.settings.celebration, project.banner?.url],
   );
   return <div role="img" aria-label={scene.visualPrompt} className="size-full" dangerouslySetInnerHTML={{ __html: svg }} />;
 }
@@ -793,7 +794,51 @@ function ProjectSettings({ project, onChange, premiumVoices, canRemoveWatermark 
         <Switch label={t.videoEditor.watermark} description={canRemoveWatermark ? undefined : t.videoEditor.creatorRemoves} checked={s.watermark || !canRemoveWatermark} disabled={!canRemoveWatermark} onCheckedChange={(v) => onChange({ watermark: v })} />
       </section>
       <PlayerSettings s={s} onChange={onChange} />
+      <BannerSettings project={project} onChange={onChange} />
     </div>
+  );
+}
+
+/**
+ * The fan's banner: their own picture, hung in every animated scene (over the stand, on a
+ * wall or a screen, held up by the crowd, on the bus, across the street), never on a person.
+ */
+function BannerSettings({ project, onChange }: { project: VideoProjectDto; onChange: (s: Partial<VideoSettings>) => void }) {
+  const t = useT();
+  const toast = useToast();
+  const file = useRef<HTMLInputElement>(null);
+  const send = useMutation({
+    mutationFn: (f: File) => upload<MediaRef>('/media/upload?purpose=banner', f),
+    onSuccess: (ref) => onChange({ bannerAssetId: ref.id }),
+    onError: (e) => toast({ tone: 'error', title: errorMessage(e) }),
+  });
+  return (
+    <section className="space-y-3 border-t border-line pt-4" aria-labelledby="banner-title">
+      <h3 id="banner-title" className="flex items-center gap-2 text-[14px] font-bold text-ink">
+        <Flag className="size-4" /> {t.videoEditor.bannerTitle}
+      </h3>
+      <p className="text-[12px] text-ink-3">{t.videoEditor.bannerHint}</p>
+      {project.banner && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={project.banner.url} alt={t.videoEditor.bannerAlt} className="h-24 w-auto rounded-xl border border-line object-contain" />
+      )}
+      <input ref={file} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" aria-label={t.videoEditor.bannerUpload} onChange={(e) => {
+        const f = e.target.files?.[0];
+        e.target.value = '';
+        if (f) send.mutate(f);
+      }} />
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" variant="secondary" icon={<ImageUp className="size-4" />} disabled={send.isPending} onClick={() => file.current?.click()}>
+          {project.banner ? t.videoEditor.bannerChange : t.videoEditor.bannerUpload}
+        </Button>
+        {project.banner && (
+          <Button size="sm" variant="ghost" icon={<Trash2 className="size-4" />} disabled={send.isPending} onClick={() => onChange({ bannerAssetId: null })}>
+            {t.videoEditor.removeVoice}
+          </Button>
+        )}
+      </div>
+      <p className="text-[12px] text-ink-3">{t.videoEditor.bannerRights}</p>
+    </section>
   );
 }
 

@@ -1,6 +1,6 @@
 import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { type Celebration, type LookBrand, mixSoundTrack, type SceneSimulation, simSceneOf, simSoundCues, type SoundCue, wavBytes } from '@rivalry/shared';
+import { type Celebration, type LookBrand, type SimFrameOptions, mixSoundTrack, type SceneSimulation, simSceneOf, simSoundCues, type SoundCue, wavBytes } from '@rivalry/shared';
 import { buildBackground, buildSticker } from './look';
 import { renderSimClip } from './sim-clip';
 import { layout, type RenderScene } from './renderer';
@@ -25,6 +25,8 @@ export async function prepareScenes(opts: {
   seed: string;
   /** The fan's player in every animated scene: their shirt number and celebration. */
   player?: { heroNumber: number | null; celebration: Celebration };
+  /** The fan's banner, embedded (data: URI) with its shape, hung in every animated scene. */
+  banner?: SimFrameOptions['banner'];
   /** Build the sound-effects track (kicks, the net, the whistle, the crowd). */
   soundEffects?: boolean;
   /** Called before each simulation is animated; throw from it to stop (e.g. the render was cancelled). */
@@ -39,7 +41,7 @@ export async function prepareScenes(opts: {
     await opts.beforeAnimate?.(i);
     const clip = path.join(dir, `sim${i}.mp4`);
     const card = opts.matchday ? await buildSticker(null, path.join(dir, `sticker${i}.png`), W, H) : null;
-    await renderSimClip({ scene: simSceneOf(sim), durationMs: sc.durationMs, W: card?.innerW ?? W, H: card?.innerH ?? H, brand, seed: opts.seed, outPath: clip, options: { ...opts.player, camera: sim.camera } });
+    await renderSimClip({ scene: simSceneOf(sim), durationMs: sc.durationMs, W: card?.innerW ?? W, H: card?.innerH ?? H, brand, seed: opts.seed, outPath: clip, options: { ...opts.player, camera: sim.camera, banner: opts.banner ?? null } });
     if (card) Object.assign(sc, { kind: 'sticker', imagePath: path.join(dir, `sticker${i}.png`), background, stickerCentre: { x: card.cx, y: card.cy }, stickerClip: { path: clip, x: card.holeX, y: card.holeY, cardW: card.canvasW, cardH: card.canvasH } } satisfies Partial<RenderScene>);
     else Object.assign(sc, { kind: 'clip', imagePath: clip } satisfies Partial<RenderScene>);
   };

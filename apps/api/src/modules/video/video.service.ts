@@ -59,6 +59,10 @@ export class VideoService {
     return p;
   }
 
+  private async bannerRef(assetId: string | null) {
+    return assetId ? this.media.ref(await this.prisma.mediaAsset.findUnique({ where: { id: assetId } })) : null;
+  }
+
   private async scenes(projectId: string): Promise<SceneRow[]> {
     return this.prisma.contentScene.findMany({ where: { projectId }, orderBy: { order: 'asc' }, include: { image: true, voice: true } });
   }
@@ -78,6 +82,7 @@ export class VideoService {
       idea: p.idea ?? '',
       logline: p.logline,
       settings: videoSettingsSchema.parse(p.settings ?? defaultVideoSettings(p.language)),
+      banner: await this.bannerRef(videoSettingsSchema.parse(p.settings ?? defaultVideoSettings(p.language)).bannerAssetId),
       scenes: await Promise.all(
         scenes.map(async (s) => ({
           id: s.id,
@@ -193,6 +198,11 @@ export class VideoService {
     const p = await this.ownedVideo(userId, id);
     const limits = await this.plans.limits(userId);
     if (input.title) await this.moderation.assertAllowed(input.title, { surface: 'post' });
+    // A banner must be the fan's own picture, uploaded as a banner (JPEG or PNG, which the frames can draw).
+    if (input.settings?.bannerAssetId) {
+      const banner = await this.media.usable(input.settings.bannerAssetId, userId);
+      if (banner.kind !== 'IMAGE' || !['image/png', 'image/jpeg'].includes(banner.mime)) throw badRequest('Upload the picture as a banner (Video settings → Your banner).');
+    }
     await this.prisma.$transaction(async (tx) => {
       // Read the settings under a row lock: two changes saved at the same moment (a number,
       // then a celebration) apply one after the other instead of the second undoing the first.
@@ -308,7 +318,7 @@ export class VideoService {
     const brand = lookBrand(p.club, p.rivalClub, lang);
     const images: MediaAsset[] = [];
     for (const [b, beat] of beats.entries()) {
-      const png = momentPosterPng(moment, b as 0 | 1 | 2, width, height, brand, projectId, { heroNumber: settings.heroNumber, celebration: settings.celebration });
+      const png = momentPosterPng(moment, b as 0 | 1 | 2, width, height, brand, projectId, { heroNumber: settings.heroNumber, celebration: settings.celebration, banner: await this.media.bannerForFrames(settings.bannerAssetId) });
       images.push(await this.media.put({ ownerId: userId, kind: 'IMAGE', source: 'GENERATED', body: png, mime: 'image/png', width, height, provider: 'moment-illustrator', prompt: beat.visualPrompt }));
     }
     await this.prisma.$transaction(async (tx) => {
@@ -356,7 +366,7 @@ export class VideoService {
     const lang = p.language === 'am' ? 'am' : 'en';
     const settings = videoSettingsSchema.parse(p.settings ?? defaultVideoSettings(p.language));
     const { width, height } = dimensionsFor(settings.aspectRatio as AspectRatio, 1080);
-    const png = momentPosterPng(picked.moment, picked.beat as 0 | 1 | 2, width, height, lookBrand(p.club, p.rivalClub, lang), projectId, { heroNumber: settings.heroNumber, celebration: settings.celebration });
+    const png = momentPosterPng(picked.moment, picked.beat as 0 | 1 | 2, width, height, lookBrand(p.club, p.rivalClub, lang), projectId, { heroNumber: settings.heroNumber, celebration: settings.celebration, banner: await this.media.bannerForFrames(settings.bannerAssetId) });
     const prompt = animatedBeats(picked.moment)[picked.beat]!.visualPrompt;
     const poster = await this.media.put({ ownerId: userId, kind: 'IMAGE', source: 'GENERATED', body: png, mime: 'image/png', width, height, provider: 'moment-illustrator', prompt });
     const camera = sims[scenes.indexOf(scene)]?.camera ?? 'match';

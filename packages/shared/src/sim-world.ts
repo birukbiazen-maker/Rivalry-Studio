@@ -181,7 +181,8 @@ export const tvFrame = (x: number, y: number, w: number, h: number, wall: boolea
  * An Addis-style blue-and-white minibus taxi at (x, y), scale s, wheels turned by
  * `roll` (radians), with `riders` fans in the windows waving scarves in `colour`.
  */
-export function minibus(x: number, y: number, s: number, roll: number, riders: string[], colour: string, T: number) {
+export function minibus(x: number, y: number, s: number, roll: number, riders: string[], colour: string, T: number, banner: string | null = null, aspect: number | null = null) {
+  const side = fitBanner({ x: -145, y: -150, w: 310, h: 80 }, aspect, 'middle');
   const wheel = (cx: number) =>
     `<g transform="translate(${cx} 0) rotate(${f((roll * 180) / Math.PI)})"><circle r="44" fill="${INK}"/><circle r="22" fill="#C9CED6" stroke="${INK}" stroke-width="4"/>${[0, 60, 120].map((a) => `<line x1="0" y1="-20" x2="0" y2="20" stroke="${INK}" stroke-width="5" transform="rotate(${a})"/>`).join('')}</g>`;
   const windows = riders
@@ -200,9 +201,58 @@ export function minibus(x: number, y: number, s: number, roll: number, riders: s
 <g transform="translate(${f(x)} ${f(y + 3 * Math.sin(T * 14))}) scale(${f(s)})">
 <path d="M-320 -60 L-320 -230 Q-320 -290 -260 -290 L230 -290 Q300 -290 330 -210 L350 -120 L350 -60 Z" fill="#FFFFFF" stroke="${INK}" stroke-width="8" stroke-linejoin="round"/>
 <path d="M-320 -170 L340 -170 L350 -120 L350 -60 L-320 -60 Z" fill="#2F6BD8" stroke="${INK}" stroke-width="8" stroke-linejoin="round"/>
+${banner ? `<rect x="${f(side.x - 6)}" y="${f(side.y - 6)}" width="${f(side.w + 12)}" height="${f(side.h + 12)}" rx="6" fill="#F6F3EC" stroke="${INK}" stroke-width="5"/><image href="${banner}" x="${f(side.x)}" y="${f(side.y)}" width="${f(side.w)}" height="${f(side.h)}" preserveAspectRatio="xMidYMid slice"/>` : ''}
 ${windows}
 <path d="M240 -250 L300 -250 L330 -180 L240 -180 Z" fill="#BFE6F7" stroke="${INK}" stroke-width="6"/>
 <rect x="335" y="-110" width="24" height="18" rx="6" fill="#FFE27A" stroke="${INK}" stroke-width="4"/>
 <g transform="translate(0 -60)">${wheel(-200)}${wheel(220)}</g>
 </g>`;
 }
+
+/**
+ * The fan's banner: their own picture, shown where a real banner would be (over the stand,
+ * on a wall, on a screen, held up by the crowd, on the bus, across the street), never on
+ * a person. Only an embedded PNG or JPEG, or a web address, is drawn.
+ */
+export function safeBannerHref(href: string | null | undefined): string | null {
+  if (!href) return null;
+  if (!/^(?:data:image\/(?:png|jpeg);base64,[A-Za-z0-9+/=]+|https?:\/\/[^\s"<>]+|\/[^\s"<>]*)$/.test(href)) return null;
+  return href.replace(/&/g, '&amp;');
+}
+
+export type BannerStyle = 'cloth' | 'poster' | 'screen';
+/** Where each setting hangs the banner (stage coordinates), and how. The minibus carries its own. */
+export const BANNER_SPOTS: Record<Exclude<SimSetting, 'road'>, { x: number; y: number; w: number; h: number; style: BannerStyle }> = {
+  stadium: { x: 190, y: 214, w: 300, h: 112, style: 'cloth' },
+  cafe: { x: 455, y: 368, w: 330, h: 172, style: 'poster' },
+  living: { x: 330, y: 210, w: 360, h: 230, style: 'poster' },
+  studio: { x: 104, y: 244, w: 168, h: 124, style: 'screen' },
+  terrace: { x: 150, y: 395, w: 410, h: 160, style: 'cloth' },
+  street: { x: 300, y: 196, w: 400, h: 120, style: 'cloth' },
+};
+
+/**
+ * The largest box of the picture's shape (width ÷ height) inside a spot, so the whole banner
+ * shows, words and all: a cloth hangs from the spot's top, a poster sits in its middle.
+ * Without a known shape, the spot itself (the picture is then cropped to fill it).
+ */
+export function fitBanner(spot: { x: number; y: number; w: number; h: number }, aspect: number | null | undefined, anchor: 'top' | 'middle') {
+  if (!aspect || !Number.isFinite(aspect)) return spot;
+  const a = Math.min(8, Math.max(0.25, aspect));
+  const w = Math.min(spot.w, spot.h * a);
+  const h = w / a;
+  return { x: spot.x + (spot.w - w) / 2, y: anchor === 'top' ? spot.y : spot.y + (spot.h - h) / 2, w, h };
+}
+
+/** Draws the banner's picture in a cloth, a poster frame or a screen (a screen letterboxes it). */
+export function bannerArt(href: string, x: number, y: number, w: number, h: number, style: BannerStyle, T: number) {
+  const img = `<image href="${href}" x="${f(x)}" y="${f(y)}" width="${f(w)}" height="${f(h)}" preserveAspectRatio="xMidYMid ${style === 'screen' ? 'meet' : 'slice'}"/>`;
+  if (style === 'screen')
+    return `<rect x="${f(x - 12)}" y="${f(y - 12)}" width="${f(w + 24)}" height="${f(h + 24)}" rx="16" fill="${INK}"/>${img}<rect x="${f(x)}" y="${f(y)}" width="${f(w)}" height="${f(h)}" fill="none" stroke="#2B3550" stroke-width="3"/>`;
+  if (style === 'poster')
+    return `<rect x="${f(x - 14)}" y="${f(y - 14)}" width="${f(w + 28)}" height="${f(h + 28)}" rx="6" fill="#5E3B21" stroke="${INK}" stroke-width="6"/>${img}<circle cx="${f(x + w / 2)}" cy="${f(y - 7)}" r="7" fill="#E5262B" stroke="${INK}" stroke-width="3"/>`;
+  // Cloth: tied at the top corners, swaying a little.
+  const sway = 1.2 * Math.sin(T * 1.7);
+  return `<line x1="${f(x)}" y1="${f(y)}" x2="${f(x - 26)}" y2="${f(y - 22)}" stroke="${INK}" stroke-width="5"/><line x1="${f(x + w)}" y1="${f(y)}" x2="${f(x + w + 26)}" y2="${f(y - 22)}" stroke="${INK}" stroke-width="5"/><g transform="rotate(${f(sway)} ${f(x + w / 2)} ${f(y)})"><rect x="${f(x - 9)}" y="${f(y - 9)}" width="${f(w + 18)}" height="${f(h + 18)}" fill="#F6F3EC" stroke="${INK}" stroke-width="6"/>${img}</g>`;
+}
+
