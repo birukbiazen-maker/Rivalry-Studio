@@ -32,7 +32,9 @@ import { jobDto, JobsService } from '../jobs/jobs.service';
 import { MediaService } from '../media/media.service';
 import { ModerationService } from '../moderation/moderation.service';
 import { projectInclude, StudioService } from '../studio/studio.service';
+import { cleanVoice } from '../media/voice-intake';
 import { animatedBeats, animationFromText, beatDurationMs, momentPosterPng } from './moments';
+import { lengthForVoice } from './scene-length';
 
 const ACTIVE: ('QUEUED' | 'RUNNING' | 'CANCEL_REQUESTED')[] = ['QUEUED', 'RUNNING', 'CANCEL_REQUESTED'];
 type SceneRow = ContentScene & { image: MediaAsset | null; voice: MediaAsset | null };
@@ -89,6 +91,7 @@ export class VideoService {
           imageAssetId: s.imageAssetId,
           voiceAssetId: s.voiceAssetId,
           simulation: sceneSimulationSchema.nullable().catch(null).parse(s.simulation ?? null),
+          ownVoice: s.voice?.source === 'UPLOAD' && !s.voice.deletedAt,
           image: await this.media.ref(s.image),
           voice: await this.media.ref(s.voice),
         })),
@@ -201,8 +204,8 @@ export class VideoService {
       }
       if (!next.watermark && !limits.watermarkRemoval) throw new AppError(402, 'plan_limit', 'Removing the watermark needs the Creator plan or higher.');
       await tx.contentProject.update({ where: { id }, data: { title: input.title, settings: next as unknown as Prisma.InputJsonValue } });
-      // A new voice makes existing voiceovers stale.
-      if (next.voiceId !== current.voiceId) await tx.contentScene.updateMany({ where: { projectId: id }, data: { voiceAssetId: null } });
+      // A new voice makes the generated voice-overs stale; the fan's own recordings stay.
+      if (next.voiceId !== current.voiceId) await tx.contentScene.updateMany({ where: { projectId: id, voice: { is: { source: { not: 'UPLOAD' } } } }, data: { voiceAssetId: null } });
     });
     return this.dto(userId, id);
   }
@@ -215,7 +218,7 @@ export class VideoService {
   async updateScene(userId: string, projectId: string, sceneId: string, input: UpdateSceneInput) {
     await this.ownedVideo(userId, projectId);
     await this.assertEditable(projectId);
-    const scene = await this.prisma.contentScene.findUnique({ where: { id: sceneId } });
+    const scene = await this.prisma.contentScene.findUnique({ where: { id: sceneId }, include: { voice: { select: { source: true } } } });
     if (!scene || scene.projectId !== projectId) throw notFound('That scene');
     const text = [input.narration, input.caption, input.visualPrompt].filter(Boolean).join('\n');
     if (text) await this.moderation.assertAllowed(text, { surface: 'post' });
@@ -224,6 +227,8 @@ export class VideoService {
       if (asset.kind !== 'IMAGE') throw badRequest('Scene backgrounds must be images.');
     }
     const { camera, ...fields } = input;
+    // New words make a generated voice-over stale; the fan's own recording stays (they said it).
+    const staleVoice = input.narration !== undefined && input.narration !== scene.narration && scene.voice?.source !== 'UPLOAD';
     const sim = sceneSimulationSchema.nullable().catch(null).parse(scene.simulation ?? null);
     if (camera && !sim) throw badRequest('Only animated scenes have a camera.');
     await this.prisma.contentScene.update({
@@ -231,7 +236,7 @@ export class VideoService {
       data: {
         ...fields,
         ...(camera && sim && !input.imageAssetId ? { simulation: { ...sim, camera } } : {}),
-        ...(input.narration !== undefined && input.narration !== scene.narration ? { voiceAssetId: null } : {}),
+        ...(staleVoice ? { voiceAssetId: null } : {}),
         // A fan's own picture replaces an animation: the scene becomes a picture scene.
         ...(input.imageAssetId ? { simulation: Prisma.DbNull } : {}),
       },
@@ -365,6 +370,38 @@ export class VideoService {
     });
     await this.touch(projectId);
     await this.audit.log({ actorId: userId, action: 'video.scene_animated', targetType: 'project', targetId: projectId, metadata: { sceneId, ...picked, chosen: Boolean(choice.moment) } });
+    return this.dto(userId, projectId);
+  }
+
+  /**
+   * The fan's own voice-over for a scene: their recording (or an audio file), confirmed as
+   * their own voice, cleaned (silence trimmed, levelled to the generated voices) and stored.
+   * The scene grows to fit it where the video's length allows. Free.
+   */
+  async setOwnVoice(userId: string, projectId: string, sceneId: string, audio: Buffer | undefined, ownVoice: boolean) {
+    const p = await this.ownedVideo(userId, projectId);
+    await this.assertEditable(projectId);
+    const scene = await this.prisma.contentScene.findUnique({ where: { id: sceneId } });
+    if (!scene || scene.projectId !== projectId) throw notFound('That scene');
+    if (!ownVoice) throw new AppError(400, 'voice_consent', 'Confirm that the recording is your own voice.');
+    if (!audio?.length) throw new AppError(400, 'voice_missing', 'Record your voice or choose a recording first.');
+    const { wav, durationMs } = await cleanVoice(audio);
+    const asset = await this.media.put({ ownerId: userId, kind: 'AUDIO', source: 'UPLOAD', body: wav, mime: 'audio/wav', durationMs, provider: 'own-voice', prompt: 'The fan confirmed this is their own voice.' });
+    const length = await lengthForVoice(this.prisma, p, scene, durationMs);
+    await this.prisma.contentScene.update({ where: { id: sceneId }, data: { voiceAssetId: asset.id, durationMs: length } });
+    await this.touch(projectId);
+    await this.audit.log({ actorId: userId, action: 'video.own_voice', targetType: 'project', targetId: projectId, metadata: { sceneId, durationMs, ownVoiceConfirmed: true } });
+    return this.dto(userId, projectId);
+  }
+
+  /** Takes a scene's voice-over off (a recording or a generated one). */
+  async removeVoice(userId: string, projectId: string, sceneId: string) {
+    await this.ownedVideo(userId, projectId);
+    await this.assertEditable(projectId);
+    const scene = await this.prisma.contentScene.findUnique({ where: { id: sceneId } });
+    if (!scene || scene.projectId !== projectId) throw notFound('That scene');
+    await this.prisma.contentScene.update({ where: { id: sceneId }, data: { voiceAssetId: null } });
+    await this.touch(projectId);
     return this.dto(userId, projectId);
   }
 

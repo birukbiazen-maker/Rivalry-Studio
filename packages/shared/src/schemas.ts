@@ -233,6 +233,8 @@ export const sceneSchema = z.object({
   voiceAssetId: id.nullable(),
   /** An animated scene (a beat of a pitch moment); its picture is the poster frame. */
   simulation: sceneSimulationSchema.nullable().default(null),
+  /** Its voice-over is the fan's own recording (kept when the script or the voice changes). */
+  ownVoice: z.boolean().default(false),
 });
 export type Scene = z.infer<typeof sceneSchema>;
 

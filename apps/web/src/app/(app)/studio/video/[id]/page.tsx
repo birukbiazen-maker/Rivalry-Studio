@@ -84,6 +84,7 @@ import { useMe } from '@/lib/hooks';
 import { useJob } from '@/lib/use-job';
 import { useFormat, useT } from '@/i18n/provider';
 import { serverText } from '@/i18n/data';
+import { VoiceRecorder } from './voice-recorder';
 
 type SceneView = VideoProjectDto['scenes'][number];
 
@@ -453,7 +454,7 @@ function Timeline({ project, selected, onSelect, onReorder, onAdd, onMoment, bus
 
 /* ------------------------------------------------------------- inspectors */
 
-function SceneInspector({ project, scene, index, onPatch, onMove, onDuplicate, onDelete, onRegenerate, onAnimate, onReplace, busy }: {
+function SceneInspector({ project, scene, index, onPatch, onMove, onDuplicate, onDelete, onRegenerate, onAnimate, onReplace, onOwnVoice, onRemoveVoice, voiceSending, busy }: {
   project: VideoProjectDto;
   scene: SceneView;
   index: number;
@@ -465,6 +466,10 @@ function SceneInspector({ project, scene, index, onPatch, onMove, onDuplicate, o
   /** Animates the scene: as `choice`, or from its words (`unsaved`: words typed but not yet saved). */
   onAnimate: (choice: AnimateSceneInput, unsaved: Pick<UpdateSceneInput, 'visualPrompt' | 'caption' | 'narration'>) => void;
   onReplace: (file: File) => void;
+  /** The fan's own voice-over (a take or a file), confirmed as their own voice. */
+  onOwnVoice: (audio: Blob, name: string, done: () => void) => void;
+  onRemoveVoice: () => void;
+  voiceSending: boolean;
   busy: boolean;
 }) {
   const t = useT();
@@ -472,6 +477,7 @@ function SceneInspector({ project, scene, index, onPatch, onMove, onDuplicate, o
   const [caption, setCaption] = useState(scene.caption);
   const [prompt, setPrompt] = useState(scene.visualPrompt);
   const [duration, setDuration] = useState(scene.durationMs);
+  const [recorderOpen, setRecorderOpen] = useState(false);
   const file = useRef<HTMLInputElement>(null);
   useEffect(() => {
     setNarration(scene.narration);
@@ -618,17 +624,33 @@ function SceneInspector({ project, scene, index, onPatch, onMove, onDuplicate, o
         </div>
       </div>
       {project.settings.voiceEnabled && (
-        <div className="flex flex-wrap items-center gap-2 rounded-2xl bg-chalk p-3.5">
-          <Mic className="size-4 text-ink-3" />
-          <span className="flex-1 text-[13px] font-semibold text-ink-2">{scene.voice ? t.videoEditor.voiceover(formatDuration(scene.voice.durationMs ?? 0)) : t.videoEditor.noVoiceYet}</span>
-          {scene.voice && (
-            <Button size="sm" variant="ghost" icon={<Play className="size-4" />} onClick={() => void new Audio(scene.voice!.url).play()}>
-              {t.videoEditor.play}
+        <div className="space-y-2 rounded-2xl bg-chalk p-3.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <Mic className="size-4 text-ink-3" />
+            <span className="flex-1 text-[13px] font-semibold text-ink-2">
+              {scene.voice ? (scene.ownVoice ? t.videoEditor.ownVoiceLabel(formatDuration(scene.voice.durationMs ?? 0)) : t.videoEditor.voiceover(formatDuration(scene.voice.durationMs ?? 0))) : t.videoEditor.noVoiceYet}
+            </span>
+            {scene.voice && (
+              <Button size="sm" variant="ghost" icon={<Play className="size-4" />} onClick={() => void new Audio(scene.voice!.url).play()}>
+                {t.videoEditor.play}
+              </Button>
+            )}
+            {scene.ownVoice && (
+              <Button size="sm" variant="ghost" icon={<Trash2 className="size-4" />} disabled={busy} onClick={onRemoveVoice}>
+                {t.videoEditor.removeVoice}
+              </Button>
+            )}
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" variant="primary" icon={<Mic className="size-4" />} disabled={busy} onClick={() => setRecorderOpen(true)}>
+              {t.videoEditor.recordVoice}
             </Button>
-          )}
-          <Button size="sm" variant="secondary" icon={<RefreshCw className="size-4" />} disabled={busy || !scene.narration.trim()} onClick={() => onRegenerate('voice')}>
-            {scene.voice ? t.videoEditor.rerecord : t.videoEditor.record}
-          </Button>
+            <Button size="sm" variant="secondary" icon={<RefreshCw className="size-4" />} disabled={busy || !scene.narration.trim()} onClick={() => onRegenerate('voice')}>
+              {scene.voice ? t.videoEditor.regenerateVoice : t.videoEditor.generateVoice}
+            </Button>
+          </div>
+          {scene.voice && (scene.voice.durationMs ?? 0) > scene.durationMs - 200 && <p className="text-[12px] text-ink-3">{t.videoEditor.voiceTooLong}</p>}
+          <VoiceRecorder open={recorderOpen} onOpenChange={setRecorderOpen} script={scene.narration} language={project.language} sending={voiceSending} onUse={(audio, name) => onOwnVoice(audio, name, () => setRecorderOpen(false))} />
         </div>
       )}
     </div>
@@ -898,6 +920,17 @@ export default function VideoEditor() {
     },
     onError,
   });
+  // The fan's own voice: the server trims, levels and stores it; the scene may grow to fit.
+  const ownVoice = useMutation({
+    mutationFn: ({ sceneId, audio, name }: { sceneId: string; audio: Blob; name: string }) => upload<VideoProjectDto>(`/video/projects/${id}/scenes/${sceneId}/voice`, audio, { name, fields: { ownVoice: 'true' } }),
+    onSuccess: (p, { sceneId }) => {
+      apply(p);
+      refreshEstimate();
+      toast({ tone: 'success', title: t.videoEditor.ownVoiceAdded(p.scenes.findIndex((s) => s.id === sceneId) + 1) });
+    },
+    onError,
+  });
+  const removeVoice = useMutation({ mutationFn: (sceneId: string) => api<VideoProjectDto>(`/video/projects/${id}/scenes/${sceneId}/voice`, { method: 'DELETE' }), onSuccess: (p) => { apply(p); refreshEstimate(); }, onError });
   const replace = useMutation({
     mutationFn: async ({ sceneId, file }: { sceneId: string; file: File }) => {
       const ref = await upload<MediaRef>('/media/upload?purpose=scene', file);
@@ -1030,6 +1063,9 @@ export default function VideoEditor() {
                 onDelete={() => del.mutate(scene.id)}
                 onRegenerate={(what) => regen.mutate({ sceneId: scene.id, what })}
                 onAnimate={(choice, unsaved) => animate.mutate({ sceneId: scene.id, choice, unsaved })}
+                onOwnVoice={(audio, name, done) => ownVoice.mutate({ sceneId: scene.id, audio, name }, { onSuccess: done })}
+                onRemoveVoice={() => removeVoice.mutate(scene.id)}
+                voiceSending={ownVoice.isPending}
                 onReplace={(file) => replace.mutate({ sceneId: scene.id, file })}
               />
             ) : (
