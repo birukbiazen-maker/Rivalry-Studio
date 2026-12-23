@@ -5,8 +5,16 @@ import type { PrismaService } from '../../common/prisma.service';
  * and a breath (at most 20 s), but only while the video stays within its requested
  * length; the renderer speeds up (to 1.5×) whatever still overruns.
  */
-export async function lengthForVoice(prisma: PrismaService, project: { id: string; durationSec: number | null }, scene: { id: string; durationMs: number }, voiceMs: number) {
-  const needed = Math.min(20000, voiceMs + 600);
+export function lengthForVoice(prisma: PrismaService, project: { id: string; durationSec: number | null }, scene: { id: string; durationMs: number }, voiceMs: number) {
+  return lengthFor(prisma, project, scene, voiceMs + 600);
+}
+
+/**
+ * How long a scene should be to show `neededMs` (a voice-over and a breath, an animation):
+ * at least what it is, at most 20 s, growing only while the video stays within its length.
+ */
+export async function lengthFor(prisma: PrismaService, project: { id: string; durationSec: number | null }, scene: { id: string; durationMs: number }, neededMs: number) {
+  const needed = Math.min(20000, neededMs);
   if (needed <= scene.durationMs) return scene.durationMs;
   const all = await prisma.contentScene.findMany({ where: { projectId: project.id }, select: { id: true, durationMs: true } });
   const others = all.filter((s) => s.id !== scene.id).reduce((a, s) => a + s.durationMs, 0);

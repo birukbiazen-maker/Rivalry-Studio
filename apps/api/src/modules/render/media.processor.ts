@@ -35,6 +35,7 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { sceneCountFor, STORYBOARD_SYSTEM, storyboardPrompt } from '../studio/prompts';
 import { devClub } from '../studio/studio.service';
 import { animatedBeats, makeRoomForMoments, momentPosterPng } from '../video/moments';
+import { animateSceneInPlace } from '../video/animate';
 import { lengthForVoice } from '../video/scene-length';
 
 class CancelledError extends Error {}
@@ -86,6 +87,16 @@ export class AssetGenerator {
     // A new picture replaces an animation: the scene becomes a picture scene.
     await this.prisma.contentScene.update({ where: { id: scene.id }, data: { imageAssetId: asset.id, simulation: Prisma.DbNull } });
     return { asset, cost: res.usage.costMicrosUsd, provider: res.info };
+  }
+
+  /**
+   * A scene's visual, as the video's settings say: animated from its words (free, the
+   * default) or an AI picture (credits).
+   */
+  async sceneVisual(project: ProjectWithClubs, scene: ContentScene, settings: VideoSettings, signal?: AbortSignal) {
+    if (settings.visuals === 'pictures') return this.sceneImage(project, scene, settings, signal);
+    const { asset } = await animateSceneInPlace({ prisma: this.prisma, media: this.media }, project, scene, settings);
+    return { asset, cost: 0, provider: { name: 'moment-illustrator', model: 'simulation', isDevelopment: false } };
   }
 
   async sceneVoice(project: ProjectWithClubs, scene: ContentScene, settings: VideoSettings, signal?: AbortSignal) {
@@ -345,22 +356,23 @@ export class MediaProcessor {
       if (settings.voiceEnabled && !s.voiceAssetId && s.narration.trim()) work.push({ scene: s, kind: 'voice' });
     }
     let cost = 0;
+    const animated = settings.visuals !== 'pictures';
     for (const [i, w] of work.entries()) {
       try {
         await this.checkCancelled(job.id);
       } catch (e) {
-        const remaining = work.slice(i).reduce((sum, r) => sum + (r.kind === 'image' ? costs.scene_image : costs.scene_voiceover), 0);
+        const remaining = work.slice(i).reduce((sum, r) => sum + (r.kind === 'image' ? (animated ? 0 : costs.scene_image) : costs.scene_voiceover), 0);
         await this.finishCancelled(job, remaining);
         throw e;
       }
       await this.jobs.updateGeneration(job.id, {
         stage: w.kind === 'image' ? 'visuals' : 'voiceover',
         progress: Math.round((i / work.length) * 100),
-        message: w.kind === 'image' ? `Illustrating scene ${w.scene.order + 1} of ${scenes.length}…` : `Recording voiceover for scene ${w.scene.order + 1}…`,
+        message: w.kind === 'image' ? (animated ? `Animating scene ${w.scene.order + 1}…` : `Illustrating scene ${w.scene.order + 1} of ${scenes.length}…`) : `Recording voiceover for scene ${w.scene.order + 1}…`,
       });
       const fresh = await this.prisma.contentScene.findUnique({ where: { id: w.scene.id } });
       if (!fresh) continue; // scene deleted meanwhile
-      const r = w.kind === 'image' ? await this.assets.sceneImage(project, fresh, settings) : await this.assets.sceneVoice(project, fresh, settings);
+      const r = w.kind === 'image' ? await this.assets.sceneVisual(project, fresh, settings) : await this.assets.sceneVoice(project, fresh, settings);
       cost += r.cost;
     }
     await this.prisma.contentProject.update({ where: { id: project.id }, data: { status: 'READY' } });

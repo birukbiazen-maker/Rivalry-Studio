@@ -1,0 +1,43 @@
+import { type AnimatedScene, type AspectRatio, dimensionsFor, isFanScene, lookBrand, sceneSimulationSchema, type VideoSettings } from '@rivalry/shared';
+import type { PrismaService } from '../../common/prisma.service';
+import type { ContentScene } from '../../generated/prisma/client';
+import type { MediaService } from '../media/media.service';
+import { animatedBeats, animationFromText, beatDurationMs, momentPosterPng } from './moments';
+import { lengthFor } from './scene-length';
+
+type Project = { id: string; ownerId: string | null; language: string; durationSec: number | null; club: Parameters<typeof lookBrand>[0]; rivalClub: Parameters<typeof lookBrand>[1] };
+
+/**
+ * Turns a scene into an animation, in place: the one named, or the one that shows what its
+ * words are about (a shot plays the shot, keeper and crowd reacting; with nothing to go on,
+ * the fans' reaction to the video's own pitch moment). Its words stay; its picture becomes
+ * the animation's poster; it grows to the animation's length while the video stays within
+ * its own. Original cartoon people only, badged SIMULATION; drawn here, free. Used by the
+ * editor's Redraw, the visuals job and the render job alike.
+ */
+export async function animateSceneInPlace(
+  deps: { prisma: PrismaService; media: MediaService },
+  project: Project,
+  scene: ContentScene,
+  settings: VideoSettings,
+  choice: { moment?: AnimatedScene; beat?: 0 | 1 | 2 } = {},
+) {
+  const scenes = await deps.prisma.contentScene.findMany({ where: { projectId: project.id }, orderBy: { order: 'asc' } });
+  const sims = scenes.map((s) => sceneSimulationSchema.nullable().catch(null).parse(s.simulation ?? null));
+  const videoMoment = sims.find((s) => s && !isFanScene(s.moment))?.moment ?? null;
+  const picked = choice.moment
+    ? { moment: choice.moment, beat: (isFanScene(choice.moment) ? 0 : (choice.beat ?? 1)) as 0 | 1 | 2 }
+    : animationFromText([scene.visualPrompt, scene.caption, scene.narration].join('\n'), videoMoment && !isFanScene(videoMoment) ? videoMoment : null);
+  const lang = project.language === 'am' ? 'am' : 'en';
+  const { width, height } = dimensionsFor(settings.aspectRatio as AspectRatio, 1080);
+  const png = momentPosterPng(picked.moment, picked.beat, width, height, lookBrand(project.club, project.rivalClub, lang), project.id, {
+    heroNumber: settings.heroNumber,
+    celebration: settings.celebration,
+    banner: await deps.media.bannerForFrames(settings.bannerAssetId),
+  });
+  const poster = await deps.media.put({ ownerId: project.ownerId, kind: 'IMAGE', source: 'GENERATED', body: png, mime: 'image/png', width, height, provider: 'moment-illustrator', prompt: animatedBeats(picked.moment)[picked.beat]!.visualPrompt });
+  const camera = sims[scenes.findIndex((s) => s.id === scene.id)]?.camera ?? 'match';
+  const durationMs = await lengthFor(deps.prisma, project, scene, beatDurationMs(picked.moment, picked.beat));
+  await deps.prisma.contentScene.update({ where: { id: scene.id }, data: { imageAssetId: poster.id, simulation: { moment: picked.moment, beat: picked.beat, camera }, durationMs } });
+  return { asset: poster, picked };
+}

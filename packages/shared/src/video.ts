@@ -28,6 +28,7 @@ export function defaultVideoSettings(language: Language, aspectRatio: AspectRati
     soundEffects: true,
     soundVolume: 1,
     bannerAssetId: null,
+    visuals: 'animated',
   };
 }
 

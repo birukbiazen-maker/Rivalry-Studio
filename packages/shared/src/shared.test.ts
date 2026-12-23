@@ -40,7 +40,9 @@ describe('video timeline', () => {
     expect(fitted.reduce((a, b) => a + b, 0)).toBe(15000 + 3 * 400);
   });
   it('estimates credits', () => {
-    expect(estimateVideoCredits(4, 15).total).toBe(2 + 12 + 4 + 2);
+    // Animated scenes are free; AI pictures cost per scene.
+    expect(estimateVideoCredits(4, 15).total).toBe(2 + 0 + 4 + 2);
+    expect(estimateVideoCredits(4, 15, undefined, { pictures: true }).total).toBe(2 + 12 + 4 + 2);
   });
 });
 

@@ -307,7 +307,7 @@ export default function NewVideo() {
             <dl className="mt-4 space-y-2 text-[14px]">
               {[
                 [t.videoNew.costStoryboard, estimate.storyboard],
-                [t.videoNew.costVisuals, estimate.images],
+                [t.videoNew.costVisuals, estimate.images || t.videoNew.costFree],
                 [t.videoNew.costVoice, estimate.voice],
                 [t.videoNew.costRender, estimate.render],
               ].map(([k, v]) => (

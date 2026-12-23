@@ -158,9 +158,13 @@ export function formatMoney(cents: number, currency: 'ETB' | 'USD'): string {
 }
 
 /** Estimate credits a full video build will cost, shown before the user commits. */
-export function estimateVideoCredits(sceneCount: number, durationSec: number, costs = DEFAULT_CREDIT_COSTS) {
+/**
+ * What a video costs from start to finish. Scenes are animated from their words for free
+ * unless the fan chooses AI pictures (`pictures`), which cost per scene.
+ */
+export function estimateVideoCredits(sceneCount: number, durationSec: number, costs = DEFAULT_CREDIT_COSTS, opts: { pictures?: boolean } = {}) {
   const storyboard = costs.video_storyboard;
-  const images = sceneCount * costs.scene_image;
+  const images = opts.pictures ? sceneCount * costs.scene_image : 0;
   const voice = sceneCount * costs.scene_voiceover;
   const render = Math.ceil(durationSec / 15) * costs.video_render_per_15s;
   return { storyboard, images, voice, render, total: storyboard + images + voice + render };
