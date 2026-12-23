@@ -179,6 +179,11 @@ test.describe('core journeys', () => {
     await expect(page.getByText(/animated, drawn with original cartoon people/)).toBeVisible();
     const stage = page.locator('[role="img"] svg');
     await expect(stage).toContainText('SIMULATION');
+    // It fills the whole frame (the matchday look's sticker card is for pictures only).
+    const frameBox = (await page.getByTestId('preview-frame').boundingBox())!;
+    const stageBox = (await stage.boundingBox())!;
+    expect(Math.abs(stageBox.width - frameBox.width)).toBeLessThan(2);
+    expect(Math.abs(stageBox.height - frameBox.height)).toBeLessThan(2);
     await audit(page, 'animated scene');
     const shot = async (name: string) => {
       const path = testInfo.outputPath(`${name}.png`);

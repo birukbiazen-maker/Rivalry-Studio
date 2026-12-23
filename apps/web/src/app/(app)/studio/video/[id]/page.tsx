@@ -16,7 +16,6 @@ import {
   simFrameSvg,
   splitLine,
   stickerBox,
-  stickerHole,
   stickerMotion,
   stickerTilt,
   type MediaRef,
@@ -136,14 +135,20 @@ function MatchdayStage({ project, scene, motion, picture }: { project: VideoProj
   const clubs = [brand.homeLabel, brand.awayLabel].filter(Boolean).join(' / ');
   // The sticker's float, in container units (1cqw = 1% of the frame's width), as the renderer moves it.
   const toCqw = (f: number) => ((f * Math.min(W, H)) / W) * 100;
+  // An animated scene fills the frame (as in the render); a picture is a sticker on the club split.
+  const full = !!scene?.simulation;
   return (
     <div className="absolute inset-0" aria-hidden={false}>
-      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="absolute inset-0 size-full" aria-hidden="true">
-        <rect width={W} height={H} fill={brand.home} />
-        <polygon points={`${top},0 ${W},0 ${W},${H} ${bottom},${H}`} fill={brand.away} />
-        <polygon points={`${top - slash / 2},-10 ${top + slash / 2},-10 ${bottom + slash / 2},${H + 10} ${bottom - slash / 2},${H + 10}`} fill={lime} stroke={ink} strokeWidth={Math.min(W, H) * 0.008} />
-      </svg>
-      {scene && (
+      {full ? (
+        <div className="absolute inset-0">{picture}</div>
+      ) : (
+        <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="absolute inset-0 size-full" aria-hidden="true">
+          <rect width={W} height={H} fill={brand.home} />
+          <polygon points={`${top},0 ${W},0 ${W},${H} ${bottom},${H}`} fill={brand.away} />
+          <polygon points={`${top - slash / 2},-10 ${top + slash / 2},-10 ${bottom + slash / 2},${H + 10} ${bottom - slash / 2},${H + 10}`} fill={lime} stroke={ink} strokeWidth={Math.min(W, H) * 0.008} />
+        </svg>
+      )}
+      {scene && !full && (
         <div
           className="absolute overflow-hidden rounded-[2.6cqw] border-[0.8cqw] border-[#14161A] bg-white p-[1.9cqw] shadow-[1.2cqw_1.6cqw_0_rgba(20,22,26,0.38)]"
           style={{ left: pct(box.x, W), top: pct(box.y, H), width: pct(box.w, W), height: pct(box.h, H), transform: `translate(${toCqw(motion.dx)}cqw, ${toCqw(motion.dy)}cqw) rotate(${motion.tilt}deg) scale(${motion.scale})` }}
@@ -179,13 +184,13 @@ function MatchdayStage({ project, scene, motion, picture }: { project: VideoProj
  * An animated scene (a pitch moment or a fan scene), drawn live by the same engine,
  * colours and cast as the renderer, so what plays here is what the video shows.
  */
-function SimPlayer({ project, scene, t, W, H }: { project: VideoProjectDto; scene: SceneView; t: number; W: number; H: number }) {
+function SimPlayer({ project, scene, t, W, H, badgeBottom = 0 }: { project: VideoProjectDto; scene: SceneView; t: number; W: number; H: number; badgeBottom?: number }) {
   const sim = scene.simulation!;
   const brand = useMemo(() => lookBrand(project.club, project.rivalClub, project.language === 'am' ? 'am' : 'en'), [project.club, project.rivalClub, project.language]);
   const svg = useMemo(
     () =>
-      simFrameSvg(simSceneOf(sim), t, W, H, brand, project.id, { heroNumber: project.settings.heroNumber, celebration: project.settings.celebration, camera: sim.camera, banner: project.banner ? { href: project.banner.url, aspect: project.banner.width && project.banner.height ? project.banner.width / project.banner.height : null } : null }).replace(/^<svg ([^>]*?)width="[\d.]+" height="[\d.]+"/, '<svg $1width="100%" height="100%" preserveAspectRatio="xMidYMid slice"'),
-    [sim.moment, sim.beat, sim.camera, t, W, H, brand, project.id, project.settings.heroNumber, project.settings.celebration, project.banner?.url],
+      simFrameSvg(simSceneOf(sim), t, W, H, brand, project.id, { heroNumber: project.settings.heroNumber, celebration: project.settings.celebration, camera: sim.camera, badgeBottom, banner: project.banner ? { href: project.banner.url, aspect: project.banner.width && project.banner.height ? project.banner.width / project.banner.height : null } : null }).replace(/^<svg ([^>]*?)width="[\d.]+" height="[\d.]+"/, '<svg $1width="100%" height="100%" preserveAspectRatio="xMidYMid slice"'),
+    [sim.moment, sim.beat, sim.camera, t, W, H, badgeBottom, brand, project.id, project.settings.heroNumber, project.settings.celebration, project.banner?.url],
   );
   return <div role="img" aria-label={scene.visualPrompt} className="size-full" dangerouslySetInnerHTML={{ __html: svg }} />;
 }
@@ -337,9 +342,8 @@ function Animatic({ project, selected, onSelect }: { project: VideoProjectDto; s
       <div className="flex justify-center">
         <div data-testid="preview-frame" className="relative overflow-hidden rounded-2xl bg-pitch-800 [container-type:inline-size]" style={frame}>
           {(() => {
-            const hole = stickerHole(W, H);
             const picture = scene?.simulation ? (
-              <SimPlayer project={project} scene={scene} t={elapsed / 1000} W={matchday ? hole.innerW : W} H={matchday ? hole.innerH : H} />
+              <SimPlayer project={project} scene={scene} t={elapsed / 1000} W={W} H={H} badgeBottom={matchday ? Math.round(80 * (Math.min(W, H) / 1080)) : 0} />
             ) : scene?.image ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img

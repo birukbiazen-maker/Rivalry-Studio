@@ -7,7 +7,7 @@ import { simFrameSvg, simLength } from './sim';
 const brand = lookBrand({ shortName: 'SGE', primaryColor: '#F2B705', secondaryColor: '#B3121B' }, { shortName: 'BUN', primaryColor: '#6B3E26', secondaryColor: '#F2C14E' }, 'en');
 const beats = PITCH_MOMENTS.flatMap((m) => ([0, 1, 2] as const).map((b) => [m, b] as const));
 /** A frame without the crowd (which always bobs), so what's left is the players, ball, effects and camera. */
-const action = (svg: string) => svg.replace(/<circle cx="[\d.]+" cy="[\d.-]+" r="15"[^>]*\/>/g, '').replace(/<path d="M[^"]+"(?: fill="none")? stroke="#[0-9A-Fa-f]{6}" stroke-width="6" stroke-linecap="round"\/>/g, '');
+const action = (svg: string) => svg.replace(/<circle cx="[\d.-]+" cy="[\d.-]+" r="15"[^>]*\/>/g, '').replace(/<path d="M[^"]+"(?: fill="none")? stroke="#[0-9A-Fa-f]{6}" stroke-width="6" stroke-linecap="round"\/>/g, '');
 
 describe('simulation engine', () => {
   it.each(beats)('%s beat %i moves: its frames change through the scene', (m, b) => {

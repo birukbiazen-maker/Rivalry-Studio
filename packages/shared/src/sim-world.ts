@@ -23,17 +23,41 @@ export const SETTING_FILL: Record<SimSetting, [string, string]> = {
 export const SETTING_HORIZON: Record<SimSetting, number> = { stadium: 330, cafe: 640, living: 640, studio: 780, terrace: 600, road: 700, street: 720 };
 
 const f = (n: number) => n.toFixed(1);
+/** A modulo that stays positive (columns left of the stage have negative indices). */
+const mod = (n: number, k: number) => ((n % k) + k) % k;
+
+/**
+ * The part of the world a frame shows, in stage coordinates. A set is drawn out to it, so
+ * the world reaches the frame's edges whatever its shape (portrait, square, landscape).
+ */
+export interface View {
+  x0: number;
+  x1: number;
+  y0: number;
+  y1: number;
+}
+/** The square stage and a margin: enough for a square frame. */
+export const STAGE_VIEW: View = { x0: -200, x1: 1200, y0: -200, y1: 1200 };
+/** The indices of a repeating element (every `step` from `origin`) that cover the view's width. */
+export const span = (v: View, step: number, origin = 0) => {
+  const from = Math.max(-60, Math.floor((v.x0 - origin) / step) - 1);
+  const to = Math.min(120, Math.ceil((v.x1 - origin) / step) + 1);
+  return Array.from({ length: Math.max(0, to - from + 1) }, (_, k) => from + k);
+};
+/** A rectangle the view's full width, from y0 to y1. */
+const band = (v: View, y0: number, y1: number, fill: string, extra = '') => (y1 > y0 ? `<rect x="${f(v.x0)}" y="${f(y0)}" width="${f(v.x1 - v.x0)}" height="${f(y1 - y0)}" fill="${fill}"${extra}/>` : '');
 
 /** A woven border of zigzags in the two clubs' colours. */
-function zigzag(y: number, a: string, b: string) {
-  let d = '';
-  for (let x = -200; x < 1200; x += 40) d += `<polygon points="${x},${y + 24} ${x + 20},${y} ${x + 40},${y + 24}" fill="${(x / 40) % 2 ? a : b}"/>`;
-  return `<rect x="-200" y="${y - 4}" width="1400" height="32" fill="#F6F3EC"/>${d}<rect x="-200" y="${y - 4}" width="1400" height="32" fill="none" stroke="${INK}" stroke-width="4"/>`;
+function zigzag(y: number, a: string, b: string, v: View) {
+  const d = span(v, 40)
+    .map((i) => `<polygon points="${i * 40},${y + 24} ${i * 40 + 20},${y} ${i * 40 + 40},${y + 24}" fill="${mod(i, 2) ? a : b}"/>`)
+    .join('');
+  return `${band(v, y - 4, y + 28, '#F6F3EC')}${d}${band(v, y - 4, y + 28, 'none', ` stroke="${INK}" stroke-width="4"`)}`;
 }
 
 /** A coffee house: warm walls, a window, wooden floor, a low table with a steaming jebena and cups. */
-function cafe(home: string, away: string, T: number) {
-  const planks = Array.from({ length: 9 }, (_, i) => `<line x1="-200" y1="${660 + i * 42}" x2="1200" y2="${660 + i * 42}" stroke="#5E3B21" stroke-width="3"/>`).join('');
+function cafe(home: string, away: string, T: number, v: View) {
+  const planks = Array.from({ length: Math.max(0, Math.ceil((v.y1 - 660) / 42)) }, (_, i) => `<line x1="${f(v.x0)}" y1="${660 + i * 42}" x2="${f(v.x1)}" y2="${660 + i * 42}" stroke="#5E3B21" stroke-width="3"/>`).join('');
   const steam = [0, 1, 2]
     .map((i) => {
       const t = (T * 0.6 + i / 3) % 1;
@@ -41,10 +65,10 @@ function cafe(home: string, away: string, T: number) {
       return `<path d="M${f(512 + i * 8 + 10 * Math.sin(T * 3 + i))} ${f(y)} q12 -18 0 -36 q-12 -18 0 -36" fill="none" stroke="#FFFFFF" stroke-width="6" stroke-linecap="round" stroke-opacity="${f(0.75 * (1 - t))}"/>`;
     })
     .join('');
-  return `<rect x="-200" y="-200" width="1400" height="840" fill="#E8B96A"/>
+  return `${band(v, v.y0, 640, '#E8B96A')}
 <rect x="60" y="130" width="230" height="300" rx="10" fill="#9ED8F5" stroke="${INK}" stroke-width="8"/><line x1="175" y1="130" x2="175" y2="430" stroke="${INK}" stroke-width="6"/><line x1="60" y1="280" x2="290" y2="280" stroke="${INK}" stroke-width="6"/>
-${zigzag(560, home, away)}
-<rect x="-200" y="640" width="1400" height="560" fill="#7A4E2D"/>${planks}
+${zigzag(560, home, away, v)}
+${band(v, 640, v.y1, '#7A4E2D')}${planks}
 <ellipse cx="520" cy="828" rx="170" ry="34" fill="${INK}" fill-opacity="0.2"/>
 <path d="M370 780 L670 780 L650 820 L390 820 Z" fill="#B5793F" stroke="${INK}" stroke-width="6" stroke-linejoin="round"/>
 <ellipse cx="520" cy="780" rx="150" ry="22" fill="#C98B4E" stroke="${INK}" stroke-width="6"/>
@@ -55,10 +79,10 @@ ${steam}`;
 }
 
 /** A living room: pale walls, a lamp, a rug and a big sofa. */
-function living(home: string, T: number) {
-  return `<rect x="-200" y="-200" width="1400" height="840" fill="#CFE3E6"/>
-<rect x="-200" y="560" width="1400" height="14" fill="#A9C6CB"/>
-<rect x="-200" y="640" width="1400" height="560" fill="#B98A5E"/>
+function living(home: string, T: number, v: View) {
+  return `${band(v, v.y0, 640, '#CFE3E6')}
+${band(v, 560, 574, '#A9C6CB')}
+${band(v, 640, v.y1, '#B98A5E')}
 <ellipse cx="500" cy="905" rx="420" ry="60" fill="#D9C27E" stroke="${INK}" stroke-width="5"/>
 <line x1="880" y1="380" x2="880" y2="840" stroke="${INK}" stroke-width="8"/><path d="M830 380 L930 380 L905 300 L855 300 Z" fill="#FFE08A" stroke="${INK}" stroke-width="6" stroke-linejoin="round"/>
 <circle cx="880" cy="340" r="${f(70 + 6 * Math.sin(T * 2))}" fill="#FFF4C2" fill-opacity="0.25"/>
@@ -69,16 +93,16 @@ function living(home: string, T: number) {
 }
 
 /** A TV studio: deep blue with moving light beams. The desk is drawn in front of the pundits (studioDesk). */
-function studio(T: number) {
+function studio(T: number, v: View) {
   const beams = [0, 1, 2, 3]
     .map((i) => {
       const x = 120 + i * 260 + 40 * Math.sin(T * 0.8 + i);
       return `<polygon points="${f(x - 30)},-100 ${f(x + 30)},-100 ${f(x + 140)},700 ${f(x - 140)},700" fill="#FFFFFF" fill-opacity="0.05"/>`;
     })
     .join('');
-  return `<rect x="-200" y="-200" width="1400" height="1400" fill="#0F1A38"/>${beams}
-${Array.from({ length: 12 }, (_, i) => `<circle cx="${40 + i * 85}" cy="${60 + (i % 2) * 18}" r="7" fill="#9FB4FF" fill-opacity="0.6"/>`).join('')}
-<rect x="-200" y="780" width="1400" height="420" fill="#0B1430"/>`;
+  return `${band(v, v.y0, v.y1, '#0F1A38')}${beams}
+${span(v, 85, 40).map((i) => `<circle cx="${40 + i * 85}" cy="${60 + mod(i, 2) * 18}" r="7" fill="#9FB4FF" fill-opacity="0.6"/>`).join('')}
+${band(v, 780, v.y1, '#0B1430')}`;
 }
 
 /** The pundits' desk, split in the two clubs' colours. */
@@ -89,87 +113,95 @@ export function studioDesk(home: string, away: string) {
 }
 
 /** Close up in the stands: rows of fans in the home club's colours, and a giant flag waving above. */
-function terrace(home: string, away: string, T: number) {
-  let crowd = '';
-  for (let row = 0; row < 3; row++) {
-    for (let i = 0; i < 12; i++) {
-      const x = -20 + i * 92 + (row % 2) * 46;
-      const y = 380 + row * 95 - Math.abs(Math.sin(T * 5.4 + i * 1.3 + row)) * 16;
-      const c = i % 5 === 3 ? away : home;
-      crowd += `<circle cx="${x}" cy="${f(y)}" r="30" fill="#7A4E2D" stroke="${INK}" stroke-width="4"/><path d="M${x - 34} ${f(y + 66)} q34 -44 68 0 Z" fill="${c}" stroke="${INK}" stroke-width="4"/><path d="M${x - 26} ${f(y + 20)} l-14 -44 M${x + 26} ${f(y + 20)} l14 -44" stroke="#7A4E2D" stroke-width="12" stroke-linecap="round"/>`;
+function terrace(home: string, away: string, T: number, v: View) {
+  // Rows of fans: the three in front, and as many behind the giant flag as the frame shows.
+  const rows = (from: number, to: number) => {
+    let out = '';
+    for (let row = from; row <= to; row++) {
+      for (const i of span(v, 92, -20 + mod(row, 2) * 46)) {
+        const x = -20 + i * 92 + mod(row, 2) * 46;
+        const y = 380 + row * 95 - Math.abs(Math.sin(T * 5.4 + i * 1.3 + row)) * 16;
+        const c = mod(i, 5) === 3 ? away : home;
+        out += `<circle cx="${x}" cy="${f(y)}" r="30" fill="#7A4E2D" stroke="${INK}" stroke-width="4"/><path d="M${x - 34} ${f(y + 66)} q34 -44 68 0 Z" fill="${c}" stroke="${INK}" stroke-width="4"/><path d="M${x - 26} ${f(y + 20)} l-14 -44 M${x + 26} ${f(y + 20)} l14 -44" stroke="#7A4E2D" stroke-width="12" stroke-linecap="round"/>`;
+      }
     }
-  }
-  const flag = Array.from({ length: 21 }, (_, i) => {
-    const x = 40 + i * 46;
-    return `${x},${f(70 + 18 * Math.sin(T * 4 - i * 0.6))}`;
-  });
-  const flagBottom = Array.from({ length: 21 }, (_, i) => {
-    const x = 40 + (20 - i) * 46;
-    return `${x},${f(260 + 18 * Math.sin(T * 4 - (20 - i) * 0.6))}`;
-  });
-  return `<rect x="-200" y="-200" width="1400" height="1400" fill="#20242C"/>
+    return out;
+  };
+  const back = Math.max(-24, Math.floor((v.y0 - 380) / 95) - 1);
+  // The giant flag runs the frame's full width.
+  const cols = span(v, 46, 40);
+  const flag = cols.map((i) => `${40 + i * 46},${f(70 + 18 * Math.sin(T * 4 - i * 0.6))}`);
+  const flagBottom = [...cols].reverse().map((i) => `${40 + i * 46},${f(260 + 18 * Math.sin(T * 4 - i * 0.6))}`);
+  return `${band(v, v.y0, v.y1, '#20242C')}
+${back <= -4 ? rows(back, -4) : ''}
 <polygon points="${[...flag, ...flagBottom].join(' ')}" fill="${home}" stroke="${INK}" stroke-width="7" stroke-linejoin="round"/>
-<polyline points="${Array.from({ length: 21 }, (_, i) => `${40 + i * 46},${f(165 + 18 * Math.sin(T * 4 - i * 0.6))}`).join(' ')}" fill="none" stroke="${LIME}" stroke-width="26"/>
-${crowd}
-<rect x="-200" y="660" width="1400" height="540" fill="#3A3F4A"/>`;
+<polyline points="${cols.map((i) => `${40 + i * 46},${f(165 + 18 * Math.sin(T * 4 - i * 0.6))}`).join(' ')}" fill="none" stroke="${LIME}" stroke-width="26"/>
+${rows(0, 2)}
+${band(v, 660, v.y1, '#3A3F4A')}`;
 }
 
 /** The front railing of the terrace (drawn in front of the back rows, behind the front row). */
-export const terraceRail = () => `<rect x="-200" y="700" width="1400" height="18" rx="9" fill="#C9CED6" stroke="${INK}" stroke-width="5"/>${Array.from({ length: 16 }, (_, i) => `<rect x="${-180 + i * 90}" y="712" width="12" height="90" fill="#C9CED6" stroke="${INK}" stroke-width="4"/>`).join('')}`;
+export const terraceRail = (v: View = STAGE_VIEW) =>
+  `${band(v, 700, 718, '#C9CED6', ` stroke="${INK}" stroke-width="5"`)}${span(v, 90, -180).map((i) => `<rect x="${-180 + i * 90}" y="712" width="12" height="90" fill="#C9CED6" stroke="${INK}" stroke-width="4"/>`).join('')}`;
 
 /** On the road: sky, a skyline scrolling slower than the road, lane markings. */
-function road(T: number) {
+function road(T: number, v: View) {
   const skyline = (speed: number, base: number, colour: string, seed: number) => {
     const shift = (T * speed) % 160;
-    return Array.from({ length: 12 }, (_, i) => {
-      const w = 70 + ((i * seed) % 5) * 18;
-      const h = 90 + ((i * seed * 7) % 6) * 40;
+    return span(v, 160, -200 + shift).map((i) => {
+      const w = 70 + mod(i * seed, 5) * 18;
+      const h = 90 + mod(i * seed * 7, 6) * 40;
       const x = -200 + i * 160 + shift;
       return `<rect x="${f(x)}" y="${base - h}" width="${w}" height="${h + 10}" fill="${colour}" stroke="${INK}" stroke-width="4"/>${Array.from({ length: Math.floor(h / 50) }, (_, k) => `<rect x="${f(x + 14)}" y="${base - h + 18 + k * 46}" width="${w - 28}" height="14" fill="#FFE9A8" fill-opacity="0.7"/>`).join('')}`;
     }).join('');
   };
-  const dashes = Array.from({ length: 10 }, (_, i) => `<rect x="${f(-200 + i * 180 + ((T * 520) % 180))}" y="842" width="100" height="14" rx="6" fill="#F6F3EC"/>`).join('');
-  return `<rect x="-200" y="-200" width="1400" height="900" fill="#8FD3F4"/>
+  const dash = (T * 520) % 180;
+  const dashes = span(v, 180, -200 + dash).map((i) => `<rect x="${f(-200 + i * 180 + dash)}" y="842" width="100" height="14" rx="6" fill="#F6F3EC"/>`).join('');
+  return `${band(v, v.y0, 700, '#8FD3F4')}
 <circle cx="820" cy="140" r="70" fill="#FFE27A" fill-opacity="0.9"/>
 ${skyline(40, 640, '#B7C3D6', 3)}${skyline(120, 700, '#8C9AB3', 7)}
-<rect x="-200" y="700" width="1400" height="500" fill="#5A5F69"/>
-<rect x="-200" y="700" width="1400" height="16" fill="#C9CED6"/>${dashes}`;
+${band(v, 700, v.y1, '#5A5F69')}
+${band(v, 700, 716, '#C9CED6')}${dashes}`;
 }
 
 /** A street after the win: house fronts, bunting in the club's colours across the road. */
-function street(home: string, T: number) {
-  const fronts = ['#F7C59F', '#A7D7C5', '#F4E285', '#C9B6E4', '#F7A9A8', '#B8D8F2']
-    .map((c, i) => {
+function street(home: string, T: number, v: View) {
+  const colours = ['#F7C59F', '#A7D7C5', '#F4E285', '#C9B6E4', '#F7A9A8', '#B8D8F2'];
+  const fronts = span(v, 240, -200)
+    .map((i) => {
+      const c = colours[mod(i, 6)]!;
       const x = -200 + i * 240;
       return `<rect x="${x}" y="200" width="240" height="520" fill="${c}" stroke="${INK}" stroke-width="5"/>${[0, 1].map((r) => [0, 1].map((k) => `<rect x="${x + 40 + k * 100}" y="${260 + r * 150}" width="60" height="90" rx="6" fill="#5B7DB1" stroke="${INK}" stroke-width="4"/>`).join('')).join('')}`;
     })
     .join('');
   const bunting = (y: number, phase: number) =>
-    Array.from({ length: 18 }, (_, i) => {
-      const x = -180 + i * 80;
-      const sway = 6 * Math.sin(T * 3 + i + phase);
-      return `<polygon points="${x},${y} ${x + 50},${y + 6} ${f(x + 24 + sway)},${y + 62}" fill="${i % 2 ? home : LIME}" stroke="${INK}" stroke-width="4" stroke-linejoin="round"/>`;
-    }).join('') + `<path d="M-200 ${y} Q500 ${y + 40} 1200 ${y}" fill="none" stroke="${INK}" stroke-width="4"/>`;
-  return `<rect x="-200" y="-200" width="1400" height="420" fill="#F4D7A8"/>${fronts}
+    span(v, 80, -180)
+      .map((i) => {
+        const x = -180 + i * 80;
+        const sway = 6 * Math.sin(T * 3 + i + phase);
+        return `<polygon points="${x},${y} ${x + 50},${y + 6} ${f(x + 24 + sway)},${y + 62}" fill="${mod(i, 2) ? home : LIME}" stroke="${INK}" stroke-width="4" stroke-linejoin="round"/>`;
+      })
+      .join('') + `<path d="M${f(v.x0)} ${y} Q500 ${y + 40} ${f(v.x1)} ${y}" fill="none" stroke="${INK}" stroke-width="4"/>`;
+  return `${band(v, v.y0, 220, '#F4D7A8')}${fronts}
 ${bunting(150, 0)}${bunting(330, 1.5)}
-<rect x="-200" y="720" width="1400" height="480" fill="#9AA0A8"/><rect x="-200" y="720" width="1400" height="24" fill="#C9CED6" stroke="${INK}" stroke-width="4"/>`;
+${band(v, 720, v.y1, '#9AA0A8')}${band(v, 720, 744, '#C9CED6', ` stroke="${INK}" stroke-width="4"`)}`;
 }
 
 /** The background for a setting (the stadium is drawn by the engine itself). */
-export function settingSvg(setting: Exclude<SimSetting, 'stadium'>, home: string, away: string, T: number) {
+export function settingSvg(setting: Exclude<SimSetting, 'stadium'>, home: string, away: string, T: number, v: View = STAGE_VIEW) {
   switch (setting) {
     case 'cafe':
-      return cafe(home, away, T);
+      return cafe(home, away, T, v);
     case 'living':
-      return living(home, T);
+      return living(home, T, v);
     case 'studio':
-      return studio(T);
+      return studio(T, v);
     case 'terrace':
-      return terrace(home, away, T);
+      return terrace(home, away, T, v);
     case 'road':
-      return road(T);
+      return road(T, v);
     case 'street':
-      return street(home, T);
+      return street(home, T, v);
   }
 }
 

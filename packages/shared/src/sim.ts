@@ -14,7 +14,7 @@
  */
 import type { Celebration, PitchMoment, SimCamera } from './constants';
 import { MOMENT_SCENES } from './moment-scripts';
-import { BANNER_SPOTS, bannerArt, fitBanner, minibus, safeBannerHref, SETTING_FILL, SETTING_HORIZON, type SimSetting, settingSvg, studioDesk, terraceRail, tvFrame } from './sim-world';
+import { BANNER_SPOTS, bannerArt, fitBanner, minibus, safeBannerHref, SETTING_FILL, type SimSetting, settingSvg, span, studioDesk, terraceRail, tvFrame, type View } from './sim-world';
 import type { SoundKind } from './sound';
 import { colourDistance, LOOK_COLOURS, type LookBrand } from './look';
 
@@ -432,14 +432,21 @@ ${Array.from({ length: 6 }, (_, i) => `<line x1="${x + i * 25}" y1="${y - i * 5}
 ${Array.from({ length: 8 }, (_, i) => `<line x1="${x}" y1="${y + i * 28}" x2="${x + 150}" y2="${y - 30 + i * 28}" stroke="#FFFFFF" stroke-opacity="0.55" stroke-width="2.5"/>`).join('')}
 <path d="M${x} ${y + 220} L${x} ${y} L${x + 150} ${y - 30} L${x + 150} ${y + 190}" fill="none" stroke="#FFFFFF" stroke-width="13" stroke-linejoin="round"/>`;
 
-function standsSvg(home: string, away: string, mood: { home: CrowdMood; away: CrowdMood }, T: number) {
-  let out = `<rect x="-200" y="-200" width="1400" height="530" fill="#20242C"/><rect x="-200" y="300" width="1400" height="30" fill="${INK}"/>`;
-  for (let row = 0; row < 4; row++) {
-    for (let i = 0; i < 22; i++) {
+/**
+ * The stands: our club's half on the left, theirs on the right, as many rows up and as far
+ * to each side as the frame shows (a portrait frame sees a tall stand, a wide one a long one).
+ */
+function standsSvg(home: string, away: string, mood: { home: CrowdMood; away: CrowdMood }, T: number, v: View) {
+  const w = (v.x1 - v.x0).toFixed(1);
+  let out = `<rect x="${v.x0.toFixed(1)}" y="${v.y0.toFixed(1)}" width="${w}" height="${(330 - v.y0).toFixed(1)}" fill="#20242C"/><rect x="${v.x0.toFixed(1)}" y="300" width="${w}" height="30" fill="${INK}"/>`;
+  const top = Math.max(-30, Math.min(0, Math.floor((v.y0 - 70) / 62) - 1));
+  for (let row = top; row < 4; row++) {
+    const odd = ((row % 2) + 2) % 2;
+    for (const i of span(v, 46, 22 + odd * 23)) {
       const side = i < 11 ? 'home' : 'away';
       const m = mood[side];
       const c = side === 'home' ? home : away;
-      const x = 22 + i * 46 + (row % 2) * 23;
+      const x = 22 + i * 46 + odd * 23;
       const wob = Math.sin(T * Math.PI * 2 * (m === 'cheer' ? 2.6 : 0.6) + i * 1.7 + row * 2.3);
       const y = 70 + row * 62 + (m === 'cheer' ? -Math.abs(wob) * 12 : m === 'groan' ? 5 : wob * 1.5);
       out += `<circle cx="${x}" cy="${y.toFixed(1)}" r="15" fill="${c}" stroke="${INK}" stroke-width="3"/>`;
@@ -450,8 +457,14 @@ function standsSvg(home: string, away: string, mood: { home: CrowdMood; away: Cr
   return out;
 }
 
-const pitchSvg = () =>
-  `<rect x="-200" y="330" width="1400" height="900" fill="#1E8A4C"/>${Array.from({ length: 7 }, (_, i) => `<rect x="-200" y="${330 + i * 140}" width="1400" height="70" fill="#23964F"/>`).join('')}<path d="M-200 530 L1200 460" stroke="#FFFFFF" stroke-opacity="0.5" stroke-width="5"/>`;
+/** The pitch, its mown stripes down to the frame's bottom, the halfway line across it. */
+const pitchSvg = (v: View) => {
+  const x = v.x0.toFixed(1);
+  const w = (v.x1 - v.x0).toFixed(1);
+  const stripes = Array.from({ length: Math.max(0, Math.ceil((v.y1 - 330) / 140)) }, (_, i) => `<rect x="${x}" y="${330 + i * 140}" width="${w}" height="70" fill="#23964F"/>`).join('');
+  const lineY = (px: number) => (530 - 0.05 * (px + 200)).toFixed(1);
+  return `<rect x="${x}" y="330" width="${w}" height="${Math.max(0, v.y1 - 330).toFixed(1)}" fill="#1E8A4C"/>${stripes}<path d="M${x} ${lineY(v.x0)} L${v.x1.toFixed(1)} ${lineY(v.x1)}" stroke="#FFFFFF" stroke-opacity="0.5" stroke-width="5"/>`;
+};
 
 function varSvg(away: string, T: number, linesBy: number, verdictAt: number) {
   const u = smooth(clamp01(T / Math.max(0.01, linesBy)));
@@ -548,6 +561,8 @@ export interface SimFrameOptions {
   celebration?: Celebration;
   /** How the scene is framed: as made, close on the fan's player, or wide. */
   camera?: SimCamera;
+  /** The SIMULATION badge's distance from the frame's bottom, in pixels (above a ticker, say). */
+  badgeBottom?: number;
   /**
    * The fan's banner picture (an embedded PNG/JPEG or a web address) and its shape (width ÷
    * height), hung where a banner would be. Given its shape, the whole picture shows.
@@ -667,10 +682,16 @@ export function simFrameSvg(authored: SimScene, T: number, W: number, H: number,
     cy += amp * 0.7 * Math.cos(T * 71);
   }
 
+  // The part of the world this frame shows: the set is drawn out to it, so it fills any frame shape.
+  const world = (px: number, py: number) => [((px - ox) / k - 500) / z + cx, ((py - oy) / k - 500) / z + cy] as const;
+  const [vx0, vy0] = world(0, 0);
+  const [vx1, vy1] = world(W, H);
+  const view: View = { x0: vx0 - 60, y0: vy0 - 60, x1: vx1 + 60, y1: vy1 + 60 };
+
   const parts: string[] = [];
   const setting = scene.setting ?? 'stadium';
-  if (setting === 'stadium') parts.push(standsSvg(brand.home, brand.away, crowdAt(scene.crowd, T), T), pitchSvg());
-  else parts.push(settingSvg(setting, brand.home, brand.away, T));
+  if (setting === 'stadium') parts.push(standsSvg(brand.home, brand.away, crowdAt(scene.crowd, T), T, view), pitchSvg(view));
+  else parts.push(settingSvg(setting, brand.home, brand.away, T, view));
   // The fan's banner, in the background: over the stand, on a wall or screen, held up, across the street.
   const banner = safeBannerHref(typeof opts.banner === 'string' ? opts.banner : opts.banner?.href);
   const bannerAspect = typeof opts.banner === 'object' ? (opts.banner?.aspect ?? null) : null;
@@ -698,7 +719,7 @@ export function simFrameSvg(authored: SimScene, T: number, W: number, H: number,
     return { y: st.y, svg: drawPlayer(st, kitOf(a, i), skin(a.cast), st.poseName === 'cardUp', a.outfit, club, T, a.seat) };
   });
   if (setting === 'studio') items.push({ y: 1010, svg: studioDesk(brand.home, brand.away) });
-  if (setting === 'terrace') items.push({ y: 760, svg: terraceRail() });
+  if (setting === 'terrace') items.push({ y: 760, svg: terraceRail(view) });
   if (scene.vehicle) {
     const v = scene.vehicle;
     const keys = v.keys;
@@ -774,25 +795,17 @@ export function simFrameSvg(authored: SimScene, T: number, W: number, H: number,
     return `<rect x="28" y="922" width="${bw}" height="52" rx="26" fill="${INK}"/><text x="${28 + bw / 2}" y="957" text-anchor="middle" font-family="${brand.language === 'am' ? 'Noto Sans Ethiopic' : 'Archivo Black'}" font-weight="700" font-size="26" fill="#FFFFFF" letter-spacing="${brand.language === 'am' ? 0 : 3}">${text}</text>`;
   })();
 
-  // Outside the square stage (a portrait or landscape frame), the setting's own colours, painted
-  // over the overflow: covering rather than clipping, which once made resvg panic on some frames.
-  const [fillTop, fillBottom] = SETTING_FILL[setting];
-  const horizon = oy + SETTING_HORIZON[setting] * k;
-  const cover = (x: number, y: number, w: number, h: number) => {
-    if (w <= 0 || h <= 0) return '';
-    const split = Math.min(Math.max(horizon, y), y + h);
-    return `${split > y ? `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${(split - y).toFixed(1)}" fill="${fillTop}"/>` : ''}${split < y + h ? `<rect x="${x.toFixed(1)}" y="${split.toFixed(1)}" width="${w.toFixed(1)}" height="${(y + h - split).toFixed(1)}" fill="${fillBottom}"/>` : ''}`;
-  };
-  const covers = cover(0, 0, W, oy) + cover(0, oy + S, W, H - oy - S) + cover(0, oy, ox, S) + cover(ox + S, oy, W - ox - S, S);
+  // The badge sits at the frame's bottom left (above whatever the caller keeps there).
+  const badgeY = H - (opts.badgeBottom ?? 0) - S;
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
-<rect width="${W}" height="${H}" fill="${fillBottom}"/>
+<rect width="${W}" height="${H}" fill="${SETTING_FILL[setting][1]}"/>
 <g transform="translate(${ox.toFixed(1)} ${oy.toFixed(1)}) scale(${k.toFixed(5)})">
 <g transform="translate(500 500) scale(${z.toFixed(4)}) translate(${(-cx).toFixed(2)} ${(-cy).toFixed(2)})">
 ${parts.join('\n')}
-</g>${hud.join('')}${flashAlpha > 0 ? `<rect width="1000" height="1000" fill="#FFFFFF" fill-opacity="${flashAlpha.toFixed(2)}"/>` : ''}
+</g>${hud.join('')}
 </g>
-${covers}
-<g transform="translate(${ox.toFixed(1)} ${oy.toFixed(1)}) scale(${k.toFixed(5)})">${badge}</g>
+${flashAlpha > 0 ? `<rect width="${W}" height="${H}" fill="#FFFFFF" fill-opacity="${flashAlpha.toFixed(2)}"/>` : ''}
+<g transform="translate(0 ${badgeY.toFixed(1)}) scale(${k.toFixed(5)})">${badge}</g>
 </svg>`;
 }
 
