@@ -267,6 +267,63 @@ test.describe('core journeys', () => {
     await audit(page, 'fan scene');
   });
 
+  test('video editor: the fan records their own voice for a scene, or uploads one, and it stays when the script changes', async ({ page }, testInfo) => {
+    test.setTimeout(180_000);
+    await freshFan(page, { club: 'arsenal', rival: 'tottenham-hotspur', language: 'en' });
+    await page.goto('/studio/video/new');
+    await page.getByLabel('Your idea').fill('Arsenal fans sing all the way home after the derby');
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await page.getByRole('button', { name: '15s' }).click();
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await page.getByRole('button', { name: /Write my script/ }).click();
+    await expect(page).toHaveURL(/\/studio\/video\/[a-z0-9]+$/, { timeout: 60_000 });
+    await expect(page.getByText('No voiceover yet').first()).toBeVisible();
+    const script = await page.getByLabel('Voiceover script').inputValue();
+
+    // The recorder shows the line to read; nothing records until the fan says it is their own voice.
+    await page.getByRole('button', { name: 'Record my voice' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Your voice for this scene' });
+    await expect(dialog.getByText(script.trim())).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Start recording' })).toBeDisabled();
+    await expect(dialog.getByRole('button', { name: 'Choose a recording' })).toBeDisabled();
+    await dialog.getByText('This is my own voice').click();
+    await audit(page, 'voice recorder');
+
+    // Record (Chromium's fake microphone plays a tone), stop, listen, use it.
+    await dialog.getByRole('button', { name: 'Start recording' }).click();
+    await expect(dialog.getByText(/Recording… 0:0[1-9]/)).toBeVisible();
+    await page.waitForTimeout(1500);
+    await dialog.getByRole('button', { name: 'Stop' }).click();
+    await expect(dialog.getByLabel('Your take')).toBeVisible();
+    await testInfo.attach('recorder', { path: await dialog.screenshot({ path: testInfo.outputPath('recorder.png') }).then(() => testInfo.outputPath('recorder.png')), contentType: 'image/png' });
+    await dialog.getByRole('button', { name: 'Use this take' }).click();
+    await expect(page.getByText('Your voice is on scene 1').first()).toBeVisible();
+    await expect(dialog).toBeHidden();
+    await expect(page.getByText(/^Your voice · \d/)).toBeVisible();
+
+    // A new script keeps it: the fan said it.
+    await page.getByLabel('Voiceover script').fill('What I actually said on the way home');
+    await page.getByLabel('On-screen caption').click();
+    await expect(page.getByText(/^Your voice · \d/)).toBeVisible();
+
+    // Or upload a recording (a 1.5 s WAV made here).
+    const rate = 16000;
+    const pcm = Buffer.alloc(rate * 1.5 * 2);
+    for (let i = 0; i < rate * 1.5; i++) pcm.writeInt16LE(Math.round(8000 * Math.sin((2 * Math.PI * 330 * i) / rate)), i * 2);
+    const header = Buffer.alloc(44);
+    header.write('RIFF', 0); header.writeUInt32LE(36 + pcm.length, 4); header.write('WAVEfmt ', 8); header.writeUInt32LE(16, 16); header.writeUInt16LE(1, 20); header.writeUInt16LE(1, 22);
+    header.writeUInt32LE(rate, 24); header.writeUInt32LE(rate * 2, 28); header.writeUInt16LE(2, 32); header.writeUInt16LE(16, 34); header.write('data', 36); header.writeUInt32LE(pcm.length, 40);
+    await page.getByRole('button', { name: 'Record my voice' }).click();
+    await dialog.getByText('This is my own voice').click();
+    await dialog.getByLabel('Choose a recording').setInputFiles({ name: 'line.wav', mimeType: 'audio/wav', buffer: Buffer.concat([header, pcm]) });
+    await expect(page.getByText('Your voice is on scene 1').first()).toBeVisible();
+    await expect(page.getByText(/^Your voice · 1\.\d/)).toBeVisible();
+
+    // Take it off again.
+    await page.getByRole('button', { name: 'Remove' }).click();
+    await expect(page.getByText('No voiceover yet').first()).toBeVisible();
+  });
+
   test('battle: vote once, second vote is refused by the server', async ({ page }) => {
     await signIn(page, 'selam@rivalry.local');
     await page.goto('/battles');

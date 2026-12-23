@@ -1,4 +1,5 @@
-import { Body, Controller, Delete, Get, Headers, Param, Patch, Post, Res } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Headers, Param, Patch, Post, Res, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import type { Response } from 'express';
 import {
   addMomentSchema,
@@ -77,6 +78,22 @@ export class VideoController {
   @Post('projects/:id/scenes/:sceneId/animate')
   animate(@CurrentUser() user: AuthUser, @Param('id') id: string, @Param('sceneId') sceneId: string, @Body(zod(animateSceneSchema)) body: z.infer<typeof animateSceneSchema>) {
     return this.video.animateScene(user.id, id, sceneId, body);
+  }
+
+  /**
+   * The fan's own voice-over for a scene (multipart: `file`, and `ownVoice=true` confirming
+   * it is their own voice): a browser recording (WebM, MP4) or MP3, M4A, WAV or OGG, up to 20 s.
+   */
+  @RateLimit({ key: 'own-voice', limit: 60, windowSec: 3600 })
+  @Post('projects/:id/scenes/:sceneId/voice')
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 10 * 1024 * 1024, files: 1, fields: 4 } }))
+  ownVoice(@CurrentUser() user: AuthUser, @Param('id') id: string, @Param('sceneId') sceneId: string, @UploadedFile() file: Express.Multer.File | undefined, @Body() body: { ownVoice?: string }) {
+    return this.video.setOwnVoice(user.id, id, sceneId, file?.buffer, body?.ownVoice === 'true');
+  }
+
+  @Delete('projects/:id/scenes/:sceneId/voice')
+  removeVoice(@CurrentUser() user: AuthUser, @Param('id') id: string, @Param('sceneId') sceneId: string) {
+    return this.video.removeVoice(user.id, id, sceneId);
   }
 
   @Post('projects/:id/scenes')
