@@ -1,6 +1,6 @@
 import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { type Celebration, type LookBrand, mixSoundTrack, MOMENT_SCENES, type SceneSimulation, simSoundCues, type SoundCue, wavBytes } from '@rivalry/shared';
+import { type Celebration, type LookBrand, mixSoundTrack, type SceneSimulation, simSceneOf, simSoundCues, type SoundCue, wavBytes } from '@rivalry/shared';
 import { buildBackground, buildSticker } from './look';
 import { renderSimClip } from './sim-clip';
 import { layout, type RenderScene } from './renderer';
@@ -39,7 +39,7 @@ export async function prepareScenes(opts: {
     await opts.beforeAnimate?.(i);
     const clip = path.join(dir, `sim${i}.mp4`);
     const card = opts.matchday ? await buildSticker(null, path.join(dir, `sticker${i}.png`), W, H) : null;
-    await renderSimClip({ scene: MOMENT_SCENES[sim.moment][sim.beat], durationMs: sc.durationMs, W: card?.innerW ?? W, H: card?.innerH ?? H, brand, seed: opts.seed, outPath: clip, options: { ...opts.player, camera: sim.camera } });
+    await renderSimClip({ scene: simSceneOf(sim), durationMs: sc.durationMs, W: card?.innerW ?? W, H: card?.innerH ?? H, brand, seed: opts.seed, outPath: clip, options: { ...opts.player, camera: sim.camera } });
     if (card) Object.assign(sc, { kind: 'sticker', imagePath: path.join(dir, `sticker${i}.png`), background, stickerCentre: { x: card.cx, y: card.cy }, stickerClip: { path: clip, x: card.holeX, y: card.holeY, cardW: card.canvasW, cardH: card.canvasH } } satisfies Partial<RenderScene>);
     else Object.assign(sc, { kind: 'clip', imagePath: clip } satisfies Partial<RenderScene>);
   };
@@ -72,7 +72,7 @@ export async function writeSoundTrack(scenes: RenderScene[], sims: (SceneSimulat
   scenes.forEach((sc, i) => {
     const start = entries[i]!.startMs / 1000;
     const sim = sims[i];
-    if (sim) for (const c of simSoundCues(MOMENT_SCENES[sim.moment][sim.beat], sc.durationMs / 1000)) cues.push({ ...c, t: start + c.t });
+    if (sim) for (const c of simSoundCues(simSceneOf(sim), sc.durationMs / 1000)) cues.push({ ...c, t: start + c.t });
     if (matchday) cues.push({ t: start + 0.03, kind: 'pop', gain: 1 });
   });
   if (!cues.length) return null;

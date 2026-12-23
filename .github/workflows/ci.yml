@@ -44,7 +44,7 @@ jobs:
         timeout-minutes: 10
         env:
           DEBIAN_FRONTEND: noninteractive
-        run: sudo -E apt-get update && sudo -E apt-get install -y --no-install-recommends ffmpeg espeak-ng fonts-noto-core
+        run: sudo -E apt-get -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 -o Acquire::Retries=3 update && sudo -E apt-get -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 -o Acquire::Retries=3 install -y --no-install-recommends ffmpeg espeak-ng fonts-noto-core
       - run: pnpm install --frozen-lockfile
       - name: Build shared contracts
         run: pnpm -F @rivalry/shared build
@@ -114,7 +114,7 @@ jobs:
         timeout-minutes: 10
         env:
           DEBIAN_FRONTEND: noninteractive
-        run: sudo -E apt-get update && sudo -E apt-get install -y --no-install-recommends ffmpeg espeak-ng fonts-noto-core
+        run: sudo -E apt-get -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 -o Acquire::Retries=3 update && sudo -E apt-get -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 -o Acquire::Retries=3 install -y --no-install-recommends ffmpeg espeak-ng fonts-noto-core
       - run: pnpm install --frozen-lockfile
       - name: Build shared contracts and API
         run: pnpm -F @rivalry/shared build && pnpm -F @rivalry/api build

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PITCH_MOMENTS } from './constants';
+import { FAN_SCENE_MS, FAN_SCENE_SCRIPTS } from './fan-scripts';
 import { MOMENT_BEAT_MS, MOMENT_SCENES } from './moment-scripts';
 import { mixSoundTrack, simSoundCues, SOUND_KINDS, SOUND_RATE, synthSound, wavBytes } from './sound';
 
@@ -44,6 +45,36 @@ describe('sound cues follow the action', () => {
       expect(list.every((c) => c.t >= 0 && c.t < length && c.gain > 0 && c.gain <= 1)).toBe(true);
       expect(list.map((c) => c.t)).toEqual([...list.map((c) => c.t)].sort((x, y) => x - y));
     }
+  });
+});
+
+describe('sound off the pitch', () => {
+  const fan = (m: keyof typeof FAN_SCENE_SCRIPTS) => simSoundCues(FAN_SCENE_SCRIPTS[m], FAN_SCENE_MS / 1000);
+  it('hears the TV’s match quietly, at the moment it plays on the screen', () => {
+    // The coffee-house TV starts at 0.2 s: the screamer's kick (0.45 s) and net (1.05 s) follow it, softer.
+    const tv = fan('buna_watch').filter((c) => c.kind === 'kick' || c.kind === 'net');
+    expect(tv.map((c) => [c.kind, +c.t.toFixed(2)])).toEqual([['kick', 0.65], ['net', 1.25]]);
+    expect(tv.every((c) => c.gain < 0.5)).toBe(true);
+  });
+
+  it('the room cheers when our fans leap up, groans when theirs give up, and the coffee splashes', () => {
+    const c = fan('buna_watch');
+    expect(at(c, 'cheer')).toEqual([1.4]); // two fans leap up together: one cheer
+    expect(at(c, 'splash')).toEqual([1.35]);
+    expect(c.filter((x) => x.kind === 'groan' && x.gain > 0.4).map((x) => x.t)).toEqual([2]); // the rival's facepalm (the TV's crowd groans too, quietly)
+    expect(at(fan('pundit_desk'), 'cheer')).toEqual([1.7]); // our pundit points and laughs
+  });
+
+  it('the drum sounds on every stroke, twice a second, the downbeat louder', () => {
+    const drums = fan('terrace_drums').filter((c) => c.kind === 'drum');
+    expect(drums.map((c) => c.t)).toEqual([0, 0.5, 1, 1.5, 2, 2.5, 3]);
+    expect(drums.map((c) => c.gain)).toEqual([1, 0.75, 1, 0.75, 1, 0.75, 1]);
+  });
+
+  it('plays the sounds a script asks for: the minibus horn, the street’s cheer', () => {
+    expect(at(fan('minibus_ride'), 'honk')).toEqual([1.1, 1.6]);
+    expect(at(fan('street_party'), 'cheer')).toEqual([0.1]);
+    for (const m of Object.keys(FAN_SCENE_SCRIPTS) as (keyof typeof FAN_SCENE_SCRIPTS)[]) expect(at(fan(m), 'murmur')).toEqual([0]);
   });
 });
 

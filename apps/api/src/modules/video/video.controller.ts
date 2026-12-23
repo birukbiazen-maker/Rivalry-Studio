@@ -2,6 +2,7 @@ import { Body, Controller, Delete, Get, Headers, Param, Patch, Post, Res } from 
 import type { Response } from 'express';
 import {
   addMomentSchema,
+  animateSceneSchema,
   addSceneSchema,
   createVideoProjectSchema,
   type CreateVideoProjectInput,
@@ -66,10 +67,16 @@ export class VideoController {
     return this.video.reorder(user.id, id, body.sceneIds);
   }
 
-  /** Adds a simulated pitch moment (three cartoon scenes) after a scene, or at the end. */
+  /** Adds an animated scene after a scene, or at the end: a pitch moment (three cartoon scenes) or a fan scene (one). */
   @Post('projects/:id/moments')
   addMoment(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body(zod(addMomentSchema)) body: z.infer<typeof addMomentSchema>) {
     return this.video.addMoment(user.id, id, body.moment, body.afterSceneId);
+  }
+
+  /** Turns a scene into the animation that shows it (or the one named): drawn here, free. */
+  @Post('projects/:id/scenes/:sceneId/animate')
+  animate(@CurrentUser() user: AuthUser, @Param('id') id: string, @Param('sceneId') sceneId: string, @Body(zod(animateSceneSchema)) body: z.infer<typeof animateSceneSchema>) {
+    return this.video.animateScene(user.id, id, sceneId, body);
   }
 
   @Post('projects/:id/scenes')

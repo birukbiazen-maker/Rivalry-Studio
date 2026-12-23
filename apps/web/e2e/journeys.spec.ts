@@ -122,7 +122,7 @@ test.describe('core journeys', () => {
     expect(blocked).toEqual([]);
   });
 
-  test('video editor: drawing a scene updates the cost line at once', async ({ page }) => {
+  test('video editor: Draw animates a scene from its words, free, and the cost line updates at once', async ({ page }, testInfo) => {
     test.setTimeout(180_000);
     await freshFan(page, { club: 'arsenal', rival: 'tottenham-hotspur', language: 'en' });
     await page.goto('/studio/video/new');
@@ -140,10 +140,24 @@ test.describe('core journeys', () => {
     };
     await expect(line).toBeVisible();
     const before = await read();
-    // Scene 1 has no picture yet, so its button says "Draw" (3 credits).
+    // Scene 1 has no picture yet: Draw turns it into an animation (free), one visual fewer to make.
     await page.getByRole('button', { name: /^Draw/ }).click();
     await expect(page.getByRole('button', { name: /^Redraw/ })).toBeVisible({ timeout: 60_000 });
-    await expect.poll(read, { timeout: 15_000 }).toEqual({ visuals: before.visuals - 1, balance: before.balance - 3 });
+    await expect.poll(read, { timeout: 15_000 }).toEqual({ visuals: before.visuals - 1, balance: before.balance });
+    await expect(page.locator('[role="img"] svg')).toContainText('SIMULATION');
+
+    // Redraw reads the words on screen, even ones not saved yet: a shot plays the shot.
+    await page.getByLabel('Visual description').fill('Our striker shoots from thirty yards and the keeper is beaten');
+    await page.getByRole('button', { name: /^Redraw/ }).click();
+    await expect(page.getByText('Animated: Screamer · the moment').first()).toBeVisible();
+    await expect(page.getByLabel('Animation')).toHaveValue('screamer:1');
+
+    // The fan can pick another animation; the balance never moves.
+    await page.getByLabel('Animation').selectOption('keeper_save:1');
+    await expect(page.getByText('Animated: Keeper save · the moment').first()).toBeVisible();
+    await expect(page.getByLabel('Animation')).toHaveValue('keeper_save:1');
+    await page.getByTestId('preview-frame').screenshot({ path: testInfo.outputPath('animated.png') });
+    await expect.poll(read).toEqual({ visuals: before.visuals - 1, balance: before.balance });
   });
 
   test('video editor: the storyboard animates the pitch action, and the preview plays it', async ({ page }, testInfo) => {
@@ -158,9 +172,11 @@ test.describe('core journeys', () => {
     await expect(page).toHaveURL(/\/studio\/video\/[a-z0-9]+$/, { timeout: 60_000 });
     await expect(page.getByText(/Timeline · 4 scenes/)).toBeVisible();
 
-    // The writer put one scene on the pitch: it is animated, not a picture.
-    await page.getByRole('button', { name: /Animated/ }).click();
-    await expect(page.getByText(/animated pitch moment, drawn with cartoon players/)).toBeVisible();
+    // The writer put one scene on the pitch and the last one with the fans: both animated, not pictures.
+    const animated = page.getByRole('list', { name: 'Scenes' }).getByRole('button', { name: /Animated/ });
+    await expect(animated).toHaveCount(2);
+    await animated.first().click();
+    await expect(page.getByText(/animated, drawn with original cartoon people/)).toBeVisible();
     const stage = page.locator('[role="img"] svg');
     await expect(stage).toContainText('SIMULATION');
     await audit(page, 'animated scene');
@@ -203,7 +219,7 @@ test.describe('core journeys', () => {
 
     // The animated scene's preview wears 23; a close-up changes the framing.
     await page.getByRole('tab', { name: 'Scene' }).click();
-    await page.getByRole('button', { name: /Animated/ }).click();
+    await page.getByRole('list', { name: 'Scenes' }).getByRole('button', { name: /Animated/ }).first().click();
     const stage = page.locator('[role="img"] svg');
     await expect(stage).toContainText('23');
     const before = await stage.innerHTML();
@@ -214,7 +230,7 @@ test.describe('core journeys', () => {
     await audit(page, 'fan choices');
   });
 
-  test('video editor: a pitch moment adds three drawn scenes after the selected one', async ({ page }, testInfo) => {
+  test('video editor: a pitch moment adds three drawn scenes after the selected one, a fan scene one', async ({ page }, testInfo) => {
     test.setTimeout(180_000);
     await freshFan(page, { club: 'arsenal', rival: 'tottenham-hotspur', language: 'en' });
     await page.goto('/studio/video/new');
@@ -226,18 +242,29 @@ test.describe('core journeys', () => {
     await expect(page).toHaveURL(/\/studio\/video\/[a-z0-9]+$/, { timeout: 60_000 });
     await expect(page.getByText(/Timeline · 4 scenes/)).toBeVisible();
 
-    await page.getByRole('button', { name: 'Pitch moment' }).click();
-    const dialog = page.getByRole('dialog', { name: 'Add a pitch moment' });
-    await expect(dialog.getByText('Original cartoon players only')).toBeVisible();
-    for (const name of ['Corner header', 'Own goal', 'Nutmeg', 'Red card', 'Last-minute winner']) await expect(dialog.getByRole('button', { name: new RegExp(name) })).toBeVisible();
+    await page.getByRole('button', { name: 'Animated scene' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Add an animated scene' });
+    await expect(dialog.getByText('Original cartoon people only')).toBeVisible();
+    const onPitch = dialog.getByRole('region', { name: 'On the pitch' });
+    const offPitch = dialog.getByRole('region', { name: 'Off the pitch' });
+    for (const name of ['Corner header', 'Own goal', 'Nutmeg', 'Red card', 'Last-minute winner']) await expect(onPitch.getByRole('button', { name: new RegExp(name) })).toBeVisible();
+    for (const name of ['Coffee-house watch party', 'Sofa scream', 'Pundit desk', 'Terrace drums', 'Minibus to the match', 'Street party']) await expect(offPitch.getByRole('button', { name: new RegExp(name) })).toBeVisible();
     await testInfo.attach('picker', { path: await dialog.screenshot({ path: testInfo.outputPath('picker.png') }).then(() => testInfo.outputPath('picker.png')), contentType: 'image/png' });
-    await dialog.getByRole('button', { name: /Penalty miss/ }).click();
-    await expect(page.getByText('Pitch moment added').first()).toBeVisible();
+    await onPitch.getByRole('button', { name: /Penalty miss/ }).click();
+    await expect(page.getByText('Animated scene added').first()).toBeVisible();
     await expect(page.getByText(/Timeline · 7 scenes/)).toBeVisible();
     // The new scene after scene 1 is selected: its caption and its drawn picture.
     await expect(page.getByLabel('On-screen caption')).toHaveValue('Penalty. Big moment.');
     await expect(page.getByRole('button', { name: /^Redraw/ })).toBeVisible();
     await audit(page, 'pitch moment');
+
+    // Off the pitch: one scene, after the selected one, playing in the preview.
+    await page.getByRole('button', { name: 'Animated scene' }).click();
+    await page.getByRole('dialog', { name: 'Add an animated scene' }).getByRole('region', { name: 'Off the pitch' }).getByRole('button', { name: /Street party/ }).click();
+    await expect(page.getByText(/Timeline · 8 scenes/)).toBeVisible();
+    await expect(page.getByLabel('On-screen caption')).toHaveValue('The whole street is out.');
+    await expect(page.locator('[role="img"] svg')).toContainText('SIMULATION');
+    await audit(page, 'fan scene');
   });
 
   test('battle: vote once, second vote is refused by the server', async ({ page }) => {

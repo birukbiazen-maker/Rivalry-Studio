@@ -12,7 +12,10 @@
  * Coordinates: a 1000×1000 stage (stands at the top, pitch below), centred as a
  * square in the frame. Times in seconds from the scene's start.
  */
-import type { Celebration, SimCamera } from './constants';
+import type { Celebration, PitchMoment, SimCamera } from './constants';
+import { MOMENT_SCENES } from './moment-scripts';
+import { minibus, SETTING_FILL, SETTING_HORIZON, type SimSetting, settingSvg, studioDesk, terraceRail, tvFrame } from './sim-world';
+import type { SoundKind } from './sound';
 import { colourDistance, LOOK_COLOURS, type LookBrand } from './look';
 
 const { ink: INK, lime: LIME, varOrange: VAR_ORANGE } = LOOK_COLOURS;
@@ -20,7 +23,8 @@ const KEEPER = '#FF8A00';
 const RED_CARD = '#E5262B';
 const SKINS = ['#8A5A3B', '#5C3A24', '#C8A27A', '#3B2417', '#A66E4A', '#6E4529'];
 
-export type SimPose = 'stand' | 'crouch' | 'run' | 'walk' | 'windup' | 'kick' | 'handsOnHead' | 'celebrate' | 'dive' | 'slide' | 'fall' | 'knees' | 'jump' | 'kneeSlide' | 'point' | 'cardUp' | 'airplane' | 'shush' | 'dance';
+export type SimPose = 'stand' | 'crouch' | 'run' | 'walk' | 'windup' | 'kick' | 'handsOnHead' | 'celebrate' | 'dive' | 'slide' | 'fall' | 'knees' | 'jump' | 'kneeSlide' | 'point' | 'cardUp' | 'airplane' | 'shush' | 'dance'
+  | 'sit' | 'sitTense' | 'sitCheer' | 'sitFacepalm' | 'facepalm' | 'drum' | 'flagWave' | 'scarfUp' | 'shrug' | 'sitTalk';
 export type SimFace = 'neutral' | 'happy' | 'shock' | 'smug' | 'despair';
 export type SimRole = 'hero' | 'villain' | 'heroKeeper' | 'villainKeeper' | 'referee';
 export type CrowdMood = 'idle' | 'cheer' | 'groan';
@@ -34,9 +38,15 @@ export interface SimKey {
   pose: SimPose;
   face?: SimFace;
   flip?: boolean;
+  /** Something in the front hand: a coffee cup, a bowl of popcorn. */
+  hold?: 'cup' | 'popcorn';
 }
 export interface SimActor {
   role: SimRole;
+  /** What they wear: a football kit (default), a fan's club shirt and jeans, or a suit with a club tie. */
+  outfit?: 'kit' | 'fan' | 'suit';
+  /** A low stool, drawn under them while they sit. */
+  seat?: 'stool';
   /** Which skin tone slot (0–3) this player draws from the video's seed. */
   cast: number;
   keys: SimKey[];
@@ -55,8 +65,16 @@ export interface BallKey {
   feet?: number;
 }
 export interface SimEffect {
-  /** `text` shows words that read the same in every language (OLÉ!, 90+4'). */
-  kind: 'burst' | 'question' | 'flash' | 'shake' | 'text';
+  /**
+   * `text` shows words that read the same in every language (OLÉ!, 90+4'); `confetti`
+   * falls in the club's colours; `spray` bursts from (x, y) in `colour` (coffee,
+   * popcorn), towards `dir` (+1 right, -1 left); `sound` is heard, not seen.
+   */
+  kind: 'burst' | 'question' | 'flash' | 'shake' | 'text' | 'note' | 'confetti' | 'spray' | 'sound';
+  sound?: SoundKind;
+  /** How loud a `sound` is, 0–1 (default 1): a crowd under a drum, say. */
+  gain?: number;
+  dir?: number;
   text?: string;
   /** Shown as is, without popping in or fading out (a match clock). */
   steady?: boolean;
@@ -81,6 +99,12 @@ export interface CrowdKey {
   away: CrowdMood;
 }
 export interface SimScene {
+  /** Where it happens: the stadium (default) or a place where fans watch, argue, travel, celebrate. */
+  setting?: SimSetting;
+  /** A TV in the scene, playing a pitch moment's beat from time `at` (a screen on the wall or on a stand). */
+  tv?: { x: number; y: number; w: number; h: number; moment: PitchMoment; beat: 0 | 1 | 2; at: number; wall?: boolean };
+  /** A minibus driving through (x over time), with fans (cast slots) in its windows. */
+  vehicle?: { keys: { t: number; x: number }[]; y: number; s?: number; riders: number[] };
   goal?: Pt;
   spot?: Pt;
   /** A corner flag planted here. */
@@ -132,6 +156,20 @@ const POSES = {
   shush: P([[[-36, -112], [-20, -92]], [[30, -150], [12, -166]]], [[[-12, -30], [-14, 0]], [[12, -30], [14, 0]]]),
   danceA: P([[[-36, -170], [-44, -208]], [[36, -122], [54, -102]]], [[[-16, -30], [-24, 0]], [[10, -34], [24, -8]]], 0, -6),
   danceB: P([[[-36, -122], [-54, -102]], [[36, -170], [44, -208]]], [[[-10, -34], [-24, -8]], [[16, -30], [24, 0]]], 0, -6),
+  // Off the pitch: sitting (hips at seat height, knees forward, feet on the floor).
+  sit: P([[[-10, -112], [20, -86]], [[14, -112], [40, -88]]], [[[26, -60], [28, -20]], [[38, -58], [42, -20]]], 0, 22),
+  sitTense: P([[[-6, -120], [10, -158]], [[20, -122], [16, -160]]], [[[26, -60], [28, -20]], [[38, -58], [42, -20]]], 10, 22),
+  sitCheerA: P([[[-36, -180], [-50, -220]], [[36, -180], [50, -220]]], [[[26, -60], [28, -20]], [[38, -58], [42, -20]]], 0, 22),
+  sitCheerB: P([[[-44, -170], [-68, -194]], [[44, -170], [68, -194]]], [[[26, -60], [28, -20]], [[38, -58], [42, -20]]], 0, 16),
+  sitFacepalm: P([[[-26, -112], [-30, -84]], [[30, -140], [14, -176]]], [[[26, -60], [28, -20]], [[38, -58], [42, -20]]], 8, 22),
+  facepalm: P([[[-26, -112], [-30, -84]], [[30, -140], [14, -176]]], [[[-12, -30], [-14, 0]], [[12, -30], [14, 0]]], 5, 0),
+  drumA: P([[[-30, -150], [-12, -178]], [[30, -118], [44, -98]]], [[[-18, -30], [-22, 0]], [[18, -30], [22, 0]]]),
+  drumB: P([[[-30, -118], [-14, -100]], [[30, -150], [46, -178]]], [[[-18, -30], [-22, 0]], [[18, -30], [22, 0]]]),
+  flagWave: P([[[-32, -112], [-20, -90]], [[28, -160], [34, -212]]], [[[-14, -30], [-18, 0]], [[14, -30], [18, 0]]]),
+  scarfUp: P([[[-40, -170], [-58, -214]], [[40, -170], [58, -214]]], [[[-16, -30], [-20, 0]], [[16, -30], [20, 0]]]),
+  shrug: P([[[-40, -122], [-68, -130]], [[40, -122], [68, -130]]], [[[-12, -30], [-14, 0]], [[12, -30], [14, 0]]]),
+  sitTalkA: P([[[-10, -112], [20, -86]], [[30, -124], [52, -124]]], [[[26, -60], [28, -20]], [[38, -58], [42, -20]]], 0, 22),
+  sitTalkB: P([[[-10, -112], [20, -86]], [[30, -140], [44, -164]]], [[[26, -60], [28, -20]], [[38, -58], [42, -20]]], 0, 22),
 } satisfies Record<string, PoseData>;
 
 /** Wings out for the airplane celebration (the legs keep running). */
@@ -184,6 +222,23 @@ function resolvePose(pose: SimPose, T: number, phase: number): PoseData {
     }
     case 'shush':
       return { ...POSES.shush, rot: 3 * Math.sin(T * Math.PI * 2 * 0.8 + phase) };
+    case 'sitCheer': {
+      const p = lerpPose(POSES.sitCheerA, POSES.sitCheerB, (Math.sin(T * Math.PI * 2 * 2.2 + phase) + 1) / 2);
+      return { ...p, dy: p.dy - Math.abs(Math.sin(T * Math.PI * 2 * 2.2 + phase)) * 10 };
+    }
+    case 'sitTense':
+      return { ...POSES.sitTense, rot: POSES.sitTense.rot + 2 * Math.sin(T * Math.PI * 2 * 3 + phase) };
+    case 'drum':
+      // On the beat, twice a second, from the scene's start: the drum's sound lands on the same frames.
+      return lerpPose(POSES.drumA, POSES.drumB, (1 - Math.cos(T * Math.PI * 2 * 1)) / 2);
+    case 'flagWave':
+      return { ...POSES.flagWave, rot: 6 * Math.sin(T * Math.PI * 2 * 0.9 + phase) };
+    case 'scarfUp':
+      return { ...POSES.scarfUp, rot: 7 * Math.sin(T * Math.PI * 2 * 0.7 + phase), dy: -Math.abs(Math.sin(T * Math.PI * 2 * 1.4 + phase)) * 8 };
+    case 'shrug':
+      return { ...POSES.shrug, dy: -Math.abs(Math.sin(T * Math.PI * 2 * 1.2 + phase)) * 6 };
+    case 'sitTalk':
+      return lerpPose(POSES.sitTalkA, POSES.sitTalkB, (Math.sin(T * Math.PI * 2 * 1.6 + phase) + 1) / 2);
     case 'dance': {
       const w = Math.sin(T * Math.PI * 2 * 2 + phase);
       const p = lerpPose(POSES.danceA, POSES.danceB, (w + 1) / 2);
@@ -203,11 +258,12 @@ interface ActorState {
   pose: PoseData;
   /** The key pose this moment is closest to (props such as the referee's card follow it). */
   poseName: SimPose;
+  hold?: 'cup' | 'popcorn';
 }
 
 function actorAt(a: SimActor, T: number, phase: number): ActorState {
   const keys = a.keys;
-  const at = (k: SimKey): ActorState => ({ x: k.x, y: k.y, s: k.s ?? 1.4, flip: !!k.flip, face: k.face ?? 'neutral', pose: resolvePose(k.pose, T, phase), poseName: k.pose });
+  const at = (k: SimKey): ActorState => ({ x: k.x, y: k.y, s: k.s ?? 1.4, flip: !!k.flip, face: k.face ?? 'neutral', pose: resolvePose(k.pose, T, phase), poseName: k.pose, hold: k.hold });
   if (T <= keys[0]!.t) return at(keys[0]!);
   const last = keys[keys.length - 1]!;
   if (T >= last.t) return at(last);
@@ -225,6 +281,7 @@ function actorAt(a: SimActor, T: number, phase: number): ActorState {
     face: u < 0.5 ? (k0.face ?? 'neutral') : (k1.face ?? 'neutral'),
     pose: k0.pose === k1.pose ? resolvePose(k0.pose, T, phase) : lerpPose(resolvePose(k0.pose, T, phase), resolvePose(k1.pose, T, phase), u),
     poseName: u < 0.5 ? k0.pose : k1.pose,
+    hold: u < 0.5 ? k0.hold : k1.hold,
   };
 }
 
@@ -283,26 +340,78 @@ function face(kind: SimFace, skin: string) {
   }
 }
 
-/** One cartoon footballer: an original generic figure, never anyone real. */
-function drawPlayer(st: ActorState, kit: Kit, skin: string, card = false) {
+const DENIM = '#3B4A6B';
+const SUIT = '#2A2E38';
+
+/** What a figure has in its hands, drawn over the body: the drum, the flag, the scarf, a cup, popcorn. */
+function props(st: ActorState, club: string, T: number) {
+  const [armB, armF] = st.pose.arms;
+  const hb = armB![1];
+  const hf = armF![1];
+  switch (st.poseName) {
+    case 'drum':
+      return `<rect x="-24" y="-96" width="84" height="52" rx="8" fill="${club}" stroke="${INK}" stroke-width="5"/><ellipse cx="18" cy="-96" rx="42" ry="11" fill="#F6F3EC" stroke="${INK}" stroke-width="5"/><path d="M-20 -80 L56 -52 M-20 -52 L56 -80" stroke="#F6F3EC" stroke-width="4"/>`;
+    case 'flagWave': {
+      const top: Pt = [hf[0] + 4, hf[1] - 190];
+      const cloth = Array.from({ length: 7 }, (_, i) => `${(top[0] + 8 + i * 22).toFixed(1)},${(top[1] + 8 * Math.sin(T * 7 - i * 0.9)).toFixed(1)}`);
+      const clothBottom = Array.from({ length: 7 }, (_, i) => `${(top[0] + 8 + (6 - i) * 22).toFixed(1)},${(top[1] + 90 + 8 * Math.sin(T * 7 - (6 - i) * 0.9)).toFixed(1)}`);
+      return `<line x1="${hf[0]}" y1="${hf[1] + 20}" x2="${top[0]}" y2="${top[1]}" stroke="${INK}" stroke-width="7" stroke-linecap="round"/><polygon points="${[...cloth, ...clothBottom].join(' ')}" fill="${club}" stroke="${INK}" stroke-width="5" stroke-linejoin="round"/><polyline points="${Array.from({ length: 7 }, (_, i) => `${(top[0] + 8 + i * 22).toFixed(1)},${(top[1] + 45 + 8 * Math.sin(T * 7 - i * 0.9)).toFixed(1)}`).join(' ')}" fill="none" stroke="#F6F3EC" stroke-width="12"/>`;
+    }
+    case 'scarfUp': {
+      const mid: Pt = [(hb[0] + hf[0]) / 2, Math.min(hb[1], hf[1]) + 22];
+      const d = `M${hb[0]} ${hb[1]} Q${mid[0]} ${mid[1] + 20} ${hf[0]} ${hf[1]}`;
+      return `<path d="${d}" fill="none" stroke="${INK}" stroke-width="26" stroke-linecap="round"/><path d="${d}" fill="none" stroke="${club}" stroke-width="18" stroke-linecap="round"/><path d="${d}" fill="none" stroke="#F6F3EC" stroke-width="18" stroke-dasharray="10 16"/>`;
+    }
+  }
+  if (st.hold === 'cup') return `<path d="M${hf[0] - 10} ${hf[1] - 18} l22 0 l-4 24 l-14 0 Z" fill="#FFFFFF" stroke="${INK}" stroke-width="4" stroke-linejoin="round"/>`;
+  if (st.hold === 'popcorn')
+    return `<path d="M${hf[0] - 24} ${hf[1] - 20} l48 0 l-8 34 l-32 0 Z" fill="#E5262B" stroke="${INK}" stroke-width="4" stroke-linejoin="round"/>${[-14, 0, 14, -7, 7].map((dx, i) => `<circle cx="${hf[0] + dx}" cy="${hf[1] - 26 - (i > 2 ? 10 : 0)}" r="9" fill="#FFF3B0" stroke="${INK}" stroke-width="3"/>`).join('')}`;
+  return '';
+}
+
+/**
+ * One cartoon figure: an original generic person, never anyone real. Players wear the
+ * kit; fans their club's shirt and jeans; pundits a suit and a tie in their club's colour.
+ */
+function drawPlayer(st: ActorState, kit: Kit, skin: string, card = false, outfit: SimActor['outfit'] = 'kit', club = kit.shirt, T = 0, seat?: SimActor['seat']) {
   const p = st.pose;
   const [armB, armF] = p.arms;
   const [legB, legF] = p.legs;
   const hand = kit.gloves ? '#FFFFFF' : skin;
+  const kitted = outfit === 'kit';
+  const legColour = kitted ? skin : outfit === 'suit' ? SUIT : DENIM;
+  const shirt = outfit === 'suit' ? SUIT : kit.shirt;
+  const waist = kitted ? kit.shorts : legColour;
   const sock = (l: [Pt, Pt]) => `<polyline points="${l[0][0].toFixed(1)},${l[0][1].toFixed(1)} ${l[1][0].toFixed(1)},${l[1][1].toFixed(1)}" stroke="${kit.shorts}" stroke-width="15" stroke-linecap="round" fill="none"/>`;
-  const body = `${limb([-10, -62], legB!, skin, 15, INK, 9)}${limb([10, -62], legF!, skin, 15, INK, 9)}${sock(legB!)}${sock(legF!)}
-${limb([-18, -140], armB!, skin, 13, hand, kit.gloves ? 10 : 7)}
-<path d="M-24 -150 L24 -150 L20 -80 L-20 -80 Z" fill="${kit.shirt}" stroke="${INK}" stroke-width="4.5" stroke-linejoin="round"/>
-<rect x="-21" y="-82" width="42" height="24" rx="4" fill="${kit.shorts}" stroke="${INK}" stroke-width="4.5"/>
-${kit.number ? `<text x="0" y="-102" text-anchor="middle" font-family="Archivo Black" font-size="26" fill="${kit.trim}"${st.flip ? ' transform="scale(-1 1)"' : ''}>${kit.number}</text>` : ''}
-${limb([18, -140], armF!, skin, 13, hand, kit.gloves ? 10 : 7)}
+  const legs = `${limb([-10, -62], legB!, legColour, kitted ? 15 : 18, INK, 9)}${limb([10, -62], legF!, legColour, kitted ? 15 : 18, INK, 9)}${kitted ? `${sock(legB!)}${sock(legF!)}` : ''}`;
+  const chest =
+    outfit === 'suit'
+      ? `<path d="M-10 -150 L0 -132 L10 -150 Z" fill="#FFFFFF" stroke="${INK}" stroke-width="3"/><path d="M-6 -136 L6 -136 L9 -96 L0 -86 L-9 -96 Z" fill="${club}" stroke="${INK}" stroke-width="3" stroke-linejoin="round"/>`
+      : kitted && kit.number
+        ? `<text x="0" y="-102" text-anchor="middle" font-family="Archivo Black" font-size="26" fill="${kit.trim}"${st.flip ? ' transform="scale(-1 1)"' : ''}>${kit.number}</text>`
+        : outfit === 'fan'
+          ? `<path d="M-20 -120 L20 -120" stroke="${kit.trim}" stroke-width="6" stroke-linecap="round"/>`
+          : '';
+  // A stool under the hips, its feet on the floor (the body is lowered by the pose's dy).
+  const stool = seat && st.poseName.startsWith('sit') ? `<rect x="-30" y="-62" width="64" height="12" rx="5" fill="#B5793F" stroke="${INK}" stroke-width="4"/><path d="M-22 -50 L-26 ${-p.dy} M26 -50 L30 ${-p.dy}" stroke="#7A4E2D" stroke-width="8" stroke-linecap="round"/>` : '';
+  const armBack = limb([-18, -140], armB!, outfit === 'suit' ? SUIT : skin, 13, hand, kit.gloves ? 10 : 7);
+  const armFront = limb([18, -140], armF!, outfit === 'suit' ? SUIT : skin, 13, hand, kit.gloves ? 10 : 7);
+  // A drummer's drum sits between the body and both arms, so every strike lands visibly on the head.
+  const drumming = st.poseName === 'drum';
+  const body = `${stool}${legs}
+${drumming ? '' : armBack}
+<path d="M-24 -150 L24 -150 L20 -80 L-20 -80 Z" fill="${shirt}" stroke="${INK}" stroke-width="4.5" stroke-linejoin="round"/>
+<rect x="-21" y="-82" width="42" height="24" rx="4" fill="${waist}" stroke="${INK}" stroke-width="4.5"/>
+${chest}
+${drumming ? `${props(st, club, T)}${armBack}${armFront}` : armFront}
 ${card ? `<rect x="${(armF![1][0] - 13).toFixed(1)}" y="${(armF![1][1] - 44).toFixed(1)}" width="26" height="36" rx="4" fill="${RED_CARD}" stroke="${INK}" stroke-width="4"/>` : ''}
+${drumming ? '' : props(st, club, T)}
 <circle cx="0" cy="-178" r="27" fill="${skin}" stroke="${INK}" stroke-width="4.5"/>
 <path d="M-26 -186 Q-22 -210 2 -208 Q26 -208 26 -186 Q12 -198 -4 -196 Q-18 -196 -26 -186 Z" fill="${INK}"/>
 ${face(st.face, skin)}`;
   const rot = p.rot ? ` rotate(${p.rot.toFixed(2)} 0 -68)` : '';
   // Shadow on the ground, then the figure.
-  return `<ellipse cx="${st.x.toFixed(1)}" cy="${(st.y + 2).toFixed(1)}" rx="${(38 * st.s).toFixed(1)}" ry="${(9 * st.s).toFixed(1)}" fill="${INK}" opacity="0.22"/><g transform="translate(${st.x.toFixed(1)} ${(st.y + p.dy * st.s).toFixed(1)}) scale(${(st.flip ? -st.s : st.s).toFixed(3)} ${st.s.toFixed(3)})${rot}">${body}</g>`;
+  return `<ellipse cx="${st.x.toFixed(1)}" cy="${(st.y + 2).toFixed(1)}" rx="${(38 * st.s).toFixed(1)}" ry="${(9 * st.s).toFixed(1)}" fill="${INK}" fill-opacity="0.22"/><g transform="translate(${st.x.toFixed(1)} ${(st.y + p.dy * st.s).toFixed(1)}) scale(${(st.flip ? -st.s : st.s).toFixed(3)} ${st.s.toFixed(3)})${rot}">${body}</g>`;
 }
 
 const drawBall = (x: number, y: number, spin: number, r = 17) =>
@@ -355,7 +464,7 @@ function varSvg(away: string, T: number, linesBy: number, verdictAt: number) {
 <circle cx="470" cy="560" r="30" fill="${away}" stroke="${INK}" stroke-width="5"/>
 <circle cx="380" cy="590" r="30" fill="#FFFFFF" stroke="${INK}" stroke-width="5"/>
 <text x="222" y="446" font-family="Archivo Black" font-size="46" fill="#FFFFFF">VAR</text>
-${verdict ? `<g transform="translate(500 570) scale(${(0.4 + 0.6 * verdict).toFixed(3)})" opacity="${verdict.toFixed(2)}"><path d="M-90 -90 L90 90 M90 -90 L-90 90" stroke="${VAR_ORANGE}" stroke-width="34" stroke-linecap="round"/></g>` : ''}
+${verdict ? `<g transform="translate(500 570) scale(${(0.4 + 0.6 * verdict).toFixed(3)})"><path d="M-90 -90 L90 90 M90 -90 L-90 90" stroke="${VAR_ORANGE}" stroke-width="34" stroke-linecap="round"/></g>` : ''}
 <rect x="470" y="790" width="60" height="70" fill="${INK}"/><rect x="380" y="850" width="240" height="22" rx="8" fill="${INK}"/>`;
 }
 
@@ -463,6 +572,36 @@ function withCelebration(scene: SimScene, celebration: Celebration | undefined):
   };
 }
 
+/** A sung note (drawn, so it needs no font), bobbing as it rises. */
+const musicNote = (k: number, colour: string, T: number) =>
+  `<g transform="translate(0 ${(-20 * Math.sin(T * 5)).toFixed(1)}) scale(${k.toFixed(2)}) rotate(${(12 * Math.sin(T * 4)).toFixed(1)})"><path d="M8 -60 L8 18" stroke="${INK}" stroke-width="16" stroke-linecap="round"/><path d="M8 -60 q30 10 34 40" fill="none" stroke="${INK}" stroke-width="16" stroke-linecap="round"/><ellipse cx="-10" cy="20" rx="22" ry="16" fill="${colour}" stroke="${INK}" stroke-width="7" transform="rotate(-20 -10 20)"/><path d="M8 -60 L8 18" stroke="${colour}" stroke-width="6" stroke-linecap="round"/><path d="M8 -60 q30 10 34 40" fill="none" stroke="${colour}" stroke-width="6" stroke-linecap="round"/></g>`;
+
+/** Confetti falling `t` seconds after it starts, in the given colours. */
+function confetti(t: number, colours: string[], seed: number) {
+  return Array.from({ length: 70 }, (_, i) => {
+    const r = ((seed >>> (i % 24)) ^ (i * 2654435761)) >>> 0;
+    const x0 = (r % 1100) - 50;
+    const speed = 180 + (r % 160);
+    const y = ((r >>> 8) % 400) - 420 + t * speed;
+    const x = x0 + 30 * Math.sin(t * 3 + i);
+    const spin = (t * 400 + i * 37) % 360;
+    return y > 1050 ? '' : `<rect x="-9" y="-5" width="18" height="10" fill="${colours[i % colours.length]}" stroke="${INK}" stroke-width="2" transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${spin.toFixed(0)}) scale(1 ${Math.cos(t * 8 + i).toFixed(2)})"/>`;
+  }).join('');
+}
+
+/** A spray of droplets (coffee) or puffs (popcorn) from (x, y), `t` seconds in, thrown towards `dir`. */
+function spray(t: number, x: number, y: number, dir: number, colour: string, seed: number) {
+  return Array.from({ length: 16 }, (_, i) => {
+    const r = ((seed >>> (i % 20)) ^ (i * 2246822519)) >>> 0;
+    const vx = dir * (120 + (r % 260));
+    const vy = -(260 + ((r >>> 9) % 300));
+    const px = x + vx * t;
+    const py = y + vy * t + 900 * t * t;
+    const size = 6 + (r % 7);
+    return py > y + 260 ? '' : `<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="${size}" fill="${colour}" stroke="${INK}" stroke-width="2"/>`;
+  }).join('');
+}
+
 /** Draws a simulated scene at time T (seconds) as an SVG of W×H. `seed` keeps the same cast across scenes. */
 export function simFrameSvg(authored: SimScene, T: number, W: number, H: number, brand: LookBrand, seed: string, opts: SimFrameOptions = {}): string {
   const scene = withCelebration(authored, opts.celebration);
@@ -524,7 +663,15 @@ export function simFrameSvg(authored: SimScene, T: number, W: number, H: number,
   }
 
   const parts: string[] = [];
-  parts.push(standsSvg(brand.home, brand.away, crowdAt(scene.crowd, T), T), pitchSvg());
+  const setting = scene.setting ?? 'stadium';
+  if (setting === 'stadium') parts.push(standsSvg(brand.home, brand.away, crowdAt(scene.crowd, T), T), pitchSvg());
+  else parts.push(settingSvg(setting, brand.home, brand.away, T));
+  if (scene.tv) {
+    // The TV plays a pitch moment: the same engine, drawn small inside the screen.
+    const tv = scene.tv;
+    const inner = simFrameSvg(MOMENT_SCENES[tv.moment][tv.beat], Math.max(0, T - tv.at), tv.w, tv.h, brand, `${seed}:tv`, { badge: false, heroNumber: opts.heroNumber });
+    parts.push(tvFrame(tv.x, tv.y, tv.w, tv.h, tv.wall !== false), inner.replace(/^<svg ([^>]*?)width="[\d.]+" height="[\d.]+"/, `<svg $1x="${tv.x}" y="${tv.y}" width="${tv.w}" height="${tv.h}"`));
+  }
   if (scene.varScreen) parts.push(varSvg(brand.away, T, scene.varScreen.linesBy, scene.varScreen.verdictAt));
   if (scene.goal) parts.push(goalSvg(scene.goal[0], scene.goal[1]));
   if (scene.spot) parts.push(`<ellipse cx="${scene.spot[0]}" cy="${scene.spot[1]}" rx="10" ry="4" fill="#FFFFFF"/>`);
@@ -533,8 +680,31 @@ export function simFrameSvg(authored: SimScene, T: number, W: number, H: number,
   const ball = scene.ball ? ballAt(scene.ball, scene.actors, T, phases) : null;
   const items: { y: number; svg: string }[] = scene.actors.map((a, i) => {
     const st = actorAt(a, T, phases[i]!);
-    return { y: st.y, svg: drawPlayer(st, kitOf(a, i), skin(a.cast), st.poseName === 'cardUp') };
+    const club = a.role === 'villain' || a.role === 'villainKeeper' ? brand.away : brand.home;
+    return { y: st.y, svg: drawPlayer(st, kitOf(a, i), skin(a.cast), st.poseName === 'cardUp', a.outfit, club, T, a.seat) };
   });
+  if (setting === 'studio') items.push({ y: 1010, svg: studioDesk(brand.home, brand.away) });
+  if (setting === 'terrace') items.push({ y: 760, svg: terraceRail() });
+  if (scene.vehicle) {
+    const v = scene.vehicle;
+    const keys = v.keys;
+    let x = keys[0]!.x;
+    let travelled = 0;
+    for (let i = 0; i < keys.length - 1; i++) {
+      const a = keys[i]!;
+      const b = keys[i + 1]!;
+      if (T >= b.t) travelled += Math.abs(b.x - a.x);
+      else if (T > a.t) {
+        const u = (T - a.t) / (b.t - a.t);
+        travelled += Math.abs(b.x - a.x) * u;
+        x = lerp(a.x, b.x, u);
+        break;
+      }
+      x = b.x;
+    }
+    if (T <= keys[0]!.t) x = keys[0]!.x;
+    items.push({ y: v.y, svg: minibus(x, v.y, v.s ?? 1, travelled / 44, v.riders.map((c) => skin(c)), brand.home, T) });
+  }
   if (scene.flag) {
     const [fx, fy] = scene.flag;
     items.push({
@@ -544,8 +714,8 @@ export function simFrameSvg(authored: SimScene, T: number, W: number, H: number,
   }
   if (ball) {
     const height = Math.max(0, ball.ground - ball.y - 10);
-    const shadow = `<ellipse cx="${ball.x.toFixed(1)}" cy="${ball.ground.toFixed(1)}" rx="${Math.max(6, 16 - height * 0.03).toFixed(1)}" ry="${Math.max(2, 5 - height * 0.01).toFixed(1)}" fill="${INK}" opacity="${Math.max(0.08, 0.3 - height * 0.0006).toFixed(2)}"/>`;
-    const trail = ball.trail.length > 1 ? `<polyline points="${ball.trail.map((p) => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ')}" fill="none" stroke="#FFFFFF" stroke-width="7" stroke-dasharray="4 18" stroke-linecap="round" opacity="0.85"/>` : '';
+    const shadow = `<ellipse cx="${ball.x.toFixed(1)}" cy="${ball.ground.toFixed(1)}" rx="${Math.max(6, 16 - height * 0.03).toFixed(1)}" ry="${Math.max(2, 5 - height * 0.01).toFixed(1)}" fill="${INK}" fill-opacity="${Math.max(0.08, 0.3 - height * 0.0006).toFixed(2)}"/>`;
+    const trail = ball.trail.length > 1 ? `<polyline points="${ball.trail.map((p) => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ')}" fill="none" stroke="#FFFFFF" stroke-width="7" stroke-dasharray="4 18" stroke-linecap="round" stroke-opacity="0.85"/>` : '';
     items.push({ y: ball.ground, svg: `${shadow}${trail}${drawBall(ball.x, ball.y, ball.spin)}` });
   }
   items.sort((a, b) => a.y - b.y);
@@ -554,7 +724,15 @@ export function simFrameSvg(authored: SimScene, T: number, W: number, H: number,
   // Effects that pop: bursts, question marks and words (on-screen ones after the camera).
   const hud: string[] = [];
   for (const e of scene.effects ?? []) {
-    if (e.kind === 'shake' || e.kind === 'flash' || T < e.t || T > e.t + e.dur) continue;
+    if (e.kind === 'shake' || e.kind === 'flash' || e.kind === 'sound' || T < e.t || T > e.t + e.dur) continue;
+    if (e.kind === 'confetti') {
+      parts.push(confetti(T - e.t, [brand.home, LIME, '#FFFFFF', brand.home], h));
+      continue;
+    }
+    if (e.kind === 'spray') {
+      parts.push(spray(T - e.t, e.x ?? 500, e.y ?? 500, e.dir ?? 1, e.colour ?? '#5A3A22', h));
+      continue;
+    }
     const u = (T - e.t) / e.dur;
     const pop = e.steady ? 1 : u < 0.25 ? 0.3 + (u / 0.25) * 0.95 : u < 0.4 ? 1.25 - ((u - 0.25) / 0.15) * 0.25 : 1;
     const fade = e.steady ? 1 : u > 0.8 ? 1 - (u - 0.8) / 0.2 : 1;
@@ -562,8 +740,16 @@ export function simFrameSvg(authored: SimScene, T: number, W: number, H: number,
     const y = e.y ?? 500;
     const word = (text: string, size: number, fill: string) =>
       `<text x="0" y="${(size / 3).toFixed(1)}" text-anchor="middle" font-family="Archivo Black" font-size="${size}" fill="${fill}" stroke="${INK}" stroke-width="${Math.max(4, size / 14).toFixed(1)}" paint-order="stroke" stroke-linejoin="round">${text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</text>`;
-    const inner = e.kind === 'burst' ? burst(0, 0, e.r ?? 60, e.colour ?? LIME) : e.kind === 'text' ? word(e.text ?? '', e.r ?? 80, e.colour ?? '#FFFFFF') : word('?', e.r ?? 90, '#FFFFFF');
-    (e.hud ? hud : parts).push(`<g transform="translate(${x} ${y}) scale(${pop.toFixed(3)})" opacity="${fade.toFixed(2)}">${inner}</g>`);
+    const inner =
+      e.kind === 'burst'
+        ? burst(0, 0, e.r ?? 60, e.colour ?? LIME)
+        : e.kind === 'text'
+          ? word(e.text ?? '', e.r ?? 80, e.colour ?? '#FFFFFF')
+          : e.kind === 'note'
+            ? musicNote((e.r ?? 80) / 80, e.colour ?? '#FFFFFF', T)
+            : word('?', e.r ?? 90, '#FFFFFF');
+    const size = pop * fade;
+    if (size > 0.02) (e.hud ? hud : parts).push(`<g transform="translate(${x} ${y}) scale(${size.toFixed(3)})">${inner}</g>`);
   }
 
   const flash = (scene.effects ?? []).find((e) => e.kind === 'flash' && T >= e.t && T <= e.t + e.dur);
@@ -574,16 +760,25 @@ export function simFrameSvg(authored: SimScene, T: number, W: number, H: number,
     return `<rect x="28" y="922" width="${bw}" height="52" rx="26" fill="${INK}"/><text x="${28 + bw / 2}" y="957" text-anchor="middle" font-family="${brand.language === 'am' ? 'Noto Sans Ethiopic' : 'Archivo Black'}" font-weight="700" font-size="26" fill="#FFFFFF" letter-spacing="${brand.language === 'am' ? 0 : 3}">${text}</text>`;
   })();
 
+  // Outside the square stage (a portrait or landscape frame), the setting's own colours, painted
+  // over the overflow: covering rather than clipping, which once made resvg panic on some frames.
+  const [fillTop, fillBottom] = SETTING_FILL[setting];
+  const horizon = oy + SETTING_HORIZON[setting] * k;
+  const cover = (x: number, y: number, w: number, h: number) => {
+    if (w <= 0 || h <= 0) return '';
+    const split = Math.min(Math.max(horizon, y), y + h);
+    return `${split > y ? `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${(split - y).toFixed(1)}" fill="${fillTop}"/>` : ''}${split < y + h ? `<rect x="${x.toFixed(1)}" y="${split.toFixed(1)}" width="${w.toFixed(1)}" height="${(y + h - split).toFixed(1)}" fill="${fillBottom}"/>` : ''}`;
+  };
+  const covers = cover(0, 0, W, oy) + cover(0, oy + S, W, H - oy - S) + cover(0, oy, ox, S) + cover(ox + S, oy, W - ox - S, S);
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
-<defs><clipPath id="stage"><rect x="0" y="0" width="1000" height="1000"/></clipPath></defs>
-<rect width="${W}" height="${H}" fill="#1E8A4C"/>
-<rect width="${W}" height="${(oy + 330 * k).toFixed(1)}" fill="#20242C"/>
+<rect width="${W}" height="${H}" fill="${fillBottom}"/>
 <g transform="translate(${ox.toFixed(1)} ${oy.toFixed(1)}) scale(${k.toFixed(5)})">
-<g clip-path="url(#stage)"><g transform="translate(500 500) scale(${z.toFixed(4)}) translate(${(-cx).toFixed(2)} ${(-cy).toFixed(2)})">
+<g transform="translate(500 500) scale(${z.toFixed(4)}) translate(${(-cx).toFixed(2)} ${(-cy).toFixed(2)})">
 ${parts.join('\n')}
-</g>${hud.join('')}${flashAlpha > 0 ? `<rect width="1000" height="1000" fill="#FFFFFF" opacity="${flashAlpha.toFixed(2)}"/>` : ''}</g>
-${badge}
+</g>${hud.join('')}${flashAlpha > 0 ? `<rect width="1000" height="1000" fill="#FFFFFF" fill-opacity="${flashAlpha.toFixed(2)}"/>` : ''}
 </g>
+${covers}
+<g transform="translate(${ox.toFixed(1)} ${oy.toFixed(1)}) scale(${k.toFixed(5)})">${badge}</g>
 </svg>`;
 }
 
