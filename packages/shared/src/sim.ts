@@ -12,6 +12,7 @@
  * Coordinates: a 1000×1000 stage (stands at the top, pitch below), centred as a
  * square in the frame. Times in seconds from the scene's start.
  */
+import type { Celebration, SimCamera } from './constants';
 import { colourDistance, LOOK_COLOURS, type LookBrand } from './look';
 
 const { ink: INK, lime: LIME, varOrange: VAR_ORANGE } = LOOK_COLOURS;
@@ -19,7 +20,7 @@ const KEEPER = '#FF8A00';
 const RED_CARD = '#E5262B';
 const SKINS = ['#8A5A3B', '#5C3A24', '#C8A27A', '#3B2417', '#A66E4A', '#6E4529'];
 
-export type SimPose = 'stand' | 'crouch' | 'run' | 'walk' | 'windup' | 'kick' | 'handsOnHead' | 'celebrate' | 'dive' | 'slide' | 'fall' | 'knees' | 'jump' | 'kneeSlide' | 'point' | 'cardUp';
+export type SimPose = 'stand' | 'crouch' | 'run' | 'walk' | 'windup' | 'kick' | 'handsOnHead' | 'celebrate' | 'dive' | 'slide' | 'fall' | 'knees' | 'jump' | 'kneeSlide' | 'point' | 'cardUp' | 'airplane' | 'shush' | 'dance';
 export type SimFace = 'neutral' | 'happy' | 'shock' | 'smug' | 'despair';
 export type SimRole = 'hero' | 'villain' | 'heroKeeper' | 'villainKeeper' | 'referee';
 export type CrowdMood = 'idle' | 'cheer' | 'groan';
@@ -127,7 +128,14 @@ const POSES = {
   point: P([[[-28, -112], [-32, -84]], [[40, -142], [80, -146]]], [[[-12, -30], [-14, 0]], [[12, -30], [14, 0]]]),
   // The referee's arm straight up (the card is drawn at the hand).
   cardUp: P([[[-28, -112], [-32, -84]], [[24, -176], [26, -228]]], [[[-12, -30], [-14, 0]], [[12, -30], [14, 0]]]),
+  // Celebrations a fan can pick for their player.
+  shush: P([[[-36, -112], [-20, -92]], [[30, -150], [12, -166]]], [[[-12, -30], [-14, 0]], [[12, -30], [14, 0]]]),
+  danceA: P([[[-36, -170], [-44, -208]], [[36, -122], [54, -102]]], [[[-16, -30], [-24, 0]], [[10, -34], [24, -8]]], 0, -6),
+  danceB: P([[[-36, -122], [-54, -102]], [[36, -170], [44, -208]]], [[[-10, -34], [-24, -8]], [[16, -30], [24, 0]]], 0, -6),
 } satisfies Record<string, PoseData>;
+
+/** Wings out for the airplane celebration (the legs keep running). */
+const AIRPLANE_ARMS: [Pt, Pt][] = [[[-50, -140], [-96, -136]], [[50, -140], [96, -148]]];
 
 const lerp = (a: number, b: number, u: number) => a + (b - a) * u;
 const lerpPt = (a: Pt, b: Pt, u: number): Pt => [lerp(a[0], b[0], u), lerp(a[1], b[1], u)];
@@ -169,6 +177,18 @@ function resolvePose(pose: SimPose, T: number, phase: number): PoseData {
       return { ...POSES.kneeSlide, rot: POSES.kneeSlide.rot + 2 * Math.sin(T * Math.PI * 2 * 2 + phase) };
     case 'point':
       return { ...POSES.point, dy: -Math.abs(Math.sin(T * Math.PI * 2 * 2.2 + phase)) * 8 }; // laughing bounce
+    case 'airplane': {
+      const c = (1 - Math.cos(T * Math.PI * 2 * 2.4 + phase)) / 2;
+      const legs = lerpPose(POSES.runA, POSES.runB, c);
+      return { ...legs, arms: AIRPLANE_ARMS, rot: 10 * Math.sin(T * Math.PI * 2 * 0.8 + phase), dy: legs.dy - 4 };
+    }
+    case 'shush':
+      return { ...POSES.shush, rot: 3 * Math.sin(T * Math.PI * 2 * 0.8 + phase) };
+    case 'dance': {
+      const w = Math.sin(T * Math.PI * 2 * 2 + phase);
+      const p = lerpPose(POSES.danceA, POSES.danceB, (w + 1) / 2);
+      return { ...p, rot: 8 * w, dy: p.dy - Math.abs(Math.sin(T * Math.PI * 2 * 4 + phase)) * 10 };
+    }
     default:
       return POSES[pose];
   }
@@ -407,10 +427,39 @@ function crowdAt(crowd: CrowdKey[] | undefined, T: number) {
 export interface SimFrameOptions {
   /** Draw the SIMULATION badge (on by default). */
   badge?: boolean;
+  /** The fan's player (the hero side's cast 0) wears this number; team-mates keep clear of it. */
+  heroNumber?: number | null;
+  /** How the fan's player celebrates, in place of the script's celebration. */
+  celebration?: Celebration;
+  /** How the scene is framed: as made, close on the fan's player, or wide. */
+  camera?: SimCamera;
+}
+
+const CELEBRATION_POSE: Record<Exclude<Celebration, 'auto'>, SimPose> = { arms_up: 'celebrate', knee_slide: 'kneeSlide', airplane: 'airplane', shush: 'shush', dance: 'dance' };
+
+/** The fan's player: the hero side's cast 0 (scripts give the scorer, tackler or dribbler that slot), else the first hero, else the hero keeper. */
+const starOf = (scene: SimScene) => {
+  for (const pick of [(a: SimActor) => a.role === 'hero' && a.cast === 0, (a: SimActor) => a.role === 'hero', (a: SimActor) => a.role === 'heroKeeper']) {
+    const i = scene.actors.findIndex(pick);
+    if (i >= 0) return i;
+  }
+  return -1;
+};
+
+/** The scene with the fan's celebration in place of the star's own. */
+function withCelebration(scene: SimScene, celebration: Celebration | undefined): SimScene {
+  const star = starOf(scene);
+  if (!celebration || celebration === 'auto' || star < 0) return scene;
+  const pose = CELEBRATION_POSE[celebration];
+  return {
+    ...scene,
+    actors: scene.actors.map((a, i) => (i === star ? { ...a, keys: a.keys.map((k) => (k.pose === 'celebrate' || k.pose === 'kneeSlide' ? { ...k, pose, face: celebration === 'shush' ? 'smug' : k.face } : k)) } : a)),
+  };
 }
 
 /** Draws a simulated scene at time T (seconds) as an SVG of W×H. `seed` keeps the same cast across scenes. */
-export function simFrameSvg(scene: SimScene, T: number, W: number, H: number, brand: LookBrand, seed: string, opts: SimFrameOptions = {}): string {
+export function simFrameSvg(authored: SimScene, T: number, W: number, H: number, brand: LookBrand, seed: string, opts: SimFrameOptions = {}): string {
+  const scene = withCelebration(authored, opts.celebration);
   const h = hash(seed);
   const skin = (k: number) => SKINS[(h >>> (k * 3)) % SKINS.length]!;
   const kits: Record<SimRole, Kit> = {
@@ -420,11 +469,22 @@ export function simFrameSvg(scene: SimScene, T: number, W: number, H: number, br
     villainKeeper: keeperKitFor([brand.home, brand.away]),
     referee: refereeKitFor([brand.home, brand.away, KEEPER]),
   };
-  // Team-mates wear different numbers (2–11; 1 is the keeper's).
-  const kitOf = (a: SimActor) => {
-    const k = kits[a.role];
-    return (a.role === 'hero' || a.role === 'villain') && a.cast ? { ...k, number: ((k.number + a.cast * 3 - 2) % 10) + 2 } : k;
-  };
+  // Team-mates wear different numbers (2–11; 1 is the keeper's). The fan's player wears their pick.
+  const star = starOf(scene);
+  const numbers = new Map<number, number>();
+  const used = { hero: new Set<number>(), villain: new Set<number>() };
+  if (opts.heroNumber && scene.actors[star]?.role === 'hero') {
+    numbers.set(star, opts.heroNumber);
+    used.hero.add(opts.heroNumber);
+  }
+  scene.actors.forEach((a, i) => {
+    if ((a.role !== 'hero' && a.role !== 'villain') || numbers.has(i)) return;
+    let n = a.cast ? ((kits[a.role].number + a.cast * 3 - 2) % 10) + 2 : kits[a.role].number;
+    while (used[a.role].has(n)) n = n >= 99 ? 2 : n + 1;
+    used[a.role].add(n);
+    numbers.set(i, n);
+  });
+  const kitOf = (a: SimActor, i: number) => (numbers.has(i) ? { ...kits[a.role], number: numbers.get(i)! } : kits[a.role]);
   const phases = scene.actors.map((_, i) => ((h >>> (i * 5)) % 628) / 100);
   const S = Math.min(W, H);
   const ox = (W - S) / 2;
@@ -432,7 +492,20 @@ export function simFrameSvg(scene: SimScene, T: number, W: number, H: number, br
   const k = S / 1000;
 
   // Camera, kept inside the stage, plus any shake.
-  const cam = cameraAt(scene.camera, T);
+  const cam = { ...cameraAt(scene.camera, T) };
+  if (opts.camera === 'close') {
+    // Closer, and mostly on the fan's player (their upper body).
+    cam.zoom *= 1.3;
+    if (star >= 0) {
+      const st = actorAt(scene.actors[star]!, T, phases[star]!);
+      cam.cx = lerp(cam.cx, st.x, 0.7);
+      cam.cy = lerp(cam.cy, st.y - 120 * st.s, 0.7);
+    }
+  } else if (opts.camera === 'wide') {
+    cam.zoom = Math.max(1, cam.zoom / 1.25);
+    cam.cx = lerp(cam.cx, 500, 0.5);
+    cam.cy = lerp(cam.cy, 620, 0.5);
+  }
   const z = Math.max(1, cam.zoom);
   const half = 500 / z;
   let cx = Math.min(1000 - half, Math.max(half, cam.cx));
@@ -454,7 +527,7 @@ export function simFrameSvg(scene: SimScene, T: number, W: number, H: number, br
   const ball = scene.ball ? ballAt(scene.ball, scene.actors, T, phases) : null;
   const items: { y: number; svg: string }[] = scene.actors.map((a, i) => {
     const st = actorAt(a, T, phases[i]!);
-    return { y: st.y, svg: drawPlayer(st, kitOf(a), skin(a.cast), st.poseName === 'cardUp') };
+    return { y: st.y, svg: drawPlayer(st, kitOf(a, i), skin(a.cast), st.poseName === 'cardUp') };
   });
   if (scene.flag) {
     const [fx, fy] = scene.flag;

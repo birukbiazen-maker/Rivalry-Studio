@@ -125,7 +125,7 @@ async function main() {
     scenes.push({ imagePath, voicePath, voiceDurationMs: v.durationMs, durationMs: sceneMs, motion: motions[i % 4]!, transition: transitions[i % 4]!, caption: narration[i]! });
   }
   // The first `sims` scenes are a pitch moment's beats (a penalty miss, repeated if more than three).
-  const sims = scenes.map((_, i) => (i < simCount ? { moment: 'penalty_miss' as const, beat: (i % 3) as 0 | 1 | 2 } : null));
+  const sims = scenes.map((_, i) => (i < simCount ? { moment: 'penalty_miss' as const, beat: (i % 3) as 0 | 1 | 2, camera: 'match' as const } : null));
   sims.forEach((sim, i) => sim && (scenes[i]!.durationMs = Math.max(scenes[i]!.durationMs, MOMENT_BEAT_MS[sim.beat])));
   const musicPath = await musicFile(settings.musicTrack as never);
 

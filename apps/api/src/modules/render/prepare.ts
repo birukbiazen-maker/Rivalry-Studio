@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { type LookBrand, MOMENT_SCENES, type SceneSimulation } from '@rivalry/shared';
+import { type Celebration, type LookBrand, MOMENT_SCENES, type SceneSimulation } from '@rivalry/shared';
 import { buildBackground, buildSticker } from './look';
 import { renderSimClip } from './sim-clip';
 import type { RenderScene } from './renderer';
@@ -22,6 +22,8 @@ export async function prepareScenes(opts: {
   dir: string;
   /** Keeps the same cartoon cast across a video's scenes. */
   seed: string;
+  /** The fan's player in every animated scene: their shirt number and celebration. */
+  player?: { heroNumber: number | null; celebration: Celebration };
   /** Called before each simulation is animated; throw from it to stop (e.g. the render was cancelled). */
   beforeAnimate?: (sceneIndex: number) => Promise<void>;
 }) {
@@ -34,7 +36,7 @@ export async function prepareScenes(opts: {
     await opts.beforeAnimate?.(i);
     const clip = path.join(dir, `sim${i}.mp4`);
     const card = opts.matchday ? await buildSticker(null, path.join(dir, `sticker${i}.png`), W, H) : null;
-    await renderSimClip({ scene: MOMENT_SCENES[sim.moment][sim.beat], durationMs: sc.durationMs, W: card?.innerW ?? W, H: card?.innerH ?? H, brand, seed: opts.seed, outPath: clip });
+    await renderSimClip({ scene: MOMENT_SCENES[sim.moment][sim.beat], durationMs: sc.durationMs, W: card?.innerW ?? W, H: card?.innerH ?? H, brand, seed: opts.seed, outPath: clip, options: { ...opts.player, camera: sim.camera } });
     if (card) Object.assign(sc, { kind: 'sticker', imagePath: path.join(dir, `sticker${i}.png`), background, stickerCentre: { x: card.cx, y: card.cy }, stickerClip: { path: clip, x: card.holeX, y: card.holeY, cardW: card.canvasW, cardH: card.canvasH } } satisfies Partial<RenderScene>);
     else Object.assign(sc, { kind: 'clip', imagePath: clip } satisfies Partial<RenderScene>);
   };

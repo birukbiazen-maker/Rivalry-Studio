@@ -101,6 +101,12 @@ export const ASPECT_RATIO_KEYS = Object.keys(ASPECT_RATIOS) as AspectRatio[];
 /** Simulated pitch moments, acted out by original cartoon players (never real people). */
 export const PITCH_MOMENTS = ['penalty_miss', 'screamer', 'tackle', 'keeper_save', 'open_goal_miss', 'var_offside', 'corner_header', 'own_goal', 'nutmeg', 'red_card', 'late_winner'] as const;
 export type PitchMoment = (typeof PITCH_MOMENTS)[number];
+/** How the fan's player celebrates in pitch moments; `auto` keeps each moment's own. */
+export const CELEBRATIONS = ['auto', 'arms_up', 'knee_slide', 'airplane', 'shush', 'dance'] as const;
+export type Celebration = (typeof CELEBRATIONS)[number];
+/** How an animated scene is framed: as the moment was made, close on the fan's player, or wide. */
+export const SIM_CAMERAS = ['match', 'close', 'wide'] as const;
+export type SimCamera = (typeof SIM_CAMERAS)[number];
 
 /** Video looks: matchday (the default Chewie AI look) or classic (full-frame pictures, plain captions). */
 export const VIDEO_LOOKS = ['matchday', 'classic'] as const;

@@ -183,6 +183,37 @@ test.describe('core journeys', () => {
     expect(new Set(frames).size).toBe(3);
   });
 
+  test('video editor: the fan picks their player’s number, celebration and camera', async ({ page }, testInfo) => {
+    test.setTimeout(180_000);
+    await freshFan(page, { club: 'arsenal', rival: 'tottenham-hotspur', language: 'en' });
+    await page.goto('/studio/video/new');
+    await page.getByLabel('Your idea').fill('Arsenal win it in stoppage time while Spurs fans head for the exits');
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await page.getByRole('button', { name: '15s' }).click();
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await page.getByRole('button', { name: /Write my script/ }).click();
+    await expect(page).toHaveURL(/\/studio\/video\/[a-z0-9]+$/, { timeout: 60_000 });
+
+    // Your player: number 23, the airplane.
+    await page.getByRole('tab', { name: 'Video settings' }).click();
+    await page.getByLabel('Shirt number').fill('23');
+    await page.getByLabel('Shirt number').press('Enter');
+    await page.getByLabel('Celebration').selectOption('airplane');
+    await expect(page.getByLabel('Celebration')).toHaveValue('airplane');
+
+    // The animated scene's preview wears 23; a close-up changes the framing.
+    await page.getByRole('tab', { name: 'Scene' }).click();
+    await page.getByRole('button', { name: /Animated/ }).click();
+    const stage = page.locator('[role="img"] svg');
+    await expect(stage).toContainText('23');
+    const before = await stage.innerHTML();
+    await page.getByLabel('Camera').selectOption('close');
+    await expect(page.getByLabel('Camera')).toHaveValue('close');
+    await expect.poll(() => stage.innerHTML()).not.toBe(before);
+    await page.getByTestId('preview-frame').screenshot({ path: testInfo.outputPath('close-23.png') });
+    await audit(page, 'fan choices');
+  });
+
   test('video editor: a pitch moment adds three drawn scenes after the selected one', async ({ page }, testInfo) => {
     test.setTimeout(180_000);
     await freshFan(page, { club: 'arsenal', rival: 'tottenham-hotspur', language: 'en' });

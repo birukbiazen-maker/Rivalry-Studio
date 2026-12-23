@@ -288,7 +288,7 @@ export class MediaProcessor {
     const brand = lookBrand(project.club, project.rivalClub, project.language === 'am' ? 'am' : 'en');
     const posters = await Promise.all(
       moments.map((m) =>
-        m ? this.media.put({ ownerId: job.userId, kind: 'IMAGE', source: 'GENERATED', body: momentPosterPng(m, 1, width, height, brand, project.id), mime: 'image/png', width, height, provider: 'moment-illustrator', prompt: MOMENT_BEATS[m][1].visualPrompt }) : null,
+        m ? this.media.put({ ownerId: job.userId, kind: 'IMAGE', source: 'GENERATED', body: momentPosterPng(m, 1, width, height, brand, project.id, { heroNumber: settings.heroNumber, celebration: settings.celebration }), mime: 'image/png', width, height, provider: 'moment-illustrator', prompt: MOMENT_BEATS[m][1].visualPrompt }) : null,
       ),
     );
     await this.prisma.$transaction(async (tx) => {

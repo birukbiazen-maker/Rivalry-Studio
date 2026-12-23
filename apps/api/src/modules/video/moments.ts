@@ -1,4 +1,4 @@
-import { type LookBrand, MOMENT_BEAT_MS, MOMENT_SCENES, type PitchMoment, simFrameSvg } from '@rivalry/shared';
+import { type LookBrand, MOMENT_BEAT_MS, MOMENT_SCENES, type PitchMoment, type SimFrameOptions, simFrameSvg } from '@rivalry/shared';
 import { svgToPng } from '../media/raster';
 
 /**
@@ -80,15 +80,16 @@ export const MOMENT_BEATS: Record<PitchMoment, [MomentBeat, MomentBeat, MomentBe
 const POSTER_T: [number, number, number] = [1.8, 0.95, 1.4];
 
 /** The poster frame of one beat, as an SVG of W×H. `seed` keeps the same cast across a moment. */
-export function momentSvg(moment: PitchMoment, beat: 0 | 1 | 2, W: number, H: number, brand: LookBrand, seed: string): string {
-  return simFrameSvg(MOMENT_SCENES[moment][beat], POSTER_T[beat], W, H, brand, seed);
+export function momentSvg(moment: PitchMoment, beat: 0 | 1 | 2, W: number, H: number, brand: LookBrand, seed: string, options?: SimFrameOptions): string {
+  return simFrameSvg(MOMENT_SCENES[moment][beat], POSTER_T[beat], W, H, brand, seed, options);
 }
 
 /** Each beat's length comes from the animation. */
 export const beatDurationMs = (beat: 0 | 1 | 2) => MOMENT_BEAT_MS[beat];
 
 /** The poster frame of one beat as a PNG (the scene's still picture: thumbnails, the feed). */
-export const momentPosterPng = (moment: PitchMoment, beat: 0 | 1 | 2, W: number, H: number, brand: LookBrand, seed: string) => svgToPng(momentSvg(moment, beat, W, H, brand, seed));
+export const momentPosterPng = (moment: PitchMoment, beat: 0 | 1 | 2, W: number, H: number, brand: LookBrand, seed: string, options?: SimFrameOptions) =>
+  svgToPng(momentSvg(moment, beat, W, H, brand, seed, options));
 
 /**
  * Gives each animated scene at least its beat's length, taking the time from the

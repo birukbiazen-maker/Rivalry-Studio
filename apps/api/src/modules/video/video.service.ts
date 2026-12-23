@@ -219,10 +219,14 @@ export class VideoService {
       const asset = await this.media.usable(input.imageAssetId, userId);
       if (asset.kind !== 'IMAGE') throw badRequest('Scene backgrounds must be images.');
     }
+    const { camera, ...fields } = input;
+    const sim = sceneSimulationSchema.nullable().catch(null).parse(scene.simulation ?? null);
+    if (camera && !sim) throw badRequest('Only animated scenes have a camera.');
     await this.prisma.contentScene.update({
       where: { id: sceneId },
       data: {
-        ...input,
+        ...fields,
+        ...(camera && sim && !input.imageAssetId ? { simulation: { ...sim, camera } } : {}),
         ...(input.narration !== undefined && input.narration !== scene.narration ? { voiceAssetId: null } : {}),
         // A fan's own picture replaces an animation: the scene becomes a picture scene.
         ...(input.imageAssetId ? { simulation: Prisma.DbNull } : {}),
@@ -292,7 +296,7 @@ export class VideoService {
     const beats = MOMENT_BEATS[moment];
     const images: MediaAsset[] = [];
     for (const [b, beat] of beats.entries()) {
-      const png = momentPosterPng(moment, b as 0 | 1 | 2, width, height, brand, projectId);
+      const png = momentPosterPng(moment, b as 0 | 1 | 2, width, height, brand, projectId, { heroNumber: settings.heroNumber, celebration: settings.celebration });
       images.push(await this.media.put({ ownerId: userId, kind: 'IMAGE', source: 'GENERATED', body: png, mime: 'image/png', width, height, provider: 'moment-illustrator', prompt: beat.visualPrompt }));
     }
     await this.prisma.$transaction(async (tx) => {

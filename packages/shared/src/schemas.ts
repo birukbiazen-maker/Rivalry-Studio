@@ -17,6 +17,8 @@ import {
   VIDEO_LOOKS,
   VISUAL_STYLE_KEYS,
   VOICE_IDS,
+  CELEBRATIONS,
+  SIM_CAMERAS,
 } from './constants';
 
 const id = z.string().min(1).max(64);
@@ -211,6 +213,7 @@ export const MOTIONS = ['zoom_in', 'zoom_out', 'pan_left', 'pan_right', 'still']
 export const sceneSimulationSchema = z.object({
   moment: z.enum(PITCH_MOMENTS),
   beat: z.union([z.literal(0), z.literal(1), z.literal(2)]),
+  camera: z.enum(SIM_CAMERAS).default('match'),
 });
 export type SceneSimulation = z.infer<typeof sceneSimulationSchema>;
 
@@ -248,6 +251,10 @@ export const videoSettingsSchema = z.object({
   watermark: z.boolean(),
   /** Videos saved before looks existed get the default look. */
   look: z.enum(VIDEO_LOOKS).default('matchday'),
+  /** The fan's player in pitch moments: their shirt number (null: picked for the video). */
+  heroNumber: z.number().int().min(1).max(99).nullable().default(null),
+  /** How the fan's player celebrates in pitch moments. */
+  celebration: z.enum(CELEBRATIONS).default('auto'),
 });
 export type VideoSettings = z.infer<typeof videoSettingsSchema>;
 
@@ -306,6 +313,8 @@ export const updateSceneSchema = z.object({
   motion: z.enum(MOTIONS).optional(),
   transition: z.enum(TRANSITIONS).optional(),
   imageAssetId: id.nullable().optional(),
+  /** How an animated scene is framed (ignored for picture scenes). */
+  camera: z.enum(SIM_CAMERAS).optional(),
 });
 export type UpdateSceneInput = z.infer<typeof updateSceneSchema>;
 

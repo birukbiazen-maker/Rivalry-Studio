@@ -102,6 +102,38 @@ describe('simulation engine', () => {
     }
   });
 
+  it('puts the fan’s number on their player; team-mates keep clear of it, keepers keep 1', () => {
+    const team = { actors: [2, 0, 1, 3].map((cast) => ({ role: 'hero' as const, cast, keys: [{ t: 0, x: 150 + cast * 220, y: 850, pose: 'stand' as const }] })) };
+    for (const heroNumber of [2, 5, 9, 11, 23, 99]) {
+      for (const seed of ['a', 'b', 'c']) {
+        const numbers = [...simFrameSvg(team, 0, 1000, 1000, brand, seed, { heroNumber }).matchAll(/font-size="26"[^>]*>(\d+)</g)].map((m) => Number(m[1]));
+        expect(numbers[1]).toBe(heroNumber); // cast 0, listed second, is the fan's player
+        expect(new Set(numbers).size).toBe(4);
+      }
+    }
+    // A save: the fan's player is the keeper, who keeps number 1.
+    expect([...simFrameSvg(MOMENT_SCENES.keeper_save[2], 1, 1000, 1000, brand, 'x', { heroNumber: 23 }).matchAll(/font-size="26"[^>]*>(\d+)</g)].map((m) => m[1])).not.toContain('23');
+  });
+
+  it('swaps in the fan’s celebration, and only where the player celebrates', () => {
+    const reaction = MOMENT_SCENES.screamer[2];
+    const auto = simFrameSvg(reaction, 1.2, 1000, 1000, brand, 'x');
+    const picks = ['arms_up', 'knee_slide', 'airplane', 'shush', 'dance'] as const;
+    const drawn = picks.map((celebration) => simFrameSvg(reaction, 1.2, 1000, 1000, brand, 'x', { celebration }));
+    expect(new Set(drawn.slice(1)).size).toBe(4); // four looks different from each other…
+    for (const svg of drawn.slice(1)) expect(svg).not.toBe(auto); // …and from the script's own
+    // The strike itself is untouched.
+    const strike = MOMENT_SCENES.screamer[1];
+    expect(simFrameSvg(strike, 0.4, 1000, 1000, brand, 'x', { celebration: 'dance' })).toBe(simFrameSvg(strike, 0.4, 1000, 1000, brand, 'x'));
+  });
+
+  it('frames the scene close on the fan’s player, or wide', () => {
+    const zoom = (camera?: 'match' | 'close' | 'wide') => Number(/translate\(500 500\) scale\(([\d.]+)\)/.exec(simFrameSvg(MOMENT_SCENES.corner_header[1], 1.1, 1000, 1000, brand, 'x', { camera }))![1]);
+    expect(zoom('match')).toBe(zoom());
+    expect(zoom('close')).toBeGreaterThan(zoom('match') * 1.2);
+    expect(zoom('wide')).toBeLessThan(zoom('match'));
+  });
+
   it('says “simulation” in Amharic in an Amharic video', () => {
     expect(simFrameSvg(MOMENT_SCENES.var_offside[1], 2, 1080, 1080, { ...brand, language: 'am' }, 's')).toContain('ምናባዊ ትዕይንት');
   });

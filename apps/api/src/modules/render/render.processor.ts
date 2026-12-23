@@ -149,6 +149,7 @@ export class RenderProcessor {
       height,
       dir: path.join(workDir, 'in'),
       seed: project.id,
+      player: { heroNumber: settings.heroNumber, celebration: settings.celebration },
       beforeAnimate: async (i) => {
         if (await this.cancelled(job.id)) throw new RenderCancelled();
         await this.jobs.updateRender(job.id, { stage: 'assets', progress: 33, message: `Animating scene ${i + 1}…` });

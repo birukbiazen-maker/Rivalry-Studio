@@ -4,7 +4,8 @@ import type { SimScene } from './sim';
 /**
  * The pitch moments as animations: three beats each (set-up, the moment, the
  * reaction). Your club ("hero") gets the glory, the rival ("villain") the
- * embarrassment. Times in seconds; each beat fits its scene's length
+ * embarrassment; the hero side's cast 0 is the fan's player (their number, celebration
+ * and the close-up camera follow it). Times in seconds; each beat fits its scene's length
  * (MOMENT_BEAT_MS). Cast slots keep the same faces across a moment's beats.
  */
 export const MOMENT_BEAT_MS: [number, number, number] = [3000, 2600, 3200];

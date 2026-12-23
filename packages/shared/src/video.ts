@@ -23,6 +23,8 @@ export function defaultVideoSettings(language: Language, aspectRatio: AspectRati
     visualStyle: 'poster',
     watermark: true,
     look: 'matchday',
+    heroNumber: null,
+    celebration: 'auto',
   };
 }
 
