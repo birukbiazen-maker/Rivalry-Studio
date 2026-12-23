@@ -15,3 +15,5 @@ export * from './sim-world';
 export * from './fan-scripts';
 export * from './my-voice';
 export * from './links';
+export * from './talk';
+export * from './talk-scripts';

@@ -1,18 +1,22 @@
-import { type AnimatedScene, type AspectRatio, dimensionsFor, isFanScene, lookBrand, sceneSimulationSchema, type VideoSettings } from '@sceneai/shared';
+import { type AnimatedScene, type AspectRatio, dimensionsFor, isFanScene, isTalkScene, lookBrand, type SceneLine, sceneLinesSchema, sceneSimulationSchema, talkMs, type VideoSettings } from '@sceneai/shared';
 import type { PrismaService } from '../../common/prisma.service';
 import type { ContentScene } from '../../generated/prisma/client';
 import type { MediaService } from '../media/media.service';
-import { animatedBeats, animationFromText, beatDurationMs, momentPosterPng } from './moments';
+import { animatedBeats, animationFromText, beatDurationMs, momentPosterPng, talkPosterPng } from './moments';
 import { lengthFor } from './scene-length';
 
 type Project = { id: string; ownerId: string | null; language: string; durationSec: number | null; club: Parameters<typeof lookBrand>[0]; rivalClub: Parameters<typeof lookBrand>[1] };
+
+/** A scene's conversation, if it has one. */
+export const linesOf = (scene: { lines: unknown }): SceneLine[] | null => sceneLinesSchema.nullable().catch(null).parse(scene.lines ?? null);
 
 /**
  * Turns a scene into an animation, in place: the one named, or the one that shows what its
  * words are about (a shot plays the shot, keeper and crowd reacting; with nothing to go on,
  * the fans' reaction to the video's own pitch moment). Its words stay; its picture becomes
  * the animation's poster; it grows to the animation's length while the video stays within
- * its own. Original cartoon people only, badged SIMULATION; drawn here, free. Used by the
+ * its own. A conversation goes to a place where its two people face each other, and is acted
+ * out there. Original cartoon people only, badged SIMULATION; drawn here, free. Used by the
  * editor's Redraw, the visuals job and the render job alike.
  */
 export async function animateSceneInPlace(
@@ -25,19 +29,18 @@ export async function animateSceneInPlace(
   const scenes = await deps.prisma.contentScene.findMany({ where: { projectId: project.id }, orderBy: { order: 'asc' } });
   const sims = scenes.map((s) => sceneSimulationSchema.nullable().catch(null).parse(s.simulation ?? null));
   const videoMoment = sims.find((s) => s && !isFanScene(s.moment))?.moment ?? null;
-  const picked = choice.moment
-    ? { moment: choice.moment, beat: (isFanScene(choice.moment) ? 0 : (choice.beat ?? 1)) as 0 | 1 | 2 }
-    : animationFromText([scene.visualPrompt, scene.caption, scene.narration].join('\n'), videoMoment && !isFanScene(videoMoment) ? videoMoment : null);
+  const lines = linesOf(scene);
+  const read = () => animationFromText([scene.visualPrompt, scene.caption, scene.narration].join('\n'), videoMoment && !isFanScene(videoMoment) ? videoMoment : null);
+  const facing = (a: ReturnType<typeof read>) => (!lines || isTalkScene(a.moment) ? a : { moment: 'buna_watch' as const, beat: 0 as const });
+  const picked = choice.moment ? { moment: choice.moment, beat: (isFanScene(choice.moment) ? 0 : (choice.beat ?? 1)) as 0 | 1 | 2 } : facing(read());
   const lang = project.language === 'am' ? 'am' : 'en';
   const { width, height } = dimensionsFor(settings.aspectRatio as AspectRatio, 1080);
-  const png = momentPosterPng(picked.moment, picked.beat, width, height, lookBrand(project.club, project.rivalClub, lang), project.id, {
-    heroNumber: settings.heroNumber,
-    celebration: settings.celebration,
-    banner: await deps.media.bannerForFrames(settings.bannerAssetId),
-  });
+  const brand = lookBrand(project.club, project.rivalClub, lang);
+  const look = { heroNumber: settings.heroNumber, celebration: settings.celebration, banner: await deps.media.bannerForFrames(settings.bannerAssetId) };
+  const png = lines && isTalkScene(picked.moment) ? talkPosterPng(picked.moment, lines, width, height, brand, project.id, settings, look) : momentPosterPng(picked.moment, picked.beat, width, height, brand, project.id, look);
   const poster = await deps.media.put({ ownerId: project.ownerId, kind: 'IMAGE', source: 'GENERATED', body: png, mime: 'image/png', width, height, provider: 'moment-illustrator', prompt: animatedBeats(picked.moment)[picked.beat]!.visualPrompt });
   const camera = sims[scenes.findIndex((s) => s.id === scene.id)]?.camera ?? 'match';
-  const durationMs = await lengthFor(deps.prisma, project, scene, beatDurationMs(picked.moment, picked.beat));
+  const durationMs = await lengthFor(deps.prisma, project, scene, Math.max(beatDurationMs(picked.moment, picked.beat), lines ? talkMs(lines) : 0));
   await deps.prisma.contentScene.update({ where: { id: scene.id }, data: { imageAssetId: poster.id, simulation: { moment: picked.moment, beat: picked.beat, camera }, durationMs, clipAssetId: null } });
   return { asset: poster, picked };
 }

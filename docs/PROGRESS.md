@@ -64,6 +64,19 @@ Landing · Sign-up/Login (+ forgot/reset) · Onboarding · Home feed · Explore 
 
 Built email verification, notification emails (outbox) and a draft terms page; added Playwright and Docker jobs to CI. Fixed while doing so: the API image could not write its storage/music cache as the `node` user; the web image ran pnpm through corepack at container start (network download); the Prisma CLI was a dev dependency, so `migrate deploy` in the image would have fetched an unpinned version; development logs were pretty-printed even into files (now JSON when not a terminal); Docker Compose ignored most provider settings. The first CI runs then caught three more, all fixed: `next build` refused the job-level `NODE_ENV=development`; `minio/minio` is no longer on Docker Hub (replaced by moto plus an `ensure-bucket` script); and the API image's build and runtime stages detected different OpenSSL versions, so `prisma migrate deploy` tried to download an engine at runtime.
 
+## Talking characters (2026-12-23)
+
+Cartoon fans now talk to each other. A scene can be a **conversation** between your fan and a rival instead of a narrator: up to 4 short lines, each in its speaker's own voice. In four places (coffee house, sofa, pundit desk, inside the minibus) they are seen talking: mouths move with the actual sound, the listener blinks, nods, laughs or shakes their head, and the words appear in a speech bubble with the speaker's club as they are said. The camera goes to whoever is speaking.
+
+- **Scripts** end with the two fans talking, in every length; a Character episode is conversations all the way round the action.
+- **Editor:** Narrator or Conversation per scene; who says what, line by line; "They talk" in Animated scene adds a ready-made exchange (32 written, English and Amharic) to change; the rival's voice and speech bubbles in Video settings. The preview shows the same mouths and bubbles as the video.
+- **Voices:** the rival speaks in the free voice of the other gender unless one is chosen. The fan's own recording and My voice work too: the mouths follow whatever is heard. One voice-over credit per scene, as before. No new service or key.
+- Videos have fewer, longer scenes (3 in 15 seconds, 5 in 30, 7 in 45), so a conversation has time to land, and the time it needs is taken evenly from the picture scenes. The wizard's price uses the same rule, so shorter videos cost a little less in voice-overs.
+
+Fixed on the way: in square and wide videos a caption could cover part of the SIMULATION badge; and the editor's preview of a square video was cut off at the sides on phones.
+
+**To check:** the built-in voices are still robotic until Azure Speech is set up, which matters more now that characters speak. The Amharic lines need a native speaker's eye, like the rest.
+
 ## Sharing that brings people in (2026-12-23)
 
 A shared post used to look the same as every other SceneAi link: the general title, no picture. Now Telegram, WhatsApp, Facebook, X and other apps show the post's own title, words and picture, in its language, and nothing once it is removed or hidden. Finished videos and memes can go straight to other apps from the phone's share sheet (render page, My creations, meme editor), not only by downloading. And a shared post has a **Make your own reply** button: it opens the Studio or video wizard with the rivalry already set, from the other side, and something to answer. A new fan who follows it ends up there after signing up, even when the confirmation email opens in a different browser than the link, which is usual on phones.

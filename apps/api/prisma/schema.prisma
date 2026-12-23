@@ -639,6 +639,8 @@ model ContentScene {
   clipAssetId  String?
   /// An animated scene: { moment, beat } of a pitch moment. The picture is then its poster frame.
   simulation   Json?
+  /// A conversation: [{ speaker: 'hero' | 'villain', text }]. Null: one narrator reads `narration`.
+  lines        Json?
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
@@ -666,6 +668,8 @@ model MediaAsset {
   checksum   String?
   provider   String?
   prompt     String?
+  /// A voice-over's sound over time: loudness, and when each line of a conversation is spoken (moves the mouths).
+  speech     Json?
   isPublic   Boolean     @default(false)
   createdAt  DateTime    @default(now())
   deletedAt  DateTime?

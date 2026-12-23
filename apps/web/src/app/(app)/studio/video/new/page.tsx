@@ -5,6 +5,7 @@ import {
   type AspectRatio,
   type BillingOverviewDto,
   estimateVideoCredits,
+  sceneCountFor,
   type FixturesResponse,
   HUMOR_STYLES,
   type HumorStyle,
@@ -37,7 +38,6 @@ import { dict } from '@/i18n/dict';
 import { clubName, serverText } from '@/i18n/data';
 
 const STEPS = ['idea', 'settings', 'review'] as const;
-const SCENES_FOR: Record<number, number> = { 15: 4, 30: 6, 45: 8, 60: 10 };
 
 export default function NewVideoPage() {
   return (
@@ -92,7 +92,7 @@ function NewVideo() {
 
   const fixtures = useQuery({ queryKey: ['fixtures', 'video', clubId], queryFn: () => api<FixturesResponse>(`/football/fixtures?window=all&limit=6${clubId ? `&clubId=${clubId}` : ''}`), enabled: !!clubId });
   const maxSeconds = billing.data?.plan.limits.maxVideoSeconds ?? 15;
-  const estimate = useMemo(() => estimateVideoCredits(SCENES_FOR[durationSec] ?? 6, durationSec, billing.data ? (billing.data.costs as never) : undefined), [durationSec, billing.data]);
+  const estimate = useMemo(() => estimateVideoCredits(sceneCountFor(durationSec, format), durationSec, billing.data ? (billing.data.costs as never) : undefined), [durationSec, format, billing.data]);
   const club = clubs.data?.find((c) => c.id === clubId);
   const rival = clubs.data?.find((c) => c.id === rivalId);
 
@@ -316,7 +316,7 @@ function NewVideo() {
               <Badge tone="pitch">{t.meta.humor[humor].label}</Badge>
             </div>
             <ol className="mt-6 space-y-2 text-[14px] text-ink-2">
-              {[t.videoNew.plan1(SCENES_FOR[durationSec] ?? 6), t.videoNew.plan2, t.videoNew.plan3, t.videoNew.plan4].map((s, i) => (
+              {[t.videoNew.plan1(sceneCountFor(durationSec, format)), t.videoNew.plan2, t.videoNew.plan3, t.videoNew.plan4].map((s, i) => (
                 <li key={s} className="flex items-center gap-3">
                   <span className="grid size-6 shrink-0 place-items-center rounded-full bg-lime text-[12px] font-bold text-ink">{i + 1}</span>
                   {s}

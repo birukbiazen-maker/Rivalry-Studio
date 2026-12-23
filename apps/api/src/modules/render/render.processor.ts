@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { MY_VOICE, type AspectRatio, dimensionsFor, type MusicTrack, type SceneSimulation, sceneSimulationSchema, type VideoSettings, videoSettingsSchema } from '@sceneai/shared';
+import { braidsFor, isTalkScene, MY_VOICE, voiceSpeechSchema, type AspectRatio, dimensionsFor, type MusicTrack, type SceneSimulation, sceneSimulationSchema, type VideoSettings, videoSettingsSchema } from '@sceneai/shared';
 import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -13,6 +13,7 @@ import { GamificationService } from '../gamification/gamification.service';
 import { JobsService } from '../jobs/jobs.service';
 import { MediaService } from '../media/media.service';
 import { lookBrand } from './look';
+import { linesOf } from '../video/animate';
 import { prepareScenes } from './prepare';
 import { NotificationsService } from '../notifications/notifications.service';
 import { AssetGenerator } from './media.processor';
@@ -142,7 +143,10 @@ export class RenderProcessor {
         await this.media.downloadTo(row.clip, clipPath);
       }
       clips.push(clipPath);
-      scenes.push({ imagePath, voicePath, voiceDurationMs: row.voice?.durationMs ?? null, durationMs, motion: s.motion, transition: i === 0 ? 'fade' : s.transition, caption: s.caption });
+      // Two people talking face to face: acted out, with bubbles in place of the caption.
+      const lines = sim.success && isTalkScene(sim.data.moment) ? linesOf(row) : null;
+      const talk = lines ? { lines, speech: voiceSpeechSchema.nullable().catch(null).parse(row.voice?.speech ?? null), bubbles: settings.speechBubbles, braids: braidsFor(settings, project.language) } : null;
+      scenes.push({ imagePath, voicePath, voiceDurationMs: row.voice?.durationMs ?? null, durationMs, motion: s.motion, transition: i === 0 ? 'fade' : s.transition, caption: talk?.bubbles ? '' : s.caption, talk });
     }
 
     // Stage 3 — compose with FFmpeg.

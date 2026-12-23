@@ -12,11 +12,13 @@
  * Coordinates: a 1000×1000 stage (stands at the top, pitch below), centred as a
  * square in the frame. Times in seconds from the scene's start.
  */
-import type { Celebration, PitchMoment, SimCamera } from './constants';
+import type { Celebration, PitchMoment, SimCamera, Speaker } from './constants';
 import { MOMENT_SCENES } from './moment-scripts';
 import { BANNER_SPOTS, bannerArt, fitBanner, minibus, safeBannerHref, SETTING_FILL, type SimSetting, settingSvg, span, studioDesk, terraceRail, tvFrame, type View } from './sim-world';
 import type { SoundKind } from './sound';
 import { colourDistance, LOOK_COLOURS, type LookBrand } from './look';
+import { blinkSvg, bubbleSvg, type Expression, expressionAt, mouthSvg } from './sim-talk';
+import { lineAt, type TalkTrack } from './talk';
 
 const { ink: INK, lime: LIME, varOrange: VAR_ORANGE } = LOOK_COLOURS;
 const KEEPER = '#FF8A00';
@@ -49,6 +51,10 @@ export interface SimActor {
   seat?: 'stool';
   /** Which skin tone slot (0–3) this player draws from the video's seed. */
   cast: number;
+  /** Whose lines this person says in the scene's conversation. */
+  speaker?: Speaker;
+  /** Long braided hair, instead of short. */
+  braids?: boolean;
   keys: SimKey[];
 }
 export interface BallKey {
@@ -116,6 +122,8 @@ export interface SimScene {
   effects?: SimEffect[];
   camera?: CamKey[];
   crowd?: CrowdKey[];
+  /** A conversation: its speakers' mouths move with the voice, and bubbles show their words. */
+  talk?: TalkTrack;
 }
 
 /* ------------------------------------------------------------------ poses */
@@ -321,22 +329,23 @@ function limb(from: Pt, [mid, end]: [Pt, Pt], colour: string, w: number, endColo
   return `<polyline points="${pts}" fill="none" stroke="${INK}" stroke-width="${w + 7}" stroke-linecap="round" stroke-linejoin="round"/><polyline points="${pts}" fill="none" stroke="${colour}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>${endColour ? `<circle cx="${end[0].toFixed(1)}" cy="${end[1].toFixed(1)}" r="${endR}" fill="${endColour}" stroke="${INK}" stroke-width="3.5"/>` : ''}`;
 }
 
-/** A face that reads on every skin tone: eyes always have whites, lines are light on dark skin. */
-function face(kind: SimFace, skin: string) {
+/** A face that reads on every skin tone: eyes always have whites, lines are light on dark skin. A talking head (`ex`) has its own mouth, and blinks. */
+function face(kind: SimFace, skin: string, ex?: Expression) {
   const c = luminance(skin) < 0.06 ? '#F6F3EC' : INK;
   const eye = (x: number, r = 6) => `<circle cx="${x}" cy="-181" r="${r}" fill="#FFFFFF" stroke="${INK}" stroke-width="2.5"/><circle cx="${x + 1}" cy="-180" r="${Math.max(2.6, r * 0.45)}" fill="${INK}"/>`;
-  const eyes = (r = 6) => `${eye(-9, r)}${eye(11, r)}`;
+  const eyes = (r = 6) => (ex?.blink ? blinkSvg(c) : `${eye(-9, r)}${eye(11, r)}`);
+  const mouth = (own: string) => (ex && ex.mouth !== null ? mouthSvg(ex.mouth, ex.wide, c) : own);
   switch (kind) {
     case 'happy':
-      return `${eyes()}<path d="M-11 -166 Q1 -152 13 -166 Z" fill="#FFFFFF" stroke="${c}" stroke-width="3.5" stroke-linejoin="round"/>`;
+      return `${eyes()}${mouth(`<path d="M-11 -166 Q1 -152 13 -166 Z" fill="#FFFFFF" stroke="${c}" stroke-width="3.5" stroke-linejoin="round"/>`)}`;
     case 'shock':
-      return `${eyes(7.5)}<ellipse cx="2" cy="-159" rx="7" ry="9" fill="${INK}" stroke="${c}" stroke-width="3"/>`;
+      return `${eyes(7.5)}${mouth(`<ellipse cx="2" cy="-159" rx="7" ry="9" fill="${INK}" stroke="${c}" stroke-width="3"/>`)}`;
     case 'smug':
-      return `${eyes(5.5)}<path d="M-17 -192 L-3 -189 M5 -191 L19 -195" stroke="${c}" stroke-width="3.5" stroke-linecap="round"/><path d="M-8 -165 Q5 -159 14 -169" fill="none" stroke="${c}" stroke-width="3.5" stroke-linecap="round"/>`;
+      return `${eyes(5.5)}<path d="M-17 -192 L-3 -189 M5 -191 L19 -195" stroke="${c}" stroke-width="3.5" stroke-linecap="round"/>${mouth(`<path d="M-8 -165 Q5 -159 14 -169" fill="none" stroke="${c}" stroke-width="3.5" stroke-linecap="round"/>`)}`;
     case 'despair':
-      return `${eyes(5.5)}<path d="M-17 -193 L-3 -189 M5 -189 L19 -193" stroke="${c}" stroke-width="3.5" stroke-linecap="round"/><path d="M-9 -158 Q2 -168 13 -158" fill="none" stroke="${c}" stroke-width="3.5" stroke-linecap="round"/><path d="M-13 -172 q-4 8 0 11 q4 -3 0 -11z" fill="#6CC6FF" stroke="${INK}" stroke-width="2"/>`;
+      return `${eyes(5.5)}<path d="M-17 -193 L-3 -189 M5 -189 L19 -193" stroke="${c}" stroke-width="3.5" stroke-linecap="round"/>${mouth(`<path d="M-9 -158 Q2 -168 13 -158" fill="none" stroke="${c}" stroke-width="3.5" stroke-linecap="round"/>`)}<path d="M-13 -172 q-4 8 0 11 q4 -3 0 -11z" fill="#6CC6FF" stroke="${INK}" stroke-width="2"/>`;
     default:
-      return `${eyes()}<path d="M-6 -164 L10 -164" stroke="${c}" stroke-width="3.5" stroke-linecap="round"/>`;
+      return `${eyes()}${mouth(`<path d="M-6 -164 L10 -164" stroke="${c}" stroke-width="3.5" stroke-linecap="round"/>`)}`;
   }
 }
 
@@ -373,7 +382,7 @@ function props(st: ActorState, club: string, T: number) {
  * One cartoon figure: an original generic person, never anyone real. Players wear the
  * kit; fans their club's shirt and jeans; pundits a suit and a tie in their club's colour.
  */
-function drawPlayer(st: ActorState, kit: Kit, skin: string, card = false, outfit: SimActor['outfit'] = 'kit', club = kit.shirt, T = 0, seat?: SimActor['seat']) {
+function drawPlayer(st: ActorState, kit: Kit, skin: string, card = false, outfit: SimActor['outfit'] = 'kit', club = kit.shirt, T = 0, seat?: SimActor['seat'], ex?: Expression, braids = false) {
   const p = st.pose;
   const [armB, armF] = p.arms;
   const [legB, legF] = p.legs;
@@ -398,6 +407,11 @@ function drawPlayer(st: ActorState, kit: Kit, skin: string, card = false, outfit
   const armFront = limb([18, -140], armF!, outfit === 'suit' ? SUIT : skin, 13, hand, kit.gloves ? 10 : 7);
   // A drummer's drum sits between the body and both arms, so every strike lands visibly on the head.
   const drumming = st.poseName === 'drum';
+  // Braids: down behind the head to the shoulders, and combed back in rows on top.
+  const plait = (x: number, dx: number) => `<path d="M${x} -190 q${dx} 26 ${dx * 0.7} 58" fill="none" stroke="${INK}" stroke-width="13" stroke-linecap="round"/><path d="M${x} -186 q${dx} 26 ${dx * 0.7} 52" fill="none" stroke="#5A4636" stroke-width="4" stroke-dasharray="3 7" stroke-linecap="round"/>`;
+  const head = `${braids ? `${plait(-24, -9)}${plait(-15, -8)}${plait(24, 9)}` : ''}<circle cx="0" cy="-178" r="27" fill="${skin}" stroke="${INK}" stroke-width="4.5"/>
+<path d="M-26 -186 Q-22 -210 2 -208 Q26 -208 26 -186 Q12 -198 -4 -196 Q-18 -196 -26 -186 Z" fill="${INK}"/>${braids ? `<path d="M-16 -204 Q-12 -198 -13 -194 M-5 -207 Q-2 -202 -3 -197 M7 -207 Q9 -202 9 -197 M17 -202 Q18 -198 18 -193" fill="none" stroke="#5A4636" stroke-width="3" stroke-linecap="round"/>` : ''}
+${face(st.face, skin, ex)}`;
   const body = `${stool}${legs}
 ${drumming ? '' : armBack}
 <path d="M-24 -150 L24 -150 L20 -80 L-20 -80 Z" fill="${shirt}" stroke="${INK}" stroke-width="4.5" stroke-linejoin="round"/>
@@ -406,9 +420,7 @@ ${chest}
 ${drumming ? `${props(st, club, T)}${armBack}${armFront}` : armFront}
 ${card ? `<rect x="${(armF![1][0] - 13).toFixed(1)}" y="${(armF![1][1] - 44).toFixed(1)}" width="26" height="36" rx="4" fill="${RED_CARD}" stroke="${INK}" stroke-width="4"/>` : ''}
 ${drumming ? '' : props(st, club, T)}
-<circle cx="0" cy="-178" r="27" fill="${skin}" stroke="${INK}" stroke-width="4.5"/>
-<path d="M-26 -186 Q-22 -210 2 -208 Q26 -208 26 -186 Q12 -198 -4 -196 Q-18 -196 -26 -186 Z" fill="${INK}"/>
-${face(st.face, skin)}`;
+${ex ? `<g transform="translate(${ex.dx.toFixed(2)} ${ex.dy.toFixed(2)}) rotate(${ex.tilt.toFixed(2)} 0 -152)">${head}</g>` : head}`;
   const rot = p.rot ? ` rotate(${p.rot.toFixed(2)} 0 -68)` : '';
   // Shadow on the ground, then the figure.
   return `<ellipse cx="${st.x.toFixed(1)}" cy="${(st.y + 2).toFixed(1)}" rx="${(38 * st.s).toFixed(1)}" ry="${(9 * st.s).toFixed(1)}" fill="${INK}" fill-opacity="0.22"/><g transform="translate(${st.x.toFixed(1)} ${(st.y + p.dy * st.s).toFixed(1)}) scale(${(st.flip ? -st.s : st.s).toFixed(3)} ${st.s.toFixed(3)})${rot}">${body}</g>`;
@@ -661,7 +673,11 @@ export function simFrameSvg(authored: SimScene, T: number, W: number, H: number,
   const cam = { ...cameraAt(scene.camera, T) };
   const camEnd = scene.camera?.length ? scene.camera[scene.camera.length - 1]!.t : Infinity;
   if (T > camEnd) cam.zoom *= 1 + Math.min(0.15, 0.035 * (T - camEnd));
-  if (opts.camera === 'close') {
+  const talk = scene.talk;
+  if (opts.camera === 'close' && talk) {
+    // A conversation's camera already goes to whoever speaks: closer still, on them.
+    cam.zoom *= 1.22;
+  } else if (opts.camera === 'close') {
     // Closer, and mostly on the fan's player (their upper body).
     cam.zoom *= 1.3;
     if (star >= 0) {
@@ -719,7 +735,8 @@ export function simFrameSvg(authored: SimScene, T: number, W: number, H: number,
   const items: { y: number; svg: string }[] = scene.actors.map((a, i) => {
     const st = actorAt(a, T, phases[i]!);
     const club = a.role === 'villain' || a.role === 'villainKeeper' ? brand.away : brand.home;
-    return { y: st.y, svg: drawPlayer(st, kitOf(a, i), skin(a.cast), st.poseName === 'cardUp', a.outfit, club, T, a.seat) };
+    const ex = talk && a.speaker ? expressionAt(talk, a.speaker, st.face, T) : undefined;
+    return { y: st.y, svg: drawPlayer(st, kitOf(a, i), skin(a.cast), st.poseName === 'cardUp', a.outfit, club, T, a.seat, ex, a.braids) };
   });
   if (setting === 'studio') items.push({ y: 1010, svg: studioDesk(brand.home, brand.away) });
   if (setting === 'terrace') items.push({ y: 760, svg: terraceRail(view) });
@@ -798,6 +815,22 @@ export function simFrameSvg(authored: SimScene, T: number, W: number, H: number,
     return `<rect x="28" y="922" width="${bw}" height="52" rx="26" fill="${INK}"/><text x="${28 + bw / 2}" y="957" text-anchor="middle" font-family="${brand.language === 'am' ? 'Noto Sans Ethiopic' : 'Archivo Black'}" font-weight="700" font-size="26" fill="#FFFFFF" letter-spacing="${brand.language === 'am' ? 0 : 3}">${text}</text>`;
   })();
 
+  // The speaker's words in a bubble, on the screen (the camera doesn't scale it), above their head.
+  const bubble = (() => {
+    if (!talk?.bubbles) return '';
+    const at = lineAt(talk, T);
+    const line = talk.lines[at < 0 ? talk.lines.reduce((best, l, i) => (l.to <= T ? i : best), 0) : at];
+    const who = scene.actors.findIndex((a) => a.speaker === line?.speaker);
+    if (!line || who < 0) return '';
+    const st = actorAt(scene.actors[who]!, T, phases[who]!);
+    const px = ox + k * (500 + z * (st.x - cx));
+    const top = oy + k * (500 + z * (st.y + (st.pose.dy - 214) * st.s - cy));
+    const mine = line.speaker === 'hero';
+    const colour = mine ? brand.home : brand.away;
+    const label = mine ? brand.homeLabel : brand.awayLabel;
+    return bubbleSvg(talk, T, { W, H, k, head: { x: px, top } }, label ? { label, colour, ink: luminance(colour) > 0.36 ? INK : '#FFFFFF' } : null);
+  })();
+
   // The badge sits at the frame's bottom left (above whatever the caller keeps there).
   const badgeY = H - (opts.badgeBottom ?? 0) - S;
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
@@ -808,7 +841,7 @@ ${parts.join('\n')}
 </g>${hud.join('')}
 </g>
 ${flashAlpha > 0 ? `<rect width="${W}" height="${H}" fill="#FFFFFF" fill-opacity="${flashAlpha.toFixed(2)}"/>` : ''}
-<g transform="translate(0 ${badgeY.toFixed(1)}) scale(${k.toFixed(5)})">${badge}</g>
+${bubble}<g transform="translate(0 ${badgeY.toFixed(1)}) scale(${k.toFixed(5)})">${badge}</g>
 </svg>`;
 }
 

@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
-import { type AiIdea, type AiStoryboard, type ContentType, type FanScene, type HumorStyle, type Language, PITCH_MOMENTS, type PitchMoment, type VideoFormat } from '@sceneai/shared';
+import { type AiIdea, type AiStoryboard, type ContentType, type FanScene, type HumorStyle, isTalkScene, type Language, linesText, PITCH_MOMENTS, type PitchMoment, TALK_SCENES, talkMs, type TalkScene, type VideoFormat } from '@sceneai/shared';
+import { type Conversation, conversationFor, CONVERSATIONS_EACH } from '../../video/conversations';
 import { FAN_SCENE_TEXT, MOMENT_BEATS, momentFromText } from '../../video/moments';
 import type { StructuredRequest, StructuredResult, TextProvider } from '../types';
 
@@ -210,6 +211,12 @@ const REACTION: Record<PitchMoment, FanScene[]> = {
   late_winner: ['street_party', 'minibus_ride'],
 };
 
+/** The places a conversation can happen in after each moment: the reaction above, where two people talk; else the studio. */
+const TALK_REACTION = (moment: PitchMoment): TalkScene[] => {
+  const places = REACTION[moment].filter(isTalkScene);
+  return places.length ? places : ['pundit_desk'];
+};
+
 function buildStoryboard(input: StoryboardInput): AiStoryboard {
   const lang = input.language;
   const club = input.club ?? { name: lang === 'am' ? 'የኛ ቡድን' : 'Our club', nameAm: 'የኛ ቡድን', shortName: 'US', nickname: null, nicknameAm: null, stadium: null };
@@ -231,19 +238,40 @@ function buildStoryboard(input: StoryboardInput): AiStoryboard {
   const fans = chosen.length >= 4 ? REACTION[moment][Math.floor(rand() * 2)]! : null;
   const reactionAt = fans ? chosen.length - 1 : -1;
   const reaction = fans ? FAN_SCENE_TEXT[fans] : null;
+  // Two fans talk: the reaction at the end, one more before the action from 45; in a character episode, every scene but the action.
+  const last = chosen.length - 1;
+  const at = input.format === 'character_episode' ? chosen.map((_, i) => i).filter((i) => i !== action) : input.durationSec >= 45 ? [1, last] : last > action ? [last] : [];
+  const ending = pick(rand, TALK_REACTION(moment), 1)[0]!;
+  const places = pick(rand, TALK_SCENES.filter((p) => p !== ending), TALK_SCENES.length - 1);
+  const start = Math.floor(rand() * CONVERSATIONS_EACH);
+  const names = { club: input.club ? nameOf(input.club, lang) : null, rival: input.rival ? nameOf(input.rival, lang) : null };
+  const chats = new Map<number, { place: TalkScene } & Conversation>();
+  // What each may take: the video, less the action and a few seconds for every narrated scene.
+  const room = (input.durationSec * 1000 - 5300 - (chosen.length - 1 - at.length) * 3500) / Math.max(1, at.length);
+  at.forEach((i, k) => {
+    const place = i === last ? ending : places[k % places.length]!;
+    const nth = start + Math.floor(k / places.length);
+    const fits = Array.from({ length: CONVERSATIONS_EACH }, (_, n) => conversationFor(place, lang, names, nth + n)).find((c) => talkMs(c.lines) <= room);
+    chats.set(i, { place, ...(input.durationSec > 15 && fits ? fits : conversationFor(place, lang, names, nth, true)) });
+  });
   return {
     title: lang === 'am' ? `${nameOf(club, lang)} ከ${nameOf(rival, lang)}፦ የደርቢ ታሪክ` : `${club.name} vs ${rival.name}: A Derby Tale`,
     logline: input.idea.slice(0, 240),
-    scenes: chosen.map((b, i) => ({
-      narration: i === action ? strike.narration[lang] : i === reactionAt ? reaction!.narration[lang] : sub(b.narration),
-      caption: (i === action ? strike.caption[lang] : i === reactionAt ? reaction!.caption[lang] : sub(b.caption)).slice(0, 160),
-      visualPrompt: i === action ? strike.visualPrompt : i === reactionAt ? reaction!.visualPrompt : `${sub(b.visual)}. Original flat illustration, bold shapes, no real logos or real people.`,
-      durationSec: Math.min(15, Math.max(2, per)),
-      motion: motions[i % motions.length]!,
-      transition: i === 0 ? 'fade' : transitions[i % transitions.length]!,
-      pitchMoment: i === action ? moment : null,
-      fanScene: i === reactionAt ? fans : null,
-    })),
+    scenes: chosen.map((b, i) => {
+      const chat = chats.get(i);
+      const authored = i === action ? strike : i === reactionAt ? reaction! : null;
+      return {
+        narration: chat ? linesText(chat.lines) : authored ? authored.narration[lang] : sub(b.narration),
+        caption: (chat ? chat.caption : authored ? authored.caption[lang] : sub(b.caption)).slice(0, 160),
+        visualPrompt: chat ? FAN_SCENE_TEXT[chat.place].visualPrompt : authored ? authored.visualPrompt : `${sub(b.visual)}. Original flat illustration, bold shapes, no real logos or real people.`,
+        durationSec: Math.min(15, Math.max(2, per)),
+        motion: motions[i % motions.length]!,
+        transition: i === 0 ? ('fade' as const) : transitions[i % transitions.length]!,
+        pitchMoment: i === action ? moment : null,
+        fanScene: chat ? chat.place : i === reactionAt ? fans : null,
+        lines: chat ? chat.lines : null,
+      };
+    }),
     factRefs: [],
   };
 }

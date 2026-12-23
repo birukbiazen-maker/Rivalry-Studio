@@ -83,14 +83,15 @@ export interface LookTimeline {
 }
 
 /** The ASS script for the Matchday Slam overlays and captions. */
-export function buildMatchdayAss(cues: CaptionCue[], s: VideoSettings, W: number, H: number, watermark: boolean, brand: LookBrand, timeline: LookTimeline, aiVoice = false): string {
+export function buildMatchdayAss(cues: CaptionCue[], s: VideoSettings, W: number, H: number, watermark: boolean, brand: LookBrand, timeline: LookTimeline, aiVoice = false, varCheck = true): string {
   const u = Math.min(W, H) / 1080;
   const words = LOOK_WORDS[brand.language];
   const am = brand.language === 'am';
   const latinFont = CAPTION_FONTS[(s.captionFont === 'noto_ethiopic' ? 'anton' : s.captionFont) as CaptionFont].family;
   const size = Math.round(s.captionSize * 1.2 * u);
   const outline = Math.max(3, Math.round(size * 0.1));
-  const marginV = Math.round(H > W ? H * 0.17 : H * 0.12);
+  // Above the SIMULATION badge (and the ticker below it) in every shape; the preview uses the same 17%.
+  const marginV = Math.round(H * 0.17);
   const style = (name: string, font: string, fs: number, primary: string, outlineColour: string, borderStyle: number, outlineW: number, shadow: number, align: number, bold = 0) =>
     `Style: ${name},${font},${fs},${assColor(primary)},${assColor(primary)},${assColor(outlineColour)},${assColor(INK, 0x30)},${bold},0,0,0,100,100,0,0,${borderStyle},${outlineW},${shadow},${align},${Math.round(60 * u)},${Math.round(60 * u)},${marginV},1`;
   const labelSize = Math.round(30 * u);
@@ -186,7 +187,8 @@ export function buildMatchdayAss(cues: CaptionCue[], s: VideoSettings, W: number
 
   // Captions: the line lands with a bump, its words appear one after another.
   const last = n - 1;
-  const varShown = full && n >= 3;
+  // (Not over a conversation: it would cover who is speaking.)
+  const varShown = full && n >= 3 && varCheck;
   cues.forEach((c, i) => {
     if (!c.text.trim()) return;
     const amText = containsEthiopic(c.text);

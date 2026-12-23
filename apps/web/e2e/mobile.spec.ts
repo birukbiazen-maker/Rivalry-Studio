@@ -28,7 +28,7 @@ test('mobile: the video editor fits a 360 px phone', async ({ page }) => {
   expect(created.status(), await created.text()).toBe(201);
   const id = (await created.json()).project.id as string;
   const project = async () => (await page.request.get(`/api/video/projects/${id}`)).json();
-  await expect.poll(async () => (await project()).scenes.length, { timeout: 60_000 }).toBe(4);
+  await expect.poll(async () => (await project()).scenes.length, { timeout: 60_000 }).toBe(3);
   // Shown as already rendered, without waiting for a render: only the layout is under test.
   await page.route(`**/api/video/projects/${id}`, async (route) => {
     const res = await route.fetch();

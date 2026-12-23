@@ -24,6 +24,10 @@ import {
   FAN_SCENES,
   SCENE_VISUALS,
   SCREEN_TEXTS,
+  AUTO_VOICE,
+  MAX_LINE_CHARS,
+  MAX_LINES,
+  SPEAKERS,
 } from './constants';
 import { safeNextPath } from './links';
 
@@ -226,6 +230,26 @@ export const sceneSimulationSchema = z.object({
 });
 export type SceneSimulation = z.infer<typeof sceneSimulationSchema>;
 
+/** One line of a conversation: who says it, and what. */
+export const sceneLineSchema = z.object({ speaker: z.enum(SPEAKERS), text: z.string().trim().min(1).max(MAX_LINE_CHARS) });
+export type SceneLine = z.infer<typeof sceneLineSchema>;
+/** A scene's conversation, in the order it is spoken. */
+export const sceneLinesSchema = z.array(sceneLineSchema).min(1).max(MAX_LINES);
+/** The words of a conversation as one text (what the scene says, whoever says it). */
+export const linesText = (lines: Pick<SceneLine, 'text'>[]) => lines.map((l) => l.text.trim()).filter(Boolean).join(' ').slice(0, 400);
+
+/**
+ * What a voice-over sounds like over time, worked out when it is made or recorded: how
+ * loud it is (a digit 0–9, `rate` times a second), which moves the mouths, and when each
+ * line of a conversation is spoken (ms; empty for a recording, where the pauses tell).
+ */
+export const voiceSpeechSchema = z.object({
+  rate: z.number().int().min(1).max(100),
+  loudness: z.string().regex(/^\d*$/).max(9000),
+  spans: z.array(z.object({ fromMs: z.number().min(0), toMs: z.number().min(0) })).max(MAX_LINES),
+});
+export type VoiceSpeech = z.infer<typeof voiceSpeechSchema>;
+
 export const sceneSchema = z.object({
   id: id,
   order: z.number().int().min(0),
@@ -241,6 +265,8 @@ export const sceneSchema = z.object({
   simulation: sceneSimulationSchema.nullable().default(null),
   /** Its voice-over is the fan's own recording (kept when the script or the voice changes). */
   ownVoice: z.boolean().default(false),
+  /** A conversation between the fan and a rival, spoken in two voices (null: one narrator reads `narration`). */
+  lines: sceneLinesSchema.nullable().default(null),
 });
 export type Scene = z.infer<typeof sceneSchema>;
 
@@ -275,6 +301,10 @@ const videoSettingsFields = {
   visuals: z.enum(SCENE_VISUALS),
   /** Matchday look: every overlay, or captions only (no ticker, labels, VAR stamp or "tag a rival"). */
   screenText: z.enum(SCREEN_TEXTS),
+  /** The rival's voice in conversations: `auto` (the language's other voice) or a built-in one. */
+  rivalVoiceId: z.enum([AUTO_VOICE, ...VOICE_IDS] as [string, ...string[]]),
+  /** Speech bubbles beside whoever speaks, in place of the scene's caption. */
+  speechBubbles: z.boolean(),
 };
 
 /** A video's full settings. Settings added later have defaults, so videos saved before them still load. */
@@ -288,6 +318,8 @@ export const videoSettingsSchema = z.object({
   bannerAssetId: videoSettingsFields.bannerAssetId.default(null),
   visuals: videoSettingsFields.visuals.default('animated'),
   screenText: videoSettingsFields.screenText.default('full'),
+  rivalVoiceId: videoSettingsFields.rivalVoiceId.default(AUTO_VOICE),
+  speechBubbles: videoSettingsFields.speechBubbles.default(true),
 });
 /**
  * An edit: only the settings sent, and no defaults. (A `.partial()` of the full schema
@@ -326,6 +358,8 @@ export const aiStoryboardSchema = z.object({
         pitchMoment: z.enum(PITCH_MOMENTS).nullable().optional(),
         /** This scene is an animated fan scene off the pitch (watching, arguing, travelling, celebrating). */
         fanScene: z.enum(FAN_SCENES).nullable().optional(),
+        /** A conversation, spoken by two characters (the scene's narration is then the same words). */
+        lines: z.array(z.object({ speaker: z.enum(SPEAKERS), text: z.string().min(1).max(MAX_LINE_CHARS) })).max(MAX_LINES).nullable().optional(),
       }),
     )
     .min(2)
@@ -343,6 +377,8 @@ export const updateVideoProjectSchema = z.object({
 export const addMomentSchema = z.object({
   moment: z.enum(ANIMATED_SCENES),
   afterSceneId: id.nullable(),
+  /** The two fans talk (coffee house, sofa, studio, minibus): the scene comes with a conversation to edit. */
+  talk: z.boolean().optional(),
 });
 
 /**
@@ -365,6 +401,8 @@ export const updateSceneSchema = z.object({
   imageAssetId: id.nullable().optional(),
   /** How an animated scene is framed (ignored for picture scenes). */
   camera: z.enum(SIM_CAMERAS).optional(),
+  /** A conversation in place of the narration; null: back to one narrator, reading the same words. */
+  lines: sceneLinesSchema.nullable().optional(),
 });
 export type UpdateSceneInput = z.infer<typeof updateSceneSchema>;
 
