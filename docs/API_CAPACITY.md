@@ -12,12 +12,12 @@ _Measured 2026-12-22 with `apps/api/load/api-load.mjs` (autocannon)._
 Reproduce:
 
 ```bash
-psql postgresql://…/postgres -c "create database rivalry_load"
-DATABASE_URL=postgresql://…/rivalry_load pnpm -F @rivalry/api db:migrate
-DATABASE_URL=postgresql://…/rivalry_load pnpm -F @rivalry/api db:seed:demo
-psql postgresql://…/rivalry_load -v users=300 -v posts=20000 -v reactions=120000 -v comments=15000 -f infra/load/seed-load.sql
-DATABASE_URL=postgresql://…/rivalry_load API_PORT=4100 RATE_LIMIT_MULTIPLIER=1000 node apps/api/dist/main.js
-BASE=http://localhost:4100 pnpm -F @rivalry/api load:test
+psql postgresql://…/postgres -c "create database sceneai_load"
+DATABASE_URL=postgresql://…/sceneai_load pnpm -F @sceneai/api db:migrate
+DATABASE_URL=postgresql://…/sceneai_load pnpm -F @sceneai/api db:seed:demo
+psql postgresql://…/sceneai_load -v users=300 -v posts=20000 -v reactions=120000 -v comments=15000 -f infra/load/seed-load.sql
+DATABASE_URL=postgresql://…/sceneai_load API_PORT=4100 RATE_LIMIT_MULTIPLIER=1000 node apps/api/dist/main.js
+BASE=http://localhost:4100 pnpm -F @sceneai/api load:test
 ```
 
 Never point it at production: it writes reactions and signs in repeatedly.
@@ -44,7 +44,7 @@ No errors in the final run. The "after" figures for unchanged endpoints are with
 `apps/api/load/soak.mjs` signs in 300 different fans (each with their own follows, communities, club and rival) and has them use the app like people do: open the feed, scroll 0–3 pages, then react, comment, post, follow, open posts and profiles, check fixtures, with random pauses averaging 2 s. Every request goes to a random one of three API processes, as behind a load balancer; one worker runs alongside. It samples memory, event-loop lag, Redis and the database every minute.
 
 ```bash
-BASES=http://localhost:4101,http://localhost:4102,http://localhost:4103 DATABASE_URL=… pnpm -F @rivalry/api load:soak --fans 300 --minutes 30
+BASES=http://localhost:4101,http://localhost:4102,http://localhost:4103 DATABASE_URL=… pnpm -F @sceneai/api load:soak --fans 300 --minutes 30
 ```
 
 | | First run | **After the fix below** |

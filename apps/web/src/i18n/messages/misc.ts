@@ -15,11 +15,11 @@ export const clubs = {
 } as const;
 
 export const brand = {
-  // Keeps the visible wordmark ("Chewie AI" / "ጨዌ AI") in the name, for voice control.
-  home: ['Chewie AI home', 'ጨዌ AI — መነሻ'],
+  // Keeps the visible wordmark ("SceneAi") in the name, for voice control.
+  home: ['SceneAi home', 'SceneAi — መነሻ'],
   // The logo wordmark: the name, then the part shown in the accent colour.
-  wordmarkName: ['Chewie', 'ጨዌ'],
-  wordmarkAccent: ['AI', 'AI'],
+  wordmarkName: ['Scene', 'Scene'],
+  wordmarkAccent: ['Ai', 'Ai'],
 } as const;
 
 export const community = {
@@ -39,7 +39,7 @@ export const publish = {
   postedBody: ['Your rivals have been notified (emotionally).', 'ተቀናቃኞችዎ (በስሜት) ተነግሯቸዋል።'],
   view: ['View', 'ይመልከቱ'],
   notPublished: ['Not published', 'አልታተመም'],
-  title: ['Publish to Chewie AI', 'በጨዌ AI ላይ ያትሙ'],
+  title: ['Publish to SceneAi', 'በSceneAi ላይ ያትሙ'],
   description: ['Shows up in feeds of fans who follow you, your communities and your rivals.', 'በሚከተሉዎት ደጋፊዎች፣ በማህበረሰቦችዎና በተቀናቃኞችዎ ፊድ ላይ ይታያል።'],
   caption: ['Caption', 'መግለጫ'],
   captionPlaceholder: ['Add a caption (optional)', 'መግለጫ ያክሉ (አማራጭ)'],
@@ -244,7 +244,7 @@ export const communities = {
   beFirst: ['Be the first to join.', 'የመጀመሪያው አባል ይሁኑ።'],
   role: { owner: ['owner', 'ባለቤት'], admin: ['admin', 'አስተዳዳሪ'], moderator: ['moderator', 'አወያይ'] },
   about: ['About', 'ስለ ማህበረሰቡ'],
-  defaultDescription: ['A Chewie AI fan community.', 'የጨዌ AI ደጋፊዎች ማህበረሰብ።'],
+  defaultDescription: ['A SceneAi fan community.', 'የSceneAi ደጋፊዎች ማህበረሰብ።'],
   founded: ['Founded', 'የተመሠረተው'],
   visibilityPublic: ['Public', 'ሕዝባዊ'],
   visibilityPrivate: ['Private', 'የግል'],

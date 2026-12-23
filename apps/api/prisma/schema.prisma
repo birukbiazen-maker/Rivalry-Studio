@@ -1,4 +1,4 @@
-// Rivalry — relational data model.
+// SceneAi — relational data model.
 // Conventions: cuid string ids, snake_case table names via @@map,
 // soft deletion through `deletedAt` where user-generated content is involved.
 

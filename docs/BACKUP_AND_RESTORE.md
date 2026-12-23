@@ -23,24 +23,24 @@ Targets for a small launch: **RPO** ≤ 1 hour with PITR (≤ 24 hours from dump
 All three use the standard PostgreSQL client tools (`pg_dump`, `pg_restore`, `psql`) of the **same major version as the server** (16). A newer `pg_dump` (17+) writes settings such as `transaction_timeout` that a 16 server rejects on restore; running the scripts inside the database's own container (as CI does) avoids the mismatch.
 
 ```bash
-# Backup: writes backups/rivalry-<UTC time>.dump plus a .sha256
-DATABASE_URL=postgresql://user:pass@host:5432/rivalry infra/backup/backup-db.sh backups
+# Backup: writes backups/sceneai-<UTC time>.dump plus a .sha256
+DATABASE_URL=postgresql://user:pass@host:5432/sceneai infra/backup/backup-db.sh backups
 ```
 
 ```bash
 # Restore into an EMPTY database (it refuses one that already has tables)
-TARGET_DATABASE_URL=postgresql://user:pass@host:5432/rivalry_restored infra/backup/restore-db.sh backups/rivalry-20261222T040000Z.dump
+TARGET_DATABASE_URL=postgresql://user:pass@host:5432/sceneai_restored infra/backup/restore-db.sh backups/sceneai-20261222T040000Z.dump
 ```
 
 ```bash
 # Drill: backup → restore into a scratch database → verify → drop it. Read-only on the source.
-DATABASE_URL=postgresql://user:pass@host:5432/rivalry infra/backup/restore-drill.sh
+DATABASE_URL=postgresql://user:pass@host:5432/sceneai infra/backup/restore-drill.sh
 ```
 
 With Docker Compose, run them from a container on the compose network, or dump through the database container:
 
 ```bash
-docker compose exec -T postgres pg_dump -U rivalry --format=custom rivalry > backups/rivalry.dump
+docker compose exec -T postgres pg_dump -U sceneai --format=custom sceneai > backups/sceneai.dump
 ```
 
 The drill checks, and fails on any mismatch:

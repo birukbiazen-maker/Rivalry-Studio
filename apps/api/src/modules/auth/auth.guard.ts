@@ -26,7 +26,7 @@ export class AuthGuard implements CanActivate {
     const roles = meta<Role[]>(ROLES);
 
     // CSRF: browsers cannot attach custom headers cross-site without CORS approval.
-    if (!SAFE_METHODS.has(req.method) && !meta<boolean>(SKIP_CSRF) && req.headers['x-requested-with'] !== 'rivalry') {
+    if (!SAFE_METHODS.has(req.method) && !meta<boolean>(SKIP_CSRF) && req.headers['x-requested-with'] !== 'sceneai') {
       throw forbidden('Missing request verification header.');
     }
 
@@ -62,7 +62,7 @@ export class AuthGuard implements CanActivate {
       isPublic &&
       !tokenAccepted &&
       req.cookies?.[SESSION_HINT_COOKIE] &&
-      req.headers['x-requested-with'] === 'rivalry' &&
+      req.headers['x-requested-with'] === 'sceneai' &&
       !(req.originalUrl ?? req.url).startsWith('/api/auth/')
     ) {
       throw new AppError(401, 'session_expired', 'Your session needs refreshing.');

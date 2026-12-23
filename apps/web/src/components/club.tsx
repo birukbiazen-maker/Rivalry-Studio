@@ -1,6 +1,6 @@
 'use client';
 
-import { type ClubDto, crestSvg } from '@rivalry/shared';
+import { type ClubDto, crestSvg } from '@sceneai/shared';
 import { Check, Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { cn } from '@/lib/cn';

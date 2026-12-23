@@ -1,6 +1,6 @@
 'use client';
 
-import type { PostDto } from '@rivalry/shared';
+import type { PostDto } from '@sceneai/shared';
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';

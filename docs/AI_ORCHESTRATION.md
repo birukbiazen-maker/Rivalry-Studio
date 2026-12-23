@@ -1,6 +1,6 @@
 # AI orchestration
 
-Chewie AI uses **specialised, controlled workflows**, not one autonomous agent. Each capability has a fixed prompt, a strict output schema, validation, moderation, cost accounting and a failure policy.
+SceneAi uses **specialised, controlled workflows**, not one autonomous agent. Each capability has a fixed prompt, a strict output schema, validation, moderation, cost accounting and a failure policy.
 
 ## Capabilities
 

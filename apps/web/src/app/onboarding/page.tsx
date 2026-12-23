@@ -1,6 +1,6 @@
 'use client';
 
-import { CONTENT_PREFERENCES, COUNTRIES, HUMOR_STYLE_META, HUMOR_STYLES, type HumorStyle, type MeDto } from '@rivalry/shared';
+import { CONTENT_PREFERENCES, COUNTRIES, HUMOR_STYLE_META, HUMOR_STYLES, type HumorStyle, type MeDto } from '@sceneai/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
 import { useRouter } from 'next/navigation';

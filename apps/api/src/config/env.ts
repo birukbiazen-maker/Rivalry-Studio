@@ -9,11 +9,11 @@ import { z } from 'zod';
 
 for (const file of ['.env', '../../.env']) {
   const full = path.resolve(process.cwd(), file);
-  if (existsSync(full) && !process.env.__RIVALRY_ENV_LOADED) {
+  if (existsSync(full) && !process.env.__SCENEAI_ENV_LOADED) {
     process.loadEnvFile(full);
   }
 }
-process.env.__RIVALRY_ENV_LOADED = '1';
+process.env.__SCENEAI_ENV_LOADED = '1';
 
 const bool = z
   .string()
@@ -118,9 +118,9 @@ const schema = z
 
     MAIL_PROVIDER: z.enum(['resend', 'log']).default('log'),
     RESEND_API_KEY: optional,
-    MAIL_FROM: z.string().default('Chewie AI <no-reply@chewie-ai.local>'),
+    MAIL_FROM: z.string().default('SceneAi <no-reply@sceneai.local>'),
     METRICS_TOKEN: optional,
-    /** Web Push (VAPID) key pair; push is off unless both are set. Generate with `pnpm -F @rivalry/api push:keys`. */
+    /** Web Push (VAPID) key pair; push is off unless both are set. Generate with `pnpm -F @sceneai/api push:keys`. */
     WEB_PUSH_PUBLIC_KEY: optional,
     WEB_PUSH_PRIVATE_KEY: optional,
     /** Contact for push services: mailto:you@example.com or an https URL. */

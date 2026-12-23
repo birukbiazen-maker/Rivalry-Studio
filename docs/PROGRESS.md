@@ -17,7 +17,7 @@ _Last updated: 2026-12-22_
 | Football provider abstraction, sync, cache, attribution, context facts | Implemented & tested | with sample provider |
 | API-Football / football-data.org adapters | Implemented, not integration-tested | need API keys; provider IDs in seed should be re-verified |
 | Sample football data | Development stand-in | badged "Sample data"; refused in production |
-| Chewie AI Studio ideas (EN/AM), validation, grounding, quotas, idempotency | Implemented & tested | with the dev text provider |
+| SceneAi Studio ideas (EN/AM), validation, grounding, quotas, idempotency | Implemented & tested | with the dev text provider |
 | Claude text provider (`claude-opus-5-5`, structured outputs, refusal fallbacks) | Implemented, not integration-tested | needs `ANTHROPIC_API_KEY` |
 | OpenAI / OpenAI-compatible text provider (OpenAI, NVIDIA NIM, vLLM…) | Implemented, tested against a stubbed server | JSON modes, Zod validation with one repair turn, retries, refusals, cost; Studio ideas and model moderation end to end. **Never run against OpenAI or NVIDIA** |
 | Dev comedy engine | Development stand-in | bilingual templates; Amharic awaiting native review |
@@ -43,13 +43,13 @@ _Last updated: 2026-12-22_
 | S3-compatible storage | Implemented & tested against moto | unit test plus the CI compose stack (seeding writes media to S3); not yet against AWS or R2 |
 | Admin dashboard | Implemented, E2E-tested (moderation) | |
 | Observability: logs, metrics, OTel, Sentry seam | Implemented; OTel/Sentry not integration-tested | API metrics at `/api/metrics`, worker metrics at `:9464/metrics`; request latency histogram, memory, CPU and event-loop lag per process; queue age, AI spend (24 h) and football freshness gauges; metrics endpoint tested |
-| Alerting | Implemented & tested | 13 Prometheus rules (`infra/monitoring/alerts.yml`) with promtool unit tests, run in CI. Verified end to end locally: stopping the worker fired RivalryTargetDown into Alertmanager after 2 min and it cleared on restart. **No receiver configured yet** (email/Telegram/Slack examples in `alertmanager.yml`) |
-| Monitoring stack | Implemented & tested | `docker compose -f infra/monitoring/docker-compose.yml up -d`: Prometheus, Alertmanager and Grafana with the 35-panel Chewie AI dashboard (docs/MONITORING.md); every query checked against live data; a test fails if the dashboard or an alert uses a metric the code doesn't produce |
+| Alerting | Implemented & tested | 13 Prometheus rules (`infra/monitoring/alerts.yml`) with promtool unit tests, run in CI. Verified end to end locally: stopping the worker fired SceneAiTargetDown into Alertmanager after 2 min and it cleared on restart. **No receiver configured yet** (email/Telegram/Slack examples in `alertmanager.yml`) |
+| Monitoring stack | Implemented & tested | `docker compose -f infra/monitoring/docker-compose.yml up -d`: Prometheus, Alertmanager and Grafana with the 35-panel SceneAi dashboard (docs/MONITORING.md); every query checked against live data; a test fails if the dashboard or an alert uses a metric the code doesn't produce |
 | Amharic evaluation kit | Implemented & tested (dev provider only) | 100-case set (core, fictional-fixture context, fan briefs, safety probes), `eval:amharic run/sheet/score`, blind grading CSV, scorecard; **no real model evaluated yet** |
 | Amharic interface | Implemented & tested; **Amharic not yet reviewed by native speakers** | Language switch (cookie, browser, profile), every fan-facing screen, API errors/validation/job messages, notifications and their emails in the recipient's language, Abyssinica SIL font; admin and legal text stay English. docs/LOCALIZATION.md |
-| API capacity | Measured | `pnpm -F @rivalry/api load:test` on 20k posts; feed 5× faster after fixes; results and sizing in docs/API_CAPACITY.md |
+| API capacity | Measured | `pnpm -F @sceneai/api load:test` on 20k posts; feed 5× faster after fixes; results and sizing in docs/API_CAPACITY.md |
 | Render capacity | Measured | `render-bench` script; results and sizing in docs/RENDER_CAPACITY.md |
-| Web capacity | Measured | `pnpm -F @rivalry/api load:web` against a production build; results in docs/SCALING.md |
+| Web capacity | Measured | `pnpm -F @sceneai/api load:web` against a production build; results in docs/SCALING.md |
 | Scaling plan | Written | every part's limit, signals, a sizing worksheet and launch / derby-day examples: docs/SCALING.md |
 | Accessibility (WCAG 2.1 AA, automated) | Implemented & tested | axe on 26 screens plus dialogs, desktop and mobile, in CI; manual screen-reader pass not done |
 | Backups and restore | Scripts, runbook and drill tested | `infra/backup/`; drill verifies row counts, migrations, ledger trigger and constraints, runs in CI; scheduling and PITR are deployment tasks |
@@ -58,11 +58,17 @@ _Last updated: 2026-12-22_
 | CI pipeline | Implemented | GitHub Actions: `test` (typecheck, unit + integration tests on Postgres/Redis, web build), `e2e` (Playwright against API, worker and a production web build) and `docker` (image builds + compose smoke test) |
 
 ## Screens (20 required)
-Landing · Sign-up/Login (+ forgot/reset) · Onboarding · Home feed · Explore · Communities · Community detail · Battles · Battle detail · Profile · Chewie AI Studio · Meme editor · Video wizard · Video editor · Render progress · My creations · Plan & credits · Notifications · Settings · Admin — **all implemented and wired to the API**, plus public post page, community rules, privacy, 404 and error pages.
+Landing · Sign-up/Login (+ forgot/reset) · Onboarding · Home feed · Explore · Communities · Community detail · Battles · Battle detail · Profile · SceneAi Studio · Meme editor · Video wizard · Video editor · Render progress · My creations · Plan & credits · Notifications · Settings · Admin — **all implemented and wired to the API**, plus public post page, community rules, privacy, 404 and error pages.
 
 ## Changes on 2026-12-22
 
 Built email verification, notification emails (outbox) and a draft terms page; added Playwright and Docker jobs to CI. Fixed while doing so: the API image could not write its storage/music cache as the `node` user; the web image ran pnpm through corepack at container start (network download); the Prisma CLI was a dev dependency, so `migrate deploy` in the image would have fetched an unpinned version; development logs were pretty-printed even into files (now JSON when not a terminal); Docker Compose ignored most provider settings. The first CI runs then caught three more, all fixed: `next build` refused the job-level `NODE_ENV=development`; `minio/minio` is no longer on Docker Hub (replaced by moto plus an `ensure-bucket` script); and the API image's build and runtime stages detected different OpenSSL versions, so `prisma migrate deploy` tried to download an engine at runtime.
+
+## Renamed to SceneAi; the video editor on phones (2026-12-23)
+
+The product is now **SceneAi** everywhere, in both languages (it was Chewie AI, and Rivalry in the code). People see it in the logo, page titles, install name, emails, notifications, video and meme watermarks, downloads, payments, legal pages and the AI writer's instructions. In the code it is the package names (`@sceneai/…`), services, queues, metrics, alerts, the Grafana dashboard, `SCENEAI_…` settings, the database, the storage bucket and the demo logins. "Rivalry" stays only as the ordinary word (a football rivalry, the *rivalry joke* content type). Existing local stacks: see "Moving a local stack from the old name" in ENVIRONMENT_SETUP.md. Kept on purpose: the `rv_` cookie names and payment reference prefix, so nobody is signed out and old payments still match. The Amharic sentences now carry the name in Latin letters and need a native speaker's review.
+
+On phones, the video editor's "Your last render is ready" card no longer squeezes its text into a narrow column, the logo is a ball again (it showed as a square), scene lengths in the timeline aren't covered by the "Animated" label, and the header fits a 360 px screen.
 
 ## AI video clips per scene (2026-12-23)
 
@@ -136,11 +142,10 @@ In the video editor, **Pitch moment** adds three scenes after the selected one (
 
 ## Matchday Slam: the default video look (2026-12-22)
 
-Every video now has a signature look, built in the renderer (FFmpeg + an ASS overlay script) and mirrored in the editor's preview: the video's club and rival colours split along the brand's lime slash, each scene's picture as a tilted sticker, captions that slam in word by word with the last word highlighted, a slash wipe between scenes, a live-banter label with the clubs, per-scene progress bars, a banter ticker, a "VAR check" card before the punchline and a "Tag a rival" call at the end, in English or Amharic. It adapts to any club: colours too close together (or close to the slash's lime) give way to the rival's second colour, chalk or ink; a video with no club uses the brand's green and ink. "Classic" (full-frame pictures, plain captions) stays available per video. Design directions and the choice: the "Chewie AI video look" canvas.
+Every video now has a signature look, built in the renderer (FFmpeg + an ASS overlay script) and mirrored in the editor's preview: the video's club and rival colours split along the brand's lime slash, each scene's picture as a tilted sticker, captions that slam in word by word with the last word highlighted, a slash wipe between scenes, a live-banter label with the clubs, per-scene progress bars, a banter ticker, a "VAR check" card before the punchline and a "Tag a rival" call at the end, in English or Amharic. It adapts to any club: colours too close together (or close to the slash's lime) give way to the rival's second colour, chalk or ink; a video with no club uses the brand's green and ink. "Classic" (full-frame pictures, plain captions) stays available per video. The design directions were compared on a canvas before choosing.
 
-## Renamed to Chewie AI; any image service (2026-12-22)
+## Any image service (2026-12-22)
 
-- **Name:** the platform is now **Chewie AI** (ጨዌ AI in the Amharic interface) everywhere people see it: logo, page titles, install name, emails, notifications, watermarks, downloads, payments, AI writer prompts, legal pages, docs. Internal names (packages, database, cookies, settings, metrics, log lines, demo logins) are unchanged, so no one is signed out and no data moves. The Amharic wording around the name needs a native speaker's review.
 - **Images:** `AI_IMAGE_PROVIDER=openai-compatible` works with any service that offers OpenAI's Images API (`AI_IMAGE_BASE_URL`, `AI_IMAGE_API_KEY`, `AI_IMAGE_MODEL`), for when OpenAI's organisation verification isn't possible. Pictures may come back inline or as a link; refusals log the service's reason and the setting to check.
 - **Video editor:** the "N visuals … still to make · you have N" line now updates as soon as a scene is drawn or credits are spent.
 
@@ -205,6 +210,6 @@ H4, H6 and H7 from RELEASE_READINESS.md. Found and fixed on the way: job, render
 
 ## Next priorities
 1. Owner: provision credentials and run live checks for an AI text provider, API-Football, Chapa, Resend and S3/R2 (then Azure Speech and OpenAI Images).
-2. Owner: native-speaker review of the Amharic comedy (evaluation kit) and the Amharic interface (`pnpm -F @rivalry/web i18n:export`); legal review.
+2. Owner: native-speaker review of the Amharic comedy (evaluation kit) and the Amharic interface (`pnpm -F @sceneai/web i18n:export`); legal review.
 3. Owner: add an alert receiver in `infra/monitoring/alertmanager.yml`.
 4. Engineering: render-worker autoscaling once hosting is chosen; OTel/Sentry backends; a load test against the production hosting once chosen.

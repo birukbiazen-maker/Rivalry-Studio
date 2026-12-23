@@ -2,7 +2,7 @@ import { Queue, type JobsOptions } from 'bullmq';
 import { metrics } from '../../common/observability';
 import { createRedis } from '../../common/redis.service';
 
-export const QUEUE = { media: 'rivalry-media', render: 'rivalry-render', maintenance: 'rivalry-maintenance' } as const;
+export const QUEUE = { media: 'sceneai-media', render: 'sceneai-render', maintenance: 'sceneai-maintenance' } as const;
 
 export interface MediaJobData {
   generationJobId: string;

@@ -1,4 +1,4 @@
-import { CONTENT_TYPE_META, FAN_SCENES, type FanScene, HUMOR_STYLE_META, INTENSITY_META, type ContentType, type HumorStyle, type Language, PITCH_MOMENTS, type PitchMoment, VIDEO_FORMAT_META, type VideoFormat } from '@rivalry/shared';
+import { CONTENT_TYPE_META, FAN_SCENES, type FanScene, HUMOR_STYLE_META, INTENSITY_META, type ContentType, type HumorStyle, type Language, PITCH_MOMENTS, type PitchMoment, VIDEO_FORMAT_META, type VideoFormat } from '@sceneai/shared';
 import type { DevClub } from '../ai/text/dev.provider';
 import type { ContextFact } from '../football/football.service';
 
@@ -7,7 +7,7 @@ import type { ContextFact } from '../football/football.service';
  * stable strings (cache-friendly); all per-request data goes in the user turn.
  */
 
-export const COMEDY_SYSTEM = `You are the head writer for Chewie AI, a football comedy app for fans in Ethiopia and the diaspora.
+export const COMEDY_SYSTEM = `You are the head writer for SceneAi, a football comedy app for fans in Ethiopia and the diaspora.
 You write rivalry banter that is genuinely funny, specific and shareable — never generic.
 
 Hard rules (non-negotiable):
@@ -54,7 +54,7 @@ const FAN_SCENE_HINTS: Record<FanScene, string> = {
 };
 const FAN_SCENE_LIST = FAN_SCENES.map((m) => `${m} (${FAN_SCENE_HINTS[m]})`).join(', ');
 
-export const STORYBOARD_SYSTEM = `You are a comedy short-video writer and storyboard artist for Chewie AI, a football fan entertainment app (Ethiopia + diaspora).
+export const STORYBOARD_SYSTEM = `You are a comedy short-video writer and storyboard artist for SceneAi, a football fan entertainment app (Ethiopia + diaspora).
 You turn a fan's idea into a tight, funny vertical-video script with a scene-by-scene storyboard.
 
 Rules:

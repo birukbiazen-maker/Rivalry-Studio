@@ -1,12 +1,12 @@
-# Chewie AI
+# SceneAi
 
 **Your football rivalry. Your creativity. Your entertainment.**
 
-Chewie AI is an AI-powered football entertainment platform for fans in Ethiopia and the diaspora. Fans pick their club and their rivals, then create memes, banter and short videos in **Amharic or English**, publish them to a ranked social feed, and battle rival fans in derby competitions for points and badges (never money).
+SceneAi is an AI-powered football entertainment platform for fans in Ethiopia and the diaspora. Fans pick their club and their rivals, then create memes, banter and short videos in **Amharic or English**, publish them to a ranked social feed, and battle rival fans in derby competitions for points and badges (never money).
 
 | | |
 |---|---|
-| **Chewie AI Studio** | AI ideas for memes, captions, jokes, comparisons, posters and social posts; meme editor with server-identical export |
+| **SceneAi Studio** | AI ideas for memes, captions, jokes, comparisons, posters and social posts; meme editor with server-identical export |
 | **Video Studio** | Idea → AI script & storyboard → scene editor → AI visuals & voiceover → FFmpeg render (15–60 s, 9:16 / 1:1 / 16:9) |
 | **Community** | Ranked feed, comments, reactions, follows, club communities, reporting & moderation |
 | **Derby battles** | Score predictions and community-voted content battles with server-enforced windows, one vote per fan, points, badges, leaderboards |
@@ -29,7 +29,7 @@ infra/docker    Container images; docker-compose.yml at the root
 docker compose up -d --build
 ```
 
-Builds and starts the database, Redis, storage, API, worker and web app, migrates and seeds the demo content. Open http://localhost:3000 and sign in as `admin@rivalry.local` / `Rivalry-demo-2026`. If another project already uses a port, set `RIVALRY_DB_PORT`, `RIVALRY_S3_PORT` and the like in `.env` (see [docs/ENVIRONMENT_SETUP.md](docs/ENVIRONMENT_SETUP.md#docker)).
+Builds and starts the database, Redis, storage, API, worker and web app, migrates and seeds the demo content. Open http://localhost:3000 and sign in as `admin@sceneai.local` / `SceneAi-demo-2026`. If another project already uses a port, set `SCENEAI_DB_PORT`, `SCENEAI_S3_PORT` and the like in `.env` (see [docs/ENVIRONMENT_SETUP.md](docs/ENVIRONMENT_SETUP.md#docker)).
 
 ## Quick start without Docker (local, no external credentials)
 
@@ -44,11 +44,11 @@ cp .env.example .env   # then set the three secrets (see the file)
 ```
 
 ```bash
-pnpm -F @rivalry/shared build && pnpm -F @rivalry/api build && pnpm db:migrate
+pnpm -F @sceneai/shared build && pnpm -F @sceneai/api build && pnpm db:migrate
 ```
 
 ```bash
-pnpm -F @rivalry/api db:seed:demo
+pnpm -F @sceneai/api db:seed:demo
 ```
 
 Run each in its own terminal:
@@ -65,7 +65,7 @@ pnpm dev:worker
 pnpm dev:web
 ```
 
-Open http://localhost:3000 and sign in as `admin@rivalry.local` / `Rivalry-demo-2026` (development seed only), or create an account.
+Open http://localhost:3000 and sign in as `admin@sceneai.local` / `SceneAi-demo-2026` (development seed only), or create an account.
 
 Without credentials the app runs on clearly labelled **development providers**: an offline bilingual comedy engine, a procedural illustrator, espeak-ng voices and sample football data. They are refused when `NODE_ENV=production`. Connecting real providers is a configuration change — see [docs/AI_ORCHESTRATION.md](docs/AI_ORCHESTRATION.md).
 
@@ -77,4 +77,4 @@ See [docs/PROGRESS.md](docs/PROGRESS.md) for what is fully implemented, what is 
 
 [Architecture](docs/ARCHITECTURE.md) · [PRD](docs/PRD.md) · [Implementation plan](docs/IMPLEMENTATION_PLAN.md) · [Database schema](docs/DATABASE_SCHEMA.md) · [API](docs/API_SPECIFICATION.md) · [AI orchestration](docs/AI_ORCHESTRATION.md) · [Design system](docs/DESIGN_SYSTEM.md) · [Environment setup](docs/ENVIRONMENT_SETUP.md) · [Testing](docs/TESTING.md) · [Monitoring](docs/MONITORING.md) · [Scaling](docs/SCALING.md) · [Localization](docs/LOCALIZATION.md) · [Progress](docs/PROGRESS.md) · [Release readiness](docs/RELEASE_READINESS.md)
 
-> Chewie AI is an independent fan platform, not affiliated with the Premier League, the Ethiopian Football Federation or any club. Crests are generated artwork; AI jokes are fiction, not statements of fact.
+> SceneAi is an independent fan platform, not affiliated with the Premier League, the Ethiopian Football Federation or any club. Crests are generated artwork; AI jokes are fiction, not statements of fact.

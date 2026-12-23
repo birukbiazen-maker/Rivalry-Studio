@@ -1,6 +1,6 @@
 import type { INestApplication, INestApplicationContext } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
-import { defaultVideoSettings, FAN_SCENE_SCRIPTS, FAN_SCENES, lookBrand, MOMENT_SCENES, PITCH_MOMENTS, simFrameSvg } from '@rivalry/shared';
+import { defaultVideoSettings, FAN_SCENE_SCRIPTS, FAN_SCENES, lookBrand, MOMENT_SCENES, PITCH_MOMENTS, simFrameSvg } from '@sceneai/shared';
 import { execFileSync } from 'node:child_process';
 import { mkdir, mkdtemp } from 'node:fs/promises';
 import os from 'node:os';
@@ -40,7 +40,7 @@ async function magenta(image: Buffer) {
   for (let i = 0; i < data.length; i += info.channels) if (data[i]! > 200 && data[i + 1]! < 70 && data[i + 2]! > 200) n++;
   return n;
 }
-const sendBanner = (a: Fan['a'], body: Buffer, name = 'banner.png') => a.raw.post('/api/media/upload?purpose=banner').set('X-Requested-With', 'rivalry').attach('file', body, name);
+const sendBanner = (a: Fan['a'], body: Buffer, name = 'banner.png') => a.raw.post('/api/media/upload?purpose=banner').set('X-Requested-With', 'sceneai').attach('file', body, name);
 
 async function video(a: Fan['a']) {
   const res = await a
@@ -69,7 +69,7 @@ describe('the fan’s banner', () => {
     expect(set.settings.bannerAssetId).toBe(banner.id);
     expect(set.banner).toMatchObject({ id: banner.id, mime: 'image/jpeg' });
     // A scene picture (WebP, which the frames can't draw) or someone else's banner is refused.
-    const scenePic = (await f.a.raw.post('/api/media/upload?purpose=scene').set('X-Requested-With', 'rivalry').attach('file', await picture(200, 200), 'p.png').expect(201)).body;
+    const scenePic = (await f.a.raw.post('/api/media/upload?purpose=scene').set('X-Requested-With', 'sceneai').attach('file', await picture(200, 200), 'p.png').expect(201)).body;
     expect((await f.a.patch(`/api/video/projects/${id}`, { settings: { bannerAssetId: scenePic.id } })).status).toBe(400);
     const other = await fan(app, prisma);
     const theirs = (await sendBanner(other.a, await picture(300, 100)).expect(201)).body;

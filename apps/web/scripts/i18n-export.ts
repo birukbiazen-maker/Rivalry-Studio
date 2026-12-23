@@ -1,12 +1,12 @@
 /**
  * Writes every interface string, English and Amharic side by side, as a CSV
- * for native-speaker review:  pnpm -F @rivalry/web i18n:export [out.csv]
+ * for native-speaker review:  pnpm -F @sceneai/web i18n:export [out.csv]
  * Columns: key, english, amharic, placeholders, reviewer_ok, suggested_amharic, notes.
  * Strings with placeholders are shown with sample values ({1}, {2}, …).
  */
 import { writeFileSync } from 'node:fs';
 import type { Dict, Entry } from '../src/i18n/core';
-import { BADGE_AM } from '@rivalry/shared';
+import { BADGE_AM } from '@sceneai/shared';
 import { SERVER_TEXT_AM } from '../src/i18n/data';
 import { dict } from '../src/i18n/dict';
 import { ERRORS_AM, VALIDATION_AM } from '../src/i18n/errors';

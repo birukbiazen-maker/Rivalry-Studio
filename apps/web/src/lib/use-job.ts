@@ -1,6 +1,6 @@
 'use client';
 
-import type { JobDto, RenderJobDto } from '@rivalry/shared';
+import type { JobDto, RenderJobDto } from '@sceneai/shared';
 import { useEffect, useRef, useState } from 'react';
 import { api } from './api';
 

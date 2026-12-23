@@ -1,4 +1,4 @@
-import { type AnimatedScene, type AspectRatio, dimensionsFor, isFanScene, lookBrand, sceneSimulationSchema, type VideoSettings } from '@rivalry/shared';
+import { type AnimatedScene, type AspectRatio, dimensionsFor, isFanScene, lookBrand, sceneSimulationSchema, type VideoSettings } from '@sceneai/shared';
 import type { PrismaService } from '../../common/prisma.service';
 import type { ContentScene } from '../../generated/prisma/client';
 import type { MediaService } from '../media/media.service';

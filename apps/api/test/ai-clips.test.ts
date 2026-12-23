@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { INestApplication, INestApplicationContext } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
-import { clipSecondsFor, LOOK_COLOURS } from '@rivalry/shared';
+import { clipSecondsFor, LOOK_COLOURS } from '@sceneai/shared';
 import sharp from 'sharp';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../src/common/prisma.service';
@@ -97,7 +97,7 @@ describe('AI video clips', () => {
     expect(spy.mock.calls[0]![0].startImage).toBeInstanceOf(Buffer); // the animation's poster
 
     // A fan's own picture is never sent to the video service.
-    const upload = (await f.a.raw.post('/api/media/upload?purpose=scene').set('X-Requested-With', 'rivalry').attach('file', await sharp({ create: { width: 400, height: 700, channels: 3, background: '#E6007E' } }).png().toBuffer(), 'me.png').expect(201)).body;
+    const upload = (await f.a.raw.post('/api/media/upload?purpose=scene').set('X-Requested-With', 'sceneai').attach('file', await sharp({ create: { width: 400, height: 700, channels: 3, background: '#E6007E' } }).png().toBuffer(), 'me.png').expect(201)).body;
     const other = (await scenesOf(f.a, id)).find((s) => s.id !== animated.id)!;
     await f.a.patch(`/api/video/projects/${id}/scenes/${other.id}`, { imageAssetId: upload.id }).expect(200);
     await makeClip(f, id, other.id);
@@ -122,7 +122,7 @@ describe('AI video clips', () => {
     expect(redrawn.clip).toBeNull();
     expect(redrawn.simulation).not.toBeNull();
 
-    const upload = (await f.a.raw.post('/api/media/upload?purpose=scene').set('X-Requested-With', 'rivalry').attach('file', await sharp({ create: { width: 400, height: 700, channels: 3, background: '#00AAFF' } }).png().toBuffer(), 'p.png').expect(201)).body;
+    const upload = (await f.a.raw.post('/api/media/upload?purpose=scene').set('X-Requested-With', 'sceneai').attach('file', await sharp({ create: { width: 400, height: 700, channels: 3, background: '#00AAFF' } }).png().toBuffer(), 'p.png').expect(201)).body;
     await f.a.patch(`/api/video/projects/${id}/scenes/${b!.id}`, { imageAssetId: upload.id }).expect(200);
     expect((await scenesOf(f.a, id)).find((s) => s.id === b!.id)!.clip).toBeNull();
   }, 180_000);

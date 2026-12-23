@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { chooseLanguage, freshFan, signIn } from './helpers';
 
 test('mobile: bottom navigation and create sheet', async ({ page }) => {
-  await signIn(page, 'miki@rivalry.local'.replace('miki', 'mikiyas'));
+  await signIn(page, 'miki@sceneai.local'.replace('miki', 'mikiyas'));
   const nav = page.getByRole('navigation', { name: 'Main' });
   await expect(nav).toBeVisible();
   await page.getByRole('button', { name: 'Create' }).click();
@@ -22,7 +22,7 @@ test('mobile: the video editor fits a 360 px phone', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 });
   await freshFan(page, { club: 'arsenal', rival: 'tottenham-hotspur', language: 'en' });
   const created = await page.request.post('/api/video/projects', {
-    headers: { 'X-Requested-With': 'rivalry', 'Idempotency-Key': `mobile-${Date.now()}` },
+    headers: { 'X-Requested-With': 'sceneai', 'Idempotency-Key': `mobile-${Date.now()}` },
     data: { idea: 'Our fans sing all the way home after the derby', format: 'derby_roast', durationSec: 15, language: 'en', humorStyle: 'savage_friendly', aspectRatio: '9:16', clubId: null, rivalClubId: null, fixtureId: null },
   });
   expect(created.status(), await created.text()).toBe(201);

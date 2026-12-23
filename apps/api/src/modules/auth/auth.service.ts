@@ -5,7 +5,7 @@ import { logger } from '../../common/logger';
 import { Mailer } from '../mail/mailer';
 import { transactional } from '../mail/templates';
 import { AUTH_EMAILS, type Lang } from '../mail/auth-emails';
-import type { LoginInput, RegisterInput } from '@rivalry/shared';
+import type { LoginInput, RegisterInput } from '@sceneai/shared';
 import { AuditService } from '../../common/audit.service';
 import { AppError, conflict, tooManyRequests, unauthorized } from '../../common/errors';
 import { PrismaService } from '../../common/prisma.service';
@@ -37,7 +37,7 @@ export interface IssuedTokens {
   userId: string;
 }
 
-const RESERVED = new Set(['admin', 'rivalry', 'chewie', 'chewieai', 'chewie_ai', 'support', 'moderator', 'official', 'help', 'api', 'system', 'me', 'settings']);
+const RESERVED = new Set(['admin', 'sceneai', 'scene_ai', 'sceneai_official', 'support', 'moderator', 'official', 'help', 'api', 'system', 'me', 'settings']);
 
 @Injectable()
 export class AuthService {

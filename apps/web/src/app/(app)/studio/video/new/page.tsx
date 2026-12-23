@@ -13,7 +13,7 @@ import {
   VIDEO_FORMATS,
   type VideoFormat,
   type VideoProjectDto,
-} from '@rivalry/shared';
+} from '@sceneai/shared';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { ArrowLeft, ArrowRight, Clapperboard, Coins, Lock, PenLine, Sparkles } from 'lucide-react';
 import { useRouter } from 'next/navigation';

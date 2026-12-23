@@ -1,5 +1,5 @@
 import { Body, Controller, HttpCode, Post, Req, Res } from '@nestjs/common';
-import { changePasswordSchema, loginSchema, passwordSchema, registerSchema } from '@rivalry/shared';
+import { changePasswordSchema, loginSchema, passwordSchema, registerSchema } from '@sceneai/shared';
 import { z } from 'zod';
 import type { CookieOptions, Request, Response } from 'express';
 import { env } from '../../config/env';

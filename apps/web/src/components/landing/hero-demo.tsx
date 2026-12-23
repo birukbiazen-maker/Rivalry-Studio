@@ -1,6 +1,6 @@
 'use client';
 
-import { DEFAULT_MEME_SPEC, type MemeSpec } from '@rivalry/shared';
+import { DEFAULT_MEME_SPEC, type MemeSpec } from '@sceneai/shared';
 import { RefreshCw } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { MemePreview } from '@/components/meme-preview';

@@ -13,7 +13,7 @@ import {
   type IdeaDto,
   type MemeSpec,
   type ProjectDto,
-} from '@rivalry/shared';
+} from '@sceneai/shared';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Check, ChevronDown, Copy, Database, ImagePlus, Info, Pencil, RefreshCw, Save, Send, Sparkles, Wand2 } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';

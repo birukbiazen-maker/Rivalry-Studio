@@ -1,4 +1,4 @@
-import { escapeXml } from '@rivalry/shared';
+import { escapeXml } from '@sceneai/shared';
 
 /**
  * Procedural illustration engine: composes original flat-vector scenes from a

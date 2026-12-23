@@ -15,7 +15,7 @@ _Assessment date: 2026-12-21 · Scope: full platform (API, worker, web, data, in
 | B5 | Email | Resend adapter untested; **sign-up now requires a confirmed email**, so if mail doesn't arrive nobody can join | External | Configure a verified sending domain + key; test delivery to Gmail, Yahoo and Ethiopian providers (ethionet.et), including spam placement; verify confirmation, already-registered, password-reset and notification emails |
 | B6 | Storage | Only tested on local disk and the moto S3 emulator | External | Verify on the production bucket (R2/S3), including presigned playback of MP4 with Range requests |
 | ~~B7~~ | Containers/CI | **Cleared 2026-12-22:** CI builds both images, migrates and seeds inside the API image, boots the compose stack and smoke-tests it, and runs Playwright against the full stack — all green | Ops | Make `test`, `e2e` and `docker` required checks on `main` |
-| B9 | Amharic interface | All 1,383 Amharic interface strings were written by the development team | Product | Export with `pnpm -F @rivalry/web i18n:export`, have 2–3 native speakers review (docs/LOCALIZATION.md), apply fixes |
+| B9 | Amharic interface | All 1,383 Amharic interface strings were written by the development team | Product | Export with `pnpm -F @sceneai/web i18n:export`, have 2–3 native speakers review (docs/LOCALIZATION.md), apply fixes |
 | B8 | Legal | Privacy notice, community rules and terms of service are product drafts | Legal | Counsel review per launch market (operating entity, governing law, minimum age, refunds); decide whether Amharic versions are needed (shown in English with a notice today) |
 
 ## High priority (fix early in beta)
@@ -28,13 +28,13 @@ _Assessment date: 2026-12-21 · Scope: full platform (API, worker, web, data, in
 | ~~H4~~ | CSP | **Done 2026-12-22:** per-request nonce with `'strict-dynamic'` (`apps/web/src/proxy.ts`); no inline-script allowance; injected HTML and un-nonced scripts are refused (Playwright, dev and production builds). Styles keep `'unsafe-inline'` for React style attributes. Pages now render per request | Keep the CSP tests in CI |
 | H5 | Email verification | Implemented and tested with the log mailer | Verify delivery once B5 is configured |
 | ~~H6~~ | Render capacity | **Done 2026-12-22, re-measured with animated scenes:** a 60 s 1080p video with 40 % animation costs about 95 CPU-s (70 FFmpeg, 23 drawing) and ~1 GB per render running at once; about 50 CPU-s without animation (docs/RENDER_CAPACITY.md). Concurrency = vCPUs/2; scale on `queue_oldest_waiting_seconds`; sizing for every part in docs/SCALING.md | Re-run `render-bench` on the production machine type and wire the autoscaler to the queue-age metric |
-| H7 | Observability | **Monitoring stack done 2026-12-22:** latency and process metrics, 13 tested alert rules, one-command Prometheus + Alertmanager + Grafana with the Chewie AI dashboard (docs/MONITORING.md); alert delivery to Alertmanager verified. Still open: no alert receiver configured, OTel and Sentry never pointed at real backends | Add an email/Telegram/Slack receiver in `infra/monitoring/alertmanager.yml`; run the stack on the server with `PROMETHEUS_CONFIG=prometheus.yml`; set `OTEL_EXPORTER_OTLP_ENDPOINT` and `SENTRY_DSN` |
+| H7 | Observability | **Monitoring stack done 2026-12-22:** latency and process metrics, 13 tested alert rules, one-command Prometheus + Alertmanager + Grafana with the SceneAi dashboard (docs/MONITORING.md); alert delivery to Alertmanager verified. Still open: no alert receiver configured, OTel and Sentry never pointed at real backends | Add an email/Telegram/Slack receiver in `infra/monitoring/alertmanager.yml`; run the stack on the server with `PROMETHEUS_CONFIG=prometheus.yml`; set `OTEL_EXPORTER_OTLP_ENDPOINT` and `SENTRY_DSN` |
 
 ## Medium
 
 - Feed ranking: indexed hot score and per-fan candidate sources replace the 400-newest window; scrolling reads a saved order (docs/API_CAPACITY.md). Soak: 300 fans × 3 processes × 30 min, no errors or growth.
 - Run one API process per vCPU; one process is CPU-bound at roughly 300–1,000 req/s depending on the endpoint (docs/API_CAPACITY.md).
-- Push notifications: generate production VAPID keys (`pnpm -F @rivalry/api push:keys`), store them as secrets, and check delivery on real Android, desktop and iPhone (Home Screen) devices.
+- Push notifications: generate production VAPID keys (`pnpm -F @sceneai/api push:keys`), store them as secrets, and check delivery on real Android, desktop and iPhone (Home Screen) devices.
 - Manual screen-reader pass (NVDA, VoiceOver, TalkBack). Automated WCAG 2.1 AA checks (axe) now pass on every screen and run in CI.
 - Turn on point-in-time recovery at the database provider, schedule `infra/backup/backup-db.sh` nightly to separate storage, and enable media bucket versioning (runbook and tested restore drill: docs/BACKUP_AND_RESTORE.md).
 

@@ -1,6 +1,6 @@
 'use client';
 
-import { type CommentDto, containsEthiopic } from '@rivalry/shared';
+import { type CommentDto, containsEthiopic } from '@sceneai/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Flag, Reply, Trash2 } from 'lucide-react';
 import Link from 'next/link';

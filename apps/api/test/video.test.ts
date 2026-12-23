@@ -108,7 +108,7 @@ describe('video studio', () => {
     expect(job.status).toBe('SUCCEEDED');
     const asset = await prisma.mediaAsset.findUniqueOrThrow({ where: { id: job.output.id } });
     const media = worker.get(MediaService);
-    const file = `/tmp/rivalry-test-${asset.id}.mp4`;
+    const file = `/tmp/sceneai-test-${asset.id}.mp4`;
     await media.downloadTo(asset, file);
     const probe = JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration:stream=codec_name,width,height', '-of', 'json', file]).toString());
     expect(probe.streams.map((s: { codec_name: string }) => s.codec_name).sort()).toEqual(['aac', 'h264']);

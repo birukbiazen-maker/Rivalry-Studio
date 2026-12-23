@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Restores a dump made by backup-db.sh into an EMPTY database.
-#   TARGET_DATABASE_URL=postgresql://.../rivalry_restore infra/backup/restore-db.sh backups/rivalry-....dump
+#   TARGET_DATABASE_URL=postgresql://.../sceneai_restore infra/backup/restore-db.sh backups/sceneai-....dump
 # Refuses a database that already has tables, so it can't overwrite live data.
 # After restoring, point the API at it and run `prisma migrate deploy` (a no-op
 # when the dump is current; applies newer migrations when restoring an old dump).

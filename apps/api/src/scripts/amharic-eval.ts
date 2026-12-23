@@ -81,7 +81,7 @@ async function run() {
   const concurrency = Math.max(1, Number(arg('concurrency', '3')));
 
   const { env } = await import('../config/env');
-  const { aiIdeasResponseSchema, ethiopicRatio } = await import('@rivalry/shared');
+  const { aiIdeasResponseSchema, ethiopicRatio } = await import('@sceneai/shared');
   const { textProviderFactory } = await import('../modules/ai/ai.module');
   const { ModerationService } = await import('../modules/moderation/moderation.service');
   const { COMEDY_SYSTEM, ideasPrompt } = await import('../modules/studio/prompts');

@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { Worker } from 'node:worker_threads';
-import { type LookBrand, type SimFrameOptions, type SimPart, simPartAt, type SimScene, simFrameSvg } from '@rivalry/shared';
+import { type LookBrand, type SimFrameOptions, type SimPart, simPartAt, type SimScene, simFrameSvg } from '@sceneai/shared';
 import { env } from '../../config/env';
 import { svgToRgba } from '../media/raster';
 

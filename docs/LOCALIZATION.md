@@ -40,12 +40,12 @@ The **content language** is separate: the Studio, meme editor and video wizard e
 
 Strings live in `apps/web/src/i18n/messages/*.ts` as `[english, amharic]` pairs, or pairs of functions for text with values (`(n: number) => \`${n} credits\``). Components read them with `useT()` (client) or `pick(dict, (await requestLocale()).locale)` (server).
 
-The compiler refuses a missing pair, and `pnpm -F @rivalry/web test` (also in CI) fails if any Amharic string is empty, not in Ethiopic script, identical to the English, missing a value the English shows, or if the API gains an error code or job message without Amharic.
+The compiler refuses a missing pair, and `pnpm -F @sceneai/web test` (also in CI) fails if any Amharic string is empty, not in Ethiopic script, identical to the English, missing a value the English shows, or if the API gains an error code or job message without Amharic.
 
 ## Review by native speakers
 
 ```bash
-pnpm -F @rivalry/web i18n:export amharic-review.csv
+pnpm -F @sceneai/web i18n:export amharic-review.csv
 ```
 
 writes every string — 1,383 at the time of writing, including API errors, validation, job messages and badges — with columns `key, english, amharic, placeholders, reviewer_ok, suggested_amharic, notes`. Values shown as `{1}`, `{2}` are filled in at run time. Ask 2–3 reviewers to mark each row and suggest fixes; then edit the message files.

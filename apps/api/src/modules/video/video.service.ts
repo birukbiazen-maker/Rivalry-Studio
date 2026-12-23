@@ -21,7 +21,7 @@ import {
   videoSettingsSchema,
   VOICES,
   type VoiceId,
-} from '@rivalry/shared';
+} from '@sceneai/shared';
 import { AuditService } from '../../common/audit.service';
 import { VIDEO_CLIP_PROVIDER, type VideoClipProvider } from '../ai/types';
 import { AppError, badRequest, conflict, notFound } from '../../common/errors';

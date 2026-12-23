@@ -12,7 +12,7 @@ import {
   type ProjectDto,
   VISUAL_STYLE_KEYS,
   VISUAL_STYLES,
-} from '@rivalry/shared';
+} from '@sceneai/shared';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { AlignCenter, AlignLeft, AlignRight, Download, ImageUp, Save, Send, Sparkles, Trash2, Wand2 } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
@@ -151,7 +151,7 @@ function MemeEditor() {
   });
 
   const dl = useMutation({
-    mutationFn: () => download('/studio/memes/render', `chewie-ai-${Date.now()}.png`, { method: 'POST', body: spec }),
+    mutationFn: () => download('/studio/memes/render', `sceneai-${Date.now()}.png`, { method: 'POST', body: spec }),
     onError: (e) => toast({ tone: 'error', title: t.meme.downloadFailed, description: errorMessage(e) }),
   });
 

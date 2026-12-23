@@ -1,4 +1,4 @@
-import { type AnimatedScene, FAN_SCENE_MS, type FanScene, isFanScene, type LookBrand, type PitchMoment, type SimFrameOptions, simFrameSvg, simSceneMs, simSceneOf } from '@rivalry/shared';
+import { type AnimatedScene, FAN_SCENE_MS, type FanScene, isFanScene, type LookBrand, type PitchMoment, type SimFrameOptions, simFrameSvg, simSceneMs, simSceneOf } from '@sceneai/shared';
 import { svgToPng } from '../media/raster';
 
 /**

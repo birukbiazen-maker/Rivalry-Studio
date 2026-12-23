@@ -1,6 +1,6 @@
 'use client';
 
-import type { FixtureDto } from '@rivalry/shared';
+import type { FixtureDto } from '@sceneai/shared';
 import { Database } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { clubName, leagueName, serverText } from '@/i18n/data';

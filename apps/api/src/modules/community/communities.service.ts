@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { CommunityDto, UserSummaryDto } from '@rivalry/shared';
+import type { CommunityDto, UserSummaryDto } from '@sceneai/shared';
 import { AuditService } from '../../common/audit.service';
 import { badRequest, conflict, forbidden, notFound } from '../../common/errors';
 import { PrismaService } from '../../common/prisma.service';

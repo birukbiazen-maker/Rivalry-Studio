@@ -41,7 +41,7 @@ All configuration is environment-based and validated at boot (`apps/api/src/conf
 | `CHAPA_SECRET_KEY` / `CHAPA_WEBHOOK_SECRET` | | enables Birr payments |
 | `STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET` | | enables USD card payments (merchant eligibility applies) |
 | `METRICS_TOKEN` | | required in production; protects `/api/metrics` and the worker's `/metrics` |
-| `WEB_PUSH_PUBLIC_KEY`, `WEB_PUSH_PRIVATE_KEY`, `WEB_PUSH_SUBJECT` | key pair from `pnpm -F @rivalry/api push:keys`; `mailto:` or `https:` contact | optional; push is off unless both keys are set. Keep the private key secret and stable (changing it invalidates every device's subscription) |
+| `WEB_PUSH_PUBLIC_KEY`, `WEB_PUSH_PRIVATE_KEY`, `WEB_PUSH_SUBJECT` | key pair from `pnpm -F @sceneai/api push:keys`; `mailto:` or `https:` contact | optional; push is off unless both keys are set. Keep the private key secret and stable (changing it invalidates every device's subscription) |
 | `WORKER_METRICS_PORT` | default `9464`; `0` disables | the worker's metrics port; scrape it alongside the API (`infra/monitoring/prometheus.yml`) |
 | `DATABASE_POOL_MAX` | default `20` | database connections each API or worker process may open; keep processes × this below PostgreSQL's limit (100 by default) or use PgBouncer (docs/SCALING.md) |
 | `RENDER_CONCURRENCY` | default `2` | videos each worker renders at once; half its CPUs (docs/SCALING.md) |
@@ -56,11 +56,11 @@ All configuration is environment-based and validated at boot (`apps/api/src/conf
 
 ```bash
 pnpm install
-pnpm -F @rivalry/shared build
-pnpm -F @rivalry/api build
+pnpm -F @sceneai/shared build
+pnpm -F @sceneai/api build
 pnpm db:migrate              # prisma migrate deploy
-pnpm -F @rivalry/api db:seed # reference data only (leagues, clubs, plans, badges)
-pnpm -F @rivalry/api db:seed:demo   # + development demo content
+pnpm -F @sceneai/api db:seed # reference data only (leagues, clubs, plans, badges)
+pnpm -F @sceneai/api db:seed:demo   # + development demo content
 ```
 
 Then run `pnpm dev:api`, `pnpm dev:worker` and `pnpm dev:web` in separate terminals. New accounts must confirm their email before signing in; with `MAIL_PROVIDER=log` the confirmation link is printed in the API's output (look for `DEV MAIL`). The seeded demo accounts are already confirmed. The web app proxies `/api/*` to the API (`API_URL`, default `http://localhost:4000`) so cookies stay first-party.
@@ -90,7 +90,7 @@ Turn on one provider at a time so a failure points at one adapter. API logs are 
 
 **Webhooks** need a public HTTPS URL. Locally, checkout verification on return is enough to test payments; to test webhook delivery, expose the API with a tunnel and point the provider at `https://<tunnel-host>/api/billing/webhooks/{chapa|stripe}`. Set `APP_URL` to the tunnel origin while doing so, because it builds the callback URL.
 
-When an adapter passes, record it in PROGRESS.md (what was tested, with which account mode and date) and re-run `pnpm -F @rivalry/api test` to confirm nothing regressed.
+When an adapter passes, record it in PROGRESS.md (what was tested, with which account mode and date) and re-run `pnpm -F @sceneai/api test` to confirm nothing regressed.
 
 ## Monitoring
 
@@ -110,15 +110,36 @@ One command builds and starts everything — Postgres, Redis, a local S3 emulato
 docker compose up -d --build
 ```
 
-A one-off `setup` step applies the database migrations and adds the reference data and the demo content before the API and worker start; it runs on every start and skips the demo content once it's there (`SEED_DEMO=false` in `.env` for reference data only). Then open http://localhost:3000 and sign in as `admin@rivalry.local` / `Rivalry-demo-2026`. New accounts' confirmation links are in `docker compose logs api` (look for `DEV MAIL`).
+A one-off `setup` step applies the database migrations and adds the reference data and the demo content before the API and worker start; it runs on every start and skips the demo content once it's there (`SEED_DEMO=false` in `.env` for reference data only). Then open http://localhost:3000 and sign in as `admin@sceneai.local` / `SceneAi-demo-2026`. New accounts' confirmation links are in `docker compose logs api` (look for `DEV MAIL`).
 
-**Ports already in use** (another project's Postgres, Redis or MinIO): set the ports on your computer in `.env` — `RIVALRY_WEB_PORT`, `RIVALRY_API_PORT`, `RIVALRY_DB_PORT`, `RIVALRY_REDIS_PORT`, `RIVALRY_S3_PORT`, `RIVALRY_WORKER_METRICS_PORT` (defaults 3000, 4000, 5432, 6379, 9000, 9464). Only the published ports change; the services still reach each other inside Docker.
+**Ports already in use** (another project's Postgres, Redis or MinIO): set the ports on your computer in `.env` — `SCENEAI_WEB_PORT`, `SCENEAI_API_PORT`, `SCENEAI_DB_PORT`, `SCENEAI_REDIS_PORT`, `SCENEAI_S3_PORT`, `SCENEAI_WORKER_METRICS_PORT` (defaults 3000, 4000, 5432, 6379, 9000, 9464). Only the published ports change; the services still reach each other inside Docker.
 
 ```bash
 docker compose ps        # setup shows "Exited (0)" when it finished
 docker compose logs -f api worker
 docker compose down      # stop (add -v to also delete the database)
 ```
+
+### Moving a local stack from the old name
+
+Before 2026-12-23 the Compose project, database and settings were named `rivalry`. The renamed stack starts with a new, empty database; your old one is kept. In your `.env`, rename any `RIVALRY_…_PORT` setting to `SCENEAI_…_PORT`, and update `DATABASE_URL` and `MAIL_FROM` if you set them. Then, to start fresh, stop the old stack so its ports are free and start the new one:
+
+```bash
+docker compose -p rivalry down
+docker compose up -d --build
+```
+
+To bring your accounts and projects along, copy the database first, while the old stack is still running:
+
+```bash
+docker compose -p rivalry exec -T postgres pg_dump -U rivalry --format=custom --no-owner --no-privileges rivalry > move.dump
+docker compose -p rivalry down
+docker compose up -d --wait postgres
+docker compose exec -T postgres pg_restore -U sceneai --no-owner --no-privileges --exit-on-error --single-transaction -d sceneai < move.dump
+docker compose up -d --build
+```
+
+Demo accounts brought along this way are switched to the current sign-in (`admin@sceneai.local` / `SceneAi-demo-2026`). Media made in the old stack doesn't come along (the local storage is in memory), and videos already rendered keep the name they were made with. The old database stays in the `rivalry_pgdata` volume until you remove it.
 
 The S3 emulator is in memory: media is lost when its container is recreated. Point the `S3_*` settings at a real bucket to keep it. Rebuild after pulling changes with the same `docker compose up -d --build`. CI runs exactly this command on moved ports on every push, checks the demo data is there and that a second start is safe.
 

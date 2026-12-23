@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { MeDto, OnboardingInput, ProfileDto, UpdatePreferencesInput, UpdateProfileInput, UserSummaryDto } from '@rivalry/shared';
+import type { MeDto, OnboardingInput, ProfileDto, UpdatePreferencesInput, UpdateProfileInput, UserSummaryDto } from '@sceneai/shared';
 import { AuditService } from '../../common/audit.service';
 import { AppError, badRequest, conflict, notFound } from '../../common/errors';
 import { PrismaService } from '../../common/prisma.service';

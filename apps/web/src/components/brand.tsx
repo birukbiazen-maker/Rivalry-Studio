@@ -30,8 +30,10 @@ export function LogoMark({ size = 32, className }: { size?: number; className?: 
 export function Wordmark({ className, inverse }: { className?: string; inverse?: boolean }) {
   const { wordmarkName: name, wordmarkAccent: accent } = useT().brand;
   return (
-    <span className={cn('display whitespace-nowrap text-[26px] leading-none tracking-[0.01em]', inverse ? 'text-chalk' : 'text-ink', className)}>
-      {name} <span className={inverse ? 'text-lime' : 'text-pitch'}>{accent}</span>
+    // The name keeps its own capitals (headlines in this style are upper case).
+    <span style={{ textTransform: 'none' }} className={cn('display whitespace-nowrap text-[26px] leading-none tracking-[0.01em]', inverse ? 'text-chalk' : 'text-ink', className)}>
+      {name}
+      <span className={inverse ? 'text-lime' : 'text-pitch'}>{accent}</span>
     </span>
   );
 }

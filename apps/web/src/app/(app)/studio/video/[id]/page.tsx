@@ -53,7 +53,7 @@ import {
   VISUAL_STYLES,
   VOICE_IDS,
   VOICES,
-} from '@rivalry/shared';
+} from '@sceneai/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft,
@@ -164,7 +164,7 @@ function MatchdayStage({ project, scene, motion, picture }: { project: VideoProj
       {s.screenText !== 'clean' && (
       <div className="absolute left-[4.4%] top-[3.2%] flex flex-col items-start gap-[0.8cqw] text-[2.6cqw] font-black tracking-wide">
         <div className="flex gap-[1.2cqw]">
-          <span className="bg-lime px-[1cqw] py-[0.4cqw] text-ink">CHEWIE AI</span>
+          <span className="bg-lime px-[1cqw] py-[0.4cqw] text-ink">SceneAi</span>
           <span className={cn('flex items-center gap-[0.6cqw] bg-ink px-[1cqw] py-[0.4cqw] text-white', lang === 'am' && 'am')}>
             <span className="inline-block size-[1.4cqw] rounded-full" style={{ background: LOOK_COLOURS.varOrange }} />
             {words.live}
@@ -412,7 +412,7 @@ function Animatic({ project, selected, onSelect }: { project: VideoProjectDto; s
           })()}
           {scene && <Caption text={scene.caption} s={s} matchday={matchday} />}
           {s.watermark && (
-            <span className={cn('absolute right-[3%] text-[2.4cqw] font-black tracking-widest', matchday ? 'top-[3.4%] bg-ink px-[1cqw] py-[0.4cqw] text-white' : 'top-[3%] text-white/70')}>MADE WITH CHEWIE AI</span>
+            <span className={cn('absolute right-[3%] text-[2.4cqw] font-black tracking-widest', matchday ? 'top-[3.4%] bg-ink px-[1cqw] py-[0.4cqw] text-white' : 'top-[3%] text-white/70')}>MADE WITH SceneAi</span>
           )}
         </div>
       </div>

@@ -100,7 +100,7 @@ function watermark(w: number, h: number, dark: boolean, position: 'top' | 'botto
   const ph = 40;
   const x = w - pw - 24;
   const y = position === 'top' ? 24 : h - ph - 24;
-  return `<g opacity="0.82"><rect x="${x}" y="${y}" width="${pw}" height="${ph}" rx="${ph / 2}" fill="${dark ? '#14161A' : '#F6F3EC'}" opacity="0.72"/><text x="${x + pw / 2}" y="${y + 26}" text-anchor="middle" font-family="'Archivo Black', sans-serif" font-size="15" fill="${fill}" letter-spacing="2.4">MADE WITH CHEWIE AI</text></g>`;
+  return `<g opacity="0.82"><rect x="${x}" y="${y}" width="${pw}" height="${ph}" rx="${ph / 2}" fill="${dark ? '#14161A' : '#F6F3EC'}" opacity="0.72"/><text x="${x + pw / 2}" y="${y + 26}" text-anchor="middle" font-family="'Archivo Black', sans-serif" font-size="15" fill="${fill}" letter-spacing="2.4">MADE WITH SceneAi</text></g>`;
 }
 
 /** Composes a meme as a standalone SVG document string. */

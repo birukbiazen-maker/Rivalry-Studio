@@ -9,7 +9,7 @@ import { hasServerText } from './data';
 
 const ETHIOPIC = /[\u1200-\u137F]/;
 /** Amharic strings that are fine without Ethiopic script (brand names, symbols). */
-const NO_ETHIOPIC_OK = new Set<string>(['brand.wordmarkAccent']);
+const NO_ETHIOPIC_OK = new Set<string>(['common.appName', 'brand.wordmarkName', 'brand.wordmarkAccent']);
 
 function leaves(d: Dict, path: string[] = []): [string, Entry][] {
   return Object.entries(d).flatMap(([k, v]) => (Array.isArray(v) ? [[[...path, k].join('.'), v as Entry] as [string, Entry]] : leaves(v as Dict, [...path, k])));

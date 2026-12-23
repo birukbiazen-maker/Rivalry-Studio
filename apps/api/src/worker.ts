@@ -6,7 +6,7 @@ import { startTracing } from './common/tracing';
  * maintenance. Runs separately from the HTTP API so heavy jobs never block requests.
  */
 async function main() {
-  await startTracing('rivalry-worker');
+  await startTracing('sceneai-worker');
   const { NestFactory } = await import('@nestjs/core');
   const { Worker } = await import('bullmq');
   const { env } = await import('./config/env');
@@ -79,7 +79,7 @@ async function main() {
     })();
   });
   if (env.WORKER_METRICS_PORT) metricsServer.listen(env.WORKER_METRICS_PORT);
-  logger.info({ queues: env.WORKER_QUEUES, renderConcurrency: env.RENDER_CONCURRENCY, mediaConcurrency: env.MEDIA_CONCURRENCY, metricsPort: env.WORKER_METRICS_PORT || null }, 'Rivalry worker ready');
+  logger.info({ queues: env.WORKER_QUEUES, renderConcurrency: env.RENDER_CONCURRENCY, mediaConcurrency: env.MEDIA_CONCURRENCY, metricsPort: env.WORKER_METRICS_PORT || null }, 'SceneAi worker ready');
 
   const shutdown = async (signal: string) => {
     logger.info({ signal }, 'worker shutting down — finishing active jobs');

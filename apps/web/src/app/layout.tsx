@@ -18,7 +18,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return {
     title: { default: `${t.common.appName} — ${t.common.tagline}`, template: `%s · ${t.common.appName}` },
     description: t.common.metaDescription,
-    applicationName: 'Chewie AI',
+    applicationName: 'SceneAi',
     icons: { icon: '/icon.svg', apple: '/icon-192.png' },
   };
 }

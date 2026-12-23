@@ -1,4 +1,4 @@
-import type { ClubDto, FixtureDto } from '@rivalry/shared';
+import type { ClubDto, FixtureDto } from '@sceneai/shared';
 import type { Locale } from './core';
 
 /** Club names as fans say them: the stored Amharic name in Amharic, else the English name. */

@@ -1,6 +1,6 @@
 'use client';
 
-import type { NotificationDto, Paginated } from '@rivalry/shared';
+import type { NotificationDto, Paginated } from '@sceneai/shared';
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { AtSign, Bell, Clapperboard, CreditCard, Flame, MessageCircle, Shield, Swords, Trophy, UserPlus } from 'lucide-react';
 import { useRouter } from 'next/navigation';

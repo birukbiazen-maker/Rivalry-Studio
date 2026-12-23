@@ -52,12 +52,12 @@ test.describe('core journeys', () => {
     await page.goto('/signup');
     await page.getByLabel('Display name').fill('Someone Else');
     await page.getByLabel('Username').fill(uniq('other'));
-    await page.getByLabel('Email').fill('yonas@rivalry.local');
+    await page.getByLabel('Email').fill('yonas@sceneai.local');
     await page.getByLabel('Password').fill('Derby-day-2026');
     await page.getByText('I’ll keep it to football banter').click();
     await page.getByRole('button', { name: 'Create account' }).click();
     await expect(page.getByRole('heading', { name: 'Check your inbox.' })).toBeVisible();
-    expect(await lastMailLink('yonas@rivalry.local', '/login', mark)).toMatch(/\/login$/);
+    expect(await lastMailLink('yonas@sceneai.local', '/login', mark)).toMatch(/\/login$/);
   });
 
   test('generate Amharic banter, customise as a meme, save and publish', async ({ page }) => {
@@ -422,7 +422,7 @@ test.describe('core journeys', () => {
     const scenes = async () => ((await (await page.request.get(`/api/video/projects/${id}`)).json()).scenes ?? []) as { id: string }[];
     await expect.poll(async () => (await scenes()).length, { timeout: 60_000 }).toBe(4);
     const sceneId = (await scenes())[0]!.id;
-    expect((await page.request.patch(`/api/video/projects/${id}/scenes/${sceneId}`, { data: { durationMs: 3500 }, headers: { 'X-Requested-With': 'rivalry' } })).ok()).toBe(true);
+    expect((await page.request.patch(`/api/video/projects/${id}/scenes/${sceneId}`, { data: { durationMs: 3500 }, headers: { 'X-Requested-With': 'sceneai' } })).ok()).toBe(true);
     await page.reload();
     const before = (await (await page.request.get('/api/me')).json()).credits as number;
 
@@ -453,7 +453,7 @@ test.describe('core journeys', () => {
   });
 
   test('battle: vote once, second vote is refused by the server', async ({ page }) => {
-    await signIn(page, 'selam@rivalry.local');
+    await signIn(page, 'selam@sceneai.local');
     await page.goto('/battles');
     await page.getByRole('link', { name: /Funniest North London Derby meme/ }).first().click();
     await expect(page.getByRole('heading', { name: 'Entries' })).toBeVisible();
@@ -467,13 +467,13 @@ test.describe('core journeys', () => {
     await expect(page.getByRole('button', { name: 'Your vote' })).toBeVisible();
     // Replaying a vote for a different entry straight at the API is rejected by the server.
     const entries = (await (await page.request.get(`/api/challenges/${slug}/entries`)).json()) as { id: string; isMine: boolean }[];
-    const res = await page.request.post(`/api/challenges/${slug}/votes`, { headers: { 'X-Requested-With': 'rivalry' }, data: { entryId: entries[entries.length - 1]!.id } });
+    const res = await page.request.post(`/api/challenges/${slug}/votes`, { headers: { 'X-Requested-With': 'sceneai' }, data: { entryId: entries[entries.length - 1]!.id } });
     expect(res.status()).toBe(409);
     expect((await res.json()).code).toBe('already_voted');
   });
 
   test('billing is honest when payments are not configured', async ({ page }) => {
-    await signIn(page, 'hanna@rivalry.local');
+    await signIn(page, 'hanna@sceneai.local');
     await page.goto('/billing');
     await page.getByRole('button', { name: 'Get Creator Pro' }).click();
     await expect(page.getByText('Payments aren’t switched on for this server yet')).toBeVisible();
@@ -482,15 +482,15 @@ test.describe('core journeys', () => {
 
   test('report → moderator queue → dismiss restores', async ({ browser, playwright }) => {
     // Fresh target post each run so the test is repeatable.
-    const api = await playwright.request.newContext({ baseURL: process.env.E2E_BASE_URL ?? 'http://localhost:3000', extraHTTPHeaders: { 'X-Requested-With': 'rivalry' } });
-    await api.post('/api/auth/login', { data: { email: 'nahom@rivalry.local', password: 'Rivalry-demo-2026' } });
+    const api = await playwright.request.newContext({ baseURL: process.env.E2E_BASE_URL ?? 'http://localhost:3000', extraHTTPHeaders: { 'X-Requested-With': 'sceneai' } });
+    await api.post('/api/auth/login', { data: { email: 'nahom@sceneai.local', password: 'SceneAi-demo-2026' } });
     const marker = uniq('report-target-');
     const post = await (await api.post('/api/posts', { data: { body: `Spurs will win the league. ${marker}`, language: 'en' } })).json();
     await api.dispose();
 
     const fanCtx = await browser.newContext();
     const fan = await fanCtx.newPage();
-    await signIn(fan, 'betty@rivalry.local');
+    await signIn(fan, 'betty@sceneai.local');
     await fan.goto(`/p/${post.id}`);
     await fan.getByRole('button', { name: 'Post options' }).click();
     await fan.getByRole('menuitem', { name: 'Report' }).click();
@@ -500,7 +500,7 @@ test.describe('core journeys', () => {
 
     const modCtx = await browser.newContext();
     const mod = await modCtx.newPage();
-    await signIn(mod, 'meron@rivalry.local');
+    await signIn(mod, 'meron@sceneai.local');
     await mod.goto('/admin');
     await mod.getByRole('tab', { name: 'Moderation' }).click();
     const card = mod.locator('div').filter({ hasText: marker }).filter({ has: mod.getByRole('button', { name: 'Dismiss' }) }).last();
@@ -545,7 +545,7 @@ test.describe('email change', () => {
   test('the old address can cancel a change, which signs every device out', async ({ page }) => {
     const fan = await freshFan(page);
     const mark = await mailMark();
-    const res = await page.request.post('/api/auth/email-change', { headers: { 'X-Requested-With': 'rivalry' }, data: { newEmail: `${uniq('nope')}@example.test`, password: 'Derby-day-2026' } });
+    const res = await page.request.post('/api/auth/email-change', { headers: { 'X-Requested-With': 'sceneai' }, data: { newEmail: `${uniq('nope')}@example.test`, password: 'Derby-day-2026' } });
     expect(res.status()).toBe(202);
     const link = await lastMailLink(fan.email, '/email-change/cancel?token=', mark);
     await page.goto(link.slice(link.indexOf('/email-change')));

@@ -1,5 +1,5 @@
 import type { INestApplication } from '@nestjs/common';
-import { DEFAULT_MEME_SPEC, ethiopicRatio } from '@rivalry/shared';
+import { DEFAULT_MEME_SPEC, ethiopicRatio } from '@sceneai/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { PrismaService } from '../src/common/prisma.service';
 import { FootballService } from '../src/modules/football/football.service';
@@ -25,7 +25,7 @@ const ideasBody = async (language: 'en' | 'am', context: object = { kind: 'none'
   count: 3,
 });
 
-describe('rivalry studio — ideas', () => {
+describe('SceneAi Studio — ideas', () => {
   it('generates validated English ideas and flags the development provider', async () => {
     const { a } = await fan(app, prisma);
     const res = await a.post('/api/studio/ideas', await ideasBody('en')).set('Idempotency-Key', `ideas-en-${Date.now()}`);
@@ -71,7 +71,7 @@ describe('rivalry studio — ideas', () => {
   });
 });
 
-describe('rivalry studio — memes & projects', () => {
+describe('SceneAi Studio — memes & projects', () => {
   it('saves a meme, renders a PNG and exports it with the plan watermark', async () => {
     const { a } = await fan(app, prisma);
     const spec = { ...DEFAULT_MEME_SPEC, topText: 'Bunna fans in August', bottomText: 'ተመልሰናል!', watermark: false };

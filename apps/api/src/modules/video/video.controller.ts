@@ -11,13 +11,13 @@ import {
   updateSceneSchema,
   type UpdateSceneInput,
   updateVideoProjectSchema,
-} from '@rivalry/shared';
+} from '@sceneai/shared';
 import { z } from 'zod';
 import { RateLimit } from '../../common/rate-limit';
 import { zod } from '../../common/zod.pipe';
 import { type AuthUser, CurrentUser, Public } from '../auth/auth.decorators';
 import { musicFile } from '../render/music';
-import { MUSIC_TRACK_KEYS, type MusicTrack } from '@rivalry/shared';
+import { MUSIC_TRACK_KEYS, type MusicTrack } from '@sceneai/shared';
 import { notFound } from '../../common/errors';
 import { idemKey } from '../studio/studio.controller';
 import { VideoService } from './video.service';

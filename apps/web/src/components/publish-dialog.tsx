@@ -1,6 +1,6 @@
 'use client';
 
-import type { CommunityDto, PostDto } from '@rivalry/shared';
+import type { CommunityDto, PostDto } from '@sceneai/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';

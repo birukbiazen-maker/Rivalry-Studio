@@ -1,6 +1,6 @@
 'use client';
 
-import { containsEthiopic, type PostDto, REACTION_KINDS, type ReactionKind } from '@rivalry/shared';
+import { containsEthiopic, type PostDto, REACTION_KINDS, type ReactionKind } from '@sceneai/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Flag, Flame, Goal, Handshake, Laugh, type LucideIcon, MessageCircle, MoreHorizontal, Play, Share2, Snowflake, Sparkles, Trash2 } from 'lucide-react';
 import Link from 'next/link';
@@ -109,7 +109,7 @@ export function PostCard({ post: initial, onDeleted, linkToDetail = true }: { po
   async function share() {
     const url = `${window.location.origin}/p/${post.id}`;
     try {
-      if (navigator.share) await navigator.share({ title: post.project?.title ?? 'Chewie AI', text: post.body.slice(0, 120), url });
+      if (navigator.share) await navigator.share({ title: post.project?.title ?? 'SceneAi', text: post.body.slice(0, 120), url });
       else {
         await navigator.clipboard.writeText(url);
         toast({ tone: 'success', title: t.common.linkCopied, description: t.post.linkCopiedBody });

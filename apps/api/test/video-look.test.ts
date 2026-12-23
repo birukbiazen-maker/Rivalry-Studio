@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
-import { defaultVideoSettings, lookBrand, stickerBox, videoSettingsSchema } from '@rivalry/shared';
+import { defaultVideoSettings, lookBrand, stickerBox, videoSettingsSchema } from '@sceneai/shared';
 import { VAR_MS, buildBackground, buildMatchdayAss, buildSticker } from '../src/modules/render/look';
 import { buildFfmpegArgs, captionCues, layout } from '../src/modules/render/renderer';
 
@@ -89,7 +89,7 @@ describe('matchday look: the script', () => {
     expect(ticker).toContain('SGE VS BUN');
     expect(text).toMatch(/,Tag,.*TAG A RIVAL/);
     expect(text).toContain('LIVE BANTER');
-    expect(text).toContain('MADE WITH CHEWIE AI');
+    expect(text).toContain('MADE WITH SceneAi');
     // No club: no club names anywhere, the brand instead.
     const plain = script(3, 'en', lookBrand(null, null, 'en')).text;
     expect(plain).not.toMatch(/SGE|BUN/);

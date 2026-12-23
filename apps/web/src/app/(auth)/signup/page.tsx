@@ -1,7 +1,7 @@
 'use client';
 
 import { zodResolver } from '@hookform/resolvers/zod';
-import { registerSchema, type RegisterInput } from '@rivalry/shared';
+import { registerSchema, type RegisterInput } from '@sceneai/shared';
 import { MailCheck } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';

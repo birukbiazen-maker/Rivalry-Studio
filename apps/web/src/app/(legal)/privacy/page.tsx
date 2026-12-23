@@ -4,7 +4,7 @@ export default function Privacy() {
   return (
     <>
       <h1>Privacy, plainly.</h1>
-      <p>This summary describes how the Chewie AI service handles your data. It must be reviewed by counsel for each launch market before going live.</p>
+      <p>This summary describes how the SceneAi service handles your data. It must be reviewed by counsel for each launch market before going live.</p>
       <h2>What we store</h2>
       <ul>
         <li>Account details: email, username, display name, password hash (never the password itself).</li>

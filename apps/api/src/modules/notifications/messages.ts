@@ -1,4 +1,4 @@
-import { badgeText } from '@rivalry/shared';
+import { badgeText } from '@sceneai/shared';
 
 /**
  * Notification texts in both interface languages. A notification is written in
@@ -34,8 +34,8 @@ export function renderNotification(m: NotificationMessage, lang: Lang): { title:
       return {
         title: m.suspended ? (am ? 'መለያዎ ታግዷል' : 'Your account has been suspended') : am ? 'የማህበረሰብ ደንቦችን በመጣሱ ይዘቱ ተወግዷል' : 'Content removed for breaking community rules',
         body: am
-          ? 'ጨዌ AI ለቀልድ ነው እንጂ ለጥላቻ፣ ለዛቻ ወይም ለትንኮሳ አይደለም። ተሳስተናል ብለው ካሰቡ ለድጋፍ ሰጪዎች ይጻፉ።'
-          : 'Chewie AI is for banter, not hate, threats or harassment. Reply to support if you think we got this wrong.',
+          ? 'SceneAi ለቀልድ ነው እንጂ ለጥላቻ፣ ለዛቻ ወይም ለትንኮሳ አይደለም። ተሳስተናል ብለው ካሰቡ ለድጋፍ ሰጪዎች ይጻፉ።'
+          : 'SceneAi is for banter, not hate, threats or harassment. Reply to support if you think we got this wrong.',
       };
     case 'badge': {
       const b = badgeText(m, lang);
@@ -67,7 +67,7 @@ export function renderNotification(m: NotificationMessage, lang: Lang): { title:
 
 /** Fixed parts of notification emails. */
 export const EMAIL_TEXT = {
-  open: { en: 'Open Chewie AI', am: 'ወደ ጨዌ AI ሂድ' },
+  open: { en: 'Open SceneAi', am: 'ወደ SceneAi ሂድ' },
   footer: {
     en: (url: string) => `You can choose which emails you get in Settings → Notifications: ${url}`,
     am: (url: string) => `የትኞቹን ኢሜይሎች እንደሚያገኙ በቅንብሮች → ማሳወቂያዎች ውስጥ መምረጥ ይችላሉ፦ ${url}`,

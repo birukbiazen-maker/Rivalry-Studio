@@ -1,6 +1,6 @@
 'use client';
 
-import type { MeDto } from '@rivalry/shared';
+import type { MeDto } from '@sceneai/shared';
 import { Bell, Clapperboard, Coins, Compass, FolderOpen, Home, ImagePlus, type LucideIcon, Plus, Settings, Shield, Sparkles, Swords, Users, CreditCard } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';

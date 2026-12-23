@@ -1,5 +1,5 @@
 import { Body, Controller, Get, Headers, HttpCode, Param, Post, Query, Req } from '@nestjs/common';
-import { checkoutSchema, type CheckoutInput } from '@rivalry/shared';
+import { checkoutSchema, type CheckoutInput } from '@sceneai/shared';
 import type { Request } from 'express';
 import { RateLimit } from '../../common/rate-limit';
 import { zod } from '../../common/zod.pipe';

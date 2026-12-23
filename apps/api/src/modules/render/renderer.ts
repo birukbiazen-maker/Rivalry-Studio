@@ -1,10 +1,10 @@
 import { spawn } from 'node:child_process';
 import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import type { VideoSettings } from '@rivalry/shared';
+import type { VideoSettings } from '@sceneai/shared';
 import { env, paths } from '../../config/env';
 import { type CaptionCue, buildAss } from './ass';
-import { STICKER_MOTION_EXPR, stickerTilt } from '@rivalry/shared';
+import { STICKER_MOTION_EXPR, stickerTilt } from '@sceneai/shared';
 import { type LookBrand, buildMatchdayAss } from './look';
 
 export interface RenderScene {

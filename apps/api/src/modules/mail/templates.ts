@@ -7,7 +7,7 @@ export const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&
 export function transactional(opts: { to: string; subject: string; name: string | null; lines: string[]; action?: { label: string; url: string }; footer?: string; lang?: 'en' | 'am' }): MailMessage {
   // No name (a stranger's inbox): a plain greeting.
   const hi = opts.lang === 'am' ? (opts.name ? `ሰላም ${opts.name}፣` : 'ሰላም፣') : opts.name ? `Hi ${opts.name},` : 'Hi,';
-  const footer = opts.footer ?? `Chewie AI · ${env.APP_URL}`;
+  const footer = opts.footer ?? `SceneAi · ${env.APP_URL}`;
   const text = [hi, '', ...opts.lines, ...(opts.action ? ['', `${opts.action.label}: ${opts.action.url}`] : []), '', footer].join('\n');
   const html = [
     `<p>${escapeHtml(hi)}</p>`,

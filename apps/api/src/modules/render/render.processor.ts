@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { type AspectRatio, dimensionsFor, type MusicTrack, type SceneSimulation, sceneSimulationSchema, type VideoSettings, videoSettingsSchema } from '@rivalry/shared';
+import { type AspectRatio, dimensionsFor, type MusicTrack, type SceneSimulation, sceneSimulationSchema, type VideoSettings, videoSettingsSchema } from '@sceneai/shared';
 import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -48,7 +48,7 @@ export class RenderProcessor {
     if (!job) return;
     if (['SUCCEEDED', 'FAILED', 'CANCELLED'].includes(job.status)) return;
     if (job.status === 'CANCEL_REQUESTED') return this.finishCancelled(job);
-    const workDir = await mkdtemp(path.join(os.tmpdir(), `rivalry-render-${job.id}-`));
+    const workDir = await mkdtemp(path.join(os.tmpdir(), `sceneai-render-${job.id}-`));
     const started = Date.now();
     try {
       await this.jobs.updateRender(job.id, { status: 'RUNNING', startedAt: job.startedAt ?? new Date(), attempts: { increment: 1 }, stage: 'assets', progress: 2, message: 'Gathering scenes…' });
