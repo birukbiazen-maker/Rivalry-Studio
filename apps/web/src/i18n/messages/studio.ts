@@ -358,6 +358,11 @@ export const videoEditor = {
   },
   momentAdded: ['Animated scene added', 'ተንቀሳቃሽ ትዕይንት ታክሏል'],
   playerTitle: ['Your player in pitch moments', 'በሜዳ ትዕይንቶች ውስጥ የእርስዎ ተጫዋች'],
+  screenText: ['Screen text', 'በስክሪን ላይ ያለ ጽሑፍ'],
+  screenTextOptions: {
+    full: ['Everything: labels, ticker and stamps', 'ሁሉም፦ መለያዎች፣ ተንሸራታች ጽሑፍ እና ማህተሞች'],
+    clean: ['Clean: captions only', 'ንጹህ፦ የንግግር ጽሑፍ ብቻ'],
+  },
   sceneVisuals: ['Scene visuals', 'የትዕይንት ምስሎች'],
   sceneVisualsOptions: {
     animated: ['Animated from the words · free', 'ከቃላቱ የሚንቀሳቀሱ · ነጻ'],

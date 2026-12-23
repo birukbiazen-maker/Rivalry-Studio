@@ -154,6 +154,7 @@ export class RenderProcessor {
       player: { heroNumber: settings.heroNumber, celebration: settings.celebration },
       banner: await this.media.bannerForFrames(settings.bannerAssetId),
       soundEffects: settings.soundEffects,
+      screenText: settings.screenText,
       beforeAnimate: async (i) => {
         if (await this.cancelled(job.id)) throw new RenderCancelled();
         await this.jobs.updateRender(job.id, { stage: 'assets', progress: 33, message: `Animating scene ${i + 1}…` });

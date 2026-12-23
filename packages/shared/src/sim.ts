@@ -656,8 +656,11 @@ export function simFrameSvg(authored: SimScene, T: number, W: number, H: number,
   const oy = (H - S) / 2;
   const k = S / 1000;
 
-  // Camera, kept inside the stage, plus any shake.
+  // Camera, kept inside the stage, plus any shake. Once the script's camera has finished, it
+  // keeps pushing in slowly, so a scene that runs on never freezes.
   const cam = { ...cameraAt(scene.camera, T) };
+  const camEnd = scene.camera?.length ? scene.camera[scene.camera.length - 1]!.t : Infinity;
+  if (T > camEnd) cam.zoom *= 1 + Math.min(0.15, 0.035 * (T - camEnd));
   if (opts.camera === 'close') {
     // Closer, and mostly on the fan's player (their upper body).
     cam.zoom *= 1.3;

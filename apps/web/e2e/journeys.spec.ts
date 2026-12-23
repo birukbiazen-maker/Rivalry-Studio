@@ -390,6 +390,13 @@ test.describe('core journeys', () => {
     await page.getByLabel('Scene visuals').selectOption('animated');
     await expect(page.getByLabel('Illustration style')).toHaveCount(0);
 
+    // Less text over the action: "Clean" keeps the captions and drops the ticker and labels.
+    await expect(page.getByTestId('ticker')).toBeVisible();
+    await page.getByLabel('Screen text').selectOption('clean');
+    await expect(page.getByTestId('ticker')).toHaveCount(0);
+    await page.getByLabel('Screen text').selectOption('full');
+    await expect(page.getByTestId('ticker')).toBeVisible();
+
     // One click animates every scene still without a picture.
     const timeline = page.getByRole('list', { name: 'Scenes' });
     await expect(timeline.getByRole('button', { name: /^\d+ / })).toHaveCount(4);

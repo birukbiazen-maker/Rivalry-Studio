@@ -1,6 +1,6 @@
 import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { type Celebration, type LookBrand, type SimFrameOptions, mixSoundTrack, type SceneSimulation, simSceneOf, simSoundCues, type SoundCue, wavBytes } from '@rivalry/shared';
+import { type Celebration, type LookBrand, type SimFrameOptions, mixSoundTrack, type SceneSimulation, simPlaylist, simSoundCues, type SoundCue, wavBytes } from '@rivalry/shared';
 import { buildBackground, buildSticker } from './look';
 import { renderSimClip } from './sim-clip';
 import { layout, type RenderScene } from './renderer';
@@ -29,6 +29,8 @@ export async function prepareScenes(opts: {
   banner?: SimFrameOptions['banner'];
   /** Build the sound-effects track (kicks, the net, the whistle, the crowd). */
   soundEffects?: boolean;
+  /** Matchday look with every overlay ('full') or captions only ('clean'): the badge sits above the ticker only when there is one. */
+  screenText?: 'full' | 'clean';
   /** Called before each simulation is animated; throw from it to stop (e.g. the render was cancelled). */
   beforeAnimate?: (sceneIndex: number) => Promise<void>;
 }): Promise<{ soundTrack: string | null }> {
@@ -36,14 +38,15 @@ export async function prepareScenes(opts: {
   const background = path.join(dir, 'background.png');
   if (opts.matchday && opts.sims.some((s, i) => !s && scenes[i])) await buildBackground(brand, W, H, background);
   // In the matchday look the badge sits above the ticker band (64 units at the bottom).
-  const badgeBottom = opts.matchday ? Math.round(80 * (Math.min(W, H) / 1080)) : 0;
+  const badgeBottom = opts.matchday && opts.screenText !== 'clean' ? Math.round(80 * (Math.min(W, H) / 1080)) : 0;
   const animate = async (i: number) => {
     const sc = scenes[i]!;
     const sim = opts.sims[i]!;
     await opts.beforeAnimate?.(i);
     const clip = path.join(dir, `sim${i}.mp4`);
     // An animation fills the whole frame, in both looks: its world is drawn out to the frame's shape.
-    await renderSimClip({ scene: simSceneOf(sim), durationMs: sc.durationMs, W, H, brand, seed: opts.seed, outPath: clip, options: { ...opts.player, camera: sim.camera, banner: opts.banner ?? null, badgeBottom } });
+    // The scene plays its beat, then the moment's next beats, to its last second.
+    await renderSimClip({ parts: simPlaylist(sim, sc.durationMs, opts.sims[i + 1] ?? null), durationMs: sc.durationMs, W, H, brand, seed: opts.seed, outPath: clip, options: { ...opts.player, camera: sim.camera, banner: opts.banner ?? null, badgeBottom } });
     Object.assign(sc, { kind: 'clip', imagePath: clip } satisfies Partial<RenderScene>);
   };
   // Animated scenes draw on worker threads, SIM_PARALLEL at a time.
@@ -83,7 +86,9 @@ export function videoSoundCues(scenes: Pick<RenderScene, 'durationMs' | 'transit
   scenes.forEach((sc, i) => {
     const start = entries[i]!.startMs / 1000;
     const sim = sims[i];
-    if (sim) for (const c of simSoundCues(simSceneOf(sim), sc.durationMs / 1000)) cues.push({ ...c, t: start + c.t });
+    if (sim)
+      for (const part of simPlaylist(sim, sc.durationMs, sims[i + 1] ?? null))
+        for (const c of simSoundCues(part.scene, part.end - part.start)) cues.push({ ...c, t: start + part.start + c.t });
     if (matchday && !sim) cues.push({ t: start + 0.03, kind: 'pop', gain: 1 }); // a picture's sticker pops in; an animation fills the frame
   });
   return { cues, totalMs };
