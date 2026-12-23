@@ -142,31 +142,31 @@ jobs:
       - name: Week (for the package cache key)
         id: aptweek
         run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
-      - name: Restore media toolchain packages
+      # This job also caches Chromium's system libraries (Playwright installs them with apt), under
+      # its own key; its first run of a week starts from the test job's toolchain packages.
+      - name: Restore media toolchain and Chromium library packages
         id: aptcache
         uses: actions/cache/restore@v4
         with:
           path: ~/.cache/apt-archives
-          key: media-apt-${{ runner.os }}-${{ steps.aptweek.outputs.week }}
-          restore-keys: media-apt-${{ runner.os }}-
+          key: media-apt-${{ runner.os }}-e2e-${{ steps.aptweek.outputs.week }}
+          restore-keys: |
+            media-apt-${{ runner.os }}-e2e-
+            media-apt-${{ runner.os }}-
       - name: Media toolchain (FFmpeg with libass, espeak-ng, Ethiopic fonts)
         timeout-minutes: 15
         env:
           DEBIAN_FRONTEND: noninteractive
         run: |
           mkdir -p ~/.cache/apt-archives/partial
+          # Every apt run in this job (Playwright's too) uses the cache directory, times out and retries.
+          printf 'Dir::Cache::Archives "%s";\nAPT::Keep-Downloaded-Packages "true";\nAcquire::http::Timeout "30";\nAcquire::https::Timeout "30";\nAcquire::Retries "3";\n' "$HOME/.cache/apt-archives" | sudo tee /etc/apt/apt.conf.d/99ci-package-cache
           # A stalled mirror fails a request in 30 s and is retried; packages are read from (and kept in) the cache directory.
           APT_OPTS="-o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 -o Acquire::Retries=3 -o Dir::Cache::Archives=$HOME/.cache/apt-archives -o APT::Keep-Downloaded-Packages=true"
           sudo -E apt-get $APT_OPTS update
           sudo -E apt-get $APT_OPTS install -y --no-install-recommends ffmpeg espeak-ng fonts-noto-core
           sudo chown -R "$(id -u):$(id -g)" ~/.cache/apt-archives
           echo "cached packages: $(ls ~/.cache/apt-archives/*.deb | wc -l)"
-      - name: Save media toolchain packages
-        if: steps.aptcache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: ~/.cache/apt-archives
-          key: media-apt-${{ runner.os }}-${{ steps.aptweek.outputs.week }}
       - run: pnpm install --frozen-lockfile
       - name: Build shared contracts and API
         run: pnpm -F @rivalry/shared build && pnpm -F @rivalry/api build
@@ -180,7 +180,16 @@ jobs:
       - name: Build web (production)
         run: pnpm -F @rivalry/web build
       - name: Install Chromium for Playwright
-        run: pnpm -F @rivalry/web exec playwright install --with-deps chromium
+        run: |
+          pnpm -F @rivalry/web exec playwright install --with-deps chromium
+          sudo chown -R "$(id -u):$(id -g)" ~/.cache/apt-archives
+          echo "cached packages: $(ls ~/.cache/apt-archives/*.deb | wc -l)"
+      - name: Save media toolchain and Chromium library packages
+        if: steps.aptcache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.cache/apt-archives
+          key: media-apt-${{ runner.os }}-e2e-${{ steps.aptweek.outputs.week }}
       - name: Throwaway Web Push keys for this run
         run: |
           cd apps/api

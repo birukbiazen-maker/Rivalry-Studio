@@ -19,7 +19,7 @@
 | API soak | `BASES=…,… pnpm -F @rivalry/api load:soak --fans 300 --minutes 30` | 300 distinct fans across 3 API processes for 30 min, mixed reads and writes: 269,160 requests, 0 errors, 0 repeated posts while scrolling, flat memory and Redis (docs/API_CAPACITY.md) |
 | Web capacity | `WEB=… API=… WEB_PID=… API_PID=… pnpm -F @rivalry/api load:web` | server-rendered pages and API calls through the web's `/api` proxy, with CPU per request for each process | see SCALING.md; 0 errors |
 | Render capacity | `node dist/scripts/render-bench.js [--look matchday|classic] [--sims N]` | real 60 s renders at 1/2/4 concurrency, Matchday look with animated scenes by default; durations checked with ffprobe | see RENDER_CAPACITY.md |
-| CI | `.github/workflows/ci.yml` | `test`, `e2e` (Playwright on the full stack) and `docker` (image builds + compose smoke test). The media toolchain's Ubuntu packages (about 80 MB) are kept in GitHub's cache under a weekly key, so a slow runner mirror no longer times the install out; apt requests time out after 30 s and retry | see the PR checks |
+| CI | `.github/workflows/ci.yml` | `test`, `e2e` (Playwright on the full stack) and `docker` (image builds + compose smoke test). The media toolchain's Ubuntu packages (about 80 MB) are kept in GitHub's cache under a weekly key, so a slow runner mirror no longer times the install out; the `e2e` job also keeps the Chromium system libraries Playwright installs (about 23 MB), under its own key; every apt request times out after 30 s and retries | see the PR checks |
 
 ## Running the integration suite
 
