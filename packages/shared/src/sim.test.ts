@@ -55,6 +55,53 @@ describe('simulation engine', () => {
     }
   });
 
+  it('ends a pass exactly at a moving player’s feet', () => {
+    const scene = { actors: [{ role: 'hero' as const, cast: 0, keys: [{ t: 0, x: 200, y: 850, pose: 'run' as const }, { t: 2, x: 600, y: 850, pose: 'run' as const }] }], ball: [{ t: 0, x: 100, y: 800 }, { t: 1, x: 0, y: 0, feet: 0 }] };
+    const svg = simFrameSvg(scene, 1, 1000, 1000, brand, 'x', { badge: false });
+    const [, bx, by] = /<g transform="translate\(([\d.]+) ([\d.]+)\) rotate/.exec(svg)!.map(Number);
+    // Halfway (eased) the runner is at x=400; the ball sits at the front foot, 34 × 1.4 ahead.
+    expect(Math.abs(bx! - (400 + 34 * 1.4))).toBeLessThan(8);
+    expect(Math.abs(by! - (850 - 12))).toBeLessThan(2);
+  });
+
+  it('gives team-mates different shirt numbers, never the keeper’s 1', () => {
+    for (const seed of ['a', 'b', 'c', 'd', 'e', 'f']) {
+      const scene = { actors: [0, 1, 2, 3].map((cast) => ({ role: 'hero' as const, cast, keys: [{ t: 0, x: 200 + cast * 200, y: 850, pose: 'stand' as const }] })) };
+      const numbers = [...simFrameSvg(scene, 0, 1000, 1000, brand, seed).matchAll(/font-size="26"[^>]*>(\d+)</g)].map((m) => Number(m[1]));
+      expect(new Set(numbers).size).toBe(4);
+      expect(numbers.every((n) => n >= 2 && n <= 11)).toBe(true);
+    }
+  });
+
+  it('dresses the referee apart from both clubs and the keepers, with no number', () => {
+    const ref = { actors: [{ role: 'referee' as const, cast: 0, keys: [{ t: 0, x: 500, y: 850, pose: 'stand' as const }] }] };
+    const shirt = (b: typeof brand) => /<path d="M-24 -150[^"]*" fill="(#[0-9A-F]{6})"/i.exec(simFrameSvg(ref, 0, 1000, 1000, b, 'x'))![1];
+    expect(shirt({ ...brand, home: '#EF0107', away: '#F6F3EC' })).toBe('#1B1B1B'); // red and white clubs: black
+    expect(shirt({ ...brand, home: '#EF0107', away: '#132257' })).toBe('#FFE500'); // red and navy: black is too close to navy
+    expect(shirt({ ...brand, home: '#111111', away: '#FFE500' })).toBe('#16B8B0'); // black and yellow clubs: teal
+    expect(shirt(brand)).toBe('#16B8B0'); // gold and brown: black is too close to brown
+    expect(simFrameSvg(ref, 0, 1000, 1000, brand, 'x', { badge: false })).not.toMatch(/font-size="26"/); // the badge uses that size too
+  });
+
+  it('shows the red card only once it is raised', () => {
+    const scene = MOMENT_SCENES.red_card[1];
+    expect(simFrameSvg(scene, 0.3, 1000, 1000, brand, 'x')).not.toContain('#E5262B'); // still running in
+    expect(simFrameSvg(scene, 1.5, 1000, 1000, brand, 'x')).toContain('fill="#E5262B"');
+  });
+
+  it('pops words in, and keeps the match clock fixed on screen while the camera moves', () => {
+    expect(simFrameSvg(MOMENT_SCENES.nutmeg[1], 0.2, 1000, 1000, brand, 'x')).not.toContain('OLÉ!');
+    expect(simFrameSvg(MOMENT_SCENES.nutmeg[1], 1.2, 1000, 1000, brand, 'x')).toContain('OLÉ!');
+    const scene = MOMENT_SCENES.late_winner[1];
+    for (const t of [0, 1.3, 2.5]) {
+      const svg = simFrameSvg(scene, t, 1000, 1000, brand, 'x');
+      // Same place and size at every moment, and outside the camera's group.
+      expect(svg).toMatch(/<g transform="translate\(860 70\) scale\(1\.000\)" opacity="1\.00"><text[^>]*>90\+4'<\/text><\/g>/);
+      // On screen: it follows straight after the camera's group closes (stadium items are inside it, one per line).
+      expect(svg).toContain('</g><g transform="translate(860 70)');
+    }
+  });
+
   it('says “simulation” in Amharic in an Amharic video', () => {
     expect(simFrameSvg(MOMENT_SCENES.var_offside[1], 2, 1080, 1080, { ...brand, language: 'am' }, 's')).toContain('ምናባዊ ትዕይንት');
   });
