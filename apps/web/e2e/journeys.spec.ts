@@ -122,7 +122,7 @@ test.describe('core journeys', () => {
     expect(blocked).toEqual([]);
   });
 
-  test('video editor: drawing a scene updates the cost line at once', async ({ page }) => {
+  test('video editor: Draw animates a scene from its words, free, and the cost line updates at once', async ({ page }, testInfo) => {
     test.setTimeout(180_000);
     await freshFan(page, { club: 'arsenal', rival: 'tottenham-hotspur', language: 'en' });
     await page.goto('/studio/video/new');
@@ -140,10 +140,24 @@ test.describe('core journeys', () => {
     };
     await expect(line).toBeVisible();
     const before = await read();
-    // Scene 1 has no picture yet, so its button says "Draw" (3 credits).
+    // Scene 1 has no picture yet: Draw turns it into an animation (free), one visual fewer to make.
     await page.getByRole('button', { name: /^Draw/ }).click();
     await expect(page.getByRole('button', { name: /^Redraw/ })).toBeVisible({ timeout: 60_000 });
-    await expect.poll(read, { timeout: 15_000 }).toEqual({ visuals: before.visuals - 1, balance: before.balance - 3 });
+    await expect.poll(read, { timeout: 15_000 }).toEqual({ visuals: before.visuals - 1, balance: before.balance });
+    await expect(page.locator('[role="img"] svg')).toContainText('SIMULATION');
+
+    // Redraw reads the words on screen, even ones not saved yet: a shot plays the shot.
+    await page.getByLabel('Visual description').fill('Our striker shoots from thirty yards and the keeper is beaten');
+    await page.getByRole('button', { name: /^Redraw/ }).click();
+    await expect(page.getByText('Animated: Screamer · the moment').first()).toBeVisible();
+    await expect(page.getByLabel('Animation')).toHaveValue('screamer:1');
+
+    // The fan can pick another animation; the balance never moves.
+    await page.getByLabel('Animation').selectOption('keeper_save:1');
+    await expect(page.getByText('Animated: Keeper save · the moment').first()).toBeVisible();
+    await expect(page.getByLabel('Animation')).toHaveValue('keeper_save:1');
+    await page.getByTestId('preview-frame').screenshot({ path: testInfo.outputPath('animated.png') });
+    await expect.poll(read).toEqual({ visuals: before.visuals - 1, balance: before.balance });
   });
 
   test('video editor: the storyboard animates the pitch action, and the preview plays it', async ({ page }, testInfo) => {
@@ -158,9 +172,11 @@ test.describe('core journeys', () => {
     await expect(page).toHaveURL(/\/studio\/video\/[a-z0-9]+$/, { timeout: 60_000 });
     await expect(page.getByText(/Timeline · 4 scenes/)).toBeVisible();
 
-    // The writer put one scene on the pitch: it is animated, not a picture.
-    await page.getByRole('button', { name: /Animated/ }).click();
-    await expect(page.getByText(/animated pitch moment, drawn with cartoon players/)).toBeVisible();
+    // The writer put one scene on the pitch and the last one with the fans: both animated, not pictures.
+    const animated = page.getByRole('list', { name: 'Scenes' }).getByRole('button', { name: /Animated/ });
+    await expect(animated).toHaveCount(2);
+    await animated.first().click();
+    await expect(page.getByText(/animated, drawn with original cartoon people/)).toBeVisible();
     const stage = page.locator('[role="img"] svg');
     await expect(stage).toContainText('SIMULATION');
     await audit(page, 'animated scene');
@@ -203,7 +219,7 @@ test.describe('core journeys', () => {
 
     // The animated scene's preview wears 23; a close-up changes the framing.
     await page.getByRole('tab', { name: 'Scene' }).click();
-    await page.getByRole('button', { name: /Animated/ }).click();
+    await page.getByRole('list', { name: 'Scenes' }).getByRole('button', { name: /Animated/ }).first().click();
     const stage = page.locator('[role="img"] svg');
     await expect(stage).toContainText('23');
     const before = await stage.innerHTML();
@@ -214,7 +230,7 @@ test.describe('core journeys', () => {
     await audit(page, 'fan choices');
   });
 
-  test('video editor: a pitch moment adds three drawn scenes after the selected one', async ({ page }, testInfo) => {
+  test('video editor: a pitch moment adds three drawn scenes after the selected one, a fan scene one', async ({ page }, testInfo) => {
     test.setTimeout(180_000);
     await freshFan(page, { club: 'arsenal', rival: 'tottenham-hotspur', language: 'en' });
     await page.goto('/studio/video/new');
@@ -226,18 +242,86 @@ test.describe('core journeys', () => {
     await expect(page).toHaveURL(/\/studio\/video\/[a-z0-9]+$/, { timeout: 60_000 });
     await expect(page.getByText(/Timeline · 4 scenes/)).toBeVisible();
 
-    await page.getByRole('button', { name: 'Pitch moment' }).click();
-    const dialog = page.getByRole('dialog', { name: 'Add a pitch moment' });
-    await expect(dialog.getByText('Original cartoon players only')).toBeVisible();
-    for (const name of ['Corner header', 'Own goal', 'Nutmeg', 'Red card', 'Last-minute winner']) await expect(dialog.getByRole('button', { name: new RegExp(name) })).toBeVisible();
+    await page.getByRole('button', { name: 'Animated scene' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Add an animated scene' });
+    await expect(dialog.getByText('Original cartoon people only')).toBeVisible();
+    const onPitch = dialog.getByRole('region', { name: 'On the pitch' });
+    const offPitch = dialog.getByRole('region', { name: 'Off the pitch' });
+    for (const name of ['Corner header', 'Own goal', 'Nutmeg', 'Red card', 'Last-minute winner']) await expect(onPitch.getByRole('button', { name: new RegExp(name) })).toBeVisible();
+    for (const name of ['Coffee-house watch party', 'Sofa scream', 'Pundit desk', 'Terrace drums', 'Minibus to the match', 'Street party']) await expect(offPitch.getByRole('button', { name: new RegExp(name) })).toBeVisible();
     await testInfo.attach('picker', { path: await dialog.screenshot({ path: testInfo.outputPath('picker.png') }).then(() => testInfo.outputPath('picker.png')), contentType: 'image/png' });
-    await dialog.getByRole('button', { name: /Penalty miss/ }).click();
-    await expect(page.getByText('Pitch moment added').first()).toBeVisible();
+    await onPitch.getByRole('button', { name: /Penalty miss/ }).click();
+    await expect(page.getByText('Animated scene added').first()).toBeVisible();
     await expect(page.getByText(/Timeline · 7 scenes/)).toBeVisible();
     // The new scene after scene 1 is selected: its caption and its drawn picture.
     await expect(page.getByLabel('On-screen caption')).toHaveValue('Penalty. Big moment.');
     await expect(page.getByRole('button', { name: /^Redraw/ })).toBeVisible();
     await audit(page, 'pitch moment');
+
+    // Off the pitch: one scene, after the selected one, playing in the preview.
+    await page.getByRole('button', { name: 'Animated scene' }).click();
+    await page.getByRole('dialog', { name: 'Add an animated scene' }).getByRole('region', { name: 'Off the pitch' }).getByRole('button', { name: /Street party/ }).click();
+    await expect(page.getByText(/Timeline · 8 scenes/)).toBeVisible();
+    await expect(page.getByLabel('On-screen caption')).toHaveValue('The whole street is out.');
+    await expect(page.locator('[role="img"] svg')).toContainText('SIMULATION');
+    await audit(page, 'fan scene');
+  });
+
+  test('video editor: the fan records their own voice for a scene, or uploads one, and it stays when the script changes', async ({ page }, testInfo) => {
+    test.setTimeout(180_000);
+    await freshFan(page, { club: 'arsenal', rival: 'tottenham-hotspur', language: 'en' });
+    await page.goto('/studio/video/new');
+    await page.getByLabel('Your idea').fill('Arsenal fans sing all the way home after the derby');
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await page.getByRole('button', { name: '15s' }).click();
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await page.getByRole('button', { name: /Write my script/ }).click();
+    await expect(page).toHaveURL(/\/studio\/video\/[a-z0-9]+$/, { timeout: 60_000 });
+    await expect(page.getByText('No voiceover yet').first()).toBeVisible();
+    const script = await page.getByLabel('Voiceover script').inputValue();
+
+    // The recorder shows the line to read; nothing records until the fan says it is their own voice.
+    await page.getByRole('button', { name: 'Record my voice' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Your voice for this scene' });
+    await expect(dialog.getByText(script.trim())).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Start recording' })).toBeDisabled();
+    await expect(dialog.getByRole('button', { name: 'Choose a recording' })).toBeDisabled();
+    await dialog.getByText('This is my own voice').click();
+    await audit(page, 'voice recorder');
+
+    // Record (Chromium's fake microphone plays a tone), stop, listen, use it.
+    await dialog.getByRole('button', { name: 'Start recording' }).click();
+    await expect(dialog.getByText(/Recording… 0:0[1-9]/)).toBeVisible();
+    await page.waitForTimeout(1500);
+    await dialog.getByRole('button', { name: 'Stop' }).click();
+    await expect(dialog.getByLabel('Your take')).toBeVisible();
+    await testInfo.attach('recorder', { path: await dialog.screenshot({ path: testInfo.outputPath('recorder.png') }).then(() => testInfo.outputPath('recorder.png')), contentType: 'image/png' });
+    await dialog.getByRole('button', { name: 'Use this take' }).click();
+    await expect(page.getByText('Your voice is on scene 1').first()).toBeVisible();
+    await expect(dialog).toBeHidden();
+    await expect(page.getByText(/^Your voice · \d/)).toBeVisible();
+
+    // A new script keeps it: the fan said it.
+    await page.getByLabel('Voiceover script').fill('What I actually said on the way home');
+    await page.getByLabel('On-screen caption').click();
+    await expect(page.getByText(/^Your voice · \d/)).toBeVisible();
+
+    // Or upload a recording (a 1.5 s WAV made here).
+    const rate = 16000;
+    const pcm = Buffer.alloc(rate * 1.5 * 2);
+    for (let i = 0; i < rate * 1.5; i++) pcm.writeInt16LE(Math.round(8000 * Math.sin((2 * Math.PI * 330 * i) / rate)), i * 2);
+    const header = Buffer.alloc(44);
+    header.write('RIFF', 0); header.writeUInt32LE(36 + pcm.length, 4); header.write('WAVEfmt ', 8); header.writeUInt32LE(16, 16); header.writeUInt16LE(1, 20); header.writeUInt16LE(1, 22);
+    header.writeUInt32LE(rate, 24); header.writeUInt32LE(rate * 2, 28); header.writeUInt16LE(2, 32); header.writeUInt16LE(16, 34); header.write('data', 36); header.writeUInt32LE(pcm.length, 40);
+    await page.getByRole('button', { name: 'Record my voice' }).click();
+    await dialog.getByText('This is my own voice').click();
+    await dialog.getByLabel('Choose a recording').setInputFiles({ name: 'line.wav', mimeType: 'audio/wav', buffer: Buffer.concat([header, pcm]) });
+    await expect(page.getByText('Your voice is on scene 1').first()).toBeVisible();
+    await expect(page.getByText(/^Your voice · 1\.\d/)).toBeVisible();
+
+    // Take it off again.
+    await page.getByRole('button', { name: 'Remove' }).click();
+    await expect(page.getByText('No voiceover yet').first()).toBeVisible();
   });
 
   test('battle: vote once, second vote is refused by the server', async ({ page }) => {

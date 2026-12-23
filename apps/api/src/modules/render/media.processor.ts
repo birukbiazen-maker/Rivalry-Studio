@@ -11,7 +11,9 @@ import {
   type GenerateImageInput,
   lookBrand,
   MEME_FORMATS,
-  MOMENT_BEAT_MS,
+  type AnimatedScene,
+  isFanScene,
+  simSceneMs,
   type VideoSettings,
   videoSettingsSchema,
 } from '@rivalry/shared';
@@ -32,7 +34,8 @@ import { ModerationService } from '../moderation/moderation.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { sceneCountFor, STORYBOARD_SYSTEM, storyboardPrompt } from '../studio/prompts';
 import { devClub } from '../studio/studio.service';
-import { makeRoomForMoments, MOMENT_BEATS, momentPosterPng } from '../video/moments';
+import { animatedBeats, makeRoomForMoments, momentPosterPng } from '../video/moments';
+import { lengthForVoice } from '../video/scene-length';
 
 class CancelledError extends Error {}
 
@@ -97,16 +100,7 @@ export class AssetGenerator {
       provider: res.info.name,
       prompt: `${settings.voiceId}|${scene.narration}`,
     });
-    // Lengthen the scene for a long line only while the cut stays within the requested length;
-    // the renderer time-compresses whatever still overruns.
-    const needed = Math.min(20000, res.durationMs + 600);
-    let durationMs = scene.durationMs;
-    if (needed > scene.durationMs) {
-      const all = await this.prisma.contentScene.findMany({ where: { projectId: project.id }, select: { id: true, durationMs: true } });
-      const others = all.filter((s) => s.id !== scene.id).reduce((a, s) => a + s.durationMs, 0);
-      const budget = (project.durationSec ?? 60) * 1000 + all.length * 400;
-      durationMs = Math.max(scene.durationMs, Math.min(needed, budget - others));
-    }
+    const durationMs = await lengthForVoice(this.prisma, project, scene, res.durationMs);
     await this.prisma.contentScene.update({ where: { id: scene.id }, data: { voiceAssetId: asset.id, durationMs } });
     return { asset, cost: res.usage.costMicrosUsd, provider: res.info };
   }
@@ -277,18 +271,20 @@ export class MediaProcessor {
 
     const transitionsCount = board.scenes.slice(1).filter((s) => s.transition !== 'cut').length;
     // Scenes the writer set on the pitch are animated: the moment's key beat (the strike, the
-    // tackle, the save), long enough to play out, with its poster frame drawn for free.
-    const moments = board.scenes.map((s) => s.pitchMoment ?? null);
+    // tackle, the save); scenes set off the pitch play that fan scene. Each runs long enough to
+    // play out, with its poster frame drawn for free.
+    const moments: (AnimatedScene | null)[] = board.scenes.map((s) => s.pitchMoment ?? s.fanScene ?? null);
+    const beatOf = (m: AnimatedScene) => (isFanScene(m) ? 0 : 1);
     const durations = makeRoomForMoments(
       fitDurations(board.scenes.map((s) => Math.round(s.durationSec * 1000)), input.durationSec * 1000, transitionsCount),
-      moments.map((m) => (m ? MOMENT_BEAT_MS[1] : null)),
+      moments.map((m) => (m ? simSceneMs({ moment: m, beat: beatOf(m) }) : null)),
     );
     const settings = videoSettingsSchema.parse(project.settings ?? defaultVideoSettings(project.language));
     const { width, height } = dimensionsFor(settings.aspectRatio as AspectRatio, 1080);
     const brand = lookBrand(project.club, project.rivalClub, project.language === 'am' ? 'am' : 'en');
     const posters = await Promise.all(
       moments.map((m) =>
-        m ? this.media.put({ ownerId: job.userId, kind: 'IMAGE', source: 'GENERATED', body: momentPosterPng(m, 1, width, height, brand, project.id, { heroNumber: settings.heroNumber, celebration: settings.celebration }), mime: 'image/png', width, height, provider: 'moment-illustrator', prompt: MOMENT_BEATS[m][1].visualPrompt }) : null,
+        m ? this.media.put({ ownerId: job.userId, kind: 'IMAGE', source: 'GENERATED', body: momentPosterPng(m, beatOf(m), width, height, brand, project.id, { heroNumber: settings.heroNumber, celebration: settings.celebration }), mime: 'image/png', width, height, provider: 'moment-illustrator', prompt: animatedBeats(m)[beatOf(m)]!.visualPrompt }) : null,
       ),
     );
     await this.prisma.$transaction(async (tx) => {
@@ -303,7 +299,7 @@ export class MediaProcessor {
           visualPrompt: s.visualPrompt,
           motion: s.motion,
           transition: i === 0 ? 'fade' : s.transition,
-          ...(moments[i] ? { simulation: { moment: moments[i], beat: 1 }, imageAssetId: posters[i]!.id } : {}),
+          ...(moments[i] ? { simulation: { moment: moments[i], beat: beatOf(moments[i]!) }, imageAssetId: posters[i]!.id } : {}),
         })),
       });
       await tx.contentProject.update({

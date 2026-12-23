@@ -86,9 +86,11 @@ export async function api<T>(path: string, opts: Options = {}): Promise<T> {
   return (type.includes('application/json') ? await res.json() : await res.text()) as T;
 }
 
-export async function upload<T>(path: string, file: File): Promise<T> {
+/** Uploads a file (or a recorded blob, given a file name) as `file`, with any extra form fields. */
+export async function upload<T>(path: string, file: Blob, opts: { name?: string; fields?: Record<string, string> } = {}): Promise<T> {
   const form = new FormData();
-  form.append('file', file);
+  for (const [k, v] of Object.entries(opts.fields ?? {})) form.append(k, v);
+  form.append('file', file, opts.name ?? (file instanceof File ? file.name : 'upload'));
   const send = () => fetch(`/api${path}`, { method: 'POST', credentials: 'same-origin', headers: { 'X-Requested-With': 'rivalry' }, body: form });
   let res = await send();
   if (res.status === 401 && (await refreshSession())) res = await send();

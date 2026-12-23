@@ -19,6 +19,8 @@ import {
   VOICE_IDS,
   CELEBRATIONS,
   SIM_CAMERAS,
+  ANIMATED_SCENES,
+  FAN_SCENES,
 } from './constants';
 
 const id = z.string().min(1).max(64);
@@ -211,7 +213,8 @@ export const MOTIONS = ['zoom_in', 'zoom_out', 'pan_left', 'pan_right', 'still']
 
 /** Which animation a scene plays: a beat (0 set-up, 1 the moment, 2 the reaction) of a pitch moment. */
 export const sceneSimulationSchema = z.object({
-  moment: z.enum(PITCH_MOMENTS),
+  /** A pitch moment (with its beat) or a fan scene (beat 0). */
+  moment: z.enum(ANIMATED_SCENES),
   beat: z.union([z.literal(0), z.literal(1), z.literal(2)]),
   camera: z.enum(SIM_CAMERAS).default('match'),
 });
@@ -230,6 +233,8 @@ export const sceneSchema = z.object({
   voiceAssetId: id.nullable(),
   /** An animated scene (a beat of a pitch moment); its picture is the poster frame. */
   simulation: sceneSimulationSchema.nullable().default(null),
+  /** Its voice-over is the fan's own recording (kept when the script or the voice changes). */
+  ownVoice: z.boolean().default(false),
 });
 export type Scene = z.infer<typeof sceneSchema>;
 
@@ -255,6 +260,9 @@ const videoSettingsFields = {
   heroNumber: z.number().int().min(1).max(99).nullable(),
   /** How the fan's player celebrates in pitch moments. */
   celebration: z.enum(CELEBRATIONS),
+  /** Sound effects in animated scenes: kicks, the net, the whistle, the crowd. */
+  soundEffects: z.boolean(),
+  soundVolume: z.number().min(0).max(1.5),
 };
 
 /** A video's full settings. Settings added later have defaults, so videos saved before them still load. */
@@ -263,6 +271,8 @@ export const videoSettingsSchema = z.object({
   look: videoSettingsFields.look.default('matchday'),
   heroNumber: videoSettingsFields.heroNumber.default(null),
   celebration: videoSettingsFields.celebration.default('auto'),
+  soundEffects: videoSettingsFields.soundEffects.default(true),
+  soundVolume: videoSettingsFields.soundVolume.default(1),
 });
 /**
  * An edit: only the settings sent, and no defaults. (A `.partial()` of the full schema
@@ -299,6 +309,8 @@ export const aiStoryboardSchema = z.object({
         transition: z.enum(TRANSITIONS),
         /** This scene is animated football action (a labelled cartoon simulation) instead of a picture. */
         pitchMoment: z.enum(PITCH_MOMENTS).nullable().optional(),
+        /** This scene is an animated fan scene off the pitch (watching, arguing, travelling, celebrating). */
+        fanScene: z.enum(FAN_SCENES).nullable().optional(),
       }),
     )
     .min(2)
@@ -312,11 +324,21 @@ export const updateVideoProjectSchema = z.object({
   settings: videoSettingsPatchSchema.optional(),
 });
 
-/** Adds a simulated pitch moment (three scenes) after a scene, or at the end. */
+/** Adds an animated scene after a scene, or at the end: a pitch moment (three scenes) or a fan scene (one). */
 export const addMomentSchema = z.object({
-  moment: z.enum(PITCH_MOMENTS),
+  moment: z.enum(ANIMATED_SCENES),
   afterSceneId: id.nullable(),
 });
+
+/**
+ * Animates a scene in place: the animation named, or (with none) the one that shows what
+ * the scene's words are about. A fan scene's beat is always 0; a pitch moment's defaults to 1.
+ */
+export const animateSceneSchema = z.object({
+  moment: z.enum(ANIMATED_SCENES).optional(),
+  beat: z.union([z.literal(0), z.literal(1), z.literal(2)]).optional(),
+});
+export type AnimateSceneInput = z.infer<typeof animateSceneSchema>;
 
 export const updateSceneSchema = z.object({
   durationMs: z.number().int().min(1500).max(20000).optional(),

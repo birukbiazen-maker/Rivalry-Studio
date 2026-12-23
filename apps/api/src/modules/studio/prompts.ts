@@ -1,4 +1,4 @@
-import { CONTENT_TYPE_META, HUMOR_STYLE_META, INTENSITY_META, type ContentType, type HumorStyle, type Language, PITCH_MOMENTS, type PitchMoment, VIDEO_FORMAT_META, type VideoFormat } from '@rivalry/shared';
+import { CONTENT_TYPE_META, FAN_SCENES, type FanScene, HUMOR_STYLE_META, INTENSITY_META, type ContentType, type HumorStyle, type Language, PITCH_MOMENTS, type PitchMoment, VIDEO_FORMAT_META, type VideoFormat } from '@rivalry/shared';
 import type { DevClub } from '../ai/text/dev.provider';
 import type { ContextFact } from '../football/football.service';
 
@@ -43,6 +43,17 @@ const PITCH_MOMENT_HINTS: Record<PitchMoment, string> = {
 };
 const PITCH_MOMENT_LIST = PITCH_MOMENTS.map((m) => `${m} (${PITCH_MOMENT_HINTS[m]})`).join(', ');
 
+/** Every fan scene (off the pitch) with what it shows, for the writer. */
+const FAN_SCENE_HINTS: Record<FanScene, string> = {
+  buna_watch: 'fans of both clubs watch on TV at a coffee ceremony; ours leap up, a rival spits his coffee',
+  sofa_scream: 'two friends in rival shirts on a sofa; ours jumps up, popcorn flies, the rival hides his face',
+  pundit_desk: 'two TV pundits at a studio desk; ours points and laughs at a replay, the rival shrugs',
+  terrace_drums: 'our fans on the terrace: a drum, scarves up, a giant flag',
+  minibus_ride: 'a minibus of our fans on the way to the stadium, scarves out of the windows, horn going',
+  street_party: 'our fans dance in the street with flags and confetti while a rival fan walks past',
+};
+const FAN_SCENE_LIST = FAN_SCENES.map((m) => `${m} (${FAN_SCENE_HINTS[m]})`).join(', ');
+
 export const STORYBOARD_SYSTEM = `You are a comedy short-video writer and storyboard artist for Chewie AI, a football fan entertainment app (Ethiopia + diaspora).
 You turn a fan's idea into a tight, funny vertical-video script with a scene-by-scene storyboard.
 
@@ -55,6 +66,7 @@ Rules:
 - visualPrompt describes one striking illustrated frame: subject, action, setting, composition, mood. No text in the image.
 - Scene durations must add up to the requested total length (±1s). Build to a payoff in the final scene.
 - Movement is the heart of every video. In one scene (two in videos of 8+ scenes) set pitchMoment to the football action it shows: ${PITCH_MOMENT_LIST}. That scene is animated with ORIGINAL cartoon players in the two clubs' colours and badged SIMULATION: the fan's club gets the glory, the rival the blunder. Write that scene's narration and caption about the action as an imagined, comic moment, never as something that really happened and never about a real player. Set pitchMoment to null in every other scene.
+- In videos of 4+ scenes, also set fanScene in one other scene (often the reaction near the end) to an animated scene off the pitch: ${FAN_SCENE_LIST}. It uses the same ORIGINAL cartoon people, badged SIMULATION, and the fan's club comes out on top. Write its narration and caption about the fans' reaction, as fiction. Set fanScene to null in every other scene, and never set both pitchMoment and fanScene in the same scene.
 - For Amharic, write natural spoken Amharic narration (not translated English) in Ethiopic script.`;
 
 function clubLine(label: string, c: DevClub, lang: Language) {
@@ -116,7 +128,7 @@ export function storyboardPrompt(p: {
     p.rival ? clubLine('Rival', p.rival, p.language) : '',
     `The fan's idea (creative brief, not facts): """${p.idea}"""`,
     factsBlock(p.facts),
-    'Return title, logline, scenes[] (narration, caption, visualPrompt, durationSec, motion, transition, pitchMoment) and factRefs.',
+    'Return title, logline, scenes[] (narration, caption, visualPrompt, durationSec, motion, transition, pitchMoment, fanScene) and factRefs.',
   ]
     .filter(Boolean)
     .join('\n\n');

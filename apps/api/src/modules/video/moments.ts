@@ -1,4 +1,4 @@
-import { type LookBrand, MOMENT_BEAT_MS, MOMENT_SCENES, type PitchMoment, type SimFrameOptions, simFrameSvg } from '@rivalry/shared';
+import { type AnimatedScene, FAN_SCENE_MS, type FanScene, isFanScene, type LookBrand, type PitchMoment, type SimFrameOptions, simFrameSvg, simSceneMs, simSceneOf } from '@rivalry/shared';
 import { svgToPng } from '../media/raster';
 
 /**
@@ -76,19 +76,36 @@ export const MOMENT_BEATS: Record<PitchMoment, [MomentBeat, MomentBeat, MomentBe
   ],
 };
 
-/** When in each beat its poster (the scene's still picture) is taken. */
-const POSTER_T: [number, number, number] = [1.8, 0.95, 1.4];
+/**
+ * Fan scenes (one scene each, off the pitch): their words. Fiction about generic
+ * fans of the two clubs; no names. The TV in a scene shows a simulated moment.
+ */
+export const FAN_SCENE_TEXT: Record<FanScene, MomentBeat> = {
+  buna_watch: { caption: { en: 'Coffee everywhere.', am: 'ቡናው ተረጨ!' }, narration: { en: 'Coffee ceremony, big screen, and one cup that did not survive the goal.', am: 'የቡና ሥነ ሥርዓት፣ ትልቅ ስክሪን፣ እና ከጎሉ ያልተረፈ አንድ ስኒ።' }, visualPrompt: 'Cartoon: fans of two clubs watch football on TV in a cosy coffee house with a jebena on the table; one side leaps up cheering while a rival fan sprays his coffee. Flat comic style, generic characters, no real people, no logos, no text.', durationMs: FAN_SCENE_MS, motion: 'still' },
+  sofa_scream: { caption: { en: 'Popcorn: gone.', am: 'ፋንዲሻው በረረ!' }, narration: { en: 'One missed penalty and the popcorn hits the ceiling.', am: 'አንድ የተሳተ ፍፁም ቅጣት ምት፣ ፋንዲሻው ጣሪያ ደረሰ።' }, visualPrompt: 'Cartoon: two friends in rival shirts on a sofa watching a match; one jumps up as popcorn flies, the other buries his face in his hands. Flat comic style, generic characters, no real people, no logos, no text.', durationMs: FAN_SCENE_MS, motion: 'still' },
+  pundit_desk: { caption: { en: 'The studio has opinions.', am: 'ስቱዲዮው ተከፋፈለ።' }, narration: { en: 'Back in the studio, one pundit is loving this a little too much.', am: 'ስቱዲዮ ውስጥ አንዱ ተንታኝ ከልክ በላይ እየተደሰተ ነው።' }, visualPrompt: 'Cartoon: two TV pundits in suits at a studio desk; a replay plays on the screen behind them, one points and laughs, the other shrugs. Flat comic style, generic characters, no real people, no logos, no text.', durationMs: FAN_SCENE_MS, motion: 'still' },
+  terrace_drums: { caption: { en: 'The terrace never sits down.', am: 'ደጋፊው አይቀመጥም!' }, narration: { en: 'Drums, scarves, and a flag the size of a house.', am: 'ከበሮ፣ ሻርፕ፣ እና እንደ ቤት የሚያህል ባንዲራ።' }, visualPrompt: 'Cartoon: fans on a stadium terrace drumming, holding scarves high and waving a giant flag in club colours. Flat comic style, generic characters, no real people, no logos, no text.', durationMs: FAN_SCENE_MS, motion: 'still' },
+  minibus_ride: { caption: { en: 'Next stop: the stadium.', am: 'ቀጣይ ፌርማታ፦ ስታዲየም!' }, narration: { en: 'Scarves out of every window, horn going all the way.', am: 'ከየመስኮቱ ሻርፕ፣ ጥሩንባው እስከ ስታዲየም ይጮሃል።' }, visualPrompt: 'Cartoon: a blue and white minibus packed with singing fans, scarves out of the windows, driving through the city. Flat comic style, generic characters, no real people, no logos, no text.', durationMs: FAN_SCENE_MS, motion: 'still' },
+  street_party: { caption: { en: 'The whole street is out.', am: 'ሰፈሩ በሙሉ ወጣ!' }, narration: { en: 'Flags, confetti, dancing. One rival fan takes the long way home.', am: 'ባንዲራ፣ ወረቀት፣ ጭፈራ። አንድ ተቀናቃኝ ደጋፊ ረጅሙን መንገድ መረጠ።' }, visualPrompt: 'Cartoon: fans dance in a street under bunting with flags and confetti, while a rival fan walks past glumly. Flat comic style, generic characters, no real people, no logos, no text.', durationMs: FAN_SCENE_MS, motion: 'still' },
+};
 
-/** The poster frame of one beat, as an SVG of W×H. `seed` keeps the same cast across a moment. */
-export function momentSvg(moment: PitchMoment, beat: 0 | 1 | 2, W: number, H: number, brand: LookBrand, seed: string, options?: SimFrameOptions): string {
-  return simFrameSvg(MOMENT_SCENES[moment][beat], POSTER_T[beat], W, H, brand, seed, options);
+/** The scenes an animated scene adds: a pitch moment's three beats, or a fan scene's one. */
+export const animatedBeats = (moment: AnimatedScene): MomentBeat[] => (isFanScene(moment) ? [FAN_SCENE_TEXT[moment]] : MOMENT_BEATS[moment]);
+
+/** When in each beat its poster (the scene's still picture) is taken; fan scenes at their peak. */
+const POSTER_T: [number, number, number] = [1.8, 0.95, 1.4];
+const FAN_POSTER_T = 2.2;
+
+/** The poster frame of one animated scene, as an SVG of W×H. `seed` keeps the same cast across a video. */
+export function momentSvg(moment: AnimatedScene, beat: 0 | 1 | 2, W: number, H: number, brand: LookBrand, seed: string, options?: SimFrameOptions): string {
+  return simFrameSvg(simSceneOf({ moment, beat }), isFanScene(moment) ? FAN_POSTER_T : POSTER_T[beat], W, H, brand, seed, options);
 }
 
-/** Each beat's length comes from the animation. */
-export const beatDurationMs = (beat: 0 | 1 | 2) => MOMENT_BEAT_MS[beat];
+/** Each scene's length comes from its animation. */
+export const beatDurationMs = (moment: AnimatedScene, beat: 0 | 1 | 2) => simSceneMs({ moment, beat });
 
-/** The poster frame of one beat as a PNG (the scene's still picture: thumbnails, the feed). */
-export const momentPosterPng = (moment: PitchMoment, beat: 0 | 1 | 2, W: number, H: number, brand: LookBrand, seed: string, options?: SimFrameOptions) =>
+/** The poster frame of one animated scene as a PNG (the scene's still picture: thumbnails, the feed). */
+export const momentPosterPng = (moment: AnimatedScene, beat: 0 | 1 | 2, W: number, H: number, brand: LookBrand, seed: string, options?: SimFrameOptions) =>
   svgToPng(momentSvg(moment, beat, W, H, brand, seed, options));
 
 /**
@@ -117,17 +134,105 @@ export function momentFromText(text: string): PitchMoment | null {
   const t = text.toLowerCase();
   const rules: [RegExp, PitchMoment][] = [
     [/\bvar\b|offside|ቫር|ከጨዋታ ውጪ/, 'var_offside'],
-    [/penalt|spot.?kick|ፍፁም ቅጣት|ፍጹም ቅጣት|ፔናልቲ/, 'penalty_miss'],
+    [/penalt(?!y (?:box|area))|spot.?kick|ፍፁም ቅጣት|ፍጹም ቅጣት|ፔናልቲ/, 'penalty_miss'],
     [/own.?goal|own net|በራስ ላይ ጎል|በራሳቸው መረብ/, 'own_goal'],
     [/red card|sent off|straight red|ቀይ ካርድ/, 'red_card'],
     [/nutmeg|megs|through (?:the|his|her|their) legs|በእግሮቹ መሃል|በእግሮች መሃል/, 'nutmeg'],
     [/corner|header|headed|ኮርነር|የማዕዘን|በጭንቅላት/, 'corner_header'],
     [/last.?minute|stoppage time|injury time|90\+|late winner|የመጨረሻ ደቂቃ|ተጨማሪ ሰዓት/, 'late_winner'],
     [/open goal|sitter|ባዶ ግብ/, 'open_goal_miss'],
+    // The ball goes in: a beaten keeper is a goal, not a save.
+    [/(?:keeper|goalkeeper) (?:is |was |gets )?beaten|beats? the (?:\w+ )?(?:keeper|goalkeeper)|(?:past|beyond|round) the (?:\w+ )?(?:keeper|goalkeeper)|into the (?:back of the )?net|\bscores?\b/, 'screamer'],
     [/save|keeper|goalkeeper|በረኛ/, 'keeper_save'],
-    [/tackle|defend|ታክል|ተከላካይ/, 'tackle'],
-    [/screamer|worldie|long.?range|top corner|rocket|ጎል|goal/, 'screamer'],
+    [/tackle|wins? the ball|ታክል|ቅልበሳ/, 'tackle'],
+    [/\bmiss(?:es|ed)?\b|\bwide\b|over the bar|blazes|የሳተ|ሳተ/, 'open_goal_miss'],
+    [/screamer|worldie|long.?range|top corner|rocket|\bshoot|\bshot\b|\bstrike|volley|\bscores?\b|ጎል|goal|ምት/, 'screamer'],
   ];
   return rules.find(([re]) => re.test(t))?.[1] ?? null;
+}
+
+/** Guesses the fan scene a text is set in (a coffee house, a sofa, the studio…); null if none. */
+export function fanSceneFromText(text: string): FanScene | null {
+  const t = text.toLowerCase();
+  const rules: [RegExp, FanScene][] = [
+    [/pundit|studio|analyst|commentator|presenter|ተንታኝ|ስቱዲዮ/, 'pundit_desk'],
+    [/coffee|buna|jebena|caf[eé]|ቡና|ጀበና/, 'buna_watch'],
+    [/sofa|couch|popcorn|living.?room|ሶፋ|ፋንዲሻ/, 'sofa_scream'],
+    [/drum|terrace|chant|ultras|tifo|ከበሮ/, 'terrace_drums'],
+    [/minibus|\bbus\b|taxi|road trip|on the road|journey|ሚኒባስ|ታክሲ|አውቶቡስ/, 'minibus_ride'],
+    [/street|party|confetti|parade|neighbou?rhood|ሰፈር|ጎዳና|ጭፈራ|ፌሽታ/, 'street_party'],
+  ];
+  return rules.find(([re]) => re.test(t))?.[1] ?? null;
+}
+
+/** The fans' reaction that suits each moment: a goal sends the street out, a rival blunder sets the room off. */
+export const FAN_REACTIONS: Record<PitchMoment, [FanScene, FanScene]> = {
+  penalty_miss: ['sofa_scream', 'pundit_desk'],
+  screamer: ['buna_watch', 'street_party'],
+  tackle: ['terrace_drums', 'pundit_desk'],
+  keeper_save: ['terrace_drums', 'sofa_scream'],
+  open_goal_miss: ['sofa_scream', 'pundit_desk'],
+  var_offside: ['pundit_desk', 'buna_watch'],
+  corner_header: ['street_party', 'terrace_drums'],
+  own_goal: ['pundit_desk', 'buna_watch'],
+  nutmeg: ['terrace_drums', 'minibus_ride'],
+  red_card: ['pundit_desk', 'sofa_scream'],
+  late_winner: ['street_party', 'minibus_ride'],
+};
+
+/** Words every picture prompt shares, which say nothing about what a scene shows. */
+const STOP = new Set(
+  'the and for with from into onto while their them they his her its that this those these are was were has have had who what when then than there here out off over under all any one two very just still some most much more cartoon flat comic style generic character characters real people logo logos text original illustration bold shapes motion lines footballer player players scene frame image picture'.split(' '),
+);
+/** A text's content words: lower case, no stop words, a light English stem (shoots → shoot, waiting → wait). */
+function words(text: string): Set<string> {
+  const out = new Set<string>();
+  for (const raw of text.toLowerCase().split(/[^\p{L}\p{N}]+/u)) {
+    if (!raw || STOP.has(raw)) continue;
+    const latin = /^[a-z]+$/.test(raw);
+    if (latin && raw.length < 3) continue;
+    out.add(latin ? raw.replace(/(?:ing|ed|es|s)$/, '').slice(0, 7) : raw);
+  }
+  return out;
+}
+
+export type Animation = { moment: AnimatedScene; beat: 0 | 1 | 2 };
+/** Every animation there is, with the words of its own script (both languages). */
+const CANDIDATES: (Animation & { words: Set<string> })[] = [
+  ...(Object.keys(MOMENT_BEATS) as PitchMoment[]).flatMap((m) =>
+    MOMENT_BEATS[m].map((b, i) => ({ moment: m as AnimatedScene, beat: i as 0 | 1 | 2, words: words([b.visualPrompt, b.caption.en, b.caption.am, b.narration.en, b.narration.am].join(' ')) })),
+  ),
+  ...(Object.keys(FAN_SCENE_TEXT) as FanScene[]).map((m) => {
+    const b = FAN_SCENE_TEXT[m];
+    return { moment: m as AnimatedScene, beat: 0 as const, words: words([b.visualPrompt, b.caption.en, b.caption.am, b.narration.en, b.narration.am].join(' ')) };
+  }),
+];
+const SETUP = /stands? over|\bwaits?\b|waiting|about to|steps? up|run.?up|lines? up|one on one|clear run|races? toward|dribbles? (?:towards|down|at)|incoming|here comes|alone in front|build.?up|ዝግጅት|እየጠበቀ/;
+const REACTION = /celebrat|despair|holds? (?:their|his|her) head|on the grass|\bgrin|laugh|knee.?slide|walks? off|stunned|dazed|freezes|reaction|kneels?|afterwards|ደስታ|ተስፋ/;
+
+/**
+ * The animation that shows what a scene is about, read from its words: a shot plays the
+ * shot (keeper, players and crowd reacting), a corner set-up the set-up, a coffee house
+ * the watch party. Scenes written from our own scripts match their script exactly; other
+ * words are matched by the football words in them. With nothing to go on, the fans'
+ * reaction to the video's own pitch moment (or a watch party).
+ */
+export function animationFromText(text: string, videoMoment: PitchMoment | null = null): Animation {
+  const mine = words(text);
+  const moment = momentFromText(text);
+  const fan = fanSceneFromText(text);
+  const t = text.toLowerCase();
+  let best: Animation | null = null;
+  let bestScore = 0;
+  for (const c of CANDIDATES) {
+    let score = 0;
+    for (const w of c.words) if (mine.has(w)) score += 1;
+    if (c.moment === fan) score += 4;
+    if (c.moment === moment) score += 3;
+    if (c.moment === moment) score += c.beat === 0 && SETUP.test(t) ? 1.5 : c.beat === 2 && REACTION.test(t) ? 1.5 : c.beat === 1 ? 0.5 : 0;
+    if (score > bestScore) [best, bestScore] = [{ moment: c.moment, beat: c.beat }, score];
+  }
+  if (best && bestScore >= 2) return best;
+  return { moment: videoMoment ? FAN_REACTIONS[videoMoment][0] : 'buna_watch', beat: 0 };
 }
 

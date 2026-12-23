@@ -96,7 +96,7 @@ describe('simulation engine', () => {
     for (const t of [0, 1.3, 2.5]) {
       const svg = simFrameSvg(scene, t, 1000, 1000, brand, 'x');
       // Same place and size at every moment, and outside the camera's group.
-      expect(svg).toMatch(/<g transform="translate\(860 70\) scale\(1\.000\)" opacity="1\.00"><text[^>]*>90\+4'<\/text><\/g>/);
+      expect(svg).toMatch(/<g transform="translate\(860 70\) scale\(1\.000\)"><text[^>]*>90\+4'<\/text><\/g>/);
       // On screen: it follows straight after the camera's group closes (stadium items are inside it, one per line).
       expect(svg).toContain('</g><g transform="translate(860 70)');
     }

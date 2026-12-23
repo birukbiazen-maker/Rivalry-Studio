@@ -59,8 +59,8 @@ describe('video settings', () => {
   });
 
   it('full settings saved before newer options existed still load, with their defaults', () => {
-    const { look: _l, heroNumber: _h, celebration: _c, ...old } = defaultVideoSettings('en');
-    expect(videoSettingsSchema.parse(old)).toMatchObject({ look: 'matchday', heroNumber: null, celebration: 'auto' });
+    const { look: _l, heroNumber: _h, celebration: _c, soundEffects: _e, soundVolume: _v, ...old } = defaultVideoSettings('en');
+    expect(videoSettingsSchema.parse(old)).toMatchObject({ look: 'matchday', heroNumber: null, celebration: 'auto', soundEffects: true, soundVolume: 1 });
   });
 });
 

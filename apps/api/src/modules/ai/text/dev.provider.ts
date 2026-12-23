@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
-import { type AiIdea, type AiStoryboard, type ContentType, type HumorStyle, type Language, PITCH_MOMENTS, type VideoFormat } from '@rivalry/shared';
-import { MOMENT_BEATS, momentFromText } from '../../video/moments';
+import { type AiIdea, type AiStoryboard, type ContentType, type FanScene, type HumorStyle, type Language, PITCH_MOMENTS, type PitchMoment, type VideoFormat } from '@rivalry/shared';
+import { FAN_SCENE_TEXT, MOMENT_BEATS, momentFromText } from '../../video/moments';
 import type { StructuredRequest, StructuredResult, TextProvider } from '../types';
 
 /**
@@ -195,6 +195,21 @@ const SCENE_BEATS: Record<'en' | 'am', { narration: string; caption: string; vis
   ],
 };
 
+/** The fans' reaction that suits each moment: a goal sends the street out, a rival blunder sets the room off. */
+const REACTION: Record<PitchMoment, FanScene[]> = {
+  penalty_miss: ['sofa_scream', 'pundit_desk'],
+  screamer: ['buna_watch', 'street_party'],
+  tackle: ['terrace_drums', 'pundit_desk'],
+  keeper_save: ['terrace_drums', 'sofa_scream'],
+  open_goal_miss: ['sofa_scream', 'pundit_desk'],
+  var_offside: ['pundit_desk', 'buna_watch'],
+  corner_header: ['street_party', 'terrace_drums'],
+  own_goal: ['pundit_desk', 'buna_watch'],
+  nutmeg: ['terrace_drums', 'minibus_ride'],
+  red_card: ['pundit_desk', 'sofa_scream'],
+  late_winner: ['street_party', 'minibus_ride'],
+};
+
 function buildStoryboard(input: StoryboardInput): AiStoryboard {
   const lang = input.language;
   const club = input.club ?? { name: lang === 'am' ? 'የኛ ቡድን' : 'Our club', nameAm: 'የኛ ቡድን', shortName: 'US', nickname: null, nicknameAm: null, stadium: null };
@@ -212,17 +227,22 @@ function buildStoryboard(input: StoryboardInput): AiStoryboard {
   const moment = momentFromText(input.idea) ?? PITCH_MOMENTS[Math.floor(rand() * PITCH_MOMENTS.length)]!;
   const action = Math.floor(chosen.length / 2);
   const strike = MOMENT_BEATS[moment][1];
+  // And the fans' reaction off the pitch in the last scene (4+ scenes; the first stays a picture).
+  const fans = chosen.length >= 4 ? REACTION[moment][Math.floor(rand() * 2)]! : null;
+  const reactionAt = fans ? chosen.length - 1 : -1;
+  const reaction = fans ? FAN_SCENE_TEXT[fans] : null;
   return {
     title: lang === 'am' ? `${nameOf(club, lang)} ከ${nameOf(rival, lang)}፦ የደርቢ ታሪክ` : `${club.name} vs ${rival.name}: A Derby Tale`,
     logline: input.idea.slice(0, 240),
     scenes: chosen.map((b, i) => ({
-      narration: i === action ? strike.narration[lang] : sub(b.narration),
-      caption: (i === action ? strike.caption[lang] : sub(b.caption)).slice(0, 160),
-      visualPrompt: i === action ? strike.visualPrompt : `${sub(b.visual)}. Original flat illustration, bold shapes, no real logos or real people.`,
+      narration: i === action ? strike.narration[lang] : i === reactionAt ? reaction!.narration[lang] : sub(b.narration),
+      caption: (i === action ? strike.caption[lang] : i === reactionAt ? reaction!.caption[lang] : sub(b.caption)).slice(0, 160),
+      visualPrompt: i === action ? strike.visualPrompt : i === reactionAt ? reaction!.visualPrompt : `${sub(b.visual)}. Original flat illustration, bold shapes, no real logos or real people.`,
       durationSec: Math.min(15, Math.max(2, per)),
       motion: motions[i % motions.length]!,
       transition: i === 0 ? 'fade' : transitions[i % transitions.length]!,
       pitchMoment: i === action ? moment : null,
+      fanScene: i === reactionAt ? fans : null,
     })),
     factRefs: [],
   };

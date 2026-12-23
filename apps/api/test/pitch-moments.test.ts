@@ -1,7 +1,7 @@
 import type { INestApplication, INestApplicationContext } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { lookBrand, MOMENT_BEAT_MS, PITCH_MOMENTS, stickerBox } from '@rivalry/shared';
+import { defaultVideoSettings, FAN_SCENE_MS, FAN_SCENES, lookBrand, MOMENT_BEAT_MS, PITCH_MOMENTS, stickerBox } from '@rivalry/shared';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, readFile } from 'node:fs/promises';
@@ -12,8 +12,8 @@ import { MediaService } from '../src/modules/media/media.service';
 import { MediaProcessor } from '../src/modules/render/media.processor';
 import { RenderProcessor } from '../src/modules/render/render.processor';
 import { prepareScenes } from '../src/modules/render/prepare';
-import { layout } from '../src/modules/render/renderer';
-import { makeRoomForMoments, MOMENT_BEATS, momentFromText, momentSvg } from '../src/modules/video/moments';
+import { layout, render } from '../src/modules/render/renderer';
+import { animationFromText, FAN_SCENE_TEXT, makeRoomForMoments, MOMENT_BEATS, momentFromText, momentSvg } from '../src/modules/video/moments';
 import { WorkerModule } from '../src/worker.module';
 import { bootApp, clubId, fan, grant, shutdown } from './helpers';
 
@@ -146,13 +146,80 @@ describe('pitch moments', () => {
     expect(last.map((s) => s.simulation)).toEqual([0, 1, 2].map((beat) => ({ moment: 'red_card', beat, camera: 'match' })));
   });
 
+  it('adds a fan scene off the pitch as one scene, in the video’s language, for free', async () => {
+    const f = await fan(app, prisma);
+    const id = await video(f.a, 'am');
+    const before = (await f.a.get(`/api/video/projects/${id}`)).body;
+    const credits = (await f.a.get('/api/me')).body.credits;
+    const res = await f.a.post(`/api/video/projects/${id}/moments`, { moment: 'buna_watch', afterSceneId: before.scenes[0].id }).expect(201);
+    const scenes = res.body.scenes as { id: string; caption: string; narration: string; image: { url: string } | null; durationMs: number; simulation: unknown }[];
+    expect(scenes).toHaveLength(before.scenes.length + 1);
+    expect(scenes[1]).toMatchObject({ caption: FAN_SCENE_TEXT.buna_watch.caption.am, narration: FAN_SCENE_TEXT.buna_watch.narration.am, durationMs: FAN_SCENE_MS, simulation: { moment: 'buna_watch', beat: 0, camera: 'match' } });
+    expect(scenes[1]!.image).not.toBeNull();
+    expect(scenes[2]!.id).toBe(before.scenes[1].id);
+    expect((await f.a.get('/api/me')).body.credits).toBe(credits);
+    // Its camera can change like any animated scene's; a moment that doesn't exist is refused.
+    const closer = await f.a.patch(`/api/video/projects/${id}/scenes/${scenes[1]!.id}`, { camera: 'close' }).expect(200);
+    expect(closer.body.scenes[1].simulation).toEqual({ moment: 'buna_watch', beat: 0, camera: 'close' });
+    await f.a.post(`/api/video/projects/${id}/moments`, { moment: 'pitch_invasion', afterSceneId: null }).expect(400);
+  });
+
+  it('animates a scene in place from its words (free), or with the animation the fan picks', async () => {
+    const f = await fan(app, prisma);
+    const id = await video(f.a, 'en');
+    const before = (await f.a.get(`/api/video/projects/${id}`)).body;
+    const credits = (await f.a.get('/api/me')).body.credits;
+    const scene = before.scenes[0];
+    expect(scene.simulation).toBeNull();
+    // A shot: the scene becomes the shot, keeper and crowd reacting; its words stay.
+    await f.a.patch(`/api/video/projects/${id}/scenes/${scene.id}`, { visualPrompt: 'Our striker shoots from thirty yards', durationMs: 2000 }).expect(200);
+    const shot = (await f.a.post(`/api/video/projects/${id}/scenes/${scene.id}/animate`, {}).expect(201)).body.scenes[0];
+    expect(shot).toMatchObject({ id: scene.id, caption: scene.caption, narration: scene.narration, simulation: { moment: 'screamer', beat: 1, camera: 'match' } });
+    expect(shot.image.url).not.toBe(scene.image?.url ?? null);
+    expect(shot.durationMs).toBe(MOMENT_BEAT_MS[1]); // long enough to play out
+    // The fan picks another: their camera choice stays; a fan scene is always beat 0.
+    await f.a.patch(`/api/video/projects/${id}/scenes/${scene.id}`, { camera: 'close' }).expect(200);
+    const save = (await f.a.post(`/api/video/projects/${id}/scenes/${scene.id}/animate`, { moment: 'keeper_save', beat: 2 }).expect(201)).body.scenes[0];
+    expect(save.simulation).toEqual({ moment: 'keeper_save', beat: 2, camera: 'close' });
+    const sofa = (await f.a.post(`/api/video/projects/${id}/scenes/${scene.id}/animate`, { moment: 'sofa_scream', beat: 2 }).expect(201)).body.scenes[0];
+    expect(sofa.simulation).toEqual({ moment: 'sofa_scream', beat: 0, camera: 'close' });
+    expect(sofa.durationMs).toBe(FAN_SCENE_MS);
+    expect((await f.a.get('/api/me')).body.credits).toBe(credits);
+    // Only the owner can, and only scenes of that video.
+    const other = await fan(app, prisma);
+    await other.a.post(`/api/video/projects/${id}/scenes/${scene.id}/animate`, {}).expect(403); // as for every video endpoint
+    await f.a.post(`/api/video/projects/${id}/scenes/not-a-scene/animate`, {}).expect(404);
+  });
+
+  it('matches every animation’s own words back to it, and reads free text by its football', () => {
+    for (const [m, beats] of Object.entries(MOMENT_BEATS))
+      beats.forEach((b, i) => {
+        for (const lang of ['en', 'am'] as const) expect(animationFromText([b.visualPrompt, b.caption[lang], b.narration[lang]].join('\n'))).toEqual({ moment: m, beat: i });
+      });
+    for (const [m, b] of Object.entries(FAN_SCENE_TEXT)) for (const lang of ['en', 'am'] as const) expect(animationFromText([b.visualPrompt, b.caption[lang], b.narration[lang]].join('\n'))).toEqual({ moment: m, beat: 0 });
+    expect(animationFromText('Our striker shoots from 30 yards')).toEqual({ moment: 'screamer', beat: 1 });
+    expect(animationFromText('He shoots! The keeper dives… saved')).toEqual({ moment: 'keeper_save', beat: 1 });
+    expect(animationFromText('Our striker shoots from thirty yards and the keeper is beaten\nDERBY WEEK')).toEqual({ moment: 'screamer', beat: 1 }); // a beaten keeper is a goal
+    expect(animationFromText('He rounds the keeper and slots it into the net')).toEqual({ moment: 'screamer', beat: 1 });
+    expect(animationFromText('One on one with the keeper, here he comes')).toEqual({ moment: 'keeper_save', beat: 0 });
+    expect(animationFromText('The scorer celebrates with a knee slide')).toEqual({ moment: 'corner_header', beat: 2 });
+    expect(animationFromText('Players wait in the penalty box for the corner')).toEqual({ moment: 'corner_header', beat: 0 }); // the box is not a penalty
+    expect(animationFromText('Two pundits argue about the derby on TV')).toEqual({ moment: 'pundit_desk', beat: 0 });
+    expect(animationFromText('Fans pile into a taxi to the stadium')).toEqual({ moment: 'minibus_ride', beat: 0 });
+    expect(animationFromText('ደጋፊዎቹ ቡና እየጠጡ ጨዋታውን ያያሉ')).toEqual({ moment: 'buna_watch', beat: 0 });
+    // Nothing to go on: the fans' reaction to the video's own moment.
+    expect(animationFromText('NEW SCENE', 'penalty_miss')).toEqual({ moment: 'sofa_scream', beat: 0 });
+    expect(animationFromText('NEW SCENE')).toEqual({ moment: 'buna_watch', beat: 0 });
+  });
+
   it('saves the fan’s player (number, celebration) and each animated scene’s camera', async () => {
     const f = await fan(app, prisma);
     const id = await video(f.a, 'en');
     const ok = await f.a.patch(`/api/video/projects/${id}`, { settings: { heroNumber: 23, celebration: 'shush' } }).expect(200);
     expect(ok.body.settings).toMatchObject({ heroNumber: 23, celebration: 'shush' });
     await f.a.patch(`/api/video/projects/${id}`, { settings: { heroNumber: null } }).expect(200);
-    for (const bad of [{ heroNumber: 0 }, { heroNumber: 100 }, { heroNumber: 7.5 }, { celebration: 'backflip' }]) await f.a.patch(`/api/video/projects/${id}`, { settings: bad }).expect(400);
+    for (const bad of [{ heroNumber: 0 }, { heroNumber: 100 }, { heroNumber: 7.5 }, { celebration: 'backflip' }, { soundVolume: 2 }, { soundEffects: 'yes' }]) await f.a.patch(`/api/video/projects/${id}`, { settings: bad }).expect(400);
+    expect((await f.a.patch(`/api/video/projects/${id}`, { settings: { soundEffects: false, soundVolume: 0.5 } }).expect(200)).body.settings).toMatchObject({ soundEffects: false, soundVolume: 0.5, heroNumber: null, celebration: 'shush' });
 
     const scenes = (await f.a.post(`/api/video/projects/${id}/moments`, { moment: 'nutmeg', afterSceneId: null }).expect(201)).body.scenes as { id: string; simulation: { camera: string } | null }[];
     const animated = scenes.at(-2)!;
@@ -204,6 +271,33 @@ describe('pitch moments', () => {
     expect(await clip('again', 'match', { heroNumber: null, celebration: 'auto' })).toBe(plain); // same choices, same clip
   });
 
+  it('puts the sounds of the action into the video, on time, and nothing when they are off', async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), 'sound-'));
+    const brand = lookBrand(null, null, 'en');
+    // Loudness of the video's sound in 50 ms windows (mono, 8 kHz).
+    const loudness = async (name: string, soundEffects: boolean) => {
+      const sub = path.join(dir, name);
+      await mkdir(sub);
+      const scenes = [{ imagePath: '', voicePath: null, voiceDurationMs: null, durationMs: 2600, motion: 'still', transition: 'fade', caption: '' }];
+      const { soundTrack } = await prepareScenes({ scenes, sims: [{ moment: 'screamer', beat: 1, camera: 'match' }], matchday: false, brand, width: 180, height: 320, dir: sub, seed: 'v', soundEffects });
+      const out = path.join(sub, 'out.mp4');
+      const settings = { ...defaultVideoSettings('en'), look: 'classic' as const, musicTrack: 'none', voiceEnabled: false, captionsEnabled: false, watermark: false };
+      const h = await render({ scenes, settings, width: 180, height: 320, musicPath: null, soundTrack, workDir: sub, outPath: out, watermark: false }, () => undefined);
+      await h.done;
+      const pcm = execFileSync('ffmpeg', ['-v', 'error', '-i', out, '-ac', '1', '-ar', '8000', '-f', 's16le', '-']);
+      const samples = new Int16Array(pcm.buffer, pcm.byteOffset, pcm.length / 2);
+      return Array.from({ length: Math.floor(samples.length / 400) }, (_, w) => Math.sqrt(samples.slice(w * 400, (w + 1) * 400).reduce((sum, v) => sum + v * v, 0) / 400));
+    };
+    const on = await loudness('on', true);
+    const win = (t: number) => Math.max(...on.slice(Math.floor(t / 0.05), Math.floor(t / 0.05) + 2));
+    const murmur = Math.max(...on.slice(4, 8)); // 0.2–0.4 s: only the crowd's murmur
+    expect(murmur).toBeGreaterThan(30); // the stadium is audible…
+    expect(win(0.45)).toBeGreaterThan(murmur * 3); // …and the strike stands out of it (measured 10×)
+    expect(win(1.05)).toBeGreaterThan(murmur * 2); // the net and the roar (measured 3.6×)
+    const off = await loudness('off', false);
+    expect(Math.max(...off)).toBeLessThan(5); // effects off: silence (no music or voice in this video)
+  }, 120_000);
+
   it('only for the video’s owner', async () => {
     const owner = await fan(app, prisma);
     const other = await fan(app, prisma);
@@ -232,6 +326,20 @@ describe('pitch moments', () => {
     expect(momentFromText('Last-minute winner in stoppage time')).toBe('late_winner');
     expect(momentFromText('ቀይ ካርድ ተሰጠው')).toBe('red_card');
     expect(momentFromText('Various fans sing songs')).toBeNull(); // "various" is not VAR
+  });
+
+  it('draws fan scenes with original cartoon people only, badged as a simulation, in the clubs’ colours', () => {
+    const brand = lookBrand({ shortName: 'SGE', primaryColor: '#F2B705', secondaryColor: '#B3121B' }, { shortName: 'BUN', primaryColor: '#6B3E26', secondaryColor: '#F2C14E' }, 'en');
+    for (const m of FAN_SCENES) {
+      const svg = momentSvg(m, 0, 1080, 1920, brand, 'project-1');
+      expect(svg).toContain('SIMULATION');
+      expect(svg).not.toMatch(/<image|href=|undefined|NaN/);
+      expect(svg).toContain(brand.home);
+    }
+    // The TV in the coffee house plays a real pitch moment, with its own badge left off.
+    const cafe = momentSvg('buna_watch', 0, 1080, 1920, brand, 'p');
+    expect(cafe.match(/SIMULATION/g)).toHaveLength(1);
+    expect(cafe.match(/<svg /g)!.length).toBe(2);
   });
 
   it('draws original cartoon players only, badged as a simulation, with the same cast in every beat', () => {

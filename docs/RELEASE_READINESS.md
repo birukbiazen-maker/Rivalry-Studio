@@ -22,7 +22,7 @@ _Assessment date: 2026-12-21 · Scope: full platform (API, worker, web, data, in
 
 | # | Area | Issue | Status |
 |---|---|---|---|
-| H1 | Voices | espeak-ng voices are robotic | Configure Azure Speech (`am-ET` neural voices); adapter ready |
+| H1 | Voices | espeak-ng voices are robotic | Configure Azure Speech (`am-ET` neural voices); adapter ready. Fans can also record their own voice per scene (any language) |
 | H2 | Images | Procedural illustrator lacks variety | Configure OpenAI Images; adapter ready with guardrailed prompts |
 | H3 | Moderation | Model classifier not live; rules cover clear cases only | Enable `AI_MODERATION_PROVIDER=model` (uses whichever text provider is configured); check it on Amharic slurs and threats; staff the moderation queue |
 | ~~H4~~ | CSP | **Done 2026-12-22:** per-request nonce with `'strict-dynamic'` (`apps/web/src/proxy.ts`); no inline-script allowance; injected HTML and un-nonced scripts are refused (Playwright, dev and production builds). Styles keep `'unsafe-inline'` for React style attributes. Pages now render per request | Keep the CSP tests in CI |

@@ -44,6 +44,11 @@ export const ERRORS_AM: Record<string, string> = {
   generation_failed: 'AI ሃሳቦችን መፍጠር አልቻለም። ይህ ሙከራ አልተቆጠረም — እባክዎ እንደገና ይሞክሩ።',
   service_unavailable: 'ይህ አገልግሎት ለጊዜው አይገኝም። እባክዎ ትንሽ ቆይተው ይሞክሩ።',
   session_expired: 'ክፍለ ጊዜዎ መታደስ አለበት። እባክዎ እንደገና ይሞክሩ።',
+  voice_consent: 'ቅጂው የራስዎ ድምፅ መሆኑን ያረጋግጡ።',
+  voice_missing: 'መጀመሪያ ድምፅዎን ይቅዱ ወይም ቅጂ ይምረጡ።',
+  voice_unreadable: 'ይህን ቅጂ መጠቀም አንችልም። MP3፣ M4A፣ WAV፣ OGG ወይም WebM ድምፅ ይጫኑ፣ ወይም እንደገና ይቅዱ።',
+  voice_no_sound: 'በቅጂው ውስጥ ምንም ድምፅ አልሰማንም። ማይክሮፎንዎን አረጋግጠው እንደገና ይሞክሩ።',
+  voice_too_long: 'ከ20 ሰከንድ በታች ያድርጉት፤ አንድ ትዕይንት ከዚያ አይረዝምም።',
 };
 
 export const AMHARIC_ERROR_CODES = () => Object.keys(ERRORS_AM);
