@@ -183,7 +183,7 @@ test.describe('core journeys', () => {
     expect(new Set(frames).size).toBe(3);
   });
 
-  test('video editor: a pitch moment adds three drawn scenes after the selected one', async ({ page }) => {
+  test('video editor: a pitch moment adds three drawn scenes after the selected one', async ({ page }, testInfo) => {
     test.setTimeout(180_000);
     await freshFan(page, { club: 'arsenal', rival: 'tottenham-hotspur', language: 'en' });
     await page.goto('/studio/video/new');
@@ -198,6 +198,8 @@ test.describe('core journeys', () => {
     await page.getByRole('button', { name: 'Pitch moment' }).click();
     const dialog = page.getByRole('dialog', { name: 'Add a pitch moment' });
     await expect(dialog.getByText('Original cartoon players only')).toBeVisible();
+    for (const name of ['Corner header', 'Own goal', 'Nutmeg', 'Red card', 'Last-minute winner']) await expect(dialog.getByRole('button', { name: new RegExp(name) })).toBeVisible();
+    await testInfo.attach('picker', { path: await dialog.screenshot({ path: testInfo.outputPath('picker.png') }).then(() => testInfo.outputPath('picker.png')), contentType: 'image/png' });
     await dialog.getByRole('button', { name: /Penalty miss/ }).click();
     await expect(page.getByText('Pitch moment added').first()).toBeVisible();
     await expect(page.getByText(/Timeline · 7 scenes/)).toBeVisible();

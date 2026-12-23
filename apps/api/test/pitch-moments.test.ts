@@ -132,6 +132,15 @@ describe('pitch moments', () => {
     expect(floating).toBeGreaterThan(0.5); // the picture card floats
   }, 240_000);
 
+  it('adds the newer moments too, in Amharic', async () => {
+    const f = await fan(app, prisma);
+    const id = await video(f.a, 'am');
+    const res = await f.a.post(`/api/video/projects/${id}/moments`, { moment: 'red_card', afterSceneId: null }).expect(201);
+    const last = res.body.scenes.slice(-3) as { caption: string; simulation: unknown }[];
+    expect(last.map((s) => s.caption)).toEqual(MOMENT_BEATS.red_card.map((b) => b.caption.am));
+    expect(last.map((s) => s.simulation)).toEqual([0, 1, 2].map((beat) => ({ moment: 'red_card', beat })));
+  });
+
   it('only for the video’s owner', async () => {
     const owner = await fan(app, prisma);
     const other = await fan(app, prisma);
@@ -153,6 +162,13 @@ describe('pitch moments', () => {
     expect(momentFromText('Our keeper saves everything')).toBe('keeper_save');
     expect(momentFromText('ፍፁም ቅጣት ምቱን ሳተው')).toBe('penalty_miss');
     expect(momentFromText('Fans sip buna calmly')).toBeNull();
+    expect(momentFromText('Their centre-back scores an own goal')).toBe('own_goal');
+    expect(momentFromText('Sent off after a horror tackle')).toBe('red_card'); // not the tackle moment
+    expect(momentFromText('Nutmegged him, through the legs')).toBe('nutmeg');
+    expect(momentFromText('Our striker heads in a corner')).toBe('corner_header');
+    expect(momentFromText('Last-minute winner in stoppage time')).toBe('late_winner');
+    expect(momentFromText('ቀይ ካርድ ተሰጠው')).toBe('red_card');
+    expect(momentFromText('Various fans sing songs')).toBeNull(); // "various" is not VAR
   });
 
   it('draws original cartoon players only, badged as a simulation, with the same cast in every beat', () => {

@@ -1,4 +1,4 @@
-import { CONTENT_TYPE_META, HUMOR_STYLE_META, INTENSITY_META, type ContentType, type HumorStyle, type Language, VIDEO_FORMAT_META, type VideoFormat } from '@rivalry/shared';
+import { CONTENT_TYPE_META, HUMOR_STYLE_META, INTENSITY_META, type ContentType, type HumorStyle, type Language, PITCH_MOMENTS, type PitchMoment, VIDEO_FORMAT_META, type VideoFormat } from '@rivalry/shared';
 import type { DevClub } from '../ai/text/dev.provider';
 import type { ContextFact } from '../football/football.service';
 
@@ -27,6 +27,22 @@ Format discipline:
 - visualConcept describes an ORIGINAL illustration (no real people, no logos, no text in the image).
 - Each idea must use a different comic angle.`;
 
+/** Every pitch moment with what it shows, for the writer. */
+const PITCH_MOMENT_HINTS: Record<PitchMoment, string> = {
+  penalty_miss: 'the rival misses a penalty',
+  screamer: 'the fan\'s club scores from long range',
+  tackle: 'the fan\'s club wins the ball with a clean tackle',
+  keeper_save: 'the fan\'s club\'s keeper makes a flying save',
+  open_goal_miss: 'the rival misses an open goal',
+  var_offside: 'the rival\'s goal is ruled out for offside by VAR',
+  corner_header: 'the fan\'s club heads in a corner',
+  own_goal: 'a rival defender scores in their own net',
+  nutmeg: 'the fan\'s club plays the ball through a rival\'s legs',
+  red_card: 'a rival is sent off for a late tackle',
+  late_winner: 'the fan\'s club wins it in stoppage time',
+};
+const PITCH_MOMENT_LIST = PITCH_MOMENTS.map((m) => `${m} (${PITCH_MOMENT_HINTS[m]})`).join(', ');
+
 export const STORYBOARD_SYSTEM = `You are a comedy short-video writer and storyboard artist for Chewie AI, a football fan entertainment app (Ethiopia + diaspora).
 You turn a fan's idea into a tight, funny vertical-video script with a scene-by-scene storyboard.
 
@@ -38,7 +54,7 @@ Rules:
 - caption is the punchy on-screen text (≤ 40 characters; for Amharic ≤ 28 characters).
 - visualPrompt describes one striking illustrated frame: subject, action, setting, composition, mood. No text in the image.
 - Scene durations must add up to the requested total length (±1s). Build to a payoff in the final scene.
-- Movement is the heart of every video. In one scene (two in videos of 8+ scenes) set pitchMoment to the football action it shows: penalty_miss, screamer, tackle, keeper_save, open_goal_miss or var_offside. That scene is animated with ORIGINAL cartoon players in the two clubs' colours and badged SIMULATION: the fan's club gets the glory, the rival the blunder. Write that scene's narration and caption about the action as an imagined, comic moment, never as something that really happened and never about a real player. Set pitchMoment to null in every other scene.
+- Movement is the heart of every video. In one scene (two in videos of 8+ scenes) set pitchMoment to the football action it shows: ${PITCH_MOMENT_LIST}. That scene is animated with ORIGINAL cartoon players in the two clubs' colours and badged SIMULATION: the fan's club gets the glory, the rival the blunder. Write that scene's narration and caption about the action as an imagined, comic moment, never as something that really happened and never about a real player. Set pitchMoment to null in every other scene.
 - For Amharic, write natural spoken Amharic narration (not translated English) in Ethiopic script.`;
 
 function clubLine(label: string, c: DevClub, lang: Language) {

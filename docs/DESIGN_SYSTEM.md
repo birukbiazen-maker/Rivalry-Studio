@@ -64,9 +64,10 @@ The default look for rendered videos (`settings.look = 'matchday'`; `classic` is
 
 Animated scenes are acted by **original cartoon players** (never real people, faces, names or crests), drawn by `packages/shared/src/sim.ts` from scripts in `moment-scripts.ts`:
 
-- **Players:** ink-outlined figures in the club's kit (light shirts get ink shorts and numbers, dark shirts white), skin tones picked per video so the cast stays the same across a moment's beats; faces that read on every skin tone (eyes always have whites). Poses: stand, crouch, run, wind-up, kick, slide, dive, fall, hands on head, on their knees, celebrate. Keyframes blend one pose into the next (a wind-up into a kick swings the leg); running, celebrating and despair are live cycles.
-- **Ball:** follows curved flights with spin and a dotted trail, a ground shadow that shrinks and fades with height, or sticks to a dribbler's feet.
-- **Camera and effects:** zoom and pan keyframes, shake on impact, lime or white impact bursts, a "?" for a miss, a white flash for a goal.
+- **Players:** ink-outlined figures in the club's kit (light shirts get ink shorts and numbers, dark shirts white), skin tones picked per video so the cast stays the same across a moment's beats; team-mates wear different numbers (2–11; 1 is the keeper's); faces that read on every skin tone (eyes always have whites). Poses: stand, crouch, run, walk, wind-up, kick, slide, dive, fall, jump (a header), knee slide, point, hands on head, on their knees, celebrate. Keyframes blend one pose into the next (a wind-up into a kick swings the leg); running, walking, celebrating, laughing and despair are live cycles.
+- **Referee:** black, yellow or teal, whichever stands apart from both clubs and the keepers' orange; no number; the red card shows only while the arm is raised.
+- **Ball:** follows curved flights with spin and a dotted trail, a ground shadow that shrinks and fades with height, or sticks to a dribbler's feet; a kick starts at the kicker's foot and a pass can end at a moving player's feet.
+- **Camera and effects:** zoom and pan keyframes, shake on impact, lime or white impact bursts, a "?" for a miss, a white flash for a goal, a corner flag, and words that read the same in every language ("OLÉ!", the 90+4' clock); on-screen ones stay put while the camera moves.
 - **Crowd:** the two clubs' halves bob when idle, jump with arms up to cheer, slump to groan.
 - **Honesty:** every frame is badged SIMULATION (ምናባዊ ትዕይንት in Amharic videos).
 - **Matchday look:** the animation plays inside the sticker; classic: it fills the frame.

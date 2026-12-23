@@ -49,6 +49,31 @@ export const MOMENT_BEATS: Record<PitchMoment, [MomentBeat, MomentBeat, MomentBe
     { caption: { en: 'VAR is checking…', am: 'VAR እያጣራ ነው…' }, narration: { en: 'Hold on. VAR is checking.', am: 'ቆይ። VAR እያጣራ ነው።' }, visualPrompt: 'Cartoon: a video review monitor shows two offside lines across a pitch. Flat comic style, no real people, no logos.', durationMs: 2600, motion: 'still' },
     { caption: { en: 'Offside. Sit down.', am: 'ከጨዋታ ውጪ። ተቀመጡ።' }, narration: { en: 'Offside. You can sit down now.', am: 'ከጨዋታ ውጪ። አሁን መቀመጥ ትችላላችሁ።' }, visualPrompt: 'Cartoon: the celebrating footballer freezes in shock while a defender looks smug. Flat comic style, generic characters, no real people, no text.', durationMs: 3200, motion: 'zoom_out' },
   ],
+  corner_header: [
+    { caption: { en: 'Corner. Everyone in the box.', am: 'ኮርነር። ሁሉም ሳጥን ውስጥ።' }, narration: { en: 'Corner kick. Every head in the box is waiting.', am: 'የማዕዘን ምት። ሳጥኑ ውስጥ ያለው ሁሉ እየጠበቀ ነው።' }, visualPrompt: 'Cartoon: a footballer stands over the ball at the corner flag while players jostle in the penalty box. Flat comic style, generic characters, no real people, no logos, no text.', durationMs: 3000, motion: 'zoom_in' },
+    { caption: { en: 'HEADER. GOAL.', am: 'በጭንቅላት! ጎል!' }, narration: { en: 'Up, up, and a bullet header into the net.', am: 'በጭንቅላት የተገጨ ኳስ ቀጥታ ወደ መረብ!' }, visualPrompt: 'Cartoon: a footballer leaps above a defender and heads the ball into the net. Motion lines. Flat comic style, generic characters, no real people, no logos, no text.', durationMs: 2600, motion: 'still' },
+    { caption: { en: 'Slide of the season.', am: 'የዓመቱ ምርጥ ደስታ።' }, narration: { en: 'Knee slide, all the way to the corner flag.', am: 'ደስታው እስከ ማዕዘኑ ባንዲራ ድረስ።' }, visualPrompt: 'Cartoon: the scorer knee-slides with arms wide while a team-mate runs to join. Flat comic style, generic characters, no real people, no logos, no text.', durationMs: 3200, motion: 'zoom_out' },
+  ],
+  own_goal: [
+    { caption: { en: 'Just a cross…', am: 'ቀላል ቅብብል ብቻ…' }, narration: { en: 'Nothing to worry about. Just a cross into the box.', am: 'ምንም የሚያሳስብ የለም። ወደ ሳጥኑ የተላከ ቅብብል ብቻ ነው።' }, visualPrompt: 'Cartoon: a winger dribbles down the flank while a defender sprints back toward goal. Flat comic style, generic characters, no real people, no logos, no text.', durationMs: 3000, motion: 'zoom_in' },
+    { caption: { en: 'WRONG NET.', am: 'የተሳሳተ መረብ!' }, narration: { en: 'Oh no. Straight into their own net.', am: 'ወይኔ! ኳሷ በራሳቸው መረብ ውስጥ ገባች።' }, visualPrompt: 'Cartoon: a sliding defender turns the ball into their own goal while the keeper dives the wrong way. Flat comic style, generic characters, no real people, no logos, no text.', durationMs: 2600, motion: 'still' },
+    { caption: { en: 'Thanks for the help.', am: 'ስለ እርዳታው እናመሰግናለን።' }, narration: { en: 'Thank you very much. We will take it.', am: 'በጣም እናመሰግናለን። እንቀበለዋለን።' }, visualPrompt: 'Cartoon: the defender kneels in despair while an opponent points and laughs. Flat comic style, generic characters, no real people, no logos, no text.', durationMs: 3200, motion: 'zoom_out' },
+  ],
+  nutmeg: [
+    { caption: { en: 'One on one…', am: 'አንድ ለአንድ…' }, narration: { en: 'One on one. The defender thinks this is easy.', am: 'አንድ ለአንድ። ተከላካዩ ቀላል መስሎታል።' }, visualPrompt: 'Cartoon: a dribbler runs at a crouching defender, one on one. Flat comic style, generic characters, no real people, no logos, no text.', durationMs: 3000, motion: 'zoom_in' },
+    { caption: { en: 'NUTMEG. OLÉ!', am: 'በእግሮቹ መሃል! ኦሌ!' }, narration: { en: 'Straight through the legs. Olé!', am: 'በቀጥታ በእግሮቹ መሃል! ኦሌ!' }, visualPrompt: 'Cartoon: the ball rolls between the defender\'s legs as the dribbler runs around them. Flat comic style, generic characters, no real people, no logos, no text.', durationMs: 2600, motion: 'still' },
+    { caption: { en: 'Still looking for it.', am: 'አሁንም ኳሷን እየፈለገ ነው።' }, narration: { en: 'Somebody tell them where the ball went.', am: 'ኳሷ የት እንደሄደች አንድ ሰው ይንገረው።' }, visualPrompt: 'Cartoon: the defender sits dazed with a question mark overhead while the dribbler grins. Flat comic style, generic characters, no real people, no logos, no text.', durationMs: 3200, motion: 'zoom_out' },
+  ],
+  red_card: [
+    { caption: { en: 'That is a late one…', am: 'ይህ የዘገየ ጥፋት ነው…' }, narration: { en: 'Oh, that is late. Very, very late.', am: 'ወይ! ይህ በጣም የዘገየ ጥፋት ነው።' }, visualPrompt: 'Cartoon: a defender slides in late from behind and trips a dribbler. Flat comic style, generic characters, no real people, no logos, no text.', durationMs: 3000, motion: 'zoom_in' },
+    { caption: { en: 'RED CARD.', am: 'ቀይ ካርድ!' }, narration: { en: 'Straight red. No discussion.', am: 'ቀጥታ ቀይ ካርድ። ክርክር የለም።' }, visualPrompt: 'Cartoon: a referee holds a red card high while the guilty defender clutches their head. Flat comic style, generic characters, no real people, no logos, no text.', durationMs: 2600, motion: 'still' },
+    { caption: { en: 'Early shower.', am: 'ቀድሞ ወደ መልበሻ ክፍል።' }, narration: { en: 'Off you go. Mind the steps.', am: 'ውጣ! ደረጃውን ተጠንቀቅ።' }, visualPrompt: 'Cartoon: the sent-off defender walks off with head down while the referee keeps the card raised. Flat comic style, generic characters, no real people, no logos, no text.', durationMs: 3200, motion: 'zoom_out' },
+  ],
+  late_winner: [
+    { caption: { en: '90+4. One last chance.', am: '90+4። የመጨረሻ ዕድል።' }, narration: { en: 'Stoppage time. One last chance.', am: 'የተጨማሪ ሰዓት። የመጨረሻ ዕድል።' }, visualPrompt: 'Cartoon: a footballer races toward goal with a tired defender chasing, the match clock showing 90+4. Flat comic style, generic characters, no real people, no logos, no text.', durationMs: 3000, motion: 'zoom_in' },
+    { caption: { en: 'LAST-MINUTE WINNER!', am: 'የመጨረሻ ደቂቃ ጎል!' }, narration: { en: 'In the very last minute. Bottom corner. Winner!', am: 'በመጨረሻው ደቂቃ! ከታችኛው ጥግ! የአሸናፊነት ጎል!' }, visualPrompt: 'Cartoon: a low shot beats the diving goalkeeper into the bottom corner. Motion lines. Flat comic style, generic characters, no real people, no logos, no text.', durationMs: 2600, motion: 'still' },
+    { caption: { en: 'Scenes. Absolute scenes.', am: 'ስታዲየሙ ፈነዳ!' }, narration: { en: 'Absolute scenes. They will talk about this one for years.', am: 'ስታዲየሙ ፈነዳ! ስለዚህ ጎል ለዓመታት ይወራል።' }, visualPrompt: 'Cartoon: the scorer knee-slides as team-mates pile in and fans go wild. Flat comic style, generic characters, no real people, no logos, no text.', durationMs: 3200, motion: 'zoom_out' },
+  ],
 };
 
 /** When in each beat its poster (the scene's still picture) is taken. */
@@ -90,8 +115,13 @@ export function makeRoomForMoments(durations: number[], needs: (number | null)[]
 export function momentFromText(text: string): PitchMoment | null {
   const t = text.toLowerCase();
   const rules: [RegExp, PitchMoment][] = [
-    [/var|offside|ቫር|ከጨዋታ ውጪ/, 'var_offside'],
+    [/\bvar\b|offside|ቫር|ከጨዋታ ውጪ/, 'var_offside'],
     [/penalt|spot.?kick|ፍፁም ቅጣት|ፍጹም ቅጣት|ፔናልቲ/, 'penalty_miss'],
+    [/own.?goal|own net|በራስ ላይ ጎል|በራሳቸው መረብ/, 'own_goal'],
+    [/red card|sent off|straight red|ቀይ ካርድ/, 'red_card'],
+    [/nutmeg|megs|through (?:the|his|her|their) legs|በእግሮቹ መሃል|በእግሮች መሃል/, 'nutmeg'],
+    [/corner|header|headed|ኮርነር|የማዕዘን|በጭንቅላት/, 'corner_header'],
+    [/last.?minute|stoppage time|injury time|90\+|late winner|የመጨረሻ ደቂቃ|ተጨማሪ ሰዓት/, 'late_winner'],
     [/open goal|sitter|ባዶ ግብ/, 'open_goal_miss'],
     [/save|keeper|goalkeeper|በረኛ/, 'keeper_save'],
     [/tackle|defend|ታክል|ተከላካይ/, 'tackle'],

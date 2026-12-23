@@ -64,6 +64,10 @@ Landing · Sign-up/Login (+ forgot/reset) · Onboarding · Home feed · Explore 
 
 Built email verification, notification emails (outbox) and a draft terms page; added Playwright and Docker jobs to CI. Fixed while doing so: the API image could not write its storage/music cache as the `node` user; the web image ran pnpm through corepack at container start (network download); the Prisma CLI was a dev dependency, so `migrate deploy` in the image would have fetched an unpinned version; development logs were pretty-printed even into files (now JSON when not a terminal); Docker Compose ignored most provider settings. The first CI runs then caught three more, all fixed: `next build` refused the job-level `NODE_ENV=development`; `minio/minio` is no longer on Docker Hub (replaced by moto plus an `ensure-bucket` script); and the API image's build and runtime stages detected different OpenSSL versions, so `prisma migrate deploy` tried to download an engine at runtime.
 
+## Five more pitch moments (2026-12-23)
+
+**Corner header**, **own goal**, **nutmeg**, **red card** and **last-minute winner** join the six earlier moments in the editor's picker and the AI writer's choices; each plays as three animated beats in English or Amharic. The engine learned what they need: jumping and heading, a knee slide, walking, pointing and laughing; a referee who dresses apart from both clubs and raises a red card; passes that end at a moving player's feet; a corner flag; and words that read the same in every language ("OLÉ!", a 90+4' clock that stays on screen). Team-mates now wear different numbers. Each was checked frame by frame and in a real render.
+
 ## Scaling plan and settings (2026-12-23)
 
 docs/SCALING.md says how each part grows, what to watch and how big to go, with worked examples for a launch and a derby day. The web app's capacity was measured for the first time: a page costs 3.5–9 ms of server CPU, and passing an API call through the web's `/api` proxy about 0.5 ms (routing `/api` straight to the API at the load balancer saves it). Three settings make the plan possible:
