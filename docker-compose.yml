@@ -138,6 +138,8 @@ services:
     build: { context: ., dockerfile: infra/docker/web.Dockerfile, args: { API_URL: "http://api:4000" } }
     environment:
       API_URL: "http://api:4000"
+      # The public address link previews point to.
+      APP_URL: http://localhost:${SCENEAI_WEB_PORT:-3000}
       # Videos and pictures load straight from the storage container; the page's
       # security policy must allow its address (it isn't https locally).
       MEDIA_PUBLIC_ORIGIN: http://localhost:${SCENEAI_S3_PORT:-9000}

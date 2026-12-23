@@ -2,7 +2,7 @@
 
 import type { Paginated, ProjectDto } from '@sceneai/shared';
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Clapperboard, Download, FileText, ImageIcon, MoreHorizontal, Pencil, Send, Trash2 } from 'lucide-react';
+import { Clapperboard, Download, FileText, ImageIcon, MoreHorizontal, Pencil, Send, Share2, Trash2 } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
@@ -17,6 +17,7 @@ import { EmptyState, ErrorState } from '@/components/ui/states';
 import { errorMessage, useToast } from '@/components/ui/toast';
 import { api, download } from '@/lib/api';
 import { cn } from '@/lib/cn';
+import { creationFile, ShareFileButton, useCanShareFile } from '@/components/share-file-button';
 import { useFormat, useT } from '@/i18n/provider';
 
 type Kind = 'ALL' | 'MEME' | 'VIDEO' | 'TEXT';
@@ -65,6 +66,9 @@ export default function Creations() {
   const [viewing, setViewing] = useState<ProjectDto | null>(null);
   const [publishing, setPublishing] = useState<ProjectDto | null>(null);
   const [deleting, setDeleting] = useState<ProjectDto | null>(null);
+  const [sharing, setSharing] = useState<ProjectDto | null>(null);
+  const canShareVideo = useCanShareFile('VIDEO');
+  const canSharePicture = useCanShareFile('MEME');
   const toast = useToast();
   const t = useT();
   const fmt = useFormat();
@@ -160,6 +164,7 @@ export default function Creations() {
                       }
                       items={[
                         ...(link ? [{ label: t.common.edit, icon: <Pencil className="size-4" />, onSelect: () => router.push(link) }] : [{ label: t.creations.view, icon: <ImageIcon className="size-4" />, onSelect: () => setViewing(p) }]),
+                        ...((p.kind === 'VIDEO' ? canShareVideo && p.output : p.kind === 'MEME' && canSharePicture) ? [{ label: t.common.share, icon: <Share2 className="size-4" />, onSelect: () => setSharing(p) }] : []),
                         { label: t.common.download, icon: <Download className="size-4" />, onSelect: () => exportProject(p), disabled: p.kind === 'VIDEO' && !p.output },
                         { label: p.publishedPostId ? t.creations.viewPost : t.common.publish, icon: <Send className="size-4" />, onSelect: () => (p.publishedPostId ? router.push(`/p/${p.publishedPostId}`) : setPublishing(p)), disabled: p.kind === 'VIDEO' && p.status !== 'RENDERED' },
                         { label: t.common.delete, icon: <Trash2 className="size-4" />, onSelect: () => setDeleting(p), danger: true },
@@ -201,6 +206,9 @@ export default function Creations() {
         }
       />
       {publishing && <PublishDialog open onOpenChange={(o) => !o && setPublishing(null)} ensureProject={async () => publishing.id} defaultBody={publishing.kind === 'TEXT' ? (publishing.body ?? '') : ''} language={publishing.language} fixtureId={publishing.fixtureId} />}
+      <Dialog open={!!sharing} onOpenChange={(o) => !o && setSharing(null)} size="sm" title={t.common.share} description={sharing?.title}>
+        {sharing && <ShareFileButton load={creationFile(sharing.id)} name={sharing.id} kind={sharing.kind} title={sharing.title} size="lg" variant="primary" className="mb-4 w-full" />}
+      </Dialog>
     </div>
   );
 }

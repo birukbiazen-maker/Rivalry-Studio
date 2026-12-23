@@ -225,7 +225,7 @@ export interface PostDto {
   author: UserSummaryDto;
   body: string;
   language: Language;
-  project: Pick<ProjectDto, 'id' | 'kind' | 'title' | 'thumbnail' | 'output' | 'isFictional'> & { meme: MemeSpec | null; durationSec: number | null } | null;
+  project: Pick<ProjectDto, 'id' | 'kind' | 'title' | 'thumbnail' | 'output' | 'isFictional'> & { meme: MemeSpec | null; durationSec: number | null; clubId: string | null; rivalClubId: string | null } | null;
   community: { id: string; slug: string; name: string } | null;
   fixture: Pick<FixtureDto, 'id' | 'homeName' | 'awayName' | 'kickoffAt' | 'status'> | null;
   reactions: Record<ReactionKind, number>;
@@ -235,6 +235,19 @@ export interface PostDto {
   createdAt: ISODate;
   isMine: boolean;
   reason?: string | null;
+}
+
+/** What a link to a post shows in other apps. */
+export interface PostPreviewDto {
+  title: string;
+  description: string;
+  language: Language;
+  /** Path of the picture (JPEG); changes when the post's creation does. */
+  image: string;
+  width: number;
+  height: number;
+  /** False when the author shows their profile to followers only: not for search engines. */
+  indexable: boolean;
 }
 
 export interface CommentDto {

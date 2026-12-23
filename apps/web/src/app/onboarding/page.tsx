@@ -1,6 +1,6 @@
 'use client';
 
-import { CONTENT_PREFERENCES, COUNTRIES, HUMOR_STYLE_META, HUMOR_STYLES, type HumorStyle, type MeDto } from '@sceneai/shared';
+import { CONTENT_PREFERENCES, COUNTRIES, HUMOR_STYLE_META, HUMOR_STYLES, type HumorStyle, type MeDto, safeNextPath } from '@sceneai/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
 import { useRouter } from 'next/navigation';
@@ -17,6 +17,7 @@ import { cn } from '@/lib/cn';
 import { useClubs, useMe } from '@/lib/hooks';
 import { useLocale, useT } from '@/i18n/provider';
 import { useRegionName } from '@/i18n/regions';
+import { withNext } from '@/lib/next-path';
 
 
 
@@ -40,7 +41,7 @@ export default function Onboarding() {
   const [content, setContent] = useState<string[]>(['memes', 'banter']);
 
   useEffect(() => {
-    if (me.error instanceof ApiError && me.error.status === 401) router.replace('/login?next=/onboarding');
+    if (me.error instanceof ApiError && me.error.status === 401) router.replace(withNext('/login', window.location.pathname + window.location.search));
   }, [me.error, router]);
 
   const favorite = useMemo(() => clubs.data?.find((c) => c.id === club) ?? null, [clubs.data, club]);
@@ -51,7 +52,7 @@ export default function Onboarding() {
     onSuccess: (data) => {
       qc.setQueryData(['me'], data);
       toast({ tone: 'success', title: t.onboarding.done, description: t.onboarding.doneBody });
-      router.replace('/home');
+      router.replace(safeNextPath(new URLSearchParams(window.location.search).get('next')) ?? '/home');
     },
     onError: (e) => toast({ tone: 'error', title: t.onboarding.couldNotSave, description: errorMessage(e) }),
   });

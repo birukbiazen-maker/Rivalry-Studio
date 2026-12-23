@@ -25,6 +25,7 @@ import {
   SCENE_VISUALS,
   SCREEN_TEXTS,
 } from './constants';
+import { safeNextPath } from './links';
 
 const id = z.string().min(1).max(64);
 const tuple = <T extends readonly [string, ...string[]]>(v: T) => z.enum(v);
@@ -56,6 +57,8 @@ export const registerSchema = z.object({
   displayName: z.string().trim().min(1, 'Tell us what to call you').max(40),
   password: passwordSchema,
   acceptTerms: z.literal(true, { message: 'Please accept the community rules' }),
+  /** Where they were heading (a shared post's reply): carried by the confirmation link, which may open in another browser. */
+  next: z.string().optional().transform((v) => safeNextPath(v) ?? undefined),
 });
 export type RegisterInput = z.input<typeof registerSchema>;
 

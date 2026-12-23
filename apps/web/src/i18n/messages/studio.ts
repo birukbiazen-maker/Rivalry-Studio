@@ -475,7 +475,7 @@ export const renderPage = {
   cancelled: ['Render cancelled.', 'ቪዲዮ መሥራቱ ተሰርዟል።'],
   failed: ['That render failed.', 'ቪዲዮ መሥራቱ አልተሳካም።'],
   rolling: ['Rolling the cameras…', 'ካሜራዎቹ እየቀረጹ ነው…'],
-  postIt: ['Post it on SceneAi, then download it for TikTok, Reels, Shorts or your group chats.', 'በSceneAi ላይ ይለጥፉት፣ ከዚያ ለTikTok፣ Reels፣ Shorts ወይም ለቡድን ውይይቶችዎ ያውርዱት።'],
+  postIt: ['Post it on SceneAi, then share it to TikTok, Telegram, Reels, Shorts or your group chats.', 'በSceneAi ላይ ይለጥፉት፣ ከዚያ ወደ TikTok፣ Telegram፣ Reels፣ Shorts ወይም የቡድን ውይይቶችዎ ያጋሩት።'],
   publish: ['Publish to SceneAi', 'በSceneAi ላይ ያትሙ'],
   download: ['Download MP4', 'MP4 አውርድ'],
   backToEditor: ['Back to the editor', 'ወደ አርታዒው ተመለስ'],

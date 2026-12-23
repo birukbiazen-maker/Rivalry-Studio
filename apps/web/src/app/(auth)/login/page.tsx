@@ -1,7 +1,7 @@
 'use client';
 
 import { zodResolver } from '@hookform/resolvers/zod';
-import { loginSchema, type LoginInput } from '@sceneai/shared';
+import { loginSchema, type LoginInput, safeNextPath } from '@sceneai/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -12,10 +12,7 @@ import { Field, Input } from '@/components/ui/form';
 import { RequestVerificationLink } from '@/components/verify-email';
 import { api, ApiError } from '@/lib/api';
 import { useT } from '@/i18n/provider';
-
-function safeNext(next: string | null) {
-  return next && next.startsWith('/') && !next.startsWith('//') ? next : '/home';
-}
+import { withNext } from '@/lib/next-path';
 
 function LoginForm() {
   const t = useT();
@@ -32,7 +29,7 @@ function LoginForm() {
     try {
       await api('/auth/login', { method: 'POST', body: values, noRefresh: true });
       await qc.invalidateQueries({ queryKey: ['me'] });
-      router.replace(safeNext(params.get('next')));
+      router.replace(safeNextPath(params.get('next')) ?? '/home');
     } catch (e) {
       if (e instanceof ApiError && e.code === 'email_unverified') setUnverified(values.email.trim().toLowerCase());
       else setError((e as Error).message);
@@ -47,7 +44,7 @@ function LoginForm() {
         <div role="alert" className="mt-8 rounded-2xl bg-gold-50 p-4 ring-1 ring-gold/30">
           <p className="text-[14px] font-semibold text-ink">{t.auth.login.unverifiedTitle}</p>
           <p className="mt-1 text-[14px] text-ink-2">{t.auth.login.unverifiedBody(unverified)}</p>
-          <RequestVerificationLink email={unverified} className="mt-3" />
+          <RequestVerificationLink email={unverified} next={params.get('next')} className="mt-3" />
         </div>
       )}
       <form onSubmit={onSubmit} className="mt-8 space-y-4" noValidate>
@@ -68,7 +65,7 @@ function LoginForm() {
       </form>
       <p className="mt-6 text-center text-[14px] text-ink-3">
         {t.auth.login.newHere}{' '}
-        <Link href="/signup" className="font-bold text-ink underline decoration-lime decoration-[3px] underline-offset-4">
+        <Link href={withNext('/signup', params.get('next'))} className="font-bold text-ink underline decoration-lime decoration-[3px] underline-offset-4">
           {t.auth.login.createAccount}
         </Link>
       </p>

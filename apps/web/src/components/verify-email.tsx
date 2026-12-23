@@ -1,6 +1,6 @@
 'use client';
 
-import type { MeDto } from '@sceneai/shared';
+import { type MeDto, safeNextPath } from '@sceneai/shared';
 import { useMutation } from '@tanstack/react-query';
 import { MailCheck, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -67,14 +67,14 @@ export function VerifyEmailBanner({ me }: { me: MeDto }) {
  * The API answers the same for every address, so the message never says
  * whether an account exists.
  */
-export function RequestVerificationLink({ email, className }: { email?: string; className?: string }) {
+export function RequestVerificationLink({ email, next, className }: { email?: string; next?: string | null; className?: string }) {
   const [value, setValue] = useState(email ?? '');
   const t = useT();
   const [state, setState] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle');
   const send = async () => {
     setState('sending');
     try {
-      await api('/auth/verify-email/request', { method: 'POST', body: { email: value.trim() }, noRefresh: true });
+      await api('/auth/verify-email/request', { method: 'POST', body: { email: value.trim(), next: safeNextPath(next) ?? undefined }, noRefresh: true });
       setState('sent');
     } catch {
       setState('error');

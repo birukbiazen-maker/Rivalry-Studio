@@ -9,10 +9,14 @@ import { ButtonLink } from '@/components/ui/button';
 import { RequestVerificationLink } from '@/components/verify-email';
 import { api } from '@/lib/api';
 import { useT } from '@/i18n/provider';
+import { withNext } from '@/lib/next-path';
+import { safeNextPath } from '@sceneai/shared';
 
 function Verify() {
   const t = useT();
-  const token = useSearchParams().get('token') ?? '';
+  const params = useSearchParams();
+  const token = params.get('token') ?? '';
+  const next = safeNextPath(params.get('next'));
   const qc = useQueryClient();
   const started = useRef(false);
   const [state, setState] = useState<{ status: 'working' | 'done' | 'error'; message?: string }>({ status: token ? 'working' : 'error', message: token ? undefined : t.auth.reset.missingToken });
@@ -36,7 +40,7 @@ function Verify() {
           <CheckCircle2 className="size-5" /> {t.auth.verify.done}
         </p>
         <p className="mt-3 text-[14px] text-ink-3">{t.auth.verify.signedIn}</p>
-        <ButtonLink href="/home" size="lg" className="mt-6 w-full">
+        <ButtonLink href={next ?? '/home'} size="lg" className="mt-6 w-full">
           {t.auth.verify.continue}
         </ButtonLink>
       </div>
@@ -48,9 +52,9 @@ function Verify() {
         {state.message}
       </p>
       <p className="mt-6 text-[14px] font-semibold text-ink">{t.auth.verify.newLink}</p>
-      <RequestVerificationLink className="mt-2" />
+      <RequestVerificationLink next={next} className="mt-2" />
       <p className="mt-6 text-[14px] text-ink-3">
-        {t.auth.verify.alreadyConfirmed} <Link href="/login" className="font-semibold text-ink underline">{t.auth.verify.signIn}</Link>.
+        {t.auth.verify.alreadyConfirmed} <Link href={withNext('/login', next)} className="font-semibold text-ink underline">{t.auth.verify.signIn}</Link>.
       </p>
     </div>
   );

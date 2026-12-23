@@ -87,6 +87,14 @@ test.describe('core journeys', () => {
   });
 
   test('video: wizard → storyboard → editor → render → watch', async ({ page }) => {
+    // A phone that can hand files to other apps: remembers what it was given.
+    await page.addInitScript(() => {
+      navigator.canShare = (d) => !!d?.files?.length;
+      navigator.share = async (d) => {
+        const f = d!.files![0]!;
+        (window as unknown as { shared: unknown }).shared = { name: f.name, type: f.type, big: f.size > 50_000, mp4: (await f.slice(4, 8).text()) === 'ftyp' };
+      };
+    });
     test.setTimeout(240_000);
     // Media blocked by the page's security policy shows as an empty player, so watch for it.
     const blocked: string[] = [];
@@ -114,6 +122,8 @@ test.describe('core journeys', () => {
     await expect(page.getByText('That’s a wrap.')).toBeVisible({ timeout: 180_000 });
     await expect(page.locator('video')).toBeVisible();
     await expect(page.getByRole('link', { name: 'Download MP4' })).toBeVisible();
+    await page.getByRole('button', { name: 'Share the video' }).click();
+    await expect.poll(() => page.evaluate(() => (window as unknown as { shared: unknown }).shared)).toEqual({ name: expect.stringMatching(/^sceneai-.+\.mp4$/), type: 'video/mp4', big: true, mp4: true });
     // The player really loads the file (not just an empty box): its length is known.
     await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.readyState), { timeout: 20_000 }).toBeGreaterThanOrEqual(1);
     const seconds = await page.locator('video').evaluate((v: HTMLVideoElement) => v.duration);

@@ -104,8 +104,8 @@ export async function uploadForm<T>(path: string, form: FormData): Promise<T> {
 }
 
 /** Fetches a file from the API (a sound to play, say). */
-export async function fetchBlob(path: string): Promise<Blob> {
-  const send = () => fetch(`/api${path}`, { credentials: 'same-origin', headers: { 'X-Requested-With': 'sceneai' } });
+export async function fetchBlob(path: string, init: { method?: Method; body?: unknown } = {}): Promise<Blob> {
+  const send = () => fetch(`/api${path}`, { method: init.method ?? 'GET', credentials: 'same-origin', headers: { 'X-Requested-With': 'sceneai', ...(init.body ? { 'Content-Type': 'application/json' } : {}) }, body: init.body ? JSON.stringify(init.body) : undefined });
   let res = await send();
   if (res.status === 401 && (await refreshSession())) res = await send();
   if (!res.ok) throw await toError(res);
