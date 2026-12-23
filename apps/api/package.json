@@ -17,6 +17,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "load:test": "node load/api-load.mjs",
+    "load:web": "node load/web-load.mjs",
     "eval:amharic": "node dist/scripts/amharic-eval.js",
     "push:keys": "web-push generate-vapid-keys",
     "load:soak": "node load/soak.mjs"
