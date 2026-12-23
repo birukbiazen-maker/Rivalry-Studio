@@ -26,6 +26,8 @@ import {
   FAN_SCENES,
   SCENE_VISUALS,
   SCREEN_TEXTS,
+  aiBadgeSvg,
+  clipSecondsFor,
   simPartAt,
   simPlaylist,
   type AnimatedScene,
@@ -138,8 +140,8 @@ function MatchdayStage({ project, scene, motion, picture }: { project: VideoProj
   const clubs = [brand.homeLabel, brand.awayLabel].filter(Boolean).join(' / ');
   // The sticker's float, in container units (1cqw = 1% of the frame's width), as the renderer moves it.
   const toCqw = (f: number) => ((f * Math.min(W, H)) / W) * 100;
-  // An animated scene fills the frame (as in the render); a picture is a sticker on the club split.
-  const full = !!scene?.simulation;
+  // An animated scene or an AI clip fills the frame (as in the render); a picture is a sticker on the club split.
+  const full = !!scene?.simulation || !!scene?.clip;
   return (
     <div className="absolute inset-0" aria-hidden={false}>
       {full ? (
@@ -205,6 +207,34 @@ function SimPlayer({ project, scene, t, W, H, badgeBottom = 0 }: { project: Vide
   return <div role="img" aria-label={scene.visualPrompt} className="size-full" dangerouslySetInnerHTML={{ __html: svg }} />;
 }
 
+/**
+ * A scene's AI video clip in the preview, following the editor's clock: it plays while the
+ * preview plays and shows the frame at `t` while paused. Muted (the video's sound is its
+ * voice-over, music and effects, as in the render), badged AI VIDEO as in the render.
+ */
+function ClipPlayer({ scene, t, playing, W, H, badgeBottom, language }: { scene: SceneView; t: number; playing: boolean; W: number; H: number; badgeBottom: number; language: 'en' | 'am' }) {
+  const ref = useRef<HTMLVideoElement>(null);
+  const tNow = useRef(t);
+  tNow.current = t;
+  useEffect(() => {
+    const v = ref.current;
+    if (!v) return;
+    v.currentTime = tNow.current;
+    if (playing) void v.play().catch(() => undefined);
+    else v.pause();
+  }, [playing]);
+  useEffect(() => {
+    if (!playing && ref.current) ref.current.currentTime = t;
+  }, [t, playing]);
+  const badge = useMemo(() => aiBadgeSvg(W, H, language, badgeBottom).replace(/^<svg ([^>]*?)width="[\d.]+" height="[\d.]+"/, '<svg $1width="100%" height="100%" preserveAspectRatio="none"'), [W, H, language, badgeBottom]);
+  return (
+    <div className="relative size-full">
+      <video ref={ref} data-testid="clip-player" src={scene.clip!.url} poster={scene.image?.url} muted playsInline preload="auto" aria-label={scene.visualPrompt} className="size-full object-cover" />
+      <div className="pointer-events-none absolute inset-0" aria-hidden="true" dangerouslySetInnerHTML={{ __html: badge }} />
+    </div>
+  );
+}
+
 /* -------------------------------------------------------------- sound */
 
 let audio: AudioContext | null = null;
@@ -230,7 +260,7 @@ function playSceneSound({ scene, next, matchday, volume, from }: { scene: SceneV
   const cues: SoundCue[] = scene.simulation
     ? simPlaylist(scene.simulation, scene.durationMs, next).flatMap((p) => simSoundCues(p.scene, p.end - p.start).map((c) => ({ ...c, t: c.t + p.start })))
     : [];
-  if (matchday && !scene.simulation) cues.push({ t: 0.03, kind: 'pop', gain: 1 }); // a picture's sticker pops in
+  if (matchday && !scene.simulation && !scene.clip) cues.push({ t: 0.03, kind: 'pop', gain: 1 }); // a picture's sticker pops in
   if (!cues.length || typeof window === 'undefined' || !('AudioContext' in window)) return () => undefined;
   audio ??= new AudioContext();
   const ctx = audio;
@@ -354,8 +384,11 @@ function Animatic({ project, selected, onSelect }: { project: VideoProjectDto; s
       <div className="flex justify-center">
         <div data-testid="preview-frame" className="relative overflow-hidden rounded-2xl bg-pitch-800 [container-type:inline-size]" style={frame}>
           {(() => {
+            const badgeBottom = matchday && s.screenText !== 'clean' ? Math.round(80 * (Math.min(W, H) / 1080)) : 0;
             const picture = scene?.simulation ? (
-              <SimPlayer project={project} scene={scene} t={elapsed / 1000} W={W} H={H} badgeBottom={matchday && s.screenText !== 'clean' ? Math.round(80 * (Math.min(W, H) / 1080)) : 0} />
+              <SimPlayer project={project} scene={scene} t={elapsed / 1000} W={W} H={H} badgeBottom={badgeBottom} />
+            ) : scene?.clip ? (
+              <ClipPlayer key={scene.id} scene={scene} t={elapsed / 1000} playing={playing} W={W} H={H} badgeBottom={badgeBottom} language={project.language === 'am' ? 'am' : 'en'} />
             ) : scene?.image ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img
@@ -454,6 +487,12 @@ function Timeline({ project, selected, onSelect, onReorder, onAdd, onMoment, bus
                     {t.videoEditor.animated}
                   </span>
                 )}
+                {s.clip && (
+                  <span className="absolute bottom-1.5 left-1.5 flex items-center gap-0.5 rounded bg-sky-50 px-1 text-[10px] font-bold text-sky-700">
+                    <Clapperboard className="size-3" aria-hidden="true" />
+                    {t.videoEditor.aiClip}
+                  </span>
+                )}
               </div>
               <div className="truncate bg-paper px-2 py-1 text-[11px] font-semibold text-ink-2">{s.caption || t.videoEditor.noCaption}</div>
             </button>
@@ -479,7 +518,7 @@ function SceneInspector({ project, scene, index, onPatch, onMove, onDuplicate, o
   onMove: (dir: -1 | 1) => void;
   onDuplicate: () => void;
   onDelete: () => void;
-  onRegenerate: (what: 'image' | 'voice') => void;
+  onRegenerate: (what: 'image' | 'voice' | 'clip') => void;
   /** Animates the scene: as `choice`, or from its words (`unsaved`: words typed but not yet saved). */
   onAnimate: (choice: AnimateSceneInput, unsaved: Pick<UpdateSceneInput, 'visualPrompt' | 'caption' | 'narration'>) => void;
   onReplace: (file: File) => void;
@@ -495,7 +534,10 @@ function SceneInspector({ project, scene, index, onPatch, onMove, onDuplicate, o
   const [prompt, setPrompt] = useState(scene.visualPrompt);
   const [duration, setDuration] = useState(scene.durationMs);
   const [recorderOpen, setRecorderOpen] = useState(false);
+  const [clipOpen, setClipOpen] = useState(false);
   const file = useRef<HTMLInputElement>(null);
+  const clipSeconds = clipSecondsFor(scene.durationMs);
+  const clipCredits = clipSeconds * project.aiClips.creditsPerSecond;
   useEffect(() => {
     setNarration(scene.narration);
     setCaption(scene.caption);
@@ -547,6 +589,9 @@ function SceneInspector({ project, scene, index, onPatch, onMove, onDuplicate, o
               ))}
             </Select>
           </Field>
+        ) : scene.clip ? (
+          // An AI clip plays as it was filmed: a picture's camera move doesn't apply.
+          <div />
         ) : (
           <Field label={t.videoEditor.camera} htmlFor="motion">
             <Select id="motion" value={scene.motion} onChange={(e) => onPatch({ motion: e.target.value as Scene['motion'] })}>
@@ -569,6 +614,12 @@ function SceneInspector({ project, scene, index, onPatch, onMove, onDuplicate, o
         </Field>
       </div>
       <div className="space-y-3 rounded-2xl bg-chalk p-3.5">
+        {scene.clip && (
+          <p className="flex gap-2 rounded-xl bg-sky-50 p-2.5 text-[12px] font-semibold text-ink-2">
+            <Clapperboard className="mt-0.5 size-4 shrink-0 text-ink" aria-hidden="true" />
+            {t.videoEditor.clipNote(formatDuration(scene.clip.durationMs ?? 0))}
+          </p>
+        )}
         {scene.simulation && (
           <>
             <p className="flex gap-2 rounded-xl bg-lime/40 p-2.5 text-[12px] font-semibold text-ink-2">
@@ -638,8 +689,43 @@ function SceneInspector({ project, scene, index, onPatch, onMove, onDuplicate, o
           <Button size="sm" variant="secondary" icon={<ImageUp className="size-4" />} disabled={busy} onClick={() => file.current?.click()}>
             {t.videoEditor.useMyImage}
           </Button>
+          {project.aiClips.available && (
+            <Button size="sm" variant="secondary" icon={<Clapperboard className="size-4" />} disabled={busy} onClick={() => setClipOpen(true)}>
+              {scene.clip ? t.videoEditor.remakeClip : t.videoEditor.makeClip}
+            </Button>
+          )}
         </div>
       </div>
+      <Dialog
+        open={clipOpen}
+        onOpenChange={setClipOpen}
+        title={t.videoEditor.clipDialogTitle}
+        description={t.videoEditor.clipDialogBody(clipSeconds)}
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setClipOpen(false)}>
+              {t.common.cancel}
+            </Button>
+            <Button
+              icon={<Clapperboard className="size-4" />}
+              disabled={busy}
+              onClick={() => {
+                setClipOpen(false);
+                onRegenerate('clip');
+              }}
+            >
+              {t.videoEditor.clipConfirm(clipCredits)}
+            </Button>
+          </>
+        }
+      >
+        <ul className="list-disc space-y-1 pl-5 text-[13px] text-ink-2">
+          <li>{t.videoEditor.clipRuleWords}</li>
+          <li>{t.videoEditor.clipRulePeople}</li>
+          <li>{t.videoEditor.clipRuleSound}</li>
+        </ul>
+        {project.aiClips.development && <p className="mt-3 rounded-xl bg-flare-50 p-2.5 text-[12px] font-semibold text-[#b33a0d]">{t.videoEditor.clipDevelopment}</p>}
+      </Dialog>
       {project.settings.voiceEnabled && (
         <div className="space-y-2 rounded-2xl bg-chalk p-3.5">
           <div className="flex flex-wrap items-center gap-2">
@@ -990,7 +1076,7 @@ export default function VideoEditor() {
   const add = useMutation({ mutationFn: (afterSceneId: string | null) => api<VideoProjectDto>(`/video/projects/${id}/scenes`, { method: 'POST', body: { afterSceneId } }), onSuccess: (p) => { apply(p); setSelected(Math.min(p.scenes.length - 1, selected + 1)); }, onError });
   const dup = useMutation({ mutationFn: (sceneId: string) => api<VideoProjectDto>(`/video/projects/${id}/scenes/${sceneId}/duplicate`, { method: 'POST' }), onSuccess: apply, onError });
   const del = useMutation({ mutationFn: (sceneId: string) => api<VideoProjectDto>(`/video/projects/${id}/scenes/${sceneId}`, { method: 'DELETE' }), onSuccess: (p) => { apply(p); setSelected((s) => Math.min(s, p.scenes.length - 1)); }, onError });
-  const regen = useMutation({ mutationFn: ({ sceneId, what }: { sceneId: string; what: 'image' | 'voice' }) => api<JobDto>(`/video/projects/${id}/scenes/${sceneId}/regenerate`, { method: 'POST', body: { what }, idempotencyKey: newKey() }), onSuccess: (j) => { setJobId(j.id); me.refetch(); refreshEstimate(); }, onError });
+  const regen = useMutation({ mutationFn: ({ sceneId, what }: { sceneId: string; what: 'image' | 'voice' | 'clip' }) => api<JobDto>(`/video/projects/${id}/scenes/${sceneId}/regenerate`, { method: 'POST', body: { what }, idempotencyKey: newKey() }), onSuccess: (j) => { setJobId(j.id); me.refetch(); refreshEstimate(); }, onError });
   // Redraw: the scene becomes the animation that shows it (free, drawn by the engine).
   const animate = useMutation({
     mutationFn: async ({ sceneId, choice, unsaved }: { sceneId: string; choice: AnimateSceneInput; unsaved: Pick<UpdateSceneInput, 'visualPrompt' | 'caption' | 'narration'> }) => {

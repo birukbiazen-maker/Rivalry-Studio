@@ -822,3 +822,19 @@ export function simLength(scene: SimScene): number {
   ];
   return Math.max(0, ...ts);
 }
+
+/**
+ * The honesty badge alone, on a transparent frame: "AI VIDEO" for a clip an AI video
+ * service made (the animations carry SIMULATION). Same size and place as the animations' badge.
+ */
+export function aiBadgeSvg(W: number, H: number, language: 'en' | 'am', badgeBottom = 0): string {
+  const S = Math.min(W, H);
+  const k = S / 1000;
+  const am = language === 'am';
+  const text = am ? 'በAI የተሰራ ቪዲዮ' : 'AI VIDEO';
+  const bw = am ? 300 : 220;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
+<g transform="translate(0 ${(H - badgeBottom - S).toFixed(1)}) scale(${k.toFixed(5)})"><rect x="28" y="922" width="${bw}" height="52" rx="26" fill="${INK}"/><text x="${28 + bw / 2}" y="957" text-anchor="middle" font-family="${am ? 'Noto Sans Ethiopic' : 'Archivo Black'}" font-weight="700" font-size="26" fill="#FFFFFF" letter-spacing="${am ? 0 : 3}">${text}</text></g>
+</svg>`;
+}
+

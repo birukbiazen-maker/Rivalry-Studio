@@ -2,6 +2,7 @@ import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { type Celebration, type LookBrand, type SimFrameOptions, mixSoundTrack, type SceneSimulation, simPlaylist, simSoundCues, type SoundCue, wavBytes } from '@rivalry/shared';
 import { buildBackground, buildSticker } from './look';
+import { fitClip } from './ai-clip';
 import { renderSimClip } from './sim-clip';
 import { layout, type RenderScene } from './renderer';
 
@@ -15,6 +16,8 @@ import { layout, type RenderScene } from './renderer';
 export async function prepareScenes(opts: {
   scenes: RenderScene[];
   sims: (SceneSimulation | null)[];
+  /** Each scene's AI video clip (a local MP4), if it has one: it plays full-frame, badged AI VIDEO. */
+  clips?: (string | null)[];
   matchday: boolean;
   /** The video's colours; simulations use them in both looks. */
   brand: LookBrand;
@@ -36,7 +39,8 @@ export async function prepareScenes(opts: {
 }): Promise<{ soundTrack: string | null }> {
   const { scenes, width: W, height: H, dir, brand } = opts;
   const background = path.join(dir, 'background.png');
-  if (opts.matchday && opts.sims.some((s, i) => !s && scenes[i])) await buildBackground(brand, W, H, background);
+  const clips = opts.clips ?? [];
+  if (opts.matchday && scenes.some((_, i) => !opts.sims[i] && !clips[i])) await buildBackground(brand, W, H, background);
   // In the matchday look the badge sits above the ticker band (64 units at the bottom).
   const badgeBottom = opts.matchday && opts.screenText !== 'clean' ? Math.round(80 * (Math.min(W, H) / 1080)) : 0;
   const animate = async (i: number) => {
@@ -56,9 +60,17 @@ export async function prepareScenes(opts: {
       for (let i = queue.shift(); i !== undefined; i = queue.shift()) await animate(i);
     }),
   );
+  // AI clips fill the frame too, cut to the scene's length, carrying their own badge.
+  for (const [i, input] of clips.entries()) {
+    if (!input || opts.sims[i]) continue;
+    await opts.beforeAnimate?.(i);
+    const out = path.join(dir, `aiclip${i}.mp4`);
+    await fitClip({ input, out, W, H, durationMs: scenes[i]!.durationMs, fps: 30, language: brand.language === 'am' ? 'am' : 'en', badgeBottom });
+    Object.assign(scenes[i]!, { kind: 'clip', imagePath: out } satisfies Partial<RenderScene>);
+  }
   if (opts.matchday) {
     for (const [i, sc] of scenes.entries()) {
-      if (opts.sims[i]) continue;
+      if (opts.sims[i] || sc.kind === 'clip') continue;
       const sticker = path.join(dir, `sticker${i}.png`);
       const card = await buildSticker(sc.imagePath, sticker, W, H);
       Object.assign(sc, { kind: 'sticker', imagePath: sticker, background, stickerCentre: { x: card.cx, y: card.cy } } satisfies Partial<RenderScene>);
@@ -79,8 +91,8 @@ export async function writeSoundTrack(scenes: RenderScene[], sims: (SceneSimulat
   return outPath;
 }
 
-/** Every sound of a video, on its timeline: the animations' own, and a pop as each matchday picture sticker appears. */
-export function videoSoundCues(scenes: Pick<RenderScene, 'durationMs' | 'transition'>[], sims: (SceneSimulation | null)[], matchday: boolean) {
+/** Every sound of a video, on its timeline: the animations' own, and a pop as each matchday picture sticker appears (not for AI clips, which fill the frame). */
+export function videoSoundCues(scenes: Pick<RenderScene, 'durationMs' | 'transition' | 'kind'>[], sims: (SceneSimulation | null)[], matchday: boolean) {
   const { entries, totalMs } = layout(scenes);
   const cues: SoundCue[] = [];
   scenes.forEach((sc, i) => {
@@ -89,7 +101,7 @@ export function videoSoundCues(scenes: Pick<RenderScene, 'durationMs' | 'transit
     if (sim)
       for (const part of simPlaylist(sim, sc.durationMs, sims[i + 1] ?? null))
         for (const c of simSoundCues(part.scene, part.end - part.start)) cues.push({ ...c, t: start + part.start + c.t });
-    if (matchday && !sim) cues.push({ t: start + 0.03, kind: 'pop', gain: 1 }); // a picture's sticker pops in; an animation fills the frame
+    if (matchday && !sim && sc.kind !== 'clip') cues.push({ t: start + 0.03, kind: 'pop', gain: 1 }); // a picture's sticker pops in; animations and AI clips fill the frame
   });
   return { cues, totalMs };
 }

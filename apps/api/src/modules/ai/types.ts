@@ -84,11 +84,38 @@ export interface SpeechProvider {
   synthesize(req: SpeechRequest): Promise<SpeechResult>;
 }
 
-/** Generative video clips. No vendor is wired by default; scenes use stills + motion. */
+export interface VideoClipRequest {
+  /** What happens in the scene, in the fan's words; the provider adds its guardrails. */
+  prompt: string;
+  /** The clip's length (one of AI_CLIP_SECONDS). */
+  seconds: number;
+  /** The video's frame: the provider picks its nearest size of the same orientation. */
+  width: number;
+  height: number;
+  palette: { primary: string; secondary: string };
+  /** A picture to start from (the scene's own generated picture, never a fan's upload); any size. */
+  startImage?: Buffer;
+  signal?: AbortSignal;
+  /** 0-100 while the service works. */
+  onProgress?: (percent: number) => void;
+}
+
+export interface VideoClipResult {
+  mp4: Buffer;
+  width: number;
+  height: number;
+  seconds: number;
+  /** The service's id for the clip, for support. */
+  vendorId: string | null;
+  info: ProviderInfo;
+  usage: Usage;
+}
+
+/** AI video clips for single scenes, priced per second. Off unless AI_VIDEO_PROVIDER is set. */
 export interface VideoClipProvider {
   readonly info: ProviderInfo;
   readonly available: boolean;
-  generate(req: { prompt: string; durationMs: number; width: number; height: number }): Promise<{ mp4: Buffer; usage: Usage }>;
+  generate(req: VideoClipRequest): Promise<VideoClipResult>;
 }
 
 export const TEXT_PROVIDER = Symbol('TEXT_PROVIDER');

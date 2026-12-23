@@ -593,6 +593,8 @@ model ContentScene {
   transition   String   @default("fade")
   imageAssetId String?
   voiceAssetId String?
+  /// An AI video clip of the scene (an AI video service's MP4). The picture is then its poster frame.
+  clipAssetId  String?
   /// An animated scene: { moment, beat } of a pitch moment. The picture is then its poster frame.
   simulation   Json?
   createdAt    DateTime @default(now())
@@ -601,6 +603,7 @@ model ContentScene {
   project ContentProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
   image   MediaAsset?    @relation("SceneImage", fields: [imageAssetId], references: [id], onDelete: SetNull)
   voice   MediaAsset?    @relation("SceneVoice", fields: [voiceAssetId], references: [id], onDelete: SetNull)
+  clip    MediaAsset?    @relation("SceneClip", fields: [clipAssetId], references: [id], onDelete: SetNull)
   jobs    GenerationJob[]
 
   @@index([projectId, order])
@@ -631,6 +634,7 @@ model MediaAsset {
   outputOf      ContentProject[] @relation("ProjectOutput")
   sceneImages   ContentScene[]   @relation("SceneImage")
   sceneVoices   ContentScene[]   @relation("SceneVoice")
+  sceneClips    ContentScene[]   @relation("SceneClip")
   renderOutputs RenderJob[]
 
   @@index([ownerId, createdAt])

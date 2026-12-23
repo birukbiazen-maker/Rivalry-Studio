@@ -66,6 +66,7 @@ export const billing = {
     scene_image: ['Scene illustration', 'የትዕይንት ምስል'],
     scene_voiceover: ['Scene voiceover', 'የትዕይንት ድምፅ'],
     video_render_per_15s: ['Video render (per 15 seconds)', 'ቪዲዮ መስራት (በ15 ሰከንድ)'],
+    scene_clip_second: ['AI video clip (per second)', 'AI ቪዲዮ ክሊፕ (በሰከንድ)'],
   },
   plan: {
     free: { tagline: ['Banter on the house', 'ቀልድ በነጻ'], highlights: [['15 AI text generations a day', '40 credits every month', '15-second videos', 'Join battles & communities'].join('|'), ['በቀን 15 የAI ጽሑፎች', 'በየወሩ 40 ክሬዲት', 'የ15 ሰከንድ ቪዲዮዎች', 'በፍልሚያዎችና ማህበረሰቦች ይሳተፉ'].join('|')] },

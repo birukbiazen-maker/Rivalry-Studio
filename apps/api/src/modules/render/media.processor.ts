@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
   aiStoryboardSchema,
+  clipSecondsFor,
   ASPECT_RATIOS,
   type AspectRatio,
   type CreateVideoProjectInput,
@@ -24,7 +25,9 @@ import { PrismaService } from '../../common/prisma.service';
 import { type Club, type ContentProject, type ContentScene, type GenerationJob, Prisma } from '../../generated/prisma/client';
 import { withRetry } from '../ai/resilience';
 import type { StoryboardInput } from '../ai/text/dev.provider';
-import { IMAGE_PROVIDER, type ImageProvider, ProviderError, SPEECH_PROVIDER, type SpeechProvider, TEXT_PROVIDER, type TextProvider } from '../ai/types';
+import { IMAGE_PROVIDER, type ImageProvider, ProviderError, SPEECH_PROVIDER, type SpeechProvider, TEXT_PROVIDER, type TextProvider, VIDEO_CLIP_PROVIDER, type VideoClipProvider } from '../ai/types';
+import { env } from '../../config/env';
+import { clipPosterPng } from './ai-clip';
 import { CreditsService } from '../billing/credits.service';
 import { PlansService } from '../billing/plans.service';
 import type { ContextFact } from '../football/football.service';
@@ -50,6 +53,7 @@ export class AssetGenerator {
     private readonly media: MediaService,
     @Inject(IMAGE_PROVIDER) private readonly images: ImageProvider,
     @Inject(SPEECH_PROVIDER) private readonly speech: SpeechProvider,
+    @Inject(VIDEO_CLIP_PROVIDER) private readonly clips: VideoClipProvider,
   ) {}
 
   palette(project: ProjectWithClubs) {
@@ -84,8 +88,8 @@ export class AssetGenerator {
       provider: res.info.name,
       prompt: scene.visualPrompt,
     });
-    // A new picture replaces an animation: the scene becomes a picture scene.
-    await this.prisma.contentScene.update({ where: { id: scene.id }, data: { imageAssetId: asset.id, simulation: Prisma.DbNull } });
+    // A new picture replaces an animation or an AI clip: the scene becomes a picture scene.
+    await this.prisma.contentScene.update({ where: { id: scene.id }, data: { imageAssetId: asset.id, simulation: Prisma.DbNull, clipAssetId: null } });
     return { asset, cost: res.usage.costMicrosUsd, provider: res.info };
   }
 
@@ -97,6 +101,32 @@ export class AssetGenerator {
     if (settings.visuals === 'pictures') return this.sceneImage(project, scene, settings, signal);
     const { asset } = await animateSceneInPlace({ prisma: this.prisma, media: this.media }, project, scene, settings);
     return { asset, cost: 0, provider: { name: 'moment-illustrator', model: 'simulation', isDevelopment: false } };
+  }
+
+  /**
+   * An AI video clip of the scene, from its words, by the configured AI video service. It
+   * starts from the scene's own generated picture (an AI picture or an animation's poster)
+   * when there is one, never from a fan's upload, so no real person's photo is ever
+   * animated. The clip becomes the scene's footage; a frame of it becomes its picture.
+   */
+  async sceneClip(project: ProjectWithClubs, scene: ContentScene, settings: VideoSettings, seconds: number, onProgress?: (percent: number) => void, signal?: AbortSignal) {
+    const { width, height } = ASPECT_RATIOS[settings.aspectRatio as AspectRatio];
+    const picture = env.AI_VIDEO_START_FROM_PICTURE && scene.imageAssetId ? await this.prisma.mediaAsset.findUnique({ where: { id: scene.imageAssetId } }) : null;
+    const startImage = picture && picture.kind === 'IMAGE' && picture.source === 'GENERATED' && !picture.deletedAt ? await this.media.read(picture) : undefined;
+    const res = await this.clips.generate({
+      prompt: scene.visualPrompt || scene.caption || scene.narration || 'Football fans celebrating in the stands',
+      seconds,
+      width,
+      height,
+      palette: this.palette(project),
+      startImage,
+      signal,
+      onProgress,
+    });
+    const clip = await this.media.put({ ownerId: project.ownerId, kind: 'VIDEO', source: 'GENERATED', body: res.mp4, mime: 'video/mp4', width: res.width, height: res.height, durationMs: res.seconds * 1000, provider: res.info.name, prompt: scene.visualPrompt });
+    const poster = await this.media.put({ ownerId: project.ownerId, kind: 'IMAGE', source: 'GENERATED', body: await clipPosterPng(res.mp4, res.seconds, width, height), mime: 'image/png', width, height, provider: res.info.name, prompt: scene.visualPrompt });
+    await this.prisma.contentScene.update({ where: { id: scene.id }, data: { clipAssetId: clip.id, imageAssetId: poster.id, simulation: Prisma.DbNull } });
+    return { asset: clip, cost: res.usage.costMicrosUsd, provider: res.info, vendorId: res.vendorId };
   }
 
   async sceneVoice(project: ProjectWithClubs, scene: ContentScene, settings: VideoSettings, signal?: AbortSignal) {
@@ -158,6 +188,7 @@ export class MediaProcessor {
           break;
         case 'SCENE_IMAGE':
         case 'SCENE_VOICE':
+        case 'SCENE_CLIP':
           await this.sceneAsset(job);
           break;
         default:
@@ -383,6 +414,21 @@ export class MediaProcessor {
     const { project, settings } = await this.loadProject(job.projectId!);
     const scene = await this.prisma.contentScene.findUnique({ where: { id: job.sceneId! } });
     if (!scene) throw new ProviderError('scene deleted', 'worker', false, 'That scene was deleted.');
+    if (job.type === 'SCENE_CLIP') {
+      // The service reports its own progress; the job shows it between 10% and 90%.
+      await this.jobs.updateGeneration(job.id, { stage: 'clip', progress: 10, message: 'Filming this scene with AI…' });
+      let shown = 10;
+      const seconds = (job.input as { seconds?: number }).seconds ?? clipSecondsFor(scene.durationMs);
+      const r = await this.assets.sceneClip(project, scene, settings, seconds, (pct) => {
+        const at = 10 + Math.round(pct * 0.8);
+        if (at >= shown + 5) {
+          shown = at;
+          void this.jobs.updateGeneration(job.id, { progress: at }).catch(() => undefined);
+        }
+      });
+      await this.jobs.updateGeneration(job.id, { status: 'SUCCEEDED', progress: 100, stage: 'done', message: 'Scene updated', output: { assetId: r.asset.id, vendorId: r.vendorId }, provider: r.provider.name, model: r.provider.model, costMicrosUsd: r.cost, finishedAt: new Date() });
+      return;
+    }
     await this.jobs.updateGeneration(job.id, { stage: job.type === 'SCENE_IMAGE' ? 'visuals' : 'voiceover', progress: 30, message: job.type === 'SCENE_IMAGE' ? 'Re-drawing this scene…' : 'Re-recording this line…' });
     const r = job.type === 'SCENE_IMAGE' ? await this.assets.sceneImage(project, scene, settings) : await this.assets.sceneVoice(project, scene, settings);
     await this.jobs.updateGeneration(job.id, { status: 'SUCCEEDED', progress: 100, stage: 'done', message: 'Scene updated', output: { assetId: r.asset.id }, provider: r.provider.name, costMicrosUsd: r.cost, finishedAt: new Date() });

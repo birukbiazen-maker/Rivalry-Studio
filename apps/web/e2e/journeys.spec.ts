@@ -405,6 +405,53 @@ test.describe('core journeys', () => {
     await expect(timeline.getByRole('button', { name: /Animated/ })).toHaveCount(4, { timeout: 90_000 });
   });
 
+  test('video editor: an AI video clip of a scene, priced and confirmed, plays in the preview (development stand-in)', async ({ page }) => {
+    test.setTimeout(180_000);
+    await freshFan(page, { club: 'arsenal', rival: 'tottenham-hotspur', language: 'en' });
+    await page.goto('/studio/video/new');
+    await page.getByLabel('Your idea').fill('Our striker scores a screamer and the whole city dances');
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await page.getByRole('button', { name: '15s' }).click();
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await page.getByRole('button', { name: /Write my script/ }).click();
+    // The editor's address (not /new).
+    await expect(page).toHaveURL(/\/studio\/video\/(?!new$)[a-z0-9]+$/, { timeout: 60_000 });
+    const id = page.url().split('/').pop()!;
+    // A 3.5 s first scene: a 4-second clip (a free fan's credits cover one).
+    // The script is written in the background: wait for its scenes.
+    const scenes = async () => ((await (await page.request.get(`/api/video/projects/${id}`)).json()).scenes ?? []) as { id: string }[];
+    await expect.poll(async () => (await scenes()).length, { timeout: 60_000 }).toBe(4);
+    const sceneId = (await scenes())[0]!.id;
+    expect((await page.request.patch(`/api/video/projects/${id}/scenes/${sceneId}`, { data: { durationMs: 3500 }, headers: { 'X-Requested-With': 'rivalry' } })).ok()).toBe(true);
+    await page.reload();
+    const before = (await (await page.request.get('/api/me')).json()).credits as number;
+
+    // The button opens a confirmation with the length, the price and the rules.
+    await page.getByRole('button', { name: 'AI video clip', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Make an AI video clip of this scene?' });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByText(/a 4-second clip that plays as the scene's footage/)).toBeVisible();
+    await expect(dialog.getByText(/no real players or other real people/)).toBeVisible();
+    await expect(dialog.getByText(/development stand-in/)).toBeVisible();
+    await audit(page, 'AI video clip dialog');
+    await dialog.getByRole('button', { name: 'Make the clip · 32 credits' }).click();
+
+    // The clip is made, charged, and labelled in the timeline and the panel.
+    const timeline = page.getByRole('list', { name: 'Scenes' });
+    await expect(timeline.getByRole('button', { name: /AI clip/ })).toHaveCount(1, { timeout: 90_000 });
+    expect((await (await page.request.get('/api/me')).json()).credits).toBe(before - 32);
+    await expect(page.getByText(/This scene plays an AI video clip/)).toBeVisible();
+    await expect(page.getByRole('button', { name: 'New AI video clip' })).toBeVisible();
+    await expect(page.getByLabel('Camera')).toHaveCount(0); // a clip plays as filmed
+
+    // The preview plays the clip itself: it loads, and runs while the preview plays.
+    const clip = page.getByTestId('clip-player');
+    await expect(clip).toBeVisible();
+    await expect.poll(() => clip.evaluate((v: HTMLVideoElement) => v.readyState), { timeout: 20_000 }).toBeGreaterThanOrEqual(2);
+    await page.getByRole('button', { name: 'Play preview' }).click();
+    await expect.poll(() => clip.evaluate((v: HTMLVideoElement) => v.currentTime), { timeout: 10_000 }).toBeGreaterThan(0.5);
+  });
+
   test('battle: vote once, second vote is refused by the server', async ({ page }) => {
     await signIn(page, 'selam@rivalry.local');
     await page.goto('/battles');

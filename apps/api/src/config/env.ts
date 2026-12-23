@@ -85,6 +85,21 @@ const schema = z
     AI_IMAGE_PRICE_PER_IMAGE: optionalPrice,
     /** Sent as response_format when set, e.g. b64_json. Leave blank for OpenAI's gpt-image models. */
     AI_IMAGE_RESPONSE_FORMAT: optional,
+    /**
+     * AI video clips for single scenes (credits per second). none: the button is hidden; dev: a labelled
+     * stand-in clip made locally (development only); openai: OpenAI's video API (Sora), with OPENAI_API_KEY.
+     */
+    AI_VIDEO_PROVIDER: z.enum(['none', 'dev', 'openai']).default('none'),
+    /** openai: the model, e.g. sora-2 or sora-2-pro. */
+    AI_VIDEO_MODEL: z.string().default('sora-2'),
+    /** openai: the service address ending in /v1 (default https://api.openai.com/v1). */
+    AI_VIDEO_BASE_URL: optional,
+    /** USD per second of clip, for cost accounting (sora-2 is about 0.10). */
+    AI_VIDEO_PRICE_PER_SECOND: optionalPrice,
+    /** openai: the portrait size to ask for (landscape swaps it): 720x1280, or 1024x1792 with sora-2-pro. */
+    /** Send the scene's own generated picture as the clip's first frame (never a fan's upload). Turn off if the service declines cartoon faces. */
+    AI_VIDEO_START_FROM_PICTURE: bool.default(true),
+    AI_VIDEO_PORTRAIT_SIZE: z.string().regex(/^\d{3,4}x\d{3,4}$/, 'WIDTHxHEIGHT, e.g. 720x1280').default('720x1280'),
     AI_SPEECH_PROVIDER: z.enum(['azure', 'espeak']).default('espeak'),
     AZURE_SPEECH_KEY: optional,
     AZURE_SPEECH_REGION: optional,
@@ -144,6 +159,7 @@ const schema = z
     req(env.AI_IMAGE_PROVIDER === 'openai' && !env.OPENAI_API_KEY, 'OPENAI_API_KEY', 'required when AI_IMAGE_PROVIDER=openai');
     req(env.AI_IMAGE_PROVIDER === 'openai-compatible' && !env.AI_IMAGE_BASE_URL, 'AI_IMAGE_BASE_URL', 'required when AI_IMAGE_PROVIDER=openai-compatible: the service address ending in /v1');
     req(env.AI_IMAGE_PROVIDER === 'openai-compatible' && !env.AI_IMAGE_MODEL, 'AI_IMAGE_MODEL', 'required when AI_IMAGE_PROVIDER=openai-compatible: the model id the service serves');
+    req(env.AI_VIDEO_PROVIDER === 'openai' && !env.OPENAI_API_KEY, 'OPENAI_API_KEY', 'required when AI_VIDEO_PROVIDER=openai');
     req(env.AI_SPEECH_PROVIDER === 'azure' && !(env.AZURE_SPEECH_KEY && env.AZURE_SPEECH_REGION), 'AZURE_SPEECH_KEY', 'AZURE_SPEECH_KEY and AZURE_SPEECH_REGION required when AI_SPEECH_PROVIDER=azure');
     req(env.FOOTBALL_PROVIDER === 'api-football' && !env.API_FOOTBALL_KEY, 'API_FOOTBALL_KEY', 'required when FOOTBALL_PROVIDER=api-football');
     req(env.FOOTBALL_PROVIDER === 'football-data' && !env.FOOTBALL_DATA_KEY, 'FOOTBALL_DATA_KEY', 'required when FOOTBALL_PROVIDER=football-data');
@@ -157,6 +173,7 @@ const schema = z
       // Development stand-ins must never serve real users.
       req(env.FOOTBALL_PROVIDER === 'sample', 'FOOTBALL_PROVIDER', 'sample football data is not allowed in production');
       req(env.AI_TEXT_PROVIDER === 'dev', 'AI_TEXT_PROVIDER', 'the dev text provider is not allowed in production');
+      req(env.AI_VIDEO_PROVIDER === 'dev', 'AI_VIDEO_PROVIDER', 'the dev video stand-in is not allowed in production (it would charge credits for a placeholder): use openai or none');
       req(!env.COOKIE_SECURE, 'COOKIE_SECURE', 'must be true in production');
       req(env.STORAGE_DRIVER === 'local', 'STORAGE_DRIVER', 'use s3-compatible storage in production');
       req(env.MAIL_PROVIDER === 'log', 'MAIL_PROVIDER', 'configure a real mail provider in production');
