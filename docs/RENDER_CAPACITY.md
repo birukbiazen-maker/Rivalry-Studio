@@ -32,6 +32,8 @@ Options: `--look matchday|classic` (default matchday) and `--sims N`, how many o
 
 **With sound effects** (now on by default, as in this benchmark since 2026-12-23): 60.5 s per video and 119 an hour at 1080p two at a time, against 59 s and 122 before them; the effects track costs about a second.
 
+**Full-frame animations** (since 2026-12-23, the matchday look no longer puts an animation in a sticker card): animated scenes now render at the full frame size but skip the card's per-frame compositing. A 20 s 1080×1920 video of six animated fan scenes rendered in **20.1 s** (25.6 and 26.0 s with the card) and **21.0 and 23.0 s with a fan banner** (26.0 and 27.2 s with the card). The 60 s benchmark above ran with the card and has not been re-run since: re-run it for current figures.
+
 **Without animation** (`--sims 0`, pictures only), 1080 × 1920: 26 s per video alone (47 FFmpeg CPU-s), 30 s and 241 videos an hour two at a time. The classic look: 22 s alone, 49 CPU-s, the same as before the Matchday look. Moving stickers cost about as much as the classic look's camera moves.
 
 ## What this means
