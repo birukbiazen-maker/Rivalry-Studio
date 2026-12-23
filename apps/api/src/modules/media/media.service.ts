@@ -115,4 +115,31 @@ export class MediaService {
     const { data, info } = await pipeline.webp({ quality: 86 }).toBuffer({ resolveWithObject: true });
     return this.put({ ownerId, kind: 'IMAGE', source: 'UPLOAD', body: data, mime: 'image/webp', width: info.width, height: info.height });
   }
+
+  /**
+   * A fan's banner, for drawing inside animated scenes: decoded (not trusting the declared
+   * type), stripped of metadata, at most 1024 px, and re-encoded as JPEG, or PNG when it has
+   * transparency (the frame rasteriser, resvg, cannot draw WebP).
+   */
+  async ingestBannerUpload(ownerId: string, buffer: Buffer) {
+    let meta: Awaited<ReturnType<ReturnType<typeof sharp>['metadata']>>;
+    try {
+      meta = await sharp(buffer, { limitInputPixels: 40_000_000 }).metadata();
+    } catch {
+      throw badRequest('That file is not a valid image.');
+    }
+    if (!meta.format || !['jpeg', 'png', 'webp', 'gif', 'heif', 'avif'].includes(meta.format)) throw badRequest('Upload a JPG, PNG or WebP image.');
+    const pipeline = sharp(buffer, { limitInputPixels: 40_000_000 }).rotate().resize(1024, 1024, { fit: 'inside', withoutEnlargement: true });
+    const png = !!meta.hasAlpha;
+    const { data, info } = await (png ? pipeline.png({ compressionLevel: 9 }) : pipeline.flatten({ background: '#ffffff' }).jpeg({ quality: 84 })).toBuffer({ resolveWithObject: true });
+    return this.put({ ownerId, kind: 'IMAGE', source: 'UPLOAD', body: data, mime: png ? 'image/png' : 'image/jpeg', width: info.width, height: info.height, provider: 'banner' });
+  }
+
+  /** A banner for the frame rasteriser: embedded, with its shape; null if there is none (or it can't be drawn). */
+  async bannerForFrames(assetId: string | null | undefined): Promise<{ href: string; aspect: number | null } | null> {
+    if (!assetId) return null;
+    const asset = await this.prisma.mediaAsset.findUnique({ where: { id: assetId } });
+    if (!asset || asset.deletedAt || !['image/png', 'image/jpeg'].includes(asset.mime)) return null;
+    return { href: await this.dataUri(asset), aspect: asset.width && asset.height ? asset.width / asset.height : null };
+  }
 }

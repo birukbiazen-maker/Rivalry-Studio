@@ -179,6 +179,11 @@ test.describe('core journeys', () => {
     await expect(page.getByText(/animated, drawn with original cartoon people/)).toBeVisible();
     const stage = page.locator('[role="img"] svg');
     await expect(stage).toContainText('SIMULATION');
+    // It fills the whole frame (the matchday look's sticker card is for pictures only).
+    const frameBox = (await page.getByTestId('preview-frame').boundingBox())!;
+    const stageBox = (await stage.boundingBox())!;
+    expect(Math.abs(stageBox.width - frameBox.width)).toBeLessThan(2);
+    expect(Math.abs(stageBox.height - frameBox.height)).toBeLessThan(2);
     await audit(page, 'animated scene');
     const shot = async (name: string) => {
       const path = testInfo.outputPath(`${name}.png`);
@@ -322,6 +327,44 @@ test.describe('core journeys', () => {
     // Take it off again.
     await page.getByRole('button', { name: 'Remove' }).click();
     await expect(page.getByText('No voiceover yet').first()).toBeVisible();
+  });
+
+  test('video editor: the fan’s banner hangs in the animated scenes, and comes down again', async ({ page }, testInfo) => {
+    test.setTimeout(180_000);
+    await freshFan(page, { club: 'arsenal', rival: 'tottenham-hotspur', language: 'en' });
+    await page.goto('/studio/video/new');
+    await page.getByLabel('Your idea').fill('Arsenal fans unveil a giant banner before the derby');
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await page.getByRole('button', { name: '15s' }).click();
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await page.getByRole('button', { name: /Write my script/ }).click();
+    await expect(page).toHaveURL(/\/studio\/video\/[a-z0-9]+$/, { timeout: 60_000 });
+
+    // Upload it in Video settings (a small magenta picture).
+    await page.getByRole('tab', { name: 'Video settings' }).click();
+    const section = page.getByRole('region', { name: 'Your banner' });
+    await expect(section.getByText('Never on a person')).toBeVisible();
+    await section.getByLabel('Upload a banner').setInputFiles({ name: 'banner.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAEAAAAAgCAIAAAAt/+nTAAAACXBIWXMAAAABAAAAAQBPJcTWAAAAS0lEQVR4nO3PQQkAMAzAwPr3vFERexyDQARc5s75uuGCBrSgAS1oQAsa0IIGtKABLWhACxrQgga0oAEtaEALGtCCBrSgAS1oQAseW9N42OKgjBpSAAAAAElFTkSuQmCC', 'base64') });
+    await expect(section.getByRole('img', { name: 'Your banner' })).toBeVisible();
+    await expect(section.getByRole('button', { name: 'Change banner' })).toBeVisible();
+    await audit(page, 'banner settings');
+
+    // Every animated scene's preview hangs it: once, in the background.
+    await page.getByRole('tab', { name: 'Scene' }).click();
+    const animated = page.getByRole('list', { name: 'Scenes' }).getByRole('button', { name: /Animated/ });
+    for (const i of [0, 1]) {
+      await animated.nth(i).click();
+      await expect(page.locator('[role="img"] svg image')).toHaveCount(1);
+    }
+    await page.getByTestId('preview-frame').screenshot({ path: testInfo.outputPath('banner.png') });
+    await testInfo.attach('banner', { path: testInfo.outputPath('banner.png'), contentType: 'image/png' });
+
+    // Taken down: gone from the scenes.
+    await page.getByRole('tab', { name: 'Video settings' }).click();
+    await section.getByRole('button', { name: 'Remove' }).click();
+    await expect(section.getByRole('img', { name: 'Your banner' })).toBeHidden();
+    await page.getByRole('tab', { name: 'Scene' }).click();
+    await expect(page.locator('[role="img"] svg image')).toHaveCount(0);
   });
 
   test('battle: vote once, second vote is refused by the server', async ({ page }) => {

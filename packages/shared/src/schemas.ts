@@ -263,6 +263,8 @@ const videoSettingsFields = {
   /** Sound effects in animated scenes: kicks, the net, the whistle, the crowd. */
   soundEffects: z.boolean(),
   soundVolume: z.number().min(0).max(1.5),
+  /** The fan's banner (an uploaded picture), hung in every animated scene; never on a person. */
+  bannerAssetId: id.nullable(),
 };
 
 /** A video's full settings. Settings added later have defaults, so videos saved before them still load. */
@@ -273,6 +275,7 @@ export const videoSettingsSchema = z.object({
   celebration: videoSettingsFields.celebration.default('auto'),
   soundEffects: videoSettingsFields.soundEffects.default(true),
   soundVolume: videoSettingsFields.soundVolume.default(1),
+  bannerAssetId: videoSettingsFields.bannerAssetId.default(null),
 });
 /**
  * An edit: only the settings sent, and no defaults. (A `.partial()` of the full schema

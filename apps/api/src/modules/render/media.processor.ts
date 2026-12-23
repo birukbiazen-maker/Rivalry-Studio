@@ -282,9 +282,10 @@ export class MediaProcessor {
     const settings = videoSettingsSchema.parse(project.settings ?? defaultVideoSettings(project.language));
     const { width, height } = dimensionsFor(settings.aspectRatio as AspectRatio, 1080);
     const brand = lookBrand(project.club, project.rivalClub, project.language === 'am' ? 'am' : 'en');
+    const banner = await this.media.bannerForFrames(settings.bannerAssetId);
     const posters = await Promise.all(
       moments.map((m) =>
-        m ? this.media.put({ ownerId: job.userId, kind: 'IMAGE', source: 'GENERATED', body: momentPosterPng(m, beatOf(m), width, height, brand, project.id, { heroNumber: settings.heroNumber, celebration: settings.celebration }), mime: 'image/png', width, height, provider: 'moment-illustrator', prompt: animatedBeats(m)[beatOf(m)]!.visualPrompt }) : null,
+        m ? this.media.put({ ownerId: job.userId, kind: 'IMAGE', source: 'GENERATED', body: momentPosterPng(m, beatOf(m), width, height, brand, project.id, { heroNumber: settings.heroNumber, celebration: settings.celebration, banner }), mime: 'image/png', width, height, provider: 'moment-illustrator', prompt: animatedBeats(m)[beatOf(m)]!.visualPrompt }) : null,
       ),
     );
     await this.prisma.$transaction(async (tx) => {

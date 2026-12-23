@@ -36,7 +36,7 @@ The API and worker share one codebase and one `CoreModule` of services; they dif
 | `video` | Video projects, scene CRUD, estimates, asset generation, storyboard rewrites, render requests |
 | `render` | Worker processors: `MediaProcessor` (storyboard, scene assets, illustrations), `RenderProcessor` (FFmpeg), `MaintenanceProcessor` (football sync, battle ticks, stale-job reaper), music synthesis, ASS captions |
 | `jobs` | BullMQ queues, job status, cancellation, SSE stream |
-| `media` | Storage drivers, signed URLs, hardened uploads: images decoded, re-encoded and stripped of EXIF; voice recordings probed, decoded only from whitelisted audio containers with FFmpeg limited to the local file, then trimmed, levelled and re-encoded to WAV (`voice-intake.ts`) |
+| `media` | Storage drivers, signed URLs, hardened uploads: images decoded, re-encoded and stripped of EXIF; banners (pictures shown inside animations) re-encoded to JPEG or PNG at most 1024 px; voice recordings probed, decoded only from whitelisted audio containers with FFmpeg limited to the local file, then trimmed, levelled and re-encoded to WAV (`voice-intake.ts`) |
 | `community` | Posts, comments, reactions, shares, reports (auto-hide), ranked feed, communities |
 | `challenges` | Battles with server-enforced phases, entries, votes, prediction settlement, idempotent finalisation, leaderboards |
 | `gamification` | Idempotent points with daily caps, denormalised leaderboards, badges |

@@ -27,6 +27,7 @@ export function defaultVideoSettings(language: Language, aspectRatio: AspectRati
     celebration: 'auto',
     soundEffects: true,
     soundVolume: 1,
+    bannerAssetId: null,
   };
 }
 

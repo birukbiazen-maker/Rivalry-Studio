@@ -150,6 +150,7 @@ export class RenderProcessor {
       dir: path.join(workDir, 'in'),
       seed: project.id,
       player: { heroNumber: settings.heroNumber, celebration: settings.celebration },
+      banner: await this.media.bannerForFrames(settings.bannerAssetId),
       soundEffects: settings.soundEffects,
       beforeAnimate: async (i) => {
         if (await this.cancelled(job.id)) throw new RenderCancelled();

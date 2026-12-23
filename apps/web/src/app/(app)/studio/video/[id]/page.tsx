@@ -16,7 +16,6 @@ import {
   simFrameSvg,
   splitLine,
   stickerBox,
-  stickerHole,
   stickerMotion,
   stickerTilt,
   type MediaRef,
@@ -57,6 +56,7 @@ import {
   Clapperboard,
   Copy,
   Film,
+  Flag,
   ImageUp,
   Mic,
   Music,
@@ -135,14 +135,20 @@ function MatchdayStage({ project, scene, motion, picture }: { project: VideoProj
   const clubs = [brand.homeLabel, brand.awayLabel].filter(Boolean).join(' / ');
   // The sticker's float, in container units (1cqw = 1% of the frame's width), as the renderer moves it.
   const toCqw = (f: number) => ((f * Math.min(W, H)) / W) * 100;
+  // An animated scene fills the frame (as in the render); a picture is a sticker on the club split.
+  const full = !!scene?.simulation;
   return (
     <div className="absolute inset-0" aria-hidden={false}>
-      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="absolute inset-0 size-full" aria-hidden="true">
-        <rect width={W} height={H} fill={brand.home} />
-        <polygon points={`${top},0 ${W},0 ${W},${H} ${bottom},${H}`} fill={brand.away} />
-        <polygon points={`${top - slash / 2},-10 ${top + slash / 2},-10 ${bottom + slash / 2},${H + 10} ${bottom - slash / 2},${H + 10}`} fill={lime} stroke={ink} strokeWidth={Math.min(W, H) * 0.008} />
-      </svg>
-      {scene && (
+      {full ? (
+        <div className="absolute inset-0">{picture}</div>
+      ) : (
+        <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="absolute inset-0 size-full" aria-hidden="true">
+          <rect width={W} height={H} fill={brand.home} />
+          <polygon points={`${top},0 ${W},0 ${W},${H} ${bottom},${H}`} fill={brand.away} />
+          <polygon points={`${top - slash / 2},-10 ${top + slash / 2},-10 ${bottom + slash / 2},${H + 10} ${bottom - slash / 2},${H + 10}`} fill={lime} stroke={ink} strokeWidth={Math.min(W, H) * 0.008} />
+        </svg>
+      )}
+      {scene && !full && (
         <div
           className="absolute overflow-hidden rounded-[2.6cqw] border-[0.8cqw] border-[#14161A] bg-white p-[1.9cqw] shadow-[1.2cqw_1.6cqw_0_rgba(20,22,26,0.38)]"
           style={{ left: pct(box.x, W), top: pct(box.y, H), width: pct(box.w, W), height: pct(box.h, H), transform: `translate(${toCqw(motion.dx)}cqw, ${toCqw(motion.dy)}cqw) rotate(${motion.tilt}deg) scale(${motion.scale})` }}
@@ -178,13 +184,13 @@ function MatchdayStage({ project, scene, motion, picture }: { project: VideoProj
  * An animated scene (a pitch moment or a fan scene), drawn live by the same engine,
  * colours and cast as the renderer, so what plays here is what the video shows.
  */
-function SimPlayer({ project, scene, t, W, H }: { project: VideoProjectDto; scene: SceneView; t: number; W: number; H: number }) {
+function SimPlayer({ project, scene, t, W, H, badgeBottom = 0 }: { project: VideoProjectDto; scene: SceneView; t: number; W: number; H: number; badgeBottom?: number }) {
   const sim = scene.simulation!;
   const brand = useMemo(() => lookBrand(project.club, project.rivalClub, project.language === 'am' ? 'am' : 'en'), [project.club, project.rivalClub, project.language]);
   const svg = useMemo(
     () =>
-      simFrameSvg(simSceneOf(sim), t, W, H, brand, project.id, { heroNumber: project.settings.heroNumber, celebration: project.settings.celebration, camera: sim.camera }).replace(/^<svg ([^>]*?)width="[\d.]+" height="[\d.]+"/, '<svg $1width="100%" height="100%" preserveAspectRatio="xMidYMid slice"'),
-    [sim.moment, sim.beat, sim.camera, t, W, H, brand, project.id, project.settings.heroNumber, project.settings.celebration],
+      simFrameSvg(simSceneOf(sim), t, W, H, brand, project.id, { heroNumber: project.settings.heroNumber, celebration: project.settings.celebration, camera: sim.camera, badgeBottom, banner: project.banner ? { href: project.banner.url, aspect: project.banner.width && project.banner.height ? project.banner.width / project.banner.height : null } : null }).replace(/^<svg ([^>]*?)width="[\d.]+" height="[\d.]+"/, '<svg $1width="100%" height="100%" preserveAspectRatio="xMidYMid slice"'),
+    [sim.moment, sim.beat, sim.camera, t, W, H, badgeBottom, brand, project.id, project.settings.heroNumber, project.settings.celebration, project.banner?.url],
   );
   return <div role="img" aria-label={scene.visualPrompt} className="size-full" dangerouslySetInnerHTML={{ __html: svg }} />;
 }
@@ -336,9 +342,8 @@ function Animatic({ project, selected, onSelect }: { project: VideoProjectDto; s
       <div className="flex justify-center">
         <div data-testid="preview-frame" className="relative overflow-hidden rounded-2xl bg-pitch-800 [container-type:inline-size]" style={frame}>
           {(() => {
-            const hole = stickerHole(W, H);
             const picture = scene?.simulation ? (
-              <SimPlayer project={project} scene={scene} t={elapsed / 1000} W={matchday ? hole.innerW : W} H={matchday ? hole.innerH : H} />
+              <SimPlayer project={project} scene={scene} t={elapsed / 1000} W={W} H={H} badgeBottom={matchday ? Math.round(80 * (Math.min(W, H) / 1080)) : 0} />
             ) : scene?.image ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img
@@ -793,7 +798,51 @@ function ProjectSettings({ project, onChange, premiumVoices, canRemoveWatermark 
         <Switch label={t.videoEditor.watermark} description={canRemoveWatermark ? undefined : t.videoEditor.creatorRemoves} checked={s.watermark || !canRemoveWatermark} disabled={!canRemoveWatermark} onCheckedChange={(v) => onChange({ watermark: v })} />
       </section>
       <PlayerSettings s={s} onChange={onChange} />
+      <BannerSettings project={project} onChange={onChange} />
     </div>
+  );
+}
+
+/**
+ * The fan's banner: their own picture, hung in every animated scene (over the stand, on a
+ * wall or a screen, held up by the crowd, on the bus, across the street), never on a person.
+ */
+function BannerSettings({ project, onChange }: { project: VideoProjectDto; onChange: (s: Partial<VideoSettings>) => void }) {
+  const t = useT();
+  const toast = useToast();
+  const file = useRef<HTMLInputElement>(null);
+  const send = useMutation({
+    mutationFn: (f: File) => upload<MediaRef>('/media/upload?purpose=banner', f),
+    onSuccess: (ref) => onChange({ bannerAssetId: ref.id }),
+    onError: (e) => toast({ tone: 'error', title: errorMessage(e) }),
+  });
+  return (
+    <section className="space-y-3 border-t border-line pt-4" aria-labelledby="banner-title">
+      <h3 id="banner-title" className="flex items-center gap-2 text-[14px] font-bold text-ink">
+        <Flag className="size-4" /> {t.videoEditor.bannerTitle}
+      </h3>
+      <p className="text-[12px] text-ink-3">{t.videoEditor.bannerHint}</p>
+      {project.banner && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={project.banner.url} alt={t.videoEditor.bannerAlt} className="h-24 w-auto rounded-xl border border-line object-contain" />
+      )}
+      <input ref={file} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" aria-label={t.videoEditor.bannerUpload} onChange={(e) => {
+        const f = e.target.files?.[0];
+        e.target.value = '';
+        if (f) send.mutate(f);
+      }} />
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" variant="secondary" icon={<ImageUp className="size-4" />} disabled={send.isPending} onClick={() => file.current?.click()}>
+          {project.banner ? t.videoEditor.bannerChange : t.videoEditor.bannerUpload}
+        </Button>
+        {project.banner && (
+          <Button size="sm" variant="ghost" icon={<Trash2 className="size-4" />} disabled={send.isPending} onClick={() => onChange({ bannerAssetId: null })}>
+            {t.videoEditor.removeVoice}
+          </Button>
+        )}
+      </div>
+      <p className="text-[12px] text-ink-3">{t.videoEditor.bannerRights}</p>
+    </section>
   );
 }
 

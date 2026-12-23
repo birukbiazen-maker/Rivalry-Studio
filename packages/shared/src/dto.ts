@@ -162,6 +162,8 @@ export interface VideoProjectDto extends ProjectDto {
   idea: string;
   logline: string | null;
   settings: VideoSettings;
+  /** The fan's banner picture (settings.bannerAssetId), for the editor's preview. */
+  banner: MediaRef | null;
   scenes: (Scene & { image: MediaRef | null; voice: MediaRef | null })[];
   activeJob: JobDto | null;
   latestRender: RenderJobDto | null;

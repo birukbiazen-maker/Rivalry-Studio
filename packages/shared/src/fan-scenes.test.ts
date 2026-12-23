@@ -3,8 +3,8 @@ import { ANIMATED_SCENES, FAN_SCENES, isFanScene, PITCH_MOMENTS, SIM_CAMERAS } f
 import { FAN_SCENE_MS, FAN_SCENE_SCRIPTS, simSceneMs, simSceneOf } from './fan-scripts';
 import { lookBrand } from './look';
 import { MOMENT_BEAT_MS, MOMENT_SCENES } from './moment-scripts';
-import { simFrameSvg } from './sim';
-import { SETTING_FILL } from './sim-world';
+import { simFrameSvg, type SimScene } from './sim';
+import { BANNER_SPOTS, SETTING_FILL } from './sim-world';
 
 const brand = lookBrand({ shortName: 'SGE', primaryColor: '#F2B705', secondaryColor: '#B3121B' }, { shortName: 'BUN', primaryColor: '#6B3E26', secondaryColor: '#F2C14E' }, 'en');
 const len = FAN_SCENE_MS / 1000;
@@ -51,6 +51,54 @@ describe('fan scenes (off the pitch)', () => {
   it('never fades with an opacity attribute: resvg crashes on some faded layers, so shapes use fill and stroke opacity', () => {
     for (const m of FAN_SCENES) for (let i = 0; i <= 8; i++) for (const camera of SIM_CAMERAS) expect(frame(m, (len * i) / 8, { camera })).not.toContain(' opacity="');
     for (const m of PITCH_MOMENTS) for (const b of [0, 1, 2] as const) for (let i = 0; i <= 4; i++) expect(simFrameSvg(MOMENT_SCENES[m][b], (MOMENT_BEAT_MS[b] / 1000) * (i / 4), 540, 960, brand, 's')).not.toContain(' opacity="');
+  });
+
+  it('hangs the fan’s banner once in every scene (on the pitch too), behind every person, and nowhere without one', () => {
+    const banner = 'data:image/png;base64,iVBORw0KGgo=';
+    const scenes: [string, SimScene, number][] = [
+      ...FAN_SCENES.map((m) => [m, FAN_SCENE_SCRIPTS[m], m === 'minibus_ride' ? 1.9 : 2.2] as [string, SimScene, number]),
+      ...PITCH_MOMENTS.map((m) => [m, MOMENT_SCENES[m][0], 0.5] as [string, SimScene, number]),
+    ];
+    for (const [name, scene, t] of scenes) {
+      const svg = simFrameSvg(scene, t, 540, 960, brand, 'seed', { banner });
+      expect(svg.match(/<image /g), name).toHaveLength(1); // not on the TV inside the scene either
+      expect(svg, name).toContain(`<image href="${banner}"`);
+      // Drawn before (so behind) every person: players and fans, and the minibus riders.
+      const firstPerson = Math.min(...[svg.indexOf('cy="-178"'), svg.indexOf('cy="-200"')].filter((i) => i >= 0));
+      expect(svg.indexOf('<image '), name).toBeLessThan(firstPerson);
+      expect(simFrameSvg(scene, t, 540, 960, brand, 'seed'), name).not.toContain('<image');
+    }
+  });
+
+  it('shows the whole banner: its frame takes the picture’s shape inside each spot (a screen letterboxes it)', () => {
+    const box = (svg: string) => {
+      const m = /<image href="[^"]*" x="([\d.-]+)" y="([\d.-]+)" width="([\d.]+)" height="([\d.]+)" preserveAspectRatio="xMidYMid (\w+)"/.exec(svg)!;
+      return { x: +m[1]!, y: +m[2]!, w: +m[3]!, h: +m[4]!, fit: m[5] };
+    };
+    for (const aspect of [800 / 300, 1, 0.6]) {
+      for (const m of ['buna_watch', 'sofa_scream', 'terrace_drums', 'street_party'] as const) {
+        const b = box(frame(m, 2.2, { banner: { href: '/b.png', aspect } }));
+        expect(b.w / b.h, `${m} ${aspect}`).toBeCloseTo(aspect, 1);
+        const spot = BANNER_SPOTS[FAN_SCENE_SCRIPTS[m].setting as keyof typeof BANNER_SPOTS];
+        expect(b.x).toBeGreaterThanOrEqual(spot.x - 0.1);
+        expect(b.x + b.w).toBeLessThanOrEqual(spot.x + spot.w + 0.1);
+        expect(b.y + b.h).toBeLessThanOrEqual(spot.y + spot.h + 0.1);
+      }
+      const screen = box(frame('pundit_desk', 2.2, { banner: { href: '/b.png', aspect } }));
+      const { x, y, w, h } = BANNER_SPOTS.studio;
+      expect(screen).toEqual({ x, y, w, h, fit: 'meet' }); // the screen keeps its shape
+    }
+    // With no shape known, the picture fills (and is cropped to) the spot.
+    const { x, y, w, h } = BANNER_SPOTS.street;
+    expect(box(frame('street_party', 2.2, { banner: '/b.png' }))).toEqual({ x, y, w, h, fit: 'slice' });
+  });
+
+  it('draws only an embedded PNG or JPEG, or a web address, as a banner', () => {
+    const at = (banner: string) => frame('street_party', 2, { banner });
+    for (const bad of ['javascript:alert(1)', 'data:image/svg+xml;base64,PHN2Zz4=', 'data:text/html,<b>x</b>', 'https://x.test/a.png" onload="alert(1)', ''])
+      expect(at(bad), bad).not.toContain('<image');
+    expect(at('/api/media/abc?exp=1&sig=2')).toContain('<image href="/api/media/abc?exp=1&amp;sig=2"');
+    expect(at('https://cdn.example.com/b.jpg')).toContain('<image href="https://cdn.example.com/b.jpg"');
   });
 
   it('knows which script and length each animated scene plays', () => {
