@@ -29,6 +29,7 @@ export function defaultVideoSettings(language: Language, aspectRatio: AspectRati
     soundVolume: 1,
     bannerAssetId: null,
     visuals: 'animated',
+    screenText: 'full',
   };
 }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computeTimeline, DEFAULT_MEME_SPEC, defaultVideoSettings, estimateVideoCredits, ethiopicRatio, fitDurations, memeSpecSchema, registerSchema, renderMemeSvg, videoSettingsPatchSchema, videoSettingsSchema, wrapText } from './index';
+import { aiBadgeSvg, clipSecondsFor, computeTimeline, DEFAULT_MEME_SPEC, defaultVideoSettings, estimateVideoCredits, ethiopicRatio, fitDurations, memeSpecSchema, registerSchema, renderMemeSvg, videoSettingsPatchSchema, videoSettingsSchema, wrapText } from './index';
 
 describe('text', () => {
   it('detects Ethiopic script', () => {
@@ -63,6 +63,19 @@ describe('video settings', () => {
   it('full settings saved before newer options existed still load, with their defaults', () => {
     const { look: _l, heroNumber: _h, celebration: _c, soundEffects: _e, soundVolume: _v, ...old } = defaultVideoSettings('en');
     expect(videoSettingsSchema.parse(old)).toMatchObject({ look: 'matchday', heroNumber: null, celebration: 'auto', soundEffects: true, soundVolume: 1 });
+  });
+});
+
+describe('AI video clips', () => {
+  it('picks the shortest clip length that covers the scene, or the longest', () => {
+    expect([1000, 3000, 4000, 4020, 4500, 8000, 9000, 12000, 20000].map(clipSecondsFor)).toEqual([4, 4, 4, 4, 8, 8, 12, 12, 12]);
+  });
+
+  it('draws the AI VIDEO badge where the SIMULATION badge goes, in the video’s language', () => {
+    expect(aiBadgeSvg(1080, 1920, 'en')).toContain('>AI VIDEO</text>');
+    expect(aiBadgeSvg(1080, 1920, 'am')).toMatch(/[\u1200-\u137F]/);
+    // Same place as the animations' badge: the frame's bottom-left, raised by badgeBottom.
+    expect(aiBadgeSvg(1080, 1920, 'en', 86)).toContain('translate(0 754.0) scale(1.08000)');
   });
 });
 

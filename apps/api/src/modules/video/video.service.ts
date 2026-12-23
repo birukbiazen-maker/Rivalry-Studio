@@ -1,6 +1,7 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import {
   type AnimatedScene,
+  clipSecondsFor,
   isFanScene,
   type AspectRatio,
   dimensionsFor,
@@ -22,6 +23,7 @@ import {
   type VoiceId,
 } from '@rivalry/shared';
 import { AuditService } from '../../common/audit.service';
+import { VIDEO_CLIP_PROVIDER, type VideoClipProvider } from '../ai/types';
 import { AppError, badRequest, conflict, notFound } from '../../common/errors';
 import { PrismaService } from '../../common/prisma.service';
 import { type ContentScene, type MediaAsset, Prisma } from '../../generated/prisma/client';
@@ -38,7 +40,7 @@ import { animateSceneInPlace } from './animate';
 import { lengthForVoice } from './scene-length';
 
 const ACTIVE: ('QUEUED' | 'RUNNING' | 'CANCEL_REQUESTED')[] = ['QUEUED', 'RUNNING', 'CANCEL_REQUESTED'];
-type SceneRow = ContentScene & { image: MediaAsset | null; voice: MediaAsset | null };
+type SceneRow = ContentScene & { image: MediaAsset | null; voice: MediaAsset | null; clip: MediaAsset | null };
 
 @Injectable()
 export class VideoService {
@@ -52,6 +54,7 @@ export class VideoService {
     private readonly moderation: ModerationService,
     private readonly football: FootballService,
     private readonly audit: AuditService,
+    @Inject(VIDEO_CLIP_PROVIDER) private readonly clips: VideoClipProvider,
   ) {}
 
   private async ownedVideo(userId: string, id: string) {
@@ -65,16 +68,17 @@ export class VideoService {
   }
 
   private async scenes(projectId: string): Promise<SceneRow[]> {
-    return this.prisma.contentScene.findMany({ where: { projectId }, orderBy: { order: 'asc' }, include: { image: true, voice: true } });
+    return this.prisma.contentScene.findMany({ where: { projectId }, orderBy: { order: 'asc' }, include: { image: true, voice: true, clip: true } });
   }
 
   async dto(userId: string, id: string): Promise<VideoProjectDto> {
     const p = await this.ownedVideo(userId, id);
-    const [base, scenes, activeJob, latestRender] = await Promise.all([
+    const [base, scenes, activeJob, latestRender, clipCost] = await Promise.all([
       this.studio.projectDto(p),
       this.scenes(p.id),
       this.prisma.generationJob.findFirst({ where: { projectId: p.id, status: { in: ACTIVE } }, orderBy: { createdAt: 'desc' } }),
       this.prisma.renderJob.findFirst({ where: { projectId: p.id }, orderBy: { createdAt: 'desc' }, include: { output: true } }),
+      this.plans.cost('scene_clip_second'),
     ]);
     return {
       ...base,
@@ -100,8 +104,10 @@ export class VideoService {
           ownVoice: s.voice?.source === 'UPLOAD' && !s.voice.deletedAt,
           image: await this.media.ref(s.image),
           voice: await this.media.ref(s.voice),
+          clip: s.clip && !s.clip.deletedAt ? await this.media.ref(s.clip) : null,
         })),
       ),
+      aiClips: { available: this.clips.available, development: this.clips.available && this.clips.info.isDevelopment, creditsPerSecond: clipCost },
       activeJob: activeJob ? jobDto(activeJob) : null,
       latestRender: latestRender ? await this.jobs.renderDto(latestRender) : null,
     };
@@ -248,8 +254,8 @@ export class VideoService {
         ...fields,
         ...(camera && sim && !input.imageAssetId ? { simulation: { ...sim, camera } } : {}),
         ...(staleVoice ? { voiceAssetId: null } : {}),
-        // A fan's own picture replaces an animation: the scene becomes a picture scene.
-        ...(input.imageAssetId ? { simulation: Prisma.DbNull } : {}),
+        // A fan's own picture replaces an animation or an AI clip: the scene becomes a picture scene.
+        ...(input.imageAssetId ? { simulation: Prisma.DbNull, clipAssetId: null } : {}),
       },
     });
     await this.touch(projectId);
@@ -484,7 +490,7 @@ export class VideoService {
     return jobDto(job);
   }
 
-  async regenerateScene(userId: string, projectId: string, sceneId: string, what: 'image' | 'voice', idempotencyKey: string): Promise<JobDto> {
+  async regenerateScene(userId: string, projectId: string, sceneId: string, what: 'image' | 'voice' | 'clip', idempotencyKey: string): Promise<JobDto> {
     const existing = await this.prisma.generationJob.findUnique({ where: { userId_idempotencyKey: { userId, idempotencyKey } } });
     if (existing) return jobDto(existing);
     const p = await this.ownedVideo(userId, projectId);
@@ -496,12 +502,17 @@ export class VideoService {
       if (!scene.narration.trim()) throw badRequest('Write some narration for this scene first.');
       if (!settings.voiceEnabled) throw badRequest('Voiceover is switched off for this project.');
     }
-    const cost = await this.plans.cost(what === 'image' ? 'scene_image' : 'scene_voiceover');
+    if (what === 'clip' && !this.clips.available) throw new AppError(400, 'clips_unavailable', 'AI video clips are not available yet.');
+    // A clip is priced by its length: the shortest the service makes that covers the scene.
+    const seconds = clipSecondsFor(scene.durationMs);
+    const cost = what === 'clip' ? seconds * (await this.plans.cost('scene_clip_second')) : await this.plans.cost(what === 'image' ? 'scene_image' : 'scene_voiceover');
+    const type = { image: 'SCENE_IMAGE', voice: 'SCENE_VOICE', clip: 'SCENE_CLIP' }[what];
+    const label = { image: 'Scene illustration', voice: 'Scene voiceover', clip: `AI video clip (${seconds}s)` }[what];
     const job = await this.prisma.$transaction(async (tx) => {
       const j = await tx.generationJob.create({
-        data: { userId, projectId, sceneId, type: what === 'image' ? 'SCENE_IMAGE' : 'SCENE_VOICE', status: 'QUEUED', idempotencyKey, input: { sceneId }, creditsCharged: cost, stage: 'queued' },
+        data: { userId, projectId, sceneId, type, status: 'QUEUED', idempotencyKey, input: what === 'clip' ? { sceneId, seconds } : { sceneId }, creditsCharged: cost, stage: 'queued' },
       });
-      await this.credits.charge(userId, cost, `gen:${j.id}`, what === 'image' ? 'Scene illustration' : 'Scene voiceover', { type: 'generation', id: j.id }, tx);
+      await this.credits.charge(userId, cost, `gen:${j.id}`, label, { type: 'generation', id: j.id }, tx);
       return j;
     });
     await this.jobs.enqueueMedia(job.id);

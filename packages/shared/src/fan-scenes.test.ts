@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ANIMATED_SCENES, FAN_SCENES, isFanScene, PITCH_MOMENTS, SIM_CAMERAS } from './constants';
-import { FAN_SCENE_MS, FAN_SCENE_SCRIPTS, simSceneMs, simSceneOf } from './fan-scripts';
+import { FAN_SCENE_MS, FAN_SCENE_SCRIPTS, simPartAt, simPlaylist, simSceneMs, simSceneOf } from './fan-scripts';
 import { lookBrand } from './look';
 import { MOMENT_BEAT_MS, MOMENT_SCENES } from './moment-scripts';
 import { simFrameSvg, type SimScene } from './sim';
@@ -99,6 +99,35 @@ describe('fan scenes (off the pitch)', () => {
       expect(at(bad), bad).not.toContain('<image');
     expect(at('/api/media/abc?exp=1&sig=2')).toContain('<image href="/api/media/abc?exp=1&amp;sig=2"');
     expect(at('https://cdn.example.com/b.jpg')).toContain('<image href="https://cdn.example.com/b.jpg"');
+  });
+
+  it('fills a long scene with the moment’s next beats, and never repeats what the next scene shows', () => {
+    const plan = (moment: 'screamer' | 'buna_watch', beat: 0 | 1 | 2, ms: number, next?: { moment: 'screamer'; beat: 0 | 1 | 2 }) =>
+      simPlaylist({ moment, beat }, ms, next).map((p) => [p.beat, +p.start.toFixed(2), +p.end.toFixed(2)]);
+    // The strike, then the reaction, to the scene's last second.
+    expect(plan('screamer', 1, 6000)).toEqual([[1, 0, 2.6], [2, 2.6, 6]]);
+    // From the set-up: all three beats.
+    expect(plan('screamer', 0, 9000)).toEqual([[0, 0, 3], [1, 3, 5.6], [2, 5.6, 9]]);
+    // Less than a second left: the beat holds (the camera keeps moving) rather than a scrap of the next.
+    expect(plan('screamer', 1, 3000)).toEqual([[1, 0, 3]]);
+    // The next scene is the reaction already (an added pitch moment): don't play it twice.
+    expect(plan('screamer', 1, 6000, { moment: 'screamer', beat: 2 })).toEqual([[1, 0, 6]]);
+    expect(plan('screamer', 0, 9000, { moment: 'screamer', beat: 1 })).toEqual([[0, 0, 9]]);
+    // A fan scene plays once.
+    expect(plan('buna_watch', 0, 8000)).toEqual([[0, 0, 8]]);
+    // Which part plays when.
+    const parts = simPlaylist({ moment: 'screamer', beat: 1 }, 6000);
+    expect(simPartAt(parts, 1)).toEqual({ scene: MOMENT_SCENES.screamer[1], t: 1 });
+    expect(simPartAt(parts, 4)).toEqual({ scene: MOMENT_SCENES.screamer[2], t: 4 - 2.6 });
+  });
+
+  it('keeps the camera moving after a script ends, gently and only so far', () => {
+    const end = len; // buna_watch's last camera key is at its end
+    const zoomOf = (svg: string) => Number(/translate\(500 500\) scale\(([\d.]+)\)/.exec(svg)![1]);
+    const at = (t: number) => zoomOf(frame('buna_watch', t));
+    expect(at(end + 1)).toBeGreaterThan(at(end));
+    expect(at(end + 2)).toBeGreaterThan(at(end + 1));
+    expect(at(end + 20) / at(end)).toBeLessThanOrEqual(1.15 + 1e-6); // capped
   });
 
   it('knows which script and length each animated scene plays', () => {

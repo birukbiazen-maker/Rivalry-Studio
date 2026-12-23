@@ -22,7 +22,7 @@ import { notFound } from '../../common/errors';
 import { idemKey } from '../studio/studio.controller';
 import { VideoService } from './video.service';
 
-const regenSchema = z.object({ what: z.enum(['image', 'voice']) });
+const regenSchema = z.object({ what: z.enum(['image', 'voice', 'clip']) });
 
 @Controller('video')
 export class VideoController {

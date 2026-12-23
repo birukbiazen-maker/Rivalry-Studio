@@ -38,6 +38,6 @@ export async function animateSceneInPlace(
   const poster = await deps.media.put({ ownerId: project.ownerId, kind: 'IMAGE', source: 'GENERATED', body: png, mime: 'image/png', width, height, provider: 'moment-illustrator', prompt: animatedBeats(picked.moment)[picked.beat]!.visualPrompt });
   const camera = sims[scenes.findIndex((s) => s.id === scene.id)]?.camera ?? 'match';
   const durationMs = await lengthFor(deps.prisma, project, scene, beatDurationMs(picked.moment, picked.beat));
-  await deps.prisma.contentScene.update({ where: { id: scene.id }, data: { imageAssetId: poster.id, simulation: { moment: picked.moment, beat: picked.beat, camera }, durationMs } });
+  await deps.prisma.contentScene.update({ where: { id: scene.id }, data: { imageAssetId: poster.id, simulation: { moment: picked.moment, beat: picked.beat, camera }, durationMs, clipAssetId: null } });
   return { asset: poster, picked };
 }

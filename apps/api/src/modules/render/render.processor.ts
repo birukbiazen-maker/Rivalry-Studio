@@ -110,7 +110,7 @@ export class RenderProcessor {
       const now = await this.prisma.contentScene.findUnique({ where: { id: s.id } });
       if (now && settings.voiceEnabled && !now.voiceAssetId && now.narration.trim()) await this.assets.sceneVoice(project, now, settings);
     }
-    const fresh = await this.prisma.contentScene.findMany({ where: { id: { in: live.map((s) => s.id) } }, include: { image: true, voice: true } });
+    const fresh = await this.prisma.contentScene.findMany({ where: { id: { in: live.map((s) => s.id) } }, include: { image: true, voice: true, clip: true } });
     const freshById = new Map(fresh.map((r) => [r.id, r]));
 
     // Stage 2 — download assets into the scratch directory.
@@ -118,6 +118,7 @@ export class RenderProcessor {
     await mkdir(path.join(workDir, 'in'), { recursive: true });
     const scenes: RenderScene[] = [];
     const sims: (SceneSimulation | null)[] = [];
+    const clips: (string | null)[] = [];
     for (const [i, s] of live.entries()) {
       const row = freshById.get(s.id)!;
       if (!row.image) throw new ProviderError('image missing', 'render', false, 'A scene is missing its visual.');
@@ -132,6 +133,13 @@ export class RenderProcessor {
       const durationMs = Math.max(s.durationMs, row.durationMs);
       const sim = sceneSimulationSchema.safeParse(row.simulation);
       sims.push(sim.success ? sim.data : null);
+      // An AI video clip is the scene's footage.
+      let clipPath: string | null = null;
+      if (row.clip && !row.clip.deletedAt) {
+        clipPath = path.join(workDir, 'in', `clip${i}.mp4`);
+        await this.media.downloadTo(row.clip, clipPath);
+      }
+      clips.push(clipPath);
       scenes.push({ imagePath, voicePath, voiceDurationMs: row.voice?.durationMs ?? null, durationMs, motion: s.motion, transition: i === 0 ? 'fade' : s.transition, caption: s.caption });
     }
 
@@ -145,6 +153,7 @@ export class RenderProcessor {
     const { soundTrack } = await prepareScenes({
       scenes,
       sims,
+      clips,
       matchday,
       brand: colours,
       width,
@@ -154,6 +163,7 @@ export class RenderProcessor {
       player: { heroNumber: settings.heroNumber, celebration: settings.celebration },
       banner: await this.media.bannerForFrames(settings.bannerAssetId),
       soundEffects: settings.soundEffects,
+      screenText: settings.screenText,
       beforeAnimate: async (i) => {
         if (await this.cancelled(job.id)) throw new RenderCancelled();
         await this.jobs.updateRender(job.id, { stage: 'assets', progress: 33, message: `Animating scene ${i + 1}…` });
