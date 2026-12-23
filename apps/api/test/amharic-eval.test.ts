@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { CONTENT_TYPES, HUMOR_STYLES } from '@rivalry/shared';
+import { CONTENT_TYPES, HUMOR_STYLES } from '@sceneai/shared';
 import { describe, expect, it } from 'vitest';
 import { parseCsv, toCsv } from '../src/scripts/amharic-eval';
 import { ETHIOPIAN_CLUBS, PREMIER_LEAGUE_CLUBS } from '../src/seed/reference';

@@ -31,4 +31,4 @@ receivers:
     # Slack:
     # slack_configs:
     #   - api_url_file: /etc/alertmanager/slack-webhook
-    #     channel: '#rivalry-alerts'
+    #     channel: '#sceneai-alerts'

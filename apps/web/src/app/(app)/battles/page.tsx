@@ -1,6 +1,6 @@
 'use client';
 
-import type { ChallengeDto, LeaderboardRowDto } from '@rivalry/shared';
+import type { ChallengeDto, LeaderboardRowDto } from '@sceneai/shared';
 import { useQuery } from '@tanstack/react-query';
 import { Plus, Trophy } from 'lucide-react';
 import Link from 'next/link';

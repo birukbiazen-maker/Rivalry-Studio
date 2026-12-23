@@ -62,7 +62,7 @@ describe('authentication', () => {
     expect(await prisma.user.count({ where: { username: `other_${run}` } })).toBe(0);
     // The real owner is told instead.
     expect(send).toHaveBeenCalledTimes(1);
-    expect(send.mock.calls[0]![0]).toMatchObject({ to: taken, subject: 'You already have a Chewie AI account' });
+    expect(send.mock.calls[0]![0]).toMatchObject({ to: taken, subject: 'You already have a SceneAi account' });
 
     // A registered-but-unconfirmed address just gets a fresh confirmation link.
     send.mockClear();
@@ -110,7 +110,7 @@ describe('authentication', () => {
     expect(oldCookie).toBeTruthy();
     await a.post('/api/auth/refresh').expect(200);
     // Replaying an already-rotated token is treated as theft.
-    const replay = await request(app.getHttpServer()).post('/api/auth/refresh').set('X-Requested-With', 'rivalry').set('Cookie', `rv_rt=${oldCookie}`);
+    const replay = await request(app.getHttpServer()).post('/api/auth/refresh').set('X-Requested-With', 'sceneai').set('Cookie', `rv_rt=${oldCookie}`);
     expect(replay.status).toBe(401);
     const afterTheft = await a.post('/api/auth/refresh');
     expect(afterTheft.status).toBe(401);

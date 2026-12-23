@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { MediaRef } from '@rivalry/shared';
+import type { MediaRef } from '@sceneai/shared';
 import { createHash, randomUUID } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
 import sharp from 'sharp';

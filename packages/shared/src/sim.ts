@@ -1,5 +1,5 @@
 /**
- * The Chewie AI simulation engine: animated football scenes acted out by ORIGINAL
+ * The SceneAi simulation engine: animated football scenes acted out by ORIGINAL
  * cartoon players (never real people) in the two clubs' colours.
  *
  * A scene is a script: actors with keyframes (position, pose, face), the ball

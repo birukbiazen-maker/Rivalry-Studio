@@ -17,7 +17,7 @@ test.describe('accessibility (axe, WCAG 2.1 AA)', () => {
   });
 
   test('signed-in screens and dialogs', async ({ page }) => {
-    await signIn(page, 'admin@rivalry.local');
+    await signIn(page, 'admin@sceneai.local');
     const me = (await api(page, '/api/me')) as { username: string };
     const battle = (await first<{ slug: string }>(page, '/api/challenges?phase=active'))?.slug;
     const community = (await first<{ slug: string }>(page, '/api/communities'))?.slug;
@@ -52,7 +52,7 @@ test.describe('accessibility (axe, WCAG 2.1 AA)', () => {
   });
 
   test('report dialog', async ({ page }) => {
-    await signIn(page, 'yonas@rivalry.local');
+    await signIn(page, 'yonas@sceneai.local');
     const feed = (await api(page, '/api/feed?tab=latest')) as { items: { id: string; isMine: boolean }[] };
     const theirs = feed.items.find((p) => !p.isMine);
     expect(theirs, 'a post by someone else in the feed').toBeTruthy();
@@ -95,7 +95,7 @@ test.describe('accessibility (axe, WCAG 2.1 AA)', () => {
 
   test('email change: pending state and link pages', async ({ page }) => {
     await freshFan(page);
-    const res = await page.request.post('/api/auth/email-change', { headers: { 'X-Requested-With': 'rivalry' }, data: { newEmail: `${uniq('a11y')}@example.test`, password: 'Derby-day-2026' } });
+    const res = await page.request.post('/api/auth/email-change', { headers: { 'X-Requested-With': 'sceneai' }, data: { newEmail: `${uniq('a11y')}@example.test`, password: 'Derby-day-2026' } });
     expect(res.status()).toBe(202);
     await page.goto('/settings#email');
     await expect(page.getByText(/Waiting for .* to confirm/)).toBeVisible();
@@ -110,7 +110,7 @@ test.describe('accessibility (axe, WCAG 2.1 AA)', () => {
   test('mobile screens', async ({ browser }) => {
     const ctx = await browser.newContext({ ...devices['Pixel 7'] });
     const page = await ctx.newPage();
-    await signIn(page, 'admin@rivalry.local');
+    await signIn(page, 'admin@sceneai.local');
     for (const path of ['/home', '/studio', '/studio/meme', '/battles', '/billing', '/settings']) {
       await page.goto(path);
       await audit(page, `mobile ${path}`);

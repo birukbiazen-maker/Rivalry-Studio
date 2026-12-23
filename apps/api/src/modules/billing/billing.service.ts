@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { type BillingOverviewDto, type CheckoutInput } from '@rivalry/shared';
+import { type BillingOverviewDto, type CheckoutInput } from '@sceneai/shared';
 import { randomBytes } from 'node:crypto';
 import { env } from '../../config/env';
 import { AuditService } from '../../common/audit.service';
@@ -76,13 +76,13 @@ export class BillingService {
       const plan = await this.prisma.plan.findUnique({ where: { code: input.product.planCode } });
       if (!plan || !plan.active || plan.code === 'free') throw badRequest('That plan is not available for purchase.');
       amountCents = provider.currency === 'ETB' ? plan.priceEtbCents : plan.priceUsdCents;
-      description = `Chewie AI ${plan.name} — 1 month`;
+      description = `SceneAi ${plan.name} — 1 month`;
       productCode = plan.code;
     } else {
       const pack = await this.prisma.creditPack.findUnique({ where: { code: input.product.packCode } });
       if (!pack || !pack.active) throw badRequest('That credit pack is not available.');
       amountCents = provider.currency === 'ETB' ? pack.priceEtbCents : pack.priceUsdCents;
-      description = `Chewie AI ${pack.name} — ${pack.credits} credits`;
+      description = `SceneAi ${pack.name} — ${pack.credits} credits`;
       productCode = pack.code;
     }
     if (amountCents <= 0) throw badRequest('This product has no price set for that currency.');

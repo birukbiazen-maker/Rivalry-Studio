@@ -1,4 +1,4 @@
-import { CAPTION_FONTS, type CaptionFont, containsEthiopic, type VideoSettings } from '@rivalry/shared';
+import { CAPTION_FONTS, type CaptionFont, containsEthiopic, type VideoSettings } from '@sceneai/shared';
 
 /** #RRGGBB → ASS &HAABBGGRR */
 export function assColor(hex: string, alpha = 0) {
@@ -66,6 +66,6 @@ export function buildAss(cues: CaptionCue[], s: VideoSettings, width: number, he
     lines.push(`Dialogue: 1,${assTime(c.startMs)},${assTime(c.endMs)},${am ? 'CaptionAm' : 'Caption'},,0,0,0,,${pop}${body}`);
   }
   const end = Math.max(0, ...cues.map((c) => c.endMs));
-  if (watermark) lines.push(`Dialogue: 2,${assTime(0)},${assTime(end + 1000)},Watermark,,0,0,0,,MADE WITH CHEWIE AI`);
+  if (watermark) lines.push(`Dialogue: 2,${assTime(0)},${assTime(end + 1000)},Watermark,,0,0,0,,MADE WITH SceneAi`);
   return `${lines.join('\n')}\n`;
 }

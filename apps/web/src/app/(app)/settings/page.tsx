@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { COUNTRIES, HUMOR_STYLE_META, HUMOR_STYLES, type HumorStyle, INTENSITY_META, type MeDto, type MediaRef } from '@rivalry/shared';
+import { COUNTRIES, HUMOR_STYLE_META, HUMOR_STYLES, type HumorStyle, INTENSITY_META, type MeDto, type MediaRef } from '@sceneai/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Camera, Download, LogOut, ShieldAlert } from 'lucide-react';
 import { useRouter } from 'next/navigation';
@@ -253,7 +253,7 @@ export default function SettingsPage() {
         <Switch label={t.settings.showClub} checked={u.showClubOnProfile} onCheckedChange={(v) => prefs.mutate({ showClubOnProfile: v })} />
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
           <p className="text-[13.5px] text-ink-3">{t.settings.exportBody}</p>
-          <Button variant="secondary" size="sm" icon={<Download className="size-4" />} onClick={() => download('/me/export', 'chewie-ai-data-export.json').catch(onErr)}>
+          <Button variant="secondary" size="sm" icon={<Download className="size-4" />} onClick={() => download('/me/export', 'sceneai-data-export.json').catch(onErr)}>
             {t.settings.exportData}
           </Button>
         </div>

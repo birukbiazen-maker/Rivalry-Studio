@@ -9,7 +9,7 @@ import {
   createChallengeSchema,
   slugify,
   type SubmitEntryInput,
-} from '@rivalry/shared';
+} from '@sceneai/shared';
 import { randomBytes } from 'node:crypto';
 import { AuditService } from '../../common/audit.service';
 import { AppError, badRequest, conflict, forbidden, notFound } from '../../common/errors';

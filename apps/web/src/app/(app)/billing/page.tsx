@@ -1,6 +1,6 @@
 'use client';
 
-import type { BillingOverviewDto, CreditAction, PlanDto } from '@rivalry/shared';
+import type { BillingOverviewDto, CreditAction, PlanDto } from '@sceneai/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Coins, CreditCard, Info, Smartphone } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';

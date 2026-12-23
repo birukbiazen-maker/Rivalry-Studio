@@ -4,26 +4,26 @@
 # already there) before the API and worker start. Open http://localhost:3000.
 #
 # Ports already taken by another project? Set any of these in .env (defaults shown):
-#   RIVALRY_WEB_PORT=3000  RIVALRY_API_PORT=4000  RIVALRY_DB_PORT=5432
-#   RIVALRY_REDIS_PORT=6379  RIVALRY_S3_PORT=9000  RIVALRY_WORKER_METRICS_PORT=9464
+#   SCENEAI_WEB_PORT=3000  SCENEAI_API_PORT=4000  SCENEAI_DB_PORT=5432
+#   SCENEAI_REDIS_PORT=6379  SCENEAI_S3_PORT=9000  SCENEAI_WORKER_METRICS_PORT=9464
 # Only the ports on your computer change; inside Docker the services keep theirs.
-name: rivalry
+name: sceneai
 
 x-api-env: &api-env
   NODE_ENV: development
-  APP_URL: http://localhost:${RIVALRY_WEB_PORT:-3000}
-  DATABASE_URL: postgresql://rivalry:rivalry@postgres:5432/rivalry
+  APP_URL: http://localhost:${SCENEAI_WEB_PORT:-3000}
+  DATABASE_URL: postgresql://sceneai:sceneai@postgres:5432/sceneai
   REDIS_URL: redis://redis:6379
   JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-dev-only-access-secret-change-me-0123456789}
   JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:-dev-only-refresh-secret-change-me-012345678}
   MEDIA_SIGNING_SECRET: ${MEDIA_SIGNING_SECRET:-dev-only-media-secret-change-me-0123456789a}
   STORAGE_DRIVER: s3
-  S3_BUCKET: rivalry-media
+  S3_BUCKET: sceneai-media
   S3_ENDPOINT: http://s3:5000
-  S3_PUBLIC_ENDPOINT: http://localhost:${RIVALRY_S3_PORT:-9000}
+  S3_PUBLIC_ENDPOINT: http://localhost:${SCENEAI_S3_PORT:-9000}
   S3_REGION: us-east-1
-  S3_ACCESS_KEY_ID: rivalry
-  S3_SECRET_ACCESS_KEY: rivalry-local-s3-secret
+  S3_ACCESS_KEY_ID: sceneai
+  S3_SECRET_ACCESS_KEY: sceneai-local-s3-secret
   S3_FORCE_PATH_STYLE: "true"
   # Provider settings come from the root .env (Compose reads it automatically).
   AI_TEXT_PROVIDER: ${AI_TEXT_PROVIDER:-dev}
@@ -65,7 +65,7 @@ x-api-env: &api-env
   WEB_PUSH_PRIVATE_KEY: ${WEB_PUSH_PRIVATE_KEY:-}
   WEB_PUSH_SUBJECT: ${WEB_PUSH_SUBJECT:-}
   RESEND_API_KEY: ${RESEND_API_KEY:-}
-  MAIL_FROM: ${MAIL_FROM:-Chewie AI <no-reply@chewie-ai.local>}
+  MAIL_FROM: ${MAIL_FROM:-SceneAi <no-reply@sceneai.local>}
   RENDER_CONCURRENCY: ${RENDER_CONCURRENCY:-2}
   DATABASE_POOL_MAX: ${DATABASE_POOL_MAX:-20}
   MEDIA_CONCURRENCY: ${MEDIA_CONCURRENCY:-4}
@@ -74,21 +74,21 @@ x-api-env: &api-env
 services:
   postgres:
     image: postgres:16-alpine
-    environment: { POSTGRES_USER: rivalry, POSTGRES_PASSWORD: rivalry, POSTGRES_DB: rivalry }
-    ports: ["${RIVALRY_DB_PORT:-5432}:5432"]
+    environment: { POSTGRES_USER: sceneai, POSTGRES_PASSWORD: sceneai, POSTGRES_DB: sceneai }
+    ports: ["${SCENEAI_DB_PORT:-5432}:5432"]
     volumes: [pgdata:/var/lib/postgresql/data]
-    healthcheck: { test: ["CMD-SHELL", "pg_isready -U rivalry"], interval: 5s, retries: 10 }
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U sceneai"], interval: 5s, retries: 10 }
 
   redis:
     image: redis:7-alpine
-    ports: ["${RIVALRY_REDIS_PORT:-6379}:6379"]
+    ports: ["${SCENEAI_REDIS_PORT:-6379}:6379"]
     healthcheck: { test: ["CMD", "redis-cli", "ping"], interval: 5s, retries: 10 }
 
   # Local S3-compatible storage (moto). In-memory: media is lost when this
   # container is recreated. Point S3_* at a real bucket (AWS S3, R2) to keep it.
   s3:
     image: motoserver/moto:5.2.7
-    ports: ["${RIVALRY_S3_PORT:-9000}:5000"]
+    ports: ["${SCENEAI_S3_PORT:-9000}:5000"]
 
   storage-setup:
     build: { context: ., dockerfile: infra/docker/api.Dockerfile }
@@ -115,7 +115,7 @@ services:
   api:
     build: { context: ., dockerfile: infra/docker/api.Dockerfile }
     environment: *api-env
-    ports: ["${RIVALRY_API_PORT:-4000}:4000"]
+    ports: ["${SCENEAI_API_PORT:-4000}:4000"]
     depends_on:
       redis: { condition: service_healthy }
       setup: { condition: service_completed_successfully }
@@ -125,7 +125,7 @@ services:
     command: ["node", "--enable-source-maps", "dist/worker.js"]
     environment: *api-env
     # Worker metrics for infra/monitoring (this computer only).
-    ports: ["127.0.0.1:${RIVALRY_WORKER_METRICS_PORT:-9464}:9464"]
+    ports: ["127.0.0.1:${SCENEAI_WORKER_METRICS_PORT:-9464}:9464"]
     depends_on:
       redis: { condition: service_healthy }
       setup: { condition: service_completed_successfully }
@@ -136,8 +136,8 @@ services:
       API_URL: "http://api:4000"
       # Videos and pictures load straight from the storage container; the page's
       # security policy must allow its address (it isn't https locally).
-      MEDIA_PUBLIC_ORIGIN: http://localhost:${RIVALRY_S3_PORT:-9000}
-    ports: ["${RIVALRY_WEB_PORT:-3000}:3000"]
+      MEDIA_PUBLIC_ORIGIN: http://localhost:${SCENEAI_S3_PORT:-9000}
+    ports: ["${SCENEAI_WEB_PORT:-3000}:3000"]
     depends_on: [api]
 
 volumes:

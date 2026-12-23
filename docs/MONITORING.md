@@ -1,6 +1,6 @@
 # Monitoring
 
-Chewie AI's API and worker each publish metrics; `infra/monitoring/` runs **Prometheus** (collects them and evaluates the alert rules), **Alertmanager** (sends alerts on) and **Grafana** (the "Chewie AI" dashboard) with one command.
+SceneAi's API and worker each publish metrics; `infra/monitoring/` runs **Prometheus** (collects them and evaluates the alert rules), **Alertmanager** (sends alerts on) and **Grafana** (the "SceneAi" dashboard) with one command.
 
 ## Start it (on your computer)
 
@@ -12,7 +12,7 @@ docker compose -f infra/monitoring/docker-compose.yml --env-file .env up -d
 
 | Open | For |
 |---|---|
-| http://localhost:3001 | **Grafana** — the Chewie AI dashboard opens as the home page. First sign-in: `admin` / `admin` (Grafana then asks for a new password), or set `GRAFANA_ADMIN_PASSWORD` in `.env` first. |
+| http://localhost:3001 | **Grafana** — the SceneAi dashboard opens as the home page. First sign-in: `admin` / `admin` (Grafana then asks for a new password), or set `GRAFANA_ADMIN_PASSWORD` in `.env` first. |
 | http://localhost:9090 | **Prometheus** — *Status → Targets* shows whether the API and worker are reachable; *Alerts* shows every rule. |
 | http://localhost:9093 | **Alertmanager** — alerts that are firing now. |
 
@@ -38,10 +38,10 @@ Every panel has a short explanation behind its ⓘ. Panels for things that haven
 
 | Alert | Fires when | Severity |
 |---|---|---|
-| RivalryTargetDown | API or worker not answering for 2 min | page |
-| RivalryApiErrorRate | over 2% of requests fail with 5xx for 10 min | page |
-| RivalryApiSlow | the slowest 5% of requests take over 2 s for 10 min | ticket |
-| RivalryEventLoopBlocked | a process is stalled over 0.5 s for 5 min | page |
+| SceneAiTargetDown | API or worker not answering for 2 min | page |
+| SceneAiApiErrorRate | over 2% of requests fail with 5xx for 10 min | page |
+| SceneAiApiSlow | the slowest 5% of requests take over 2 s for 10 min | ticket |
+| SceneAiEventLoopBlocked | a process is stalled over 0.5 s for 5 min | page |
 | RenderFailureRate / GenerationFailureRate | over 10% of renders / AI jobs failing | page / ticket |
 | RenderQueueBacklog / MediaQueueBacklog | a render waits over 5 min / an AI job over 10 min | page / ticket |
 | PaymentWebhookErrors / PaymentWebhookBadSignatures | webhook errors, or 5+ bad signatures in an hour | page / ticket |

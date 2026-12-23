@@ -10,7 +10,7 @@ set -euo pipefail
 src="${DATABASE_URL%%\?*}"
 here="$(cd "$(dirname "$0")" && pwd)"
 work="$(mktemp -d)"
-scratch="rivalry_restore_drill_$(date +%s)"
+scratch="sceneai_restore_drill_$(date +%s)"
 admin="${src%/*}/postgres"
 cleanup() {
   [ -n "${COPROC_PID:-}" ] && kill "$COPROC_PID" 2>/dev/null || true

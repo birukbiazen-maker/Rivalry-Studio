@@ -27,7 +27,7 @@ const MINUTES = Number(arg('minutes', '30'));
 const THINK_MS = Number(arg('think', '2000')); // mean pause between a fan's actions
 const SAMPLE_S = Number(arg('sample', '30'));
 const OUT = arg('out', 'soak-results.json');
-const H = { 'content-type': 'application/json', 'x-requested-with': 'rivalry' };
+const H = { 'content-type': 'application/json', 'x-requested-with': 'sceneai' };
 const end = Date.now() + MINUTES * 60_000;
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const base = () => pick(BASES); // a load balancer: any process may answer
@@ -94,7 +94,7 @@ async function call(op, fan, path, init = {}, retried = false) {
 
 /* -------------------------------------------------------------- the fans */
 async function login(n) {
-  const res = await fetch(`${BASES[n % BASES.length]}/api/auth/login`, { method: 'POST', headers: H, body: JSON.stringify({ email: `load${n}@load.test`, password: 'Rivalry-demo-2026' }) });
+  const res = await fetch(`${BASES[n % BASES.length]}/api/auth/login`, { method: 'POST', headers: H, body: JSON.stringify({ email: `load${n}@load.test`, password: 'SceneAi-demo-2026' }) });
   if (!res.ok) throw new Error(`login load${n}: ${res.status}`);
   const fan = { n, username: `load_${n}`, cookies: new Map(), seen: [] };
   storeCookies(fan, res);

@@ -3,7 +3,7 @@ import { env, isProd } from '../config/env';
 
 export const logger = pino({
   level: env.NODE_ENV === 'test' ? 'silent' : env.LOG_LEVEL,
-  base: { service: 'rivalry-api' },
+  base: { service: 'sceneai-api' },
   redact: {
     paths: ['req.headers.authorization', 'req.headers.cookie', 'res.headers["set-cookie"]', '*.password', '*.passwordHash', '*.token'],
     censor: '[redacted]',

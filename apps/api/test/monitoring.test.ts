@@ -29,7 +29,7 @@ describe('monitoring', () => {
   const emitted = emittedMetrics();
 
   it('the dashboard only charts metrics the app produces', () => {
-    const dash = JSON.parse(readFileSync(join(monitoring, 'grafana/dashboards/rivalry.json'), 'utf8')) as { panels: { title: string; targets?: { expr: string }[] }[] };
+    const dash = JSON.parse(readFileSync(join(monitoring, 'grafana/dashboards/sceneai.json'), 'utf8')) as { panels: { title: string; targets?: { expr: string }[] }[] };
     const used = dash.panels.flatMap((p) => (p.targets ?? []).flatMap((t) => metricsIn(t.expr).map((m) => `${p.title}: ${m}`)));
     expect(used.length).toBeGreaterThan(30);
     expect(used.filter((u) => !emitted.has(u.split(': ')[1]!))).toEqual([]);
@@ -43,10 +43,10 @@ describe('monitoring', () => {
   });
 
   it('the dashboard has unique panel ids and only uses the provisioned data source', () => {
-    const dash = JSON.parse(readFileSync(join(monitoring, 'grafana/dashboards/rivalry.json'), 'utf8')) as { uid: string; panels: { id: number; datasource?: { uid: string } }[] };
+    const dash = JSON.parse(readFileSync(join(monitoring, 'grafana/dashboards/sceneai.json'), 'utf8')) as { uid: string; panels: { id: number; datasource?: { uid: string } }[] };
     const ids = dash.panels.map((p) => p.id);
     expect(new Set(ids).size).toBe(ids.length);
-    expect(dash.uid).toBe('rivalry');
+    expect(dash.uid).toBe('sceneai');
     expect(dash.panels.filter((p) => p.datasource && p.datasource.uid !== 'prometheus')).toEqual([]);
     expect(readFileSync(join(monitoring, 'grafana/provisioning/datasources/prometheus.yml'), 'utf8')).toContain('uid: prometheus');
   });

@@ -1,6 +1,6 @@
 'use client';
 
-import type { Paginated, ProjectDto } from '@rivalry/shared';
+import type { Paginated, ProjectDto } from '@sceneai/shared';
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Clapperboard, Download, FileText, ImageIcon, MoreHorizontal, Pencil, Send, Trash2 } from 'lucide-react';
 import Link from 'next/link';
@@ -88,7 +88,7 @@ export default function Creations() {
   const items = q.data?.pages.flatMap((p) => p.items) ?? [];
 
   const exportProject = (p: ProjectDto) =>
-    download(`/studio/projects/${p.id}/export`, `chewie-ai-${p.id}.${p.kind === 'VIDEO' ? 'mp4' : p.kind === 'TEXT' ? 'txt' : 'png'}`).catch((e) => toast({ tone: 'error', title: t.creations.downloadFailed, description: errorMessage(e) }));
+    download(`/studio/projects/${p.id}/export`, `sceneai-${p.id}.${p.kind === 'VIDEO' ? 'mp4' : p.kind === 'TEXT' ? 'txt' : 'png'}`).catch((e) => toast({ tone: 'error', title: t.creations.downloadFailed, description: errorMessage(e) }));
 
   return (
     <div>

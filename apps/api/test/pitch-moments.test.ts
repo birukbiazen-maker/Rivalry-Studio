@@ -1,7 +1,7 @@
 import type { INestApplication, INestApplicationContext } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { defaultVideoSettings, FAN_SCENE_MS, FAN_SCENES, lookBrand, MOMENT_BEAT_MS, PITCH_MOMENTS, stickerBox } from '@rivalry/shared';
+import { defaultVideoSettings, FAN_SCENE_MS, FAN_SCENES, lookBrand, MOMENT_BEAT_MS, PITCH_MOMENTS, stickerBox } from '@sceneai/shared';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, readFile } from 'node:fs/promises';
@@ -113,7 +113,7 @@ describe('pitch moments', () => {
     await worker.get(RenderProcessor).process(r.body.id, 1, 2);
     const job = (await f.a.get(`/api/jobs/${r.body.id}`)).body;
     expect(job.status).toBe('SUCCEEDED');
-    const file = `/tmp/rivalry-test-moment-${id}.mp4`;
+    const file = `/tmp/sceneai-test-moment-${id}.mp4`;
     await worker.get(MediaService).downloadTo(await prisma.mediaAsset.findUniqueOrThrow({ where: { id: job.output.id } }), file);
 
     // Voice-overs may have lengthened scenes while rendering: lay out what was rendered.

@@ -1,12 +1,12 @@
 -- Bulk data for load tests, on top of a demo-seeded database. NEVER run against production.
 --   psql "$LOAD_DATABASE_URL" -v users=300 -v posts=20000 -v reactions=120000 -v comments=15000 -f infra/load/seed-load.sql
--- Load users share the demo password ("Rivalry-demo-2026") and are confirmed and onboarded.
+-- Load users share the demo password ("SceneAi-demo-2026") and are confirmed and onboarded.
 \set ON_ERROR_STOP on
 begin;
 
 insert into users (id, email, username, "displayName", "passwordHash", "emailVerifiedAt", "onboardedAt", "createdAt", "updatedAt")
 select 'load_u_' || g, 'load' || g || '@load.test', 'load_' || g, 'Load Fan ' || g,
-       (select "passwordHash" from users where email = 'admin@rivalry.local'),
+       (select "passwordHash" from users where email = 'admin@sceneai.local'),
        now(), now(), now() - interval '60 days', now()
 from generate_series(1, :users) g;
 
@@ -41,7 +41,7 @@ update posts p set "commentCount" = c.n from (select "postId", count(*) n from c
 -- Give the demo accounts a realistic social graph.
 insert into follows ("followerId", "followingId", "createdAt")
 select d.id, 'load_u_' || g, now() from users d cross join generate_series(1, 40) g
-where d.email like '%@rivalry.local' on conflict do nothing;
+where d.email like '%@sceneai.local' on conflict do nothing;
 
 -- Load fans have their own social graph too, so each one's feed sources do real work:
 -- 30 follows each, one or two communities, and a rival club.

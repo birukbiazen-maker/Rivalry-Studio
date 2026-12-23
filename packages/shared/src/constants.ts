@@ -124,7 +124,7 @@ export type Celebration = (typeof CELEBRATIONS)[number];
 export const SIM_CAMERAS = ['match', 'close', 'wide'] as const;
 export type SimCamera = (typeof SIM_CAMERAS)[number];
 
-/** Video looks: matchday (the default Chewie AI look) or classic (full-frame pictures, plain captions). */
+/** Video looks: matchday (the default SceneAi look) or classic (full-frame pictures, plain captions). */
 export const VIDEO_LOOKS = ['matchday', 'classic'] as const;
 export type VideoLook = (typeof VIDEO_LOOKS)[number];
 
@@ -251,4 +251,4 @@ export const ROLES = ['USER', 'MODERATOR', 'ADMIN'] as const;
 export type Role = (typeof ROLES)[number];
 
 export const DISCLAIMER =
-  'Chewie AI is an independent fan entertainment platform. It is not affiliated with, endorsed by, or sponsored by the Premier League, the Ethiopian Football Federation, or any club. Club names are used for identification only; crests shown are original artwork. AI-generated jokes are fiction, not statements of fact.';
+  'SceneAi is an independent fan entertainment platform. It is not affiliated with, endorsed by, or sponsored by the Premier League, the Ethiopian Football Federation, or any club. Club names are used for identification only; crests shown are original artwork. AI-generated jokes are fiction, not statements of fact.';

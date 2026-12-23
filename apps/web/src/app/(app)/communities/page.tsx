@@ -1,6 +1,6 @@
 'use client';
 
-import { type CommunityDto, slugify } from '@rivalry/shared';
+import { type CommunityDto, slugify } from '@sceneai/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, Search } from 'lucide-react';
 import { useRouter } from 'next/navigation';

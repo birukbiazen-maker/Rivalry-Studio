@@ -1,10 +1,10 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import sharp from 'sharp';
-import { CAPTION_FONTS, type CaptionFont, containsEthiopic, LOOK_COLOURS, LOOK_WORDS, type LookBrand, type LookClub, lookBrand, splitLine, stickerBox, stickerHole, stickerTilt, type VideoSettings } from '@rivalry/shared';
+import { CAPTION_FONTS, type CaptionFont, containsEthiopic, LOOK_COLOURS, LOOK_WORDS, type LookBrand, type LookClub, lookBrand, splitLine, stickerBox, stickerHole, stickerTilt, type VideoSettings } from '@sceneai/shared';
 import { assColor, assTime, type CaptionCue } from './ass';
 
 /**
- * "Matchday Slam", the default Chewie AI video look. Works for any club: the
+ * "Matchday Slam", the default SceneAi video look. Works for any club: the
  * colours and short names come from each video's own club and rival (or the
  * brand's green and ink when it has none).
  *
@@ -149,15 +149,15 @@ export function buildMatchdayAss(cues: CaptionCue[], s: VideoSettings, W: number
   // Live-banter label, with a blinking dot, and the clubs under it.
   const labelY = Math.round(62 * u);
   const labelX = Math.round(48 * u);
-  if (full) ev(5, 0, totalMs, 'Label', `{\\an7\\pos(${labelX},${labelY})}CHEWIE AI`);
-  const liveX = labelX + Math.round(('CHEWIE AI'.length * 0.74 + 1.5) * labelSize);
+  if (full) ev(5, 0, totalMs, 'Label', `{\\an7\\pos(${labelX},${labelY})}SceneAi`);
+  const liveX = labelX + Math.round(('SceneAi'.length * 0.5 + 1.2) * labelSize);
   if (full) ev(5, 0, totalMs, 'LabelDark', `{\\an7\\pos(${liveX},${labelY})}{\\c${assColor(VAR_ORANGE)}}●{\\c&HFFFFFF&} ${escapeAss(words.live)}`);
   if (full) for (let t = 600; t < totalMs; t += 1200) ev(6, t, Math.min(totalMs, t + 500), 'LabelDark', `{\\an7\\pos(${liveX},${labelY})\\bord0\\shad0\\c${assColor(INK)}}●`);
   if (full && (brand.homeLabel || brand.awayLabel)) {
     const clubs = [brand.homeLabel, brand.awayLabel].filter(Boolean).map((c) => escapeAss(c!)).join(` {\\c${assColor(LIME)}}/{\\c&HFFFFFF&} `);
     ev(5, 0, totalMs, 'LabelDark', `{\\an7\\pos(${labelX},${labelY + Math.round(labelSize * 1.9)})\\fnArchivo Black}${clubs}`);
   }
-  if (watermark) ev(5, 0, totalMs, 'Watermark', `{\\an9\\pos(${W - Math.round(48 * u)},${labelY})}MADE WITH CHEWIE AI`);
+  if (watermark) ev(5, 0, totalMs, 'Watermark', `{\\an9\\pos(${W - Math.round(48 * u)},${labelY})}MADE WITH SceneAi`);
 
   // Slash wipe across each scene change.
   const slashW = Math.round(W * 0.55);
@@ -173,9 +173,9 @@ export function buildMatchdayAss(cues: CaptionCue[], s: VideoSettings, W: number
   const bandH = Math.round(64 * u);
   const bandY = H - bandH;
   if (full) ev(8, 0, totalMs, 'Bar', `{\\an7\\pos(0,0)\\c${assColor(INK)}\\p1}${rect(0, bandY, W, bandH)}`);
-  const clubsLine = brand.homeLabel && brand.awayLabel ? `${brand.homeLabel} ${words.vs} ${brand.awayLabel}` : 'CHEWIE AI';
+  const clubsLine = brand.homeLabel && brand.awayLabel ? `${brand.homeLabel} ${words.vs} ${brand.awayLabel}` : 'SceneAi';
   const unit = [words.tag, clubsLine, words.brand].map(escapeAss).join(` {\\c${assColor(LIME)}}/{\\c&HFFFFFF&} `) + ` {\\c${assColor(LIME)}}/{\\c&HFFFFFF&} `;
-  const unitChars = [words.tag, clubsLine, 'CHEWIE AI'].join(' / ').length + 3;
+  const unitChars = [words.tag, clubsLine, 'SceneAi'].join(' / ').length + 3;
   const speed = W * 0.16; // px per second
   const travel = (speed * totalMs) / 1000;
   const repeats = Math.max(2, Math.ceil((travel + W) / (unitChars * tickerSize * 0.66)) + 1);

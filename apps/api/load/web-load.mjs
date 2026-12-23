@@ -16,7 +16,7 @@ const arg = (k, d) => {
 };
 const duration = Number(arg('duration', '10'));
 const levels = arg('connections', '10,50').split(',').map(Number);
-const H = { 'content-type': 'application/json', 'x-requested-with': 'rivalry' };
+const H = { 'content-type': 'application/json', 'x-requested-with': 'sceneai' };
 
 /** CPU seconds a process has used so far (user + system), from /proc. */
 const cpuOf = (pid) => {
@@ -25,7 +25,7 @@ const cpuOf = (pid) => {
   return (Number(f[11]) + Number(f[12])) / 100; // clock ticks; 100 per second on Linux
 };
 
-const login = await fetch(`${API}/api/auth/login`, { method: 'POST', headers: H, body: JSON.stringify({ email: 'yonas@rivalry.local', password: 'Rivalry-demo-2026' }) });
+const login = await fetch(`${API}/api/auth/login`, { method: 'POST', headers: H, body: JSON.stringify({ email: 'yonas@sceneai.local', password: 'SceneAi-demo-2026' }) });
 if (!login.ok) throw new Error(`login: ${login.status} ${await login.text()}`);
 const cookie = login.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ');
 const lang = 'rv_lang=en';

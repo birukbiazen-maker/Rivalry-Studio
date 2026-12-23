@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { type AiIdea, type AiStoryboard, type ContentType, type FanScene, type HumorStyle, type Language, PITCH_MOMENTS, type PitchMoment, type VideoFormat } from '@rivalry/shared';
+import { type AiIdea, type AiStoryboard, type ContentType, type FanScene, type HumorStyle, type Language, PITCH_MOMENTS, type PitchMoment, type VideoFormat } from '@sceneai/shared';
 import { FAN_SCENE_TEXT, MOMENT_BEATS, momentFromText } from '../../video/moments';
 import type { StructuredRequest, StructuredResult, TextProvider } from '../types';
 
@@ -129,7 +129,7 @@ function shape(contentType: ContentType, bit: Bit, line: string, top: string, bo
     case 'matchday_poster':
       return am ? `የደርቢ ቀን። ${c} ከ${r}። አንድ ከተማ፣ አንድ አሸናፊ።` : `DERBY DAY. ${c} vs ${r}. One city. One winner. ${bottom}`;
     case 'social_post':
-      return `${line}\n\n#${club.shortName}${rival.shortName} #DerbyDay #Chewie AI`;
+      return `${line}\n\n#${club.shortName}${rival.shortName} #DerbyDay #SceneAi`;
     case 'comedy_concept':
       return am
         ? `ትዕይንት፦ የ${r} ደጋፊ ${bit.title}ን ለማስረዳት ይሞክራል። ${line} መጨረሻ ላይ የ${c} ደጋፊ ዝም ብሎ ፈገግ ይላል።`

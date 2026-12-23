@@ -11,10 +11,10 @@ export interface AuthUser {
 
 export type AuthedRequest = Request & { user?: AuthUser };
 
-export const IS_PUBLIC = 'rivalry:public';
-export const ROLES = 'rivalry:roles';
-export const SKIP_CSRF = 'rivalry:skip-csrf';
-export const ALLOW_UNONBOARDED = 'rivalry:allow-unonboarded';
+export const IS_PUBLIC = 'sceneai:public';
+export const ROLES = 'sceneai:roles';
+export const SKIP_CSRF = 'sceneai:skip-csrf';
+export const ALLOW_UNONBOARDED = 'sceneai:allow-unonboarded';
 
 /** Route works without a session; `req.user` is still populated when present. */
 export const Public = () => SetMetadata(IS_PUBLIC, true);

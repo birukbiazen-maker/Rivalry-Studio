@@ -1,6 +1,6 @@
 import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { type Celebration, type LookBrand, type SimFrameOptions, mixSoundTrack, type SceneSimulation, simPlaylist, simSoundCues, type SoundCue, wavBytes } from '@rivalry/shared';
+import { type Celebration, type LookBrand, type SimFrameOptions, mixSoundTrack, type SceneSimulation, simPlaylist, simSoundCues, type SoundCue, wavBytes } from '@sceneai/shared';
 import { buildBackground, buildSticker } from './look';
 import { fitClip } from './ai-clip';
 import { renderSimClip } from './sim-clip';

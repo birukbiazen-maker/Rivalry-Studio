@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page } from '@playwright/test';
 
-export const DEMO_PASSWORD = 'Rivalry-demo-2026';
+export const DEMO_PASSWORD = 'SceneAi-demo-2026';
 
 /**
  * Pick the interface language, as the switch does. Without a choice the app follows the
@@ -61,11 +61,11 @@ export async function verifiedFan(page: Page) {
   await chooseLanguage(page, 'en');
   const name = uniq('fan');
   const email = `${name}@example.test`;
-  const reg = await page.request.post('/api/auth/register', { headers: { 'X-Requested-With': 'rivalry' }, data: { email, username: name, displayName: 'Fresh Fan', password: 'Derby-day-2026', acceptTerms: true } });
+  const reg = await page.request.post('/api/auth/register', { headers: { 'X-Requested-With': 'sceneai' }, data: { email, username: name, displayName: 'Fresh Fan', password: 'Derby-day-2026', acceptTerms: true } });
   expect(reg.status(), await reg.text()).toBe(202);
   const link = await lastMailLink(email, '/verify-email?token=');
   const token = new URL(link).searchParams.get('token');
-  const ok = await page.request.post('/api/auth/verify-email', { headers: { 'X-Requested-With': 'rivalry' }, data: { token } });
+  const ok = await page.request.post('/api/auth/verify-email', { headers: { 'X-Requested-With': 'sceneai' }, data: { token } });
   expect(ok.status(), await ok.text()).toBe(200);
   return { username: name, email };
 }
@@ -80,7 +80,7 @@ export async function freshFan(page: Page, opts: { club?: string; rival?: string
   const clubs = (await (await page.request.get('/api/football/clubs')).json()) as { id: string; slug: string }[];
   const id = (slug: string) => clubs.find((c) => c.slug === slug)!.id;
   const onboard = await page.request.post('/api/me/onboarding', {
-    headers: { 'X-Requested-With': 'rivalry' },
+    headers: { 'X-Requested-With': 'sceneai' },
     data: { favoriteClubId: id(opts.club ?? 'saint-george'), rivalClubIds: [id(opts.rival ?? 'ethiopian-coffee')], language: opts.language ?? 'am', country: 'ET', humorStyles: ['funny'], contentPreferences: ['memes'] },
   });
   expect(onboard.status(), await onboard.text()).toBe(201);

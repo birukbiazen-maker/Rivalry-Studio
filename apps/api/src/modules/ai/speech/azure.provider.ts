@@ -1,5 +1,5 @@
 import { env } from '../../../config/env';
-import { escapeXml } from '@rivalry/shared';
+import { escapeXml } from '@sceneai/shared';
 import { Semaphore, withTimeout } from '../resilience';
 import { ProviderError, type SpeechProvider, type SpeechRequest, type SpeechResult } from '../types';
 import { wavDurationMs } from './espeak.provider';
@@ -37,7 +37,7 @@ export class AzureSpeechProvider implements SpeechProvider {
             'Ocp-Apim-Subscription-Key': env.AZURE_SPEECH_KEY!,
             'Content-Type': 'application/ssml+xml',
             'X-Microsoft-OutputFormat': 'riff-24khz-16bit-mono-pcm',
-            'User-Agent': 'rivalry-api',
+            'User-Agent': 'sceneai-api',
           },
           body,
         });

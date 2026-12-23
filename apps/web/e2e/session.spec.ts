@@ -3,7 +3,7 @@ import { signIn } from './helpers';
 
 test.describe('session expiry', () => {
   test('when the access cookie expires, the feed refreshes the session instead of going signed-out', async ({ page, context }) => {
-    await signIn(page, 'yonas@rivalry.local');
+    await signIn(page, 'yonas@sceneai.local');
     await expect(page.locator('article').first()).toBeVisible();
     // What the browser does 15 minutes after sign-in: the access cookie is gone.
     const cookies = await context.cookies();
@@ -26,10 +26,10 @@ test.describe('session expiry', () => {
 
   test('signed out on every device: a public page falls back to the signed-out view, not an error', async ({ page, context, request }) => {
     const post = (await (await request.get('/api/feed?tab=latest')).json()).items[0].id as string;
-    await signIn(page, 'yonas@rivalry.local');
+    await signIn(page, 'yonas@sceneai.local');
     // Sign out everywhere from another device; this browser still holds its old cookies.
     const stale = await context.cookies();
-    await page.evaluate(async () => fetch('/api/auth/logout-all', { method: 'POST', headers: { 'X-Requested-With': 'rivalry' } }));
+    await page.evaluate(async () => fetch('/api/auth/logout-all', { method: 'POST', headers: { 'X-Requested-With': 'sceneai' } }));
     await context.clearCookies();
     await context.addCookies(stale.filter((c) => c.name !== 'rv_at'));
     await page.goto(`/p/${post}`);

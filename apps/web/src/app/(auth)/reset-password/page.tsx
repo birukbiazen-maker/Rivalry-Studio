@@ -1,6 +1,6 @@
 'use client';
 
-import { passwordSchema } from '@rivalry/shared';
+import { passwordSchema } from '@sceneai/shared';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useState } from 'react';

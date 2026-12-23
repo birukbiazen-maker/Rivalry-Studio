@@ -1,4 +1,4 @@
-import { DEFAULT_PLANS } from '@rivalry/shared';
+import { DEFAULT_PLANS } from '@sceneai/shared';
 import { ArrowRight, Check, Clapperboard, Languages, Mic2, Shield, Sparkles, Swords, Trophy, Users, Wand2 } from 'lucide-react';
 import Link from 'next/link';
 import { Logo, LogoMark } from '@/components/brand';

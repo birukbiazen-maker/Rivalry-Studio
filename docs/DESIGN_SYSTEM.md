@@ -1,6 +1,6 @@
 # Design system
 
-Chewie AI should feel like a matchday programme crossed with a creator tool: warm chalk paper, ink-black type, a pitch-green and electric-lime brand pair, condensed terrace-poster headlines, and generous, calm layouts. Tokens live in `apps/web/src/app/globals.css` (`@theme`); components in `apps/web/src/components`.
+SceneAi should feel like a matchday programme crossed with a creator tool: warm chalk paper, ink-black type, a pitch-green and electric-lime brand pair, condensed terrace-poster headlines, and generous, calm layouts. Tokens live in `apps/web/src/app/globals.css` (`@theme`); components in `apps/web/src/components`.
 
 ## Colour
 
@@ -58,7 +58,7 @@ The default look for rendered videos (`settings.look = 'matchday'`; `classic` is
 - **Sticker:** white card, ink edge, 38% ink shadow, tilted −3.5° / +3° alternately; 80% of the width in portrait.
 - **Captions:** the caption font at 120% of the set size, ink outline and shadow; words appear 140 ms apart; the last word in the highlight colour.
 - **Motion:** each scene's sticker pops in (60 % → 110 % → 100 % in 0.32 s), then floats: a bob of 0.65 % and a sideways drift of 0.55 % of the short side (2.4 s and 3.1 s cycles). One formula in `look.ts` (`stickerMotion` for the preview, `STICKER_MOTION_EXPR` for FFmpeg); a test checks they agree.
-- **Overlays:** "CHEWIE AI" + "● LIVE BANTER" label and the clubs' short names (top left), watermark (top right), progress bars (top), ticker (bottom), "VAR CHECK" card (orange `#FF5A36`) before the last scene's caption when there are three scenes or more, "TAG A RIVAL" on the sticker's top edge for the last 1.7 s.
+- **Overlays:** "SceneAi" + "● LIVE BANTER" label and the clubs' short names (top left), watermark (top right), progress bars (top), ticker (bottom), "VAR CHECK" card (orange `#FF5A36`) before the last scene's caption when there are three scenes or more, "TAG A RIVAL" on the sticker's top edge for the last 1.7 s.
 
 ## Simulations: animated pitch action
 

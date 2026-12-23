@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import { cn } from '@/lib/cn';
 import { useLocale, useT } from '@/i18n/provider';
 import type { Locale } from '@/i18n/core';
-import type { MeDto } from '@rivalry/shared';
+import type { MeDto } from '@sceneai/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 

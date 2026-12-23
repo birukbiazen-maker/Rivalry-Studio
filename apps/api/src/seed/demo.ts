@@ -1,4 +1,4 @@
-import { DEFAULT_MEME_SPEC, type MemeSpec } from '@rivalry/shared';
+import { DEFAULT_MEME_SPEC, type MemeSpec } from '@sceneai/shared';
 import type { INestApplicationContext } from '@nestjs/common';
 import { PrismaService } from '../common/prisma.service';
 import { isProd } from '../config/env';
@@ -18,7 +18,7 @@ import { CreditsService } from '../modules/billing/credits.service';
  * Refuses to run in production.
  */
 
-export const DEMO_PASSWORD = 'Rivalry-demo-2026';
+export const DEMO_PASSWORD = 'SceneAi-demo-2026';
 
 interface FanSeed {
   username: string;
@@ -33,26 +33,44 @@ interface FanSeed {
 }
 
 export const FANS: FanSeed[] = [
-  { username: 'rivalry_team', displayName: 'Chewie AI Team', email: 'admin@rivalry.local', club: 'saint-george', rivals: ['ethiopian-coffee'], language: 'en', country: 'ET', bio: 'Keeping the banter fun and the battles fair.', role: 'ADMIN' },
-  { username: 'meron_mod', displayName: 'Meron Alemu', email: 'meron@rivalry.local', club: 'hawassa-city', rivals: ['sidama-coffee'], language: 'am', country: 'ET', bio: 'Community moderator · Hawassa sunsets & clean banter.', role: 'MODERATOR' },
-  { username: 'dawit_gunner', displayName: 'Dawit Bekele', email: 'dawit@rivalry.local', club: 'arsenal', rivals: ['tottenham-hotspur', 'chelsea'], language: 'en', country: 'ET', bio: 'Bole café TV front row. Arsenal till the last minute of stoppage time.' },
-  { username: 'hanna_kop', displayName: 'Hanna Girma', email: 'hanna@rivalry.local', club: 'liverpool', rivals: ['manchester-united', 'everton'], language: 'en', country: 'GB', bio: 'Addis → London. Sings louder than the TV.' },
-  { username: 'kidus_yonas', displayName: 'Yonas Alemayehu', email: 'yonas@rivalry.local', club: 'saint-george', rivals: ['ethiopian-coffee', 'fasil-kenema'], language: 'am', country: 'ET', bio: 'ፈረሰኞቹ ለዘላለም። Addis Ababa Stadium, east stand.' },
-  { username: 'selam_bunna', displayName: 'Selam Tadesse', email: 'selam@rivalry.local', club: 'ethiopian-coffee', rivals: ['saint-george'], language: 'am', country: 'ET', bio: 'ቡና ብቻ። Derby days are national holidays in my house.' },
-  { username: 'miki_utd', displayName: 'Mikiyas Haile', email: 'mikiyas@rivalry.local', club: 'manchester-united', rivals: ['manchester-city', 'liverpool'], language: 'en', country: 'ET', bio: 'Rebuilding since 2013. Still believing.' },
-  { username: 'betty_blues', displayName: 'Bethlehem Assefa', email: 'betty@rivalry.local', club: 'chelsea', rivals: ['arsenal', 'tottenham-hotspur'], language: 'en', country: 'US', bio: 'DC diaspora. Blue is the colour, banter is the language.' },
-  { username: 'rahel_atse', displayName: 'Rahel Mengistu', email: 'rahel@rivalry.local', club: 'fasil-kenema', rivals: ['bahir-dar-kenema', 'saint-george'], language: 'am', country: 'ET', bio: 'ከጎንደር ጋር። አፄዎቹ!' },
-  { username: 'kal_citizen', displayName: 'Kaleab Worku', email: 'kaleab@rivalry.local', club: 'manchester-city', rivals: ['manchester-united'], language: 'en', country: 'SE', bio: 'Stockholm winters, sky-blue heart.' },
-  { username: 'nahom_spurs', displayName: 'Nahom Desta', email: 'nahom@rivalry.local', club: 'tottenham-hotspur', rivals: ['arsenal'], language: 'en', country: 'ET', bio: 'Yes, still Spurs. Character building.' },
-  { username: 'tana_wave', displayName: 'Eyerusalem Kebede', email: 'eyerus@rivalry.local', club: 'bahir-dar-kenema', rivals: ['fasil-kenema'], language: 'am', country: 'ET', bio: 'የጣና ልጅ። Lakeside derbies only.' },
+  { username: 'sceneai_team', displayName: 'SceneAi Team', email: 'admin@sceneai.local', club: 'saint-george', rivals: ['ethiopian-coffee'], language: 'en', country: 'ET', bio: 'Keeping the banter fun and the battles fair.', role: 'ADMIN' },
+  { username: 'meron_mod', displayName: 'Meron Alemu', email: 'meron@sceneai.local', club: 'hawassa-city', rivals: ['sidama-coffee'], language: 'am', country: 'ET', bio: 'Community moderator · Hawassa sunsets & clean banter.', role: 'MODERATOR' },
+  { username: 'dawit_gunner', displayName: 'Dawit Bekele', email: 'dawit@sceneai.local', club: 'arsenal', rivals: ['tottenham-hotspur', 'chelsea'], language: 'en', country: 'ET', bio: 'Bole café TV front row. Arsenal till the last minute of stoppage time.' },
+  { username: 'hanna_kop', displayName: 'Hanna Girma', email: 'hanna@sceneai.local', club: 'liverpool', rivals: ['manchester-united', 'everton'], language: 'en', country: 'GB', bio: 'Addis → London. Sings louder than the TV.' },
+  { username: 'kidus_yonas', displayName: 'Yonas Alemayehu', email: 'yonas@sceneai.local', club: 'saint-george', rivals: ['ethiopian-coffee', 'fasil-kenema'], language: 'am', country: 'ET', bio: 'ፈረሰኞቹ ለዘላለም። Addis Ababa Stadium, east stand.' },
+  { username: 'selam_bunna', displayName: 'Selam Tadesse', email: 'selam@sceneai.local', club: 'ethiopian-coffee', rivals: ['saint-george'], language: 'am', country: 'ET', bio: 'ቡና ብቻ። Derby days are national holidays in my house.' },
+  { username: 'miki_utd', displayName: 'Mikiyas Haile', email: 'mikiyas@sceneai.local', club: 'manchester-united', rivals: ['manchester-city', 'liverpool'], language: 'en', country: 'ET', bio: 'Rebuilding since 2013. Still believing.' },
+  { username: 'betty_blues', displayName: 'Bethlehem Assefa', email: 'betty@sceneai.local', club: 'chelsea', rivals: ['arsenal', 'tottenham-hotspur'], language: 'en', country: 'US', bio: 'DC diaspora. Blue is the colour, banter is the language.' },
+  { username: 'rahel_atse', displayName: 'Rahel Mengistu', email: 'rahel@sceneai.local', club: 'fasil-kenema', rivals: ['bahir-dar-kenema', 'saint-george'], language: 'am', country: 'ET', bio: 'ከጎንደር ጋር። አፄዎቹ!' },
+  { username: 'kal_citizen', displayName: 'Kaleab Worku', email: 'kaleab@sceneai.local', club: 'manchester-city', rivals: ['manchester-united'], language: 'en', country: 'SE', bio: 'Stockholm winters, sky-blue heart.' },
+  { username: 'nahom_spurs', displayName: 'Nahom Desta', email: 'nahom@sceneai.local', club: 'tottenham-hotspur', rivals: ['arsenal'], language: 'en', country: 'ET', bio: 'Yes, still Spurs. Character building.' },
+  { username: 'tana_wave', displayName: 'Eyerusalem Kebede', email: 'eyerus@sceneai.local', club: 'bahir-dar-kenema', rivals: ['fasil-kenema'], language: 'am', country: 'ET', bio: 'የጣና ልጅ። Lakeside derbies only.' },
 ];
 
 const meme = (over: Partial<MemeSpec>): MemeSpec => ({ ...DEFAULT_MEME_SPEC, ...over });
 
+/**
+ * Demo accounts seeded before the product was called SceneAi keep their content but get
+ * the current sign-in addresses, team name and password, so the documented login works.
+ */
+export async function renameOldDemoAccounts(prisma: PrismaService) {
+  const old = await prisma.user.findMany({ where: { email: { endsWith: '@rivalry.local' } }, select: { id: true, email: true, username: true } });
+  if (!old.length) return 0;
+  const passwordHash = await hashPassword(DEMO_PASSWORD);
+  for (const u of old) {
+    const team = u.username === 'rivalry_team' ? { username: 'sceneai_team', displayName: 'SceneAi Team' } : {};
+    await prisma.user.update({ where: { id: u.id }, data: { email: u.email.replace('@rivalry.local', '@sceneai.local'), passwordHash, ...team } });
+  }
+  return old.length;
+}
+
 export async function seedDemo(app: INestApplicationContext) {
   if (isProd) throw new Error('Refusing to seed demo content in production');
   const prisma = app.get(PrismaService);
-  if (await prisma.user.findUnique({ where: { username: 'dawit_gunner' } })) return { skipped: true };
+  if (await prisma.user.findUnique({ where: { username: 'dawit_gunner' } })) {
+    await renameOldDemoAccounts(prisma);
+    return { skipped: true };
+  }
 
   const users = app.get(UsersService);
   const studio = app.get(StudioService);
@@ -104,7 +122,7 @@ export async function seedDemo(app: INestApplicationContext) {
     });
     await credits.ensureMonthlyGrant(u.id);
   }
-  await credits.apply({ userId: ids.rivalry_team!, amount: 500, kind: 'ADMIN_ADJUSTMENT', description: 'Demo top-up', idempotencyKey: 'demo:admin-topup' });
+  await credits.apply({ userId: ids.sceneai_team!, amount: 500, kind: 'ADMIN_ADJUSTMENT', description: 'Demo top-up', idempotencyKey: 'demo:admin-topup' });
 
   // Communities
   const comm = async (owner: string, name: string, slug: string, description: string, club: string | null, members: string[]) => {
@@ -113,7 +131,7 @@ export async function seedDemo(app: INestApplicationContext) {
     return c;
   };
   const gooners = await comm('dawit_gunner', 'Gooners Addis', 'gooners-addis', 'Arsenal fans across Addis — watch parties in Bole, banter everywhere.', 'arsenal', ['nahom_spurs']);
-  const horsemen = await comm('kidus_yonas', 'የፈረሰኞቹ ደጋፊዎች · Horsemen Faithful', 'horsemen-faithful', 'Saint George supporters. Derby days, east stand, ፈረሰኞቹ ለዘላለም።', 'saint-george', ['rivalry_team']);
+  const horsemen = await comm('kidus_yonas', 'የፈረሰኞቹ ደጋፊዎች · Horsemen Faithful', 'horsemen-faithful', 'Saint George supporters. Derby days, east stand, ፈረሰኞቹ ለዘላለም።', 'saint-george', ['sceneai_team']);
   const bunna = await comm('selam_bunna', 'Bunna Brotherhood', 'bunna-brotherhood', 'Ethiopian Coffee fans. ቡና ብቻ — coffee, songs and the occasional heartbreak.', 'ethiopian-coffee', ['meron_mod']);
   await comm('miki_utd', 'Red Devils Ethiopia', 'red-devils-ethiopia', 'Manchester United fans in Ethiopia and the diaspora. Patience is our tactic.', 'manchester-united', ['kal_citizen']);
   await comm('hanna_kop', 'Addis Kop', 'addis-kop', 'Liverpool supporters from Addis to Anfield.', 'liverpool', ['betty_blues']);
@@ -181,13 +199,13 @@ export async function seedDemo(app: INestApplicationContext) {
   for (const [post, u, body] of comments) await posts.comment(ids[u]!, post, body, null);
 
   // Battles
-  const admin = { id: ids.rivalry_team!, role: 'ADMIN' };
+  const admin = { id: ids.sceneai_team!, role: 'ADMIN' };
   const now = Date.now();
   const H = 3600000;
   const memeBattle = await challenges.create(admin, {
     title: 'Funniest North London Derby meme',
     description: 'Arsenal vs Spurs bragging rights, settled by the community. Original memes only.',
-    rules: 'One entry per fan. Entries must be your own Chewie AI creations published this week. No hate, no personal attacks. Community vote decides.',
+    rules: 'One entry per fan. Entries must be your own SceneAi creations published this week. No hate, no personal attacks. Community vote decides.',
     type: 'funniest_meme',
     fixtureId: null,
     communityId: null,

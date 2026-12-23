@@ -25,7 +25,7 @@ export async function shutdown(app: INestApplication) {
 /** A supertest agent that keeps cookies and sends the CSRF header. */
 export function agent(app: INestApplication) {
   const a = request.agent(app.getHttpServer());
-  const wrap = (r: request.Test) => r.set('X-Requested-With', 'rivalry');
+  const wrap = (r: request.Test) => r.set('X-Requested-With', 'sceneai');
   return {
     get: (url: string) => a.get(url),
     post: (url: string, body?: object) => wrap(a.post(url)).send(body ?? {}),

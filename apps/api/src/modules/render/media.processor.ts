@@ -17,7 +17,7 @@ import {
   simSceneMs,
   type VideoSettings,
   videoSettingsSchema,
-} from '@rivalry/shared';
+} from '@sceneai/shared';
 import { UnrecoverableError } from 'bullmq';
 import { logger } from '../../common/logger';
 import { metrics } from '../../common/observability';

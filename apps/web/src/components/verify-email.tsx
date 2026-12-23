@@ -1,6 +1,6 @@
 'use client';
 
-import type { MeDto } from '@rivalry/shared';
+import type { MeDto } from '@sceneai/shared';
 import { useMutation } from '@tanstack/react-query';
 import { MailCheck, X } from 'lucide-react';
 import { useEffect, useState } from 'react';

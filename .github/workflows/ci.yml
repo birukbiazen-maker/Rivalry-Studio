@@ -17,19 +17,19 @@ jobs:
       postgres:
         image: postgres:16
         env:
-          POSTGRES_USER: rivalry
-          POSTGRES_PASSWORD: rivalry
-          POSTGRES_DB: rivalry_test
+          POSTGRES_USER: sceneai
+          POSTGRES_PASSWORD: sceneai
+          POSTGRES_DB: sceneai_test
         ports: ["5432:5432"]
         options: >-
-          --health-cmd "pg_isready -U rivalry" --health-interval 5s --health-timeout 5s --health-retries 10
+          --health-cmd "pg_isready -U sceneai" --health-interval 5s --health-timeout 5s --health-retries 10
       redis:
         image: redis:7
         ports: ["6379:6379"]
         options: >-
           --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 5s --health-retries 10
     env:
-      TEST_DATABASE_URL: postgresql://rivalry:rivalry@localhost:5432/rivalry_test
+      TEST_DATABASE_URL: postgresql://sceneai:sceneai@localhost:5432/sceneai_test
       TEST_REDIS_URL: redis://localhost:6379/5
     steps:
       - uses: actions/checkout@v4
@@ -73,19 +73,19 @@ jobs:
           key: media-apt-${{ runner.os }}-${{ steps.aptweek.outputs.week }}
       - run: pnpm install --frozen-lockfile
       - name: Build shared contracts
-        run: pnpm -F @rivalry/shared build
+        run: pnpm -F @sceneai/shared build
       - name: Generate Prisma client
-        run: pnpm -F @rivalry/api exec prisma generate
+        run: pnpm -F @sceneai/api exec prisma generate
       - name: Typecheck
         run: pnpm -r typecheck
       - name: Shared unit tests
-        run: pnpm -F @rivalry/shared test
+        run: pnpm -F @sceneai/shared test
       - name: API integration tests (real Postgres, Redis, FFmpeg)
-        run: pnpm -F @rivalry/api test
+        run: pnpm -F @sceneai/api test
       - name: Web unit tests (Amharic dictionary, errors, formatting)
-        run: pnpm -F @rivalry/web test
+        run: pnpm -F @sceneai/web test
       - name: Web production build
-        run: pnpm -F @rivalry/web build
+        run: pnpm -F @sceneai/web build
       - name: Monitoring (alert rules + unit tests, Prometheus/Alertmanager configs, compose file)
         run: |
           docker run --rm -v "$PWD/infra/monitoring:/m" -w /m --entrypoint promtool prom/prometheus:v2.53.0 check rules alerts.yml
@@ -102,12 +102,12 @@ jobs:
       postgres:
         image: postgres:16
         env:
-          POSTGRES_USER: rivalry
-          POSTGRES_PASSWORD: rivalry
-          POSTGRES_DB: rivalry
+          POSTGRES_USER: sceneai
+          POSTGRES_PASSWORD: sceneai
+          POSTGRES_DB: sceneai
         ports: ["5432:5432"]
         options: >-
-          --health-cmd "pg_isready -U rivalry" --health-interval 5s --health-timeout 5s --health-retries 10
+          --health-cmd "pg_isready -U sceneai" --health-interval 5s --health-timeout 5s --health-retries 10
       redis:
         image: redis:7
         ports: ["6379:6379"]
@@ -118,7 +118,7 @@ jobs:
       # NODE_ENV is left unset: the API then defaults to development, and Next
       # refuses to build or start with NODE_ENV=development.
       APP_URL: http://localhost:3000
-      DATABASE_URL: postgresql://rivalry:rivalry@localhost:5432/rivalry
+      DATABASE_URL: postgresql://sceneai:sceneai@localhost:5432/sceneai
       REDIS_URL: redis://localhost:6379
       JWT_ACCESS_SECRET: ci-only-access-secret-0123456789abcdef0123456789
       JWT_REFRESH_SECRET: ci-only-refresh-secret-0123456789abcdef012345678
@@ -171,19 +171,19 @@ jobs:
           echo "cached packages: $(ls ~/.cache/apt-archives/*.deb | wc -l)"
       - run: pnpm install --frozen-lockfile
       - name: Build shared contracts and API
-        run: pnpm -F @rivalry/shared build && pnpm -F @rivalry/api build
+        run: pnpm -F @sceneai/shared build && pnpm -F @sceneai/api build
       - name: Migrate and seed demo data
-        run: pnpm -F @rivalry/api db:migrate && pnpm -F @rivalry/api db:seed:demo
+        run: pnpm -F @sceneai/api db:migrate && pnpm -F @sceneai/api db:seed:demo
       # Run inside the PostgreSQL service container so pg_dump/pg_restore match the server's major version.
       - name: Backup → restore drill on the seeded database
         run: |
           docker cp infra/backup ${{ job.services.postgres.id }}:/backup
-          docker exec -e DATABASE_URL=postgresql://rivalry:rivalry@localhost:5432/rivalry ${{ job.services.postgres.id }} bash /backup/restore-drill.sh
+          docker exec -e DATABASE_URL=postgresql://sceneai:sceneai@localhost:5432/sceneai ${{ job.services.postgres.id }} bash /backup/restore-drill.sh
       - name: Build web (production)
-        run: pnpm -F @rivalry/web build
+        run: pnpm -F @sceneai/web build
       - name: Install Chromium for Playwright
         run: |
-          pnpm -F @rivalry/web exec playwright install --with-deps chromium
+          pnpm -F @sceneai/web exec playwright install --with-deps chromium
           sudo chown -R "$(id -u):$(id -g)" ~/.cache/apt-archives
           echo "cached packages: $(ls ~/.cache/apt-archives/*.deb | wc -l)"
       - name: Save media toolchain and Chromium library packages
@@ -208,7 +208,7 @@ jobs:
           done
           echo "stack did not become ready"; tail -50 e2e-logs/*.log; exit 1
       - name: Playwright journeys
-        run: pnpm -F @rivalry/web test:e2e --trace off
+        run: pnpm -F @sceneai/web test:e2e --trace off
       - name: Upload logs and failure screenshots
         if: failure()
         uses: actions/upload-artifact@v4
@@ -225,10 +225,10 @@ jobs:
     timeout-minutes: 30
     # Moved ports, as on a computer where the defaults are taken by other projects.
     env:
-      RIVALRY_API_PORT: 4100
-      RIVALRY_WEB_PORT: 3100
-      RIVALRY_DB_PORT: 5440
-      RIVALRY_S3_PORT: 9010
+      SCENEAI_API_PORT: 4100
+      SCENEAI_WEB_PORT: 3100
+      SCENEAI_DB_PORT: 5440
+      SCENEAI_S3_PORT: 9010
     steps:
       - uses: actions/checkout@v4
       - name: Build and start everything with one command
@@ -245,7 +245,7 @@ jobs:
           curl -sf -w "\n" http://localhost:3100/api/health
           # Migrated and seeded: demo posts are in the feed, the demo admin can sign in.
           test "$(curl -sf 'http://localhost:3100/api/feed?tab=latest' | jq '.items | length')" -gt 0
-          curl -sf -o /dev/null -H 'content-type: application/json' -H 'x-requested-with: rivalry' -d '{"email":"admin@rivalry.local","password":"Rivalry-demo-2026"}' http://localhost:3100/api/auth/login
+          curl -sf -o /dev/null -H 'content-type: application/json' -H 'x-requested-with: sceneai' -d '{"email":"admin@sceneai.local","password":"SceneAi-demo-2026"}' http://localhost:3100/api/auth/login
           # Media loads in a browser: the page's security policy allows the storage address,
           # and a demo post's picture is served from it.
           curl -sfI http://localhost:3100/ | grep -i '^content-security-policy:' | grep -q "media-src 'self' blob: https: http://localhost:9010" && echo "CSP allows storage"
@@ -260,7 +260,7 @@ jobs:
           docker compose exec -T api sh -c 'ffprobe -version | head -1'
           # The worker pre-renders its music beds before it reports ready.
           for i in $(seq 1 45); do
-            docker compose logs worker | grep -q "Rivalry worker ready" && echo "worker ready" && exit 0
+            docker compose logs worker | grep -q "SceneAi worker ready" && echo "worker ready" && exit 0
             sleep 2
           done
           echo "worker did not become ready"; docker compose logs --no-color worker; exit 1

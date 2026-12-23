@@ -1,4 +1,4 @@
-import type { ClubDto } from '@rivalry/shared';
+import type { ClubDto } from '@sceneai/shared';
 import type { Club, League, Prisma } from '../../generated/prisma/client';
 
 export const clubInclude = { league: true, _count: { select: { fans: true } } } satisfies Prisma.ClubInclude;

@@ -17,3 +17,7 @@ test-results/
 .DS_Store
 dump.rdb
 eval-out/
+
+# Database dumps (they hold accounts)
+*.dump
+backups/

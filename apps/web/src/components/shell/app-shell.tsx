@@ -1,6 +1,6 @@
 'use client';
 
-import type { MeDto } from '@rivalry/shared';
+import type { MeDto } from '@sceneai/shared';
 import { Bell, Clapperboard, Coins, Compass, FolderOpen, Home, ImagePlus, type LucideIcon, Plus, Settings, Shield, Sparkles, Swords, Users, CreditCard } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
@@ -184,9 +184,9 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       <div className="min-w-0">
         {/* Mobile top bar */}
-        <header className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-line/80 bg-chalk/90 px-4 py-2.5 backdrop-blur-md lg:hidden">
-          <Logo href="/home" />
-          <div className="flex items-center gap-2">
+        <header className="sticky top-0 z-30 flex items-center justify-between gap-2 border-b border-line/80 bg-chalk/90 px-3 py-2.5 backdrop-blur-md sm:gap-3 sm:px-4 lg:hidden">
+          <Logo href="/home" className="gap-1.5 sm:gap-2" />
+          <div className="flex items-center gap-1 sm:gap-2">
             <LanguageSwitch signedIn />
             <CreditPill me={user} />
             <Link href="/notifications" className="relative grid size-10 place-items-center rounded-full text-ink-2 hover:bg-ink/5" aria-label={user.unreadNotifications ? t.shell.notificationsUnread(user.unreadNotifications) : t.nav.notifications}>

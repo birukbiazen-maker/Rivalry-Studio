@@ -1,6 +1,6 @@
 'use client';
 
-import { type ChallengeDto, type ChallengeEntryDto, type MeDto, type Paginated, type PostDto } from '@rivalry/shared';
+import { type ChallengeDto, type ChallengeEntryDto, type MeDto, type Paginated, type PostDto } from '@sceneai/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Clock, Crown, Minus, Plus, Trophy, Vote } from 'lucide-react';
 import Link from 'next/link';

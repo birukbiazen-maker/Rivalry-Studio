@@ -8,7 +8,7 @@ import {
   type ReactionKind,
   reportSchema,
   type ReportInput,
-} from '@rivalry/shared';
+} from '@sceneai/shared';
 import { z } from 'zod';
 import { RateLimit } from '../../common/rate-limit';
 import { zod } from '../../common/zod.pipe';

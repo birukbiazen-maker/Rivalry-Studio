@@ -15,7 +15,7 @@ export const nav = {
 } as const;
 
 export const shell = {
-  cantReach: ['We couldn’t reach Chewie AI.', 'ከጨዌ AI ጋር መገናኘት አልቻልንም።'],
+  cantReach: ['We couldn’t reach SceneAi.', 'ከSceneAi ጋር መገናኘት አልቻልንም።'],
   notificationsUnread: [(n: number) => `Notifications, ${n} unread`, (n: number) => `ማሳወቂያዎች፣ ${n} ያልተነበቡ`],
   creditsManage: [(n: number) => `${n} credits — manage plan`, (n: number) => `${n} ክሬዲት — ዕቅድ ያስተዳድሩ`],
   createTitle: ['What are we making?', 'ምን እንፍጠር?'],

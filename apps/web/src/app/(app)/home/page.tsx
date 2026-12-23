@@ -1,6 +1,6 @@
 'use client';
 
-import type { ChallengeDto, FixturesResponse, LeaderboardRowDto, Paginated, PostDto } from '@rivalry/shared';
+import type { ChallengeDto, FixturesResponse, LeaderboardRowDto, Paginated, PostDto } from '@sceneai/shared';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { ArrowRight, Sparkles, Trophy } from 'lucide-react';
 import Link from 'next/link';

@@ -1,8 +1,8 @@
 {
-  "uid": "rivalry",
-  "title": "Chewie AI",
+  "uid": "sceneai",
+  "title": "SceneAi",
   "tags": [
-    "rivalry"
+    "sceneai"
   ],
   "timezone": "browser",
   "schemaVersion": 39,
@@ -40,7 +40,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "min(up{job=\"rivalry-api\"})",
+          "expr": "min(up{job=\"sceneai-api\"})",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
@@ -130,7 +130,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "min(up{job=\"rivalry-worker\"})",
+          "expr": "min(up{job=\"sceneai-worker\"})",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
@@ -220,7 +220,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(rate(http_requests_total{job=\"rivalry-api\"}[5m]))",
+          "expr": "sum(rate(http_requests_total{job=\"sceneai-api\"}[5m]))",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
@@ -280,7 +280,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "(sum(rate(http_requests_total{job=\"rivalry-api\",status=\"5xx\"}[5m])) or vector(0)) / clamp_min(sum(rate(http_requests_total{job=\"rivalry-api\"}[5m])), 0.001)",
+          "expr": "(sum(rate(http_requests_total{job=\"sceneai-api\",status=\"5xx\"}[5m])) or vector(0)) / clamp_min(sum(rate(http_requests_total{job=\"sceneai-api\"}[5m])), 0.001)",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
@@ -348,7 +348,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket{job=\"rivalry-api\"}[5m])))",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket{job=\"sceneai-api\"}[5m])))",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
@@ -492,7 +492,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (status) (rate(http_requests_total{job=\"rivalry-api\"}[5m]))",
+          "expr": "sum by (status) (rate(http_requests_total{job=\"sceneai-api\"}[5m]))",
           "legendFormat": "{{status}}",
           "datasource": {
             "type": "prometheus",
@@ -548,7 +548,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "histogram_quantile(0.5, sum by (le) (rate(http_request_duration_seconds_bucket{job=\"rivalry-api\"}[5m])))",
+          "expr": "histogram_quantile(0.5, sum by (le) (rate(http_request_duration_seconds_bucket{job=\"sceneai-api\"}[5m])))",
           "legendFormat": "median",
           "datasource": {
             "type": "prometheus",
@@ -557,7 +557,7 @@
         },
         {
           "refId": "B",
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket{job=\"rivalry-api\"}[5m])))",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket{job=\"sceneai-api\"}[5m])))",
           "legendFormat": "95th percentile",
           "datasource": {
             "type": "prometheus",
@@ -566,7 +566,7 @@
         },
         {
           "refId": "C",
-          "expr": "histogram_quantile(0.99, sum by (le) (rate(http_request_duration_seconds_bucket{job=\"rivalry-api\"}[5m])))",
+          "expr": "histogram_quantile(0.99, sum by (le) (rate(http_request_duration_seconds_bucket{job=\"sceneai-api\"}[5m])))",
           "legendFormat": "99th percentile",
           "datasource": {
             "type": "prometheus",
@@ -1613,7 +1613,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "process_resident_memory_bytes{job=~\"rivalry-.*\"}",
+          "expr": "process_resident_memory_bytes{job=~\"sceneai-.*\"}",
           "legendFormat": "{{job}} {{instance}}",
           "datasource": {
             "type": "prometheus",
@@ -1669,7 +1669,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "rate(process_cpu_seconds_total{job=~\"rivalry-.*\"}[5m])",
+          "expr": "rate(process_cpu_seconds_total{job=~\"sceneai-.*\"}[5m])",
           "legendFormat": "{{job}} {{instance}}",
           "datasource": {
             "type": "prometheus",
@@ -1725,7 +1725,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "nodejs_eventloop_lag_p99_seconds{job=~\"rivalry-.*\"}",
+          "expr": "nodejs_eventloop_lag_p99_seconds{job=~\"sceneai-.*\"}",
           "legendFormat": "{{job}} {{instance}}",
           "datasource": {
             "type": "prometheus",
@@ -1781,7 +1781,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "process_uptime_seconds{job=~\"rivalry-.*\"}",
+          "expr": "process_uptime_seconds{job=~\"sceneai-.*\"}",
           "legendFormat": "{{job}} {{instance}}",
           "datasource": {
             "type": "prometheus",
@@ -1832,5 +1832,5 @@
   "annotations": {
     "list": []
   },
-  "description": "Rivalry API and worker: traffic, response time, queues, renders, AI, payments, messages, football data and process health."
+  "description": "SceneAi API and worker: traffic, response time, queues, renders, AI, payments, messages, football data and process health."
 }

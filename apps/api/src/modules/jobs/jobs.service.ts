@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { JobDto, RenderJobDto } from '@rivalry/shared';
+import type { JobDto, RenderJobDto } from '@sceneai/shared';
 import { notFound } from '../../common/errors';
 import { logger } from '../../common/logger';
 import { PrismaService } from '../../common/prisma.service';
@@ -34,7 +34,7 @@ export class JobsService {
   ) {}
 
   channel(id: string) {
-    return `rivalry:job:${id}`;
+    return `sceneai:job:${id}`;
   }
 
   async publish(id: string, dto: JobDto) {

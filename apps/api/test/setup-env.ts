@@ -4,13 +4,13 @@ import path from 'node:path';
 // Runs before any app module is imported: real services, isolated stores.
 Object.assign(process.env, {
   NODE_ENV: 'test',
-  DATABASE_URL: process.env.TEST_DATABASE_URL ?? 'postgresql://rivalry:rivalry@localhost:5432/rivalry_test',
+  DATABASE_URL: process.env.TEST_DATABASE_URL ?? 'postgresql://sceneai:sceneai@localhost:5432/sceneai_test',
   REDIS_URL: process.env.TEST_REDIS_URL ?? 'redis://localhost:6379/5',
   JWT_ACCESS_SECRET: 'test-access-secret-0123456789abcdef0123456789',
   JWT_REFRESH_SECRET: 'test-refresh-secret-0123456789abcdef012345678',
   MEDIA_SIGNING_SECRET: 'test-media-secret-0123456789abcdef0123456789a',
   STORAGE_DRIVER: 'local',
-  STORAGE_LOCAL_DIR: path.join(os.tmpdir(), 'rivalry-test-storage'),
+  STORAGE_LOCAL_DIR: path.join(os.tmpdir(), 'sceneai-test-storage'),
   AI_TEXT_PROVIDER: 'dev',
   AI_IMAGE_PROVIDER: 'dev',
   AI_SPEECH_PROVIDER: 'espeak',
@@ -24,5 +24,5 @@ Object.assign(process.env, {
   FONTS_DIR: path.resolve(__dirname, '../../../assets/fonts'),
   APP_URL: 'http://localhost:3000',
   RATE_LIMIT_MULTIPLIER: '200',
-  __RIVALRY_ENV_LOADED: '1',
+  __SCENEAI_ENV_LOADED: '1',
 });

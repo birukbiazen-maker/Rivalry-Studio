@@ -8,7 +8,7 @@ import {
   type MemeSpec,
   saveTextProjectSchema,
   type SaveTextProjectInput,
-} from '@rivalry/shared';
+} from '@sceneai/shared';
 import type { Response } from 'express';
 import { randomUUID } from 'node:crypto';
 import { badRequest } from '../../common/errors';
@@ -50,7 +50,7 @@ export class StudioController {
   async renderMeme(@CurrentUser() user: AuthUser, @Body(zod(memeSpecSchema)) spec: MemeSpec, @Res() res: Response) {
     const { png } = await this.studio.renderMemePng(user.id, spec);
     res.setHeader('Content-Type', 'image/png');
-    res.setHeader('Content-Disposition', 'attachment; filename="chewie-ai-meme.png"');
+    res.setHeader('Content-Disposition', 'attachment; filename="sceneai-meme.png"');
     res.send(png);
   }
 

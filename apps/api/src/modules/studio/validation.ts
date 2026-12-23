@@ -1,4 +1,4 @@
-import { type AiIdea, ethiopicRatio, type Language } from '@rivalry/shared';
+import { type AiIdea, ethiopicRatio, type Language } from '@sceneai/shared';
 import type { ModerationService } from '../moderation/moderation.service';
 
 export interface ValidationOutcome<T> {

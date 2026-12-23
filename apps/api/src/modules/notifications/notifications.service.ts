@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { NotificationDto, Paginated } from '@rivalry/shared';
+import type { NotificationDto, Paginated } from '@sceneai/shared';
 import { logger } from '../../common/logger';
 import { PrismaService, type Tx } from '../../common/prisma.service';
 import { PushService } from './push.service';

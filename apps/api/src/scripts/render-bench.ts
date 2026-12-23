@@ -92,7 +92,7 @@ async function main() {
   const look: 'matchday' | 'classic' = arg('look', 'matchday') === 'classic' ? 'classic' : 'matchday';
   const simCount = Math.max(0, Math.min(8, Number(arg('sims', '3'))));
 
-  const { defaultVideoSettings, dimensionsFor, lookBrand, MOMENT_BEAT_MS } = await import('@rivalry/shared');
+  const { defaultVideoSettings, dimensionsFor, lookBrand, MOMENT_BEAT_MS } = await import('@sceneai/shared');
   const { render } = await import('../modules/render/renderer');
   const { prepareScenes } = await import('../modules/render/prepare');
   const { musicFile } = await import('../modules/render/music');
@@ -104,7 +104,7 @@ async function main() {
   const { width, height } = dimensionsFor(aspect, res);
   const sceneCount = 8;
   const sceneMs = Math.round((seconds * 1000 + (sceneCount - 1) * 400) / sceneCount);
-  const base = await mkdtemp(path.join(os.tmpdir(), 'rivalry-bench-'));
+  const base = await mkdtemp(path.join(os.tmpdir(), 'sceneai-bench-'));
   const assets = path.join(base, 'assets');
   await mkdir(assets, { recursive: true });
 
