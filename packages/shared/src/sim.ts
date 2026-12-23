@@ -14,7 +14,7 @@
  */
 import type { Celebration, PitchMoment, SimCamera } from './constants';
 import { MOMENT_SCENES } from './moment-scripts';
-import { minibus, SETTING_FILL, SETTING_HORIZON, type SimSetting, settingSvg, studioDesk, terraceRail, tvFrame } from './sim-world';
+import { BANNER_SPOTS, bannerArt, fitBanner, minibus, safeBannerHref, SETTING_FILL, SETTING_HORIZON, type SimSetting, settingSvg, studioDesk, terraceRail, tvFrame } from './sim-world';
 import type { SoundKind } from './sound';
 import { colourDistance, LOOK_COLOURS, type LookBrand } from './look';
 
@@ -548,6 +548,11 @@ export interface SimFrameOptions {
   celebration?: Celebration;
   /** How the scene is framed: as made, close on the fan's player, or wide. */
   camera?: SimCamera;
+  /**
+   * The fan's banner picture (an embedded PNG/JPEG or a web address) and its shape (width ÷
+   * height), hung where a banner would be. Given its shape, the whole picture shows.
+   */
+  banner?: string | { href: string; aspect: number | null } | null;
 }
 
 const CELEBRATION_POSE: Record<Exclude<Celebration, 'auto'>, SimPose> = { arms_up: 'celebrate', knee_slide: 'kneeSlide', airplane: 'airplane', shush: 'shush', dance: 'dance' };
@@ -666,6 +671,15 @@ export function simFrameSvg(authored: SimScene, T: number, W: number, H: number,
   const setting = scene.setting ?? 'stadium';
   if (setting === 'stadium') parts.push(standsSvg(brand.home, brand.away, crowdAt(scene.crowd, T), T), pitchSvg());
   else parts.push(settingSvg(setting, brand.home, brand.away, T));
+  // The fan's banner, in the background: over the stand, on a wall or screen, held up, across the street.
+  const banner = safeBannerHref(typeof opts.banner === 'string' ? opts.banner : opts.banner?.href);
+  const bannerAspect = typeof opts.banner === 'object' ? (opts.banner?.aspect ?? null) : null;
+  if (banner && setting !== 'road') {
+    const spot = BANNER_SPOTS[setting];
+    // A screen keeps its shape and letterboxes the picture; a cloth or poster takes the picture's shape.
+    const b = spot.style === 'screen' ? spot : fitBanner(spot, bannerAspect, spot.style === 'cloth' ? 'top' : 'middle');
+    parts.push(bannerArt(banner, b.x, b.y, b.w, b.h, spot.style, T));
+  }
   if (scene.tv) {
     // The TV plays a pitch moment: the same engine, drawn small inside the screen.
     const tv = scene.tv;
@@ -703,7 +717,7 @@ export function simFrameSvg(authored: SimScene, T: number, W: number, H: number,
       x = b.x;
     }
     if (T <= keys[0]!.t) x = keys[0]!.x;
-    items.push({ y: v.y, svg: minibus(x, v.y, v.s ?? 1, travelled / 44, v.riders.map((c) => skin(c)), brand.home, T) });
+    items.push({ y: v.y, svg: minibus(x, v.y, v.s ?? 1, travelled / 44, v.riders.map((c) => skin(c)), brand.home, T, banner, bannerAspect) });
   }
   if (scene.flag) {
     const [fx, fy] = scene.flag;

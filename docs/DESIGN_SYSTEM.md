@@ -91,6 +91,7 @@ Six animated scenes away from the pitch (`fan-scripts.ts`, sets in `sim-world.ts
 - **People:** fans wear their club's shirt (a stripe in the trim colour) and jeans, never a number; pundits a dark suit with a tie in their club's colour. Props: a drum (both hands land on its head, on the sound), a flag, a scarf held high, a coffee cup, a popcorn tub; café fans sit on low stools.
 - **The TV is real:** a scene with a TV plays a pitch moment inside it with the same engine (the same cast, the fan's number), without its own badge; the room's reactions are timed to it.
 - **Effects:** confetti in the clubs' colours, a spray (coffee or popcorn), sung notes.
+- **The fan's banner:** one picture per video (Video settings → Your banner), hung in every animated scene where a real banner would be, and never on a person: a cloth over the front of our stand (every pitch moment), a poster under the café TV and above the sofa, the studio's side screen, a banner held up by the terrace crowd, the minibus's side panel, a banner strung across the street. The frame takes the picture's shape inside each spot, so the whole banner shows (words and all); the studio screen letterboxes it. It is drawn behind every person, and not on the TV inside a scene.
 - **Rendering note:** nothing fades with an `opacity` attribute (resvg panics on some faded layers at the frame's edge); shapes use `fill-opacity`/`stroke-opacity`, effects shrink out, and the frame's overflow is painted over rather than clipped. A test keeps it that way.
 
 ## Sound: the action you can hear
