@@ -101,6 +101,10 @@ export const ASPECT_RATIO_KEYS = Object.keys(ASPECT_RATIOS) as AspectRatio[];
 /** Simulated pitch moments, acted out by original cartoon players (never real people). */
 export const PITCH_MOMENTS = ['penalty_miss', 'screamer', 'tackle', 'keeper_save', 'open_goal_miss', 'var_offside', 'corner_header', 'own_goal', 'nutmeg', 'red_card', 'late_winner'] as const;
 export type PitchMoment = (typeof PITCH_MOMENTS)[number];
+/** How a scene without a picture gets its visual: animated from its words (free), or an AI picture (credits). */
+export const SCENE_VISUALS = ['animated', 'pictures'] as const;
+export type SceneVisuals = (typeof SCENE_VISUALS)[number];
+
 /** Animated scenes off the pitch: where fans watch, argue, travel and celebrate (one scene each). */
 export const FAN_SCENES = ['buna_watch', 'sofa_scream', 'pundit_desk', 'terrace_drums', 'minibus_ride', 'street_party'] as const;
 export type FanScene = (typeof FAN_SCENES)[number];

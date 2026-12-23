@@ -24,6 +24,7 @@ import {
   MUSIC_TRACKS,
   PITCH_MOMENTS,
   FAN_SCENES,
+  SCENE_VISUALS,
   simSceneOf,
   type AnimatedScene,
   type AnimateSceneInput,
@@ -785,15 +786,27 @@ function ProjectSettings({ project, onChange, premiumVoices, canRemoveWatermark 
               </Select>
             </Field>
           </div>
-          <Field label={t.videoEditor.illustrationStyle} htmlFor="style">
-            <Select id="style" value={s.visualStyle} onChange={(e) => onChange({ visualStyle: e.target.value })}>
-              {VISUAL_STYLE_KEYS.map((v) => (
+          {/* How scenes without a picture get their visual: animated from their words (free) or AI pictures. */}
+          <Field label={t.videoEditor.sceneVisuals} htmlFor="visuals" hint={s.visuals === 'pictures' ? t.videoEditor.sceneVisualsPicturesHint : t.videoEditor.sceneVisualsAnimatedHint}>
+            <Select id="visuals" value={s.visuals} onChange={(e) => onChange({ visuals: e.target.value as VideoSettings['visuals'] })}>
+              {SCENE_VISUALS.map((v) => (
                 <option key={v} value={v}>
-                  {t.meme.visualStyle[v]}
+                  {t.videoEditor.sceneVisualsOptions[v]}
                 </option>
               ))}
             </Select>
           </Field>
+          {s.visuals === 'pictures' && (
+            <Field label={t.videoEditor.illustrationStyle} htmlFor="style">
+              <Select id="style" value={s.visualStyle} onChange={(e) => onChange({ visualStyle: e.target.value })}>
+                {VISUAL_STYLE_KEYS.map((v) => (
+                  <option key={v} value={v}>
+                    {t.meme.visualStyle[v]}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          )}
         </div>
         <Switch label={t.videoEditor.watermark} description={canRemoveWatermark ? undefined : t.videoEditor.creatorRemoves} checked={s.watermark || !canRemoveWatermark} disabled={!canRemoveWatermark} onCheckedChange={(v) => onChange({ watermark: v })} />
       </section>

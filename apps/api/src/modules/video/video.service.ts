@@ -33,7 +33,8 @@ import { MediaService } from '../media/media.service';
 import { ModerationService } from '../moderation/moderation.service';
 import { projectInclude, StudioService } from '../studio/studio.service';
 import { cleanVoice } from '../media/voice-intake';
-import { animatedBeats, animationFromText, beatDurationMs, momentPosterPng } from './moments';
+import { animatedBeats, beatDurationMs, momentPosterPng } from './moments';
+import { animateSceneInPlace } from './animate';
 import { lengthForVoice } from './scene-length';
 
 const ACTIVE: ('QUEUED' | 'RUNNING' | 'CANCEL_REQUESTED')[] = ['QUEUED', 'RUNNING', 'CANCEL_REQUESTED'];
@@ -354,30 +355,10 @@ export class VideoService {
   async animateScene(userId: string, projectId: string, sceneId: string, choice: { moment?: AnimatedScene; beat?: 0 | 1 | 2 }) {
     const p = await this.ownedVideo(userId, projectId);
     await this.assertEditable(projectId);
-    const scenes = await this.prisma.contentScene.findMany({ where: { projectId }, orderBy: { order: 'asc' } });
-    const scene = scenes.find((s) => s.id === sceneId);
-    if (!scene) throw notFound('That scene');
-    const sims = scenes.map((s) => sceneSimulationSchema.nullable().catch(null).parse(s.simulation ?? null));
-    // The video's own pitch moment, if it has one: a scene with nothing to go on shows the fans' reaction to it.
-    const videoMoment = sims.find((s) => s && !isFanScene(s.moment))?.moment ?? null;
-    const picked = choice.moment
-      ? { moment: choice.moment, beat: isFanScene(choice.moment) ? 0 : (choice.beat ?? 1) }
-      : animationFromText([scene.visualPrompt, scene.caption, scene.narration].join('\n'), videoMoment && !isFanScene(videoMoment) ? videoMoment : null);
-    const lang = p.language === 'am' ? 'am' : 'en';
+    const scene = await this.prisma.contentScene.findUnique({ where: { id: sceneId } });
+    if (!scene || scene.projectId !== projectId) throw notFound('That scene');
     const settings = videoSettingsSchema.parse(p.settings ?? defaultVideoSettings(p.language));
-    const { width, height } = dimensionsFor(settings.aspectRatio as AspectRatio, 1080);
-    const png = momentPosterPng(picked.moment, picked.beat as 0 | 1 | 2, width, height, lookBrand(p.club, p.rivalClub, lang), projectId, { heroNumber: settings.heroNumber, celebration: settings.celebration, banner: await this.media.bannerForFrames(settings.bannerAssetId) });
-    const prompt = animatedBeats(picked.moment)[picked.beat]!.visualPrompt;
-    const poster = await this.media.put({ ownerId: userId, kind: 'IMAGE', source: 'GENERATED', body: png, mime: 'image/png', width, height, provider: 'moment-illustrator', prompt });
-    const camera = sims[scenes.indexOf(scene)]?.camera ?? 'match';
-    await this.prisma.contentScene.update({
-      where: { id: sceneId },
-      data: {
-        imageAssetId: poster.id,
-        simulation: { moment: picked.moment, beat: picked.beat, camera },
-        durationMs: Math.max(scene.durationMs, beatDurationMs(picked.moment, picked.beat as 0 | 1 | 2)),
-      },
-    });
+    const { picked } = await animateSceneInPlace({ prisma: this.prisma, media: this.media }, p, scene, settings, choice);
     await this.touch(projectId);
     await this.audit.log({ actorId: userId, action: 'video.scene_animated', targetType: 'project', targetId: projectId, metadata: { sceneId, ...picked, chosen: Boolean(choice.moment) } });
     return this.dto(userId, projectId);
@@ -455,7 +436,9 @@ export class VideoService {
     const missingVoices = settings.voiceEnabled ? scenes.filter((s) => !s.voiceAssetId && s.narration.trim()).length : 0;
     const durationMs = totalDurationMs(scenes.map((s) => ({ id: s.id, durationMs: s.durationMs, transition: s.transition as Scene['transition'] })));
     const render = Math.ceil(durationMs / 15000) * costs.video_render_per_15s;
-    const assets = missingImages * costs.scene_image + missingVoices * costs.scene_voiceover;
+    // Scenes without a picture are animated from their words (free) unless the fan chose AI pictures.
+    const pictures = settings.visuals === 'pictures';
+    const assets = missingImages * (pictures ? costs.scene_image : 0) + missingVoices * costs.scene_voiceover;
     return {
       missingImages,
       missingVoices,
@@ -464,7 +447,7 @@ export class VideoService {
       renderCredits: render,
       totalCredits: assets + render,
       balance: await this.credits.balance(userId),
-      fullBuildEstimate: estimateVideoCredits(scenes.length, Math.round(durationMs / 1000), costs).total,
+      fullBuildEstimate: estimateVideoCredits(scenes.length, Math.round(durationMs / 1000), costs, { pictures }).total,
     };
   }
 

@@ -21,6 +21,7 @@ import {
   SIM_CAMERAS,
   ANIMATED_SCENES,
   FAN_SCENES,
+  SCENE_VISUALS,
 } from './constants';
 
 const id = z.string().min(1).max(64);
@@ -265,6 +266,8 @@ const videoSettingsFields = {
   soundVolume: z.number().min(0).max(1.5),
   /** The fan's banner (an uploaded picture), hung in every animated scene; never on a person. */
   bannerAssetId: id.nullable(),
+  /** How scenes without a picture get their visual: animated from their words (free) or AI pictures. */
+  visuals: z.enum(SCENE_VISUALS),
 };
 
 /** A video's full settings. Settings added later have defaults, so videos saved before them still load. */
@@ -276,6 +279,7 @@ export const videoSettingsSchema = z.object({
   soundEffects: videoSettingsFields.soundEffects.default(true),
   soundVolume: videoSettingsFields.soundVolume.default(1),
   bannerAssetId: videoSettingsFields.bannerAssetId.default(null),
+  visuals: videoSettingsFields.visuals.default('animated'),
 });
 /**
  * An edit: only the settings sent, and no defaults. (A `.partial()` of the full schema

@@ -367,6 +367,37 @@ test.describe('core journeys', () => {
     await expect(page.locator('[role="img"] svg image')).toHaveCount(0);
   });
 
+  test('video editor: Visuals & voice animates every scene from its words (AI pictures stay a choice)', async ({ page }) => {
+    test.setTimeout(180_000);
+    await freshFan(page, { club: 'arsenal', rival: 'tottenham-hotspur', language: 'en' });
+    await page.goto('/studio/video/new');
+    await page.getByLabel('Your idea').fill('Arsenal fans sing all the way home after the derby');
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await page.getByRole('button', { name: '15s' }).click();
+    await page.getByRole('button', { name: 'Continue' }).click();
+    // The wizard prices animated visuals as free.
+    await expect(page.getByText('Scene visuals (animated)')).toBeVisible();
+    await expect(page.getByText('Scene visuals (animated)').locator('..').getByText('Free')).toBeVisible();
+    await page.getByRole('button', { name: /Write my script/ }).click();
+    await expect(page).toHaveURL(/\/studio\/video\/[a-z0-9]+$/, { timeout: 60_000 });
+
+    // Animated is the default; AI pictures (and their style) are a choice in Video settings.
+    await page.getByRole('tab', { name: 'Video settings' }).click();
+    await expect(page.getByLabel('Scene visuals')).toHaveValue('animated');
+    await expect(page.getByLabel('Illustration style')).toHaveCount(0);
+    await page.getByLabel('Scene visuals').selectOption('pictures');
+    await expect(page.getByLabel('Illustration style')).toBeVisible();
+    await page.getByLabel('Scene visuals').selectOption('animated');
+    await expect(page.getByLabel('Illustration style')).toHaveCount(0);
+
+    // One click animates every scene still without a picture.
+    const timeline = page.getByRole('list', { name: 'Scenes' });
+    await expect(timeline.getByRole('button', { name: /^\d+ / })).toHaveCount(4);
+    await expect(timeline.getByRole('button', { name: /Animated/ })).not.toHaveCount(4); // some are pictures still to make
+    await page.getByRole('button', { name: /^Visuals & voice/ }).click();
+    await expect(timeline.getByRole('button', { name: /Animated/ })).toHaveCount(4, { timeout: 90_000 });
+  });
+
   test('battle: vote once, second vote is refused by the server', async ({ page }) => {
     await signIn(page, 'selam@rivalry.local');
     await page.goto('/battles');
