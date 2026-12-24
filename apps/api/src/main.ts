@@ -3,12 +3,12 @@ import { startTracing } from './common/tracing';
 import { env } from './config/env';
 
 async function main() {
-  await startTracing('rivalry-api');
+  await startTracing('sceneai-api');
   const { createApp } = await import('./bootstrap');
   const { logger } = await import('./common/logger');
   const app = await createApp();
   await app.listen(env.API_PORT, '0.0.0.0');
-  logger.info({ port: env.API_PORT }, 'Rivalry API listening');
+  logger.info({ port: env.API_PORT }, 'SceneAi API listening');
 }
 
 main().catch((err) => {

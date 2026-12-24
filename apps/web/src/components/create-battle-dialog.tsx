@@ -1,6 +1,6 @@
 'use client';
 
-import { CHALLENGE_TYPES, type ChallengeDto, type ChallengeType, type FixturesResponse } from '@rivalry/shared';
+import { CHALLENGE_TYPES, type ChallengeDto, type ChallengeType, type FixturesResponse } from '@sceneai/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';

@@ -12,12 +12,21 @@ import {
   type GenerateImageInput,
   lookBrand,
   MEME_FORMATS,
+  MY_VOICE,
   type AnimatedScene,
   isFanScene,
+  isTalkScene,
+  linesText,
+  rivalVoice,
+  type SceneLine,
+  sceneCountFor,
+  sceneLinesSchema,
+  talkMs,
+  TRANSITION_MS,
   simSceneMs,
   type VideoSettings,
   videoSettingsSchema,
-} from '@rivalry/shared';
+} from '@sceneai/shared';
 import { UnrecoverableError } from 'bullmq';
 import { logger } from '../../common/logger';
 import { metrics } from '../../common/observability';
@@ -28,6 +37,7 @@ import type { StoryboardInput } from '../ai/text/dev.provider';
 import { IMAGE_PROVIDER, type ImageProvider, ProviderError, SPEECH_PROVIDER, type SpeechProvider, TEXT_PROVIDER, type TextProvider, VIDEO_CLIP_PROVIDER, type VideoClipProvider } from '../ai/types';
 import { env } from '../../config/env';
 import { clipPosterPng } from './ai-clip';
+import { joinLines } from './dialogue';
 import { CreditsService } from '../billing/credits.service';
 import { PlansService } from '../billing/plans.service';
 import type { ContextFact } from '../football/football.service';
@@ -35,11 +45,13 @@ import { JobsService } from '../jobs/jobs.service';
 import { MediaService } from '../media/media.service';
 import { ModerationService } from '../moderation/moderation.service';
 import { NotificationsService } from '../notifications/notifications.service';
-import { sceneCountFor, STORYBOARD_SYSTEM, storyboardPrompt } from '../studio/prompts';
+import { STORYBOARD_SYSTEM, storyboardPrompt } from '../studio/prompts';
 import { devClub } from '../studio/studio.service';
-import { animatedBeats, makeRoomForMoments, momentPosterPng } from '../video/moments';
-import { animateSceneInPlace } from '../video/animate';
-import { lengthForVoice } from '../video/scene-length';
+import { frameLook } from '../video/frame-look';
+import { animatedBeats, makeRoomForMoments, momentPosterPng, sceneNeeds, talkPosterPng } from '../video/moments';
+import { animateSceneInPlace, linesOf } from '../video/animate';
+import { VoiceProfilesService } from '../voice/voice-profiles.service';
+import { lengthForTalk, lengthForVoice } from '../video/scene-length';
 
 class CancelledError extends Error {}
 
@@ -54,6 +66,7 @@ export class AssetGenerator {
     @Inject(IMAGE_PROVIDER) private readonly images: ImageProvider,
     @Inject(SPEECH_PROVIDER) private readonly speech: SpeechProvider,
     @Inject(VIDEO_CLIP_PROVIDER) private readonly clips: VideoClipProvider,
+    private readonly voices: VoiceProfilesService,
   ) {}
 
   palette(project: ProjectWithClubs) {
@@ -129,8 +142,46 @@ export class AssetGenerator {
     return { asset: clip, cost: res.usage.costMicrosUsd, provider: res.info, vendorId: res.vendorId };
   }
 
+  /** One text in one voice: a built-in one, or the creator's saved one. */
+  private say(project: ProjectWithClubs, text: string, voiceId: string, signal?: AbortSignal) {
+    return withRetry({ retries: 2, label: 'scene-voice' }, () =>
+      voiceId === MY_VOICE ? this.voices.speak(project.ownerId, text, project.language, signal) : this.speech.synthesize({ text, language: project.language, voiceId, signal }),
+    );
+  }
+
+  /** A conversation's voice-over: each line in its speaker's voice, joined, with its timing for the mouths. */
+  private async conversationVoice(project: ProjectWithClubs, scene: ContentScene, lines: SceneLine[], settings: VideoSettings, signal?: AbortSignal) {
+    const voiceOf = (l: SceneLine) => (l.speaker === 'hero' ? settings.voiceId : rivalVoice(settings, project.language));
+    const said = await Promise.all(lines.map((l) => this.say(project, l.text, voiceOf(l), signal)));
+    const { wav, durationMs, speech } = await joinLines(
+      said.map((r) => r.audio),
+      lines.map((l) => l.speaker === 'villain' && voiceOf(l) === settings.voiceId),
+    );
+    // Marked as the creator's saved voice when any line is spoken in it: the video then says so.
+    const voices = [...new Set(lines.map(voiceOf))];
+    const mark = voices.includes(MY_VOICE) ? MY_VOICE : voices[0]!;
+    const { info } = said[lines.findIndex((l) => voiceOf(l) === mark)]!;
+    const asset = await this.media.put({
+      ownerId: project.ownerId,
+      kind: 'AUDIO',
+      source: 'GENERATED',
+      body: wav,
+      mime: 'audio/wav',
+      durationMs,
+      provider: info.name,
+      prompt: `${mark}|${lines.map((l) => `${voiceOf(l)}: ${l.text}`).join('\n')}`,
+      speech,
+    });
+    const length = await lengthForTalk(this.prisma, project, scene, durationMs);
+    await this.prisma.contentScene.update({ where: { id: scene.id }, data: { voiceAssetId: asset.id, durationMs: length } });
+    return { asset, cost: said.reduce((a, r) => a + r.usage.costMicrosUsd, 0), provider: info };
+  }
+
+  /** A scene's voice-over: its conversation in two voices, or its narration in one. */
   async sceneVoice(project: ProjectWithClubs, scene: ContentScene, settings: VideoSettings, signal?: AbortSignal) {
-    const res = await withRetry({ retries: 2, label: 'scene-voice' }, () => this.speech.synthesize({ text: scene.narration, language: project.language, voiceId: settings.voiceId, signal }));
+    const lines = linesOf(scene);
+    if (lines) return this.conversationVoice(project, scene, lines, settings, signal);
+    const res = await this.say(project, scene.narration, settings.voiceId, signal);
     const asset = await this.media.put({
       ownerId: project.ownerId,
       kind: 'AUDIO',
@@ -158,6 +209,7 @@ export class MediaProcessor {
     private readonly moderation: ModerationService,
     private readonly notifications: NotificationsService,
     private readonly assets: AssetGenerator,
+    private readonly voices: VoiceProfilesService,
     @Inject(TEXT_PROVIDER) private readonly text: TextProvider,
     @Inject(IMAGE_PROVIDER) private readonly images: ImageProvider,
   ) {}
@@ -191,6 +243,11 @@ export class MediaProcessor {
         case 'SCENE_CLIP':
           await this.sceneAsset(job);
           break;
+        case 'VOICE_PROFILE':
+          await this.jobs.updateGeneration(job.id, { stage: 'voice', progress: 30, message: 'Learning your voice…' });
+          await this.voices.build((job.input as { voiceProfileId: string }).voiceProfileId);
+          await this.jobs.updateGeneration(job.id, { status: 'SUCCEEDED', progress: 100, stage: 'done', message: 'Your voice is ready', finishedAt: new Date() });
+          break;
         default:
           throw new ProviderError(`unknown job type ${job.type}`, 'worker', false, 'Unsupported job.');
       }
@@ -212,6 +269,7 @@ export class MediaProcessor {
   private async fail(job: GenerationJob, err: unknown) {
     const message = err instanceof ProviderError ? err.userMessage : 'Generation failed. Your credits have been refunded — please try again.';
     logger.error({ err, jobId: job.id, type: job.type }, 'generation job failed');
+    if (job.type === 'VOICE_PROFILE') await this.voices.failed((job.input as { voiceProfileId: string }).voiceProfileId, err instanceof ProviderError ? err.userMessage : 'We could not make your voice. Please record it again.');
     await this.credits.refundCharge(`gen:${job.id}`, `${job.type.toLowerCase().replace('_', ' ')} failed`);
     await this.jobs.updateGeneration(job.id, { status: 'FAILED', error: message, message: null, finishedAt: new Date() });
     if (job.type === 'STORYBOARD' && job.projectId) await this.prisma.contentProject.update({ where: { id: job.projectId }, data: { status: 'FAILED' } });
@@ -264,7 +322,7 @@ export class MediaProcessor {
   private async storyboard(job: GenerationJob) {
     const input = job.input as unknown as CreateVideoProjectInput & { facts: ContextFact[] };
     const project = await this.prisma.contentProject.findUniqueOrThrow({ where: { id: job.projectId! }, include: { club: true, rivalClub: true } });
-    const sceneCount = sceneCountFor(input.durationSec);
+    const sceneCount = sceneCountFor(input.durationSec, input.format);
     const factIds = new Set(input.facts.map((f) => f.id));
     await this.jobs.updateGeneration(job.id, { stage: 'script', progress: 15, message: 'Writing the script…' });
     let board: ReturnType<typeof aiStoryboardSchema.parse> | null = null;
@@ -298,6 +356,8 @@ export class MediaProcessor {
       info = res.info;
       usage = { inputTokens: usage.inputTokens + res.usage.inputTokens, outputTokens: usage.outputTokens + res.usage.outputTokens, costMicrosUsd: usage.costMicrosUsd + res.usage.costMicrosUsd };
       await this.jobs.updateGeneration(job.id, { stage: 'review', progress: 55 + pass * 15, message: 'Checking jokes against the community rules…' });
+      // A conversation is what the scene says: its narration is the same words, whatever the writer put there.
+      for (const s of res.data.scenes) if (s.lines?.length) s.narration = linesText(s.lines);
       const allText = res.data.scenes.map((s) => `${s.narration}\n${s.caption}`).join('\n');
       const badRefs = res.data.factRefs.some((r) => !factIds.has(r));
       const wrongLang = input.language === 'am' ? ethiopicRatio(allText) < 0.55 : ethiopicRatio(allText) > 0.3;
@@ -315,19 +375,25 @@ export class MediaProcessor {
     // Scenes the writer set on the pitch are animated: the moment's key beat (the strike, the
     // tackle, the save); scenes set off the pitch play that fan scene. Each runs long enough to
     // play out, with its poster frame drawn for free.
-    const moments: (AnimatedScene | null)[] = board.scenes.map((s) => s.pitchMoment ?? s.fanScene ?? null);
+    // Two people talking off the pitch need a place where they face each other.
+    const lines = board.scenes.map((s) => (s.lines?.length ? (sceneLinesSchema.safeParse(s.lines).data ?? null) : null));
+    const moments: (AnimatedScene | null)[] = board.scenes.map((s, i) => s.pitchMoment ?? (lines[i] && !(s.fanScene && isTalkScene(s.fanScene)) ? 'buna_watch' : (s.fanScene ?? null)));
     const beatOf = (m: AnimatedScene) => (isFanScene(m) ? 0 : 1);
     const durations = makeRoomForMoments(
       fitDurations(board.scenes.map((s) => Math.round(s.durationSec * 1000)), input.durationSec * 1000, transitionsCount),
-      moments.map((m) => (m ? simSceneMs({ moment: m, beat: beatOf(m) }) : null)),
+      sceneNeeds(
+        moments.map((m) => (m ? simSceneMs({ moment: m, beat: beatOf(m) }) : null)),
+        lines.map((l) => (l ? talkMs(l) : null)),
+        input.durationSec * 1000 + transitionsCount * TRANSITION_MS,
+      ),
     );
     const settings = videoSettingsSchema.parse(project.settings ?? defaultVideoSettings(project.language));
     const { width, height } = dimensionsFor(settings.aspectRatio as AspectRatio, 1080);
     const brand = lookBrand(project.club, project.rivalClub, project.language === 'am' ? 'am' : 'en');
-    const banner = await this.media.bannerForFrames(settings.bannerAssetId);
+    const look = await frameLook({ prisma: this.prisma, media: this.media }, project, settings);
     const posters = await Promise.all(
-      moments.map((m) =>
-        m ? this.media.put({ ownerId: job.userId, kind: 'IMAGE', source: 'GENERATED', body: momentPosterPng(m, beatOf(m), width, height, brand, project.id, { heroNumber: settings.heroNumber, celebration: settings.celebration, banner }), mime: 'image/png', width, height, provider: 'moment-illustrator', prompt: animatedBeats(m)[beatOf(m)]!.visualPrompt }) : null,
+      moments.map((m, i) =>
+        m ? this.media.put({ ownerId: job.userId, kind: 'IMAGE', source: 'GENERATED', body: lines[i] && isTalkScene(m) ? talkPosterPng(m, lines[i]!, width, height, brand, project.id, settings, look) : momentPosterPng(m, beatOf(m), width, height, brand, project.id, look), mime: 'image/png', width, height, provider: 'moment-illustrator', prompt: animatedBeats(m)[beatOf(m)]!.visualPrompt }) : null,
       ),
     );
     await this.prisma.$transaction(async (tx) => {
@@ -342,6 +408,7 @@ export class MediaProcessor {
           visualPrompt: s.visualPrompt,
           motion: s.motion,
           transition: i === 0 ? 'fade' : s.transition,
+          ...(lines[i] ? { lines: lines[i]! } : {}),
           ...(moments[i] ? { simulation: { moment: moments[i], beat: beatOf(moments[i]!) }, imageAssetId: posters[i]!.id } : {}),
         })),
       });

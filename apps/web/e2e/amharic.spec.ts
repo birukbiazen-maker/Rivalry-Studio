@@ -32,7 +32,7 @@ test.describe('Amharic interface', () => {
     await expect(page.getByRole('heading', { level: 1 })).toContainText('የእርስዎ ፉክክር');
     await page.reload();
     await expect(page.locator('html')).toHaveAttribute('lang', 'am');
-    await expect(page).toHaveTitle(/ጨዌ AI/);
+    await expect(page).toHaveTitle(/SceneAi/);
     await page.getByRole('button', { name: /መገናኛውን ወደ እንግሊዝኛ ቀይር/ }).first().click();
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');
     await expect(page.getByRole('heading', { level: 1 })).toContainText('Your rivalry');
@@ -61,7 +61,7 @@ test.describe('Amharic interface', () => {
   test('every main screen renders in Amharic, accessibly', async ({ page }) => {
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
-    await signIn(page, 'admin@rivalry.local', undefined, 'am');
+    await signIn(page, 'admin@sceneai.local', undefined, 'am');
     const me = (await page.evaluate(async () => (await fetch('/api/me')).json())) as { username: string };
     for (const path of ['/home', '/explore', '/studio', '/studio/meme', '/studio/video/new', '/creations', '/battles', '/communities', `/u/${me.username}`, '/notifications', '/settings', '/billing']) {
       await page.goto(path);

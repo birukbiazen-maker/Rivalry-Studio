@@ -11,13 +11,13 @@ import {
   updateSceneSchema,
   type UpdateSceneInput,
   updateVideoProjectSchema,
-} from '@rivalry/shared';
+} from '@sceneai/shared';
 import { z } from 'zod';
 import { RateLimit } from '../../common/rate-limit';
 import { zod } from '../../common/zod.pipe';
 import { type AuthUser, CurrentUser, Public } from '../auth/auth.decorators';
 import { musicFile } from '../render/music';
-import { MUSIC_TRACK_KEYS, type MusicTrack } from '@rivalry/shared';
+import { MUSIC_TRACK_KEYS, type MusicTrack } from '@sceneai/shared';
 import { notFound } from '../../common/errors';
 import { idemKey } from '../studio/studio.controller';
 import { VideoService } from './video.service';
@@ -68,10 +68,10 @@ export class VideoController {
     return this.video.reorder(user.id, id, body.sceneIds);
   }
 
-  /** Adds an animated scene after a scene, or at the end: a pitch moment (three cartoon scenes) or a fan scene (one). */
+  /** Adds an animated scene after a scene, or at the end: a pitch moment (three cartoon scenes) a fan scene (one), or (`talk`) a conversation between two fans. */
   @Post('projects/:id/moments')
   addMoment(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body(zod(addMomentSchema)) body: z.infer<typeof addMomentSchema>) {
-    return this.video.addMoment(user.id, id, body.moment, body.afterSceneId);
+    return this.video.addMoment(user.id, id, body.moment, body.afterSceneId, body.talk);
   }
 
   /** Turns a scene into the animation that shows it (or the one named): drawn here, free. */

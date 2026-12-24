@@ -118,6 +118,29 @@ export interface VideoClipProvider {
   generate(req: VideoClipRequest): Promise<VideoClipResult>;
 }
 
+export interface VoiceCloneRequest {
+  /** Our id for the voice; the service's objects are named after it, so they can be found and deleted. */
+  id: string;
+  speakerName: string;
+  companyName: string;
+  language: 'en' | 'am';
+  /** WAV of the speaker saying the consent sentence, and of them reading the sample. */
+  consent: Buffer;
+  sample: Buffer;
+}
+
+/** Saves a creator's own voice with a cloning service and speaks in it. Off unless AI_VOICE_PROVIDER is set. */
+export interface VoiceCloneProvider {
+  readonly info: ProviderInfo;
+  readonly available: boolean;
+  /** Returns the service's id for the voice. */
+  create(req: VoiceCloneRequest): Promise<{ externalId: string }>;
+  /** Deletes everything the service holds for this voice. Succeeds when there is nothing left. */
+  remove(id: string): Promise<void>;
+  synthesize(req: { externalId: string; text: string; language: 'en' | 'am'; signal?: AbortSignal }): Promise<SpeechResult>;
+}
+
+export const VOICE_CLONE_PROVIDER = Symbol('VOICE_CLONE_PROVIDER');
 export const TEXT_PROVIDER = Symbol('TEXT_PROVIDER');
 export const IMAGE_PROVIDER = Symbol('IMAGE_PROVIDER');
 export const SPEECH_PROVIDER = Symbol('SPEECH_PROVIDER');

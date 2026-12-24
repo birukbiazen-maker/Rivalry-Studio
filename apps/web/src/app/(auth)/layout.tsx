@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Logo, LogoMark } from '@/components/brand';
 import { MemePreview } from '@/components/meme-preview';
-import { DEFAULT_MEME_SPEC } from '@rivalry/shared';
+import { DEFAULT_MEME_SPEC } from '@sceneai/shared';
 import { LanguageSwitch } from '@/components/language-switch';
 import { pick } from '@/i18n/core';
 import { dict } from '@/i18n/dict';

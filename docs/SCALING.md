@@ -1,4 +1,4 @@
-# Scaling Chewie AI
+# Scaling SceneAi
 
 _Planning guide, 2026-12-23. Per-part figures were measured on one 4 vCPU machine (docs/API_CAPACITY.md, docs/RENDER_CAPACITY.md, and the web test below). The sizing arithmetic turns them into estimates; it is not a measurement of real traffic. Re-measure on the machines you deploy to._
 
@@ -45,7 +45,7 @@ Pages render on the server only as a shell; the data comes from API calls the br
 
 | Part | Add when | Remove when | Alert |
 |---|---|---|---|
-| API | CPU above ~70 % per process, or p97.5 latency rising | CPU below ~30 % | `RivalryApiSlow`, `RivalryApiErrorRate` |
+| API | CPU above ~70 % per process, or p97.5 latency rising | CPU below ~30 % | `SceneAiApiSlow`, `SceneAiApiErrorRate` |
 | Web | CPU above ~70 % | CPU below ~30 % | — (watch response time at the load balancer) |
 | Render workers | oldest waiting render above 60 s for 5 min (`queue_oldest_waiting_seconds{queue="render"}`) | it has been 0 for 20 min and fewer renders are running than the fleet can hold | `RenderQueueBacklog` |
 | Media workers | oldest waiting media job rising, and the AI services aren't the ones rate-limiting | queue empty for 20 min | `MediaQueueBacklog`, `AiDailySpendHigh` |

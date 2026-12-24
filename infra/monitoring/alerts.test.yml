@@ -8,9 +8,9 @@ tests:
     interval: 1m
     input_series:
       # 20 renders in 30 min, 4 failed (20%) -> fires
-      - series: 'render_jobs_total{job="rivalry-worker",result="ok"}'
+      - series: 'render_jobs_total{job="sceneai-worker",result="ok"}'
         values: '0+0.53x40'
-      - series: 'render_jobs_total{job="rivalry-worker",result="failed"}'
+      - series: 'render_jobs_total{job="sceneai-worker",result="failed"}'
         values: '0+0.133x40'
     alert_rule_test:
       - eval_time: 40m
@@ -24,9 +24,9 @@ tests:
   - name: a single failed render on a quiet night does not page
     interval: 1m
     input_series:
-      - series: 'render_jobs_total{job="rivalry-worker",result="ok"}'
+      - series: 'render_jobs_total{job="sceneai-worker",result="ok"}'
         values: '0+0x40'
-      - series: 'render_jobs_total{job="rivalry-worker",result="failed"}'
+      - series: 'render_jobs_total{job="sceneai-worker",result="failed"}'
         values: '0x20 1x20'
     alert_rule_test:
       - eval_time: 40m
@@ -36,7 +36,7 @@ tests:
   - name: render backlog pages after five minutes over five minutes old
     interval: 1m
     input_series:
-      - series: 'queue_oldest_waiting_seconds{job="rivalry-worker",queue="render"}'
+      - series: 'queue_oldest_waiting_seconds{job="sceneai-worker",queue="render"}'
         values: '0 60 120 180 240 300 360 420 480 540 600 660 720'
     alert_rule_test:
       - eval_time: 8m
@@ -53,9 +53,9 @@ tests:
   - name: webhook processing errors page immediately
     interval: 1m
     input_series:
-      - series: 'payment_webhooks_total{job="rivalry-api",provider="chapa",result="processed",type="payment.succeeded"}'
+      - series: 'payment_webhooks_total{job="sceneai-api",provider="chapa",result="processed",type="payment.succeeded"}'
         values: '0+1x20'
-      - series: 'payment_webhooks_total{job="rivalry-api",provider="chapa",result="error"}'
+      - series: 'payment_webhooks_total{job="sceneai-api",provider="chapa",result="error"}'
         values: '0x10 1x10'
     alert_rule_test:
       - eval_time: 9m
@@ -73,13 +73,13 @@ tests:
     interval: 1m
     input_series:
       # 60 req/min, 3/min 5xx (5%) -> fires after 10m
-      - series: 'http_requests_total{job="rivalry-api",method="GET",status="2xx"}'
+      - series: 'http_requests_total{job="sceneai-api",method="GET",status="2xx"}'
         values: '0+57x30'
-      - series: 'http_requests_total{job="rivalry-api",method="GET",status="5xx"}'
+      - series: 'http_requests_total{job="sceneai-api",method="GET",status="5xx"}'
         values: '0+3x30'
     alert_rule_test:
       - eval_time: 20m
-        alertname: RivalryApiErrorRate
+        alertname: SceneAiApiErrorRate
         exp_alerts:
           - exp_labels: { severity: page }
             exp_annotations:
@@ -89,7 +89,7 @@ tests:
   - name: ai spend over budget
     interval: 1m
     input_series:
-      - series: 'ai_cost_usd_24h{job="rivalry-api"}'
+      - series: 'ai_cost_usd_24h{job="sceneai-api"}'
         values: '10x5 62.5x15'
     alert_rule_test:
       - eval_time: 18m
@@ -103,9 +103,9 @@ tests:
   - name: stale football data
     interval: 5m
     input_series:
-      - series: 'football_sync_last_success_age_seconds{job="rivalry-api",provider="api-football",resource="fixtures:ethiopian-premier-league"}'
+      - series: 'football_sync_last_success_age_seconds{job="sceneai-api",provider="api-football",resource="fixtures:ethiopian-premier-league"}'
         values: '600+300x60'
-      - series: 'football_sync_last_success_age_seconds{job="rivalry-api",provider="api-football",resource="fixtures:premier-league"}'
+      - series: 'football_sync_last_success_age_seconds{job="sceneai-api",provider="api-football",resource="fixtures:premier-league"}'
         values: '600x60'
     alert_rule_test:
       # Age passes 3 h at ~2h55m; the 15m `for` means it fires at ~3h10m.
@@ -123,35 +123,35 @@ tests:
   - name: worker down
     interval: 1m
     input_series:
-      - series: 'up{job="rivalry-worker",instance="worker:9464"}'
+      - series: 'up{job="sceneai-worker",instance="worker:9464"}'
         values: '1 1 0 0 0 0'
     alert_rule_test:
       - eval_time: 5m
-        alertname: RivalryTargetDown
+        alertname: SceneAiTargetDown
         exp_alerts:
-          - exp_labels: { severity: page, job: rivalry-worker, instance: "worker:9464" }
+          - exp_labels: { severity: page, job: sceneai-worker, instance: "worker:9464" }
             exp_annotations:
-              summary: "rivalry-worker on worker:9464 is not answering metrics scrapes"
+              summary: "sceneai-worker on worker:9464 is not answering metrics scrapes"
               description: "The process is down or unreachable. With no worker, renders and AI jobs queue up; with no API, the app is offline."
 
   - name: API slowness raises a ticket only with real traffic
     interval: 1m
     input_series:
       # 1 request/s, 10% under 2.5 s and 90% at 5-10 s -> p95 above 2 s
-      - series: 'http_requests_total{job="rivalry-api",method="GET",status="2xx"}'
+      - series: 'http_requests_total{job="sceneai-api",method="GET",status="2xx"}'
         values: '0+60x30'
-      - series: 'http_request_duration_seconds_bucket{job="rivalry-api",method="GET",status="2xx",le="2.5"}'
+      - series: 'http_request_duration_seconds_bucket{job="sceneai-api",method="GET",status="2xx",le="2.5"}'
         values: '0+6x30'
-      - series: 'http_request_duration_seconds_bucket{job="rivalry-api",method="GET",status="2xx",le="10"}'
+      - series: 'http_request_duration_seconds_bucket{job="sceneai-api",method="GET",status="2xx",le="10"}'
         values: '0+60x30'
-      - series: 'http_request_duration_seconds_bucket{job="rivalry-api",method="GET",status="2xx",le="+Inf"}'
+      - series: 'http_request_duration_seconds_bucket{job="sceneai-api",method="GET",status="2xx",le="+Inf"}'
         values: '0+60x30'
       # Same latency, but only a handful of requests -> stays quiet
-      - series: 'http_requests_total{job="rivalry-api-quiet"}'
+      - series: 'http_requests_total{job="sceneai-api-quiet"}'
         values: '0x30'
     alert_rule_test:
       - eval_time: 25m
-        alertname: RivalryApiSlow
+        alertname: SceneAiApiSlow
         exp_alerts:
           - exp_labels: { severity: ticket }
             exp_annotations:
@@ -161,15 +161,15 @@ tests:
   - name: a blocked event loop pages after 5 minutes, a short spike does not
     interval: 1m
     input_series:
-      - series: 'nodejs_eventloop_lag_p99_seconds{job="rivalry-worker",instance="w1"}'
+      - series: 'nodejs_eventloop_lag_p99_seconds{job="sceneai-worker",instance="w1"}'
         values: '0.01 0.01 2 2 2 2 2 2 2 2'
-      - series: 'nodejs_eventloop_lag_p99_seconds{job="rivalry-api",instance="a1"}'
+      - series: 'nodejs_eventloop_lag_p99_seconds{job="sceneai-api",instance="a1"}'
         values: '0.01 3 3 0.01 0.01 0.01 0.01 0.01 0.01 0.01'
     alert_rule_test:
       - eval_time: 9m
-        alertname: RivalryEventLoopBlocked
+        alertname: SceneAiEventLoopBlocked
         exp_alerts:
-          - exp_labels: { severity: page, job: rivalry-worker, instance: w1 }
+          - exp_labels: { severity: page, job: sceneai-worker, instance: w1 }
             exp_annotations:
-              summary: "rivalry-worker on w1 is stalling (event loop blocked for over 0.5 s)"
+              summary: "sceneai-worker on w1 is stalling (event loop blocked for over 0.5 s)"
               description: "The process is overloaded or stuck in synchronous work; every request or job on it waits. Add processes or find the blocking code."

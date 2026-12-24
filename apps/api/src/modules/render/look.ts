@@ -1,10 +1,10 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import sharp from 'sharp';
-import { CAPTION_FONTS, type CaptionFont, containsEthiopic, LOOK_COLOURS, LOOK_WORDS, type LookBrand, type LookClub, lookBrand, splitLine, stickerBox, stickerHole, stickerTilt, type VideoSettings } from '@rivalry/shared';
+import { AI_VOICE_LABEL, CAPTION_FONTS, type CaptionFont, containsEthiopic, LOOK_COLOURS, LOOK_WORDS, type LookBrand, type LookClub, lookBrand, splitLine, stickerBox, stickerHole, stickerTilt, type VideoSettings } from '@sceneai/shared';
 import { assColor, assTime, type CaptionCue } from './ass';
 
 /**
- * "Matchday Slam", the default Chewie AI video look. Works for any club: the
+ * "Matchday Slam", the default SceneAi video look. Works for any club: the
  * colours and short names come from each video's own club and rival (or the
  * brand's green and ink when it has none).
  *
@@ -83,14 +83,15 @@ export interface LookTimeline {
 }
 
 /** The ASS script for the Matchday Slam overlays and captions. */
-export function buildMatchdayAss(cues: CaptionCue[], s: VideoSettings, W: number, H: number, watermark: boolean, brand: LookBrand, timeline: LookTimeline): string {
+export function buildMatchdayAss(cues: CaptionCue[], s: VideoSettings, W: number, H: number, watermark: boolean, brand: LookBrand, timeline: LookTimeline, aiVoice = false, varCheck = true): string {
   const u = Math.min(W, H) / 1080;
   const words = LOOK_WORDS[brand.language];
   const am = brand.language === 'am';
   const latinFont = CAPTION_FONTS[(s.captionFont === 'noto_ethiopic' ? 'anton' : s.captionFont) as CaptionFont].family;
   const size = Math.round(s.captionSize * 1.2 * u);
   const outline = Math.max(3, Math.round(size * 0.1));
-  const marginV = Math.round(H > W ? H * 0.17 : H * 0.12);
+  // Above the SIMULATION badge (and the ticker below it) in every shape; the preview uses the same 17%.
+  const marginV = Math.round(H * 0.17);
   const style = (name: string, font: string, fs: number, primary: string, outlineColour: string, borderStyle: number, outlineW: number, shadow: number, align: number, bold = 0) =>
     `Style: ${name},${font},${fs},${assColor(primary)},${assColor(primary)},${assColor(outlineColour)},${assColor(INK, 0x30)},${bold},0,0,0,100,100,0,0,${borderStyle},${outlineW},${shadow},${align},${Math.round(60 * u)},${Math.round(60 * u)},${marginV},1`;
   const labelSize = Math.round(30 * u);
@@ -116,6 +117,7 @@ export function buildMatchdayAss(cues: CaptionCue[], s: VideoSettings, W: number
     style('Stamp', am ? 'Noto Sans Ethiopic' : 'Anton', Math.round((am ? 64 : 96) * u), INK, VAR_ORANGE, 3, Math.round(22 * u), 0, 5, 1),
     style('Tag', am ? 'Noto Sans Ethiopic' : 'Anton', Math.round((am ? 54 : 76) * u), INK, LIME, 3, Math.round(18 * u), 0, 8, 1),
     style('Watermark', 'Archivo Black', Math.round(22 * u), '#FFFFFF', INK, 3, Math.round(8 * u), 0, 9),
+    style('AiVoice', am ? 'Noto Sans Ethiopic' : 'Archivo Black', Math.round((am ? 24 : 22) * u), '#FFFFFF', INK, 3, Math.round(8 * u), 0, 9, 1),
     '',
     '[Events]',
     'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text',
@@ -149,15 +151,17 @@ export function buildMatchdayAss(cues: CaptionCue[], s: VideoSettings, W: number
   // Live-banter label, with a blinking dot, and the clubs under it.
   const labelY = Math.round(62 * u);
   const labelX = Math.round(48 * u);
-  if (full) ev(5, 0, totalMs, 'Label', `{\\an7\\pos(${labelX},${labelY})}CHEWIE AI`);
-  const liveX = labelX + Math.round(('CHEWIE AI'.length * 0.74 + 1.5) * labelSize);
+  if (full) ev(5, 0, totalMs, 'Label', `{\\an7\\pos(${labelX},${labelY})}SceneAi`);
+  const liveX = labelX + Math.round(('SceneAi'.length * 0.5 + 1.2) * labelSize);
   if (full) ev(5, 0, totalMs, 'LabelDark', `{\\an7\\pos(${liveX},${labelY})}{\\c${assColor(VAR_ORANGE)}}●{\\c&HFFFFFF&} ${escapeAss(words.live)}`);
   if (full) for (let t = 600; t < totalMs; t += 1200) ev(6, t, Math.min(totalMs, t + 500), 'LabelDark', `{\\an7\\pos(${liveX},${labelY})\\bord0\\shad0\\c${assColor(INK)}}●`);
   if (full && (brand.homeLabel || brand.awayLabel)) {
     const clubs = [brand.homeLabel, brand.awayLabel].filter(Boolean).map((c) => escapeAss(c!)).join(` {\\c${assColor(LIME)}}/{\\c&HFFFFFF&} `);
     ev(5, 0, totalMs, 'LabelDark', `{\\an7\\pos(${labelX},${labelY + Math.round(labelSize * 1.9)})\\fnArchivo Black}${clubs}`);
   }
-  if (watermark) ev(5, 0, totalMs, 'Watermark', `{\\an9\\pos(${W - Math.round(48 * u)},${labelY})}MADE WITH CHEWIE AI`);
+  if (watermark) ev(5, 0, totalMs, 'Watermark', `{\\an9\\pos(${W - Math.round(48 * u)},${labelY})}MADE WITH SceneAi`);
+  // A voice-over in the creator's saved (cloned) voice always says so, on every plan and in "clean".
+  if (aiVoice) ev(5, 0, totalMs, 'AiVoice', `{\\an9\\pos(${W - Math.round(48 * u)},${watermark ? labelY + Math.round(46 * u) : labelY})}${AI_VOICE_LABEL[brand.language]}`);
 
   // Slash wipe across each scene change.
   const slashW = Math.round(W * 0.55);
@@ -173,9 +177,9 @@ export function buildMatchdayAss(cues: CaptionCue[], s: VideoSettings, W: number
   const bandH = Math.round(64 * u);
   const bandY = H - bandH;
   if (full) ev(8, 0, totalMs, 'Bar', `{\\an7\\pos(0,0)\\c${assColor(INK)}\\p1}${rect(0, bandY, W, bandH)}`);
-  const clubsLine = brand.homeLabel && brand.awayLabel ? `${brand.homeLabel} ${words.vs} ${brand.awayLabel}` : 'CHEWIE AI';
+  const clubsLine = brand.homeLabel && brand.awayLabel ? `${brand.homeLabel} ${words.vs} ${brand.awayLabel}` : 'SceneAi';
   const unit = [words.tag, clubsLine, words.brand].map(escapeAss).join(` {\\c${assColor(LIME)}}/{\\c&HFFFFFF&} `) + ` {\\c${assColor(LIME)}}/{\\c&HFFFFFF&} `;
-  const unitChars = [words.tag, clubsLine, 'CHEWIE AI'].join(' / ').length + 3;
+  const unitChars = [words.tag, clubsLine, 'SceneAi'].join(' / ').length + 3;
   const speed = W * 0.16; // px per second
   const travel = (speed * totalMs) / 1000;
   const repeats = Math.max(2, Math.ceil((travel + W) / (unitChars * tickerSize * 0.66)) + 1);
@@ -183,7 +187,8 @@ export function buildMatchdayAss(cues: CaptionCue[], s: VideoSettings, W: number
 
   // Captions: the line lands with a bump, its words appear one after another.
   const last = n - 1;
-  const varShown = full && n >= 3;
+  // (Not over a conversation: it would cover who is speaking.)
+  const varShown = full && n >= 3 && varCheck;
   cues.forEach((c, i) => {
     if (!c.text.trim()) return;
     const amText = containsEthiopic(c.text);

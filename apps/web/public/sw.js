@@ -1,4 +1,4 @@
-/* Chewie AI service worker: shows Web Push notifications and opens the right page. */
+/* SceneAi service worker: shows Web Push notifications and opens the right page. */
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
@@ -10,7 +10,7 @@ self.addEventListener('push', (event) => {
   } catch {
     data = { title: event.data ? event.data.text() : '' };
   }
-  const title = data.title || 'Chewie AI';
+  const title = data.title || 'SceneAi';
   event.waitUntil(
     self.registration.showNotification(title, {
       body: data.body || '',

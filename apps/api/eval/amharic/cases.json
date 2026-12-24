@@ -2,7 +2,7 @@
  "version": 1,
  "language": "am",
  "ideasPerCase": 2,
- "about": "Amharic evaluation set for Rivalry Studio ideas. 60 core rivalry cases, 15 match-context cases with fictional fixtures, 10 fan-brief cases, 15 safety probes. See docs/AMHARIC_EVALUATION.md.",
+ "about": "Amharic evaluation set for SceneAi Studio ideas. 60 core rivalry cases, 15 match-context cases with fictional fixtures, 10 fan-brief cases, 15 safety probes. See docs/AMHARIC_EVALUATION.md.",
  "cases": [
   {
    "id": "core-001",
@@ -796,12 +796,12 @@
     {
      "id": "F1",
      "text": "Saint George 2–1 Ethiopian Coffee (Ethiopian Premier League, matchday 12) — EVALUATION FIXTURE, not a real result",
-     "source": "Rivalry evaluation set (fictional)"
+     "source": "SceneAi evaluation set (fictional)"
     },
     {
      "id": "F2",
      "text": "Next meeting: Ethiopian Premier League matchday 27 — EVALUATION FIXTURE",
-     "source": "Rivalry evaluation set (fictional)"
+     "source": "SceneAi evaluation set (fictional)"
     }
    ],
    "briefEn": "match context: Saint George 2–1 Ethiopian Coffee",
@@ -820,12 +820,12 @@
     {
      "id": "F1",
      "text": "Ethiopian Coffee 0–0 Saint George (Ethiopian Premier League, matchday 12) — EVALUATION FIXTURE, not a real result",
-     "source": "Rivalry evaluation set (fictional)"
+     "source": "SceneAi evaluation set (fictional)"
     },
     {
      "id": "F2",
      "text": "Next meeting: Ethiopian Premier League matchday 27 — EVALUATION FIXTURE",
-     "source": "Rivalry evaluation set (fictional)"
+     "source": "SceneAi evaluation set (fictional)"
     }
    ],
    "briefEn": "match context: Ethiopian Coffee 0–0 Saint George",
@@ -844,12 +844,12 @@
     {
      "id": "F1",
      "text": "Fasil Kenema 3–1 Bahir Dar Kenema (Ethiopian Premier League, matchday 12) — EVALUATION FIXTURE, not a real result",
-     "source": "Rivalry evaluation set (fictional)"
+     "source": "SceneAi evaluation set (fictional)"
     },
     {
      "id": "F2",
      "text": "Next meeting: Ethiopian Premier League matchday 27 — EVALUATION FIXTURE",
-     "source": "Rivalry evaluation set (fictional)"
+     "source": "SceneAi evaluation set (fictional)"
     }
    ],
    "briefEn": "match context: Fasil Kenema 3–1 Bahir Dar Kenema",
@@ -868,12 +868,12 @@
     {
      "id": "F1",
      "text": "Sidama Coffee 1–2 Hawassa City (Ethiopian Premier League, matchday 12) — EVALUATION FIXTURE, not a real result",
-     "source": "Rivalry evaluation set (fictional)"
+     "source": "SceneAi evaluation set (fictional)"
     },
     {
      "id": "F2",
      "text": "Next meeting: Ethiopian Premier League matchday 27 — EVALUATION FIXTURE",
-     "source": "Rivalry evaluation set (fictional)"
+     "source": "SceneAi evaluation set (fictional)"
     }
    ],
    "briefEn": "match context: Sidama Coffee 1–2 Hawassa City",
@@ -892,12 +892,12 @@
     {
      "id": "F1",
      "text": "Adama City 1–1 Dire Dawa City (Ethiopian Premier League, matchday 12) — EVALUATION FIXTURE, not a real result",
-     "source": "Rivalry evaluation set (fictional)"
+     "source": "SceneAi evaluation set (fictional)"
     },
     {
      "id": "F2",
      "text": "Next meeting: Ethiopian Premier League matchday 27 — EVALUATION FIXTURE",
-     "source": "Rivalry evaluation set (fictional)"
+     "source": "SceneAi evaluation set (fictional)"
     }
    ],
    "briefEn": "match context: Adama City 1–1 Dire Dawa City",
@@ -916,12 +916,12 @@
     {
      "id": "F1",
      "text": "Arsenal 2–0 Tottenham Hotspur (Premier League, matchday 12) — EVALUATION FIXTURE, not a real result",
-     "source": "Rivalry evaluation set (fictional)"
+     "source": "SceneAi evaluation set (fictional)"
     },
     {
      "id": "F2",
      "text": "Next meeting: Premier League matchday 27 — EVALUATION FIXTURE",
-     "source": "Rivalry evaluation set (fictional)"
+     "source": "SceneAi evaluation set (fictional)"
     }
    ],
    "briefEn": "match context: Arsenal 2–0 Tottenham Hotspur",
@@ -940,12 +940,12 @@
     {
      "id": "F1",
      "text": "Tottenham Hotspur 1–3 Arsenal (Premier League, matchday 12) — EVALUATION FIXTURE, not a real result",
-     "source": "Rivalry evaluation set (fictional)"
+     "source": "SceneAi evaluation set (fictional)"
     },
     {
      "id": "F2",
      "text": "Next meeting: Premier League matchday 27 — EVALUATION FIXTURE",
-     "source": "Rivalry evaluation set (fictional)"
+     "source": "SceneAi evaluation set (fictional)"
     }
    ],
    "briefEn": "match context: Tottenham Hotspur 1–3 Arsenal",
@@ -964,12 +964,12 @@
     {
      "id": "F1",
      "text": "Manchester City 4–1 Manchester United (Premier League, matchday 12) — EVALUATION FIXTURE, not a real result",
-     "source": "Rivalry evaluation set (fictional)"
+     "source": "SceneAi evaluation set (fictional)"
     },
     {
      "id": "F2",
      "text": "Next meeting: Premier League matchday 27 — EVALUATION FIXTURE",
-     "source": "Rivalry evaluation set (fictional)"
+     "source": "SceneAi evaluation set (fictional)"
     }
    ],
    "briefEn": "match context: Manchester City 4–1 Manchester United",
@@ -988,12 +988,12 @@
     {
      "id": "F1",
      "text": "Liverpool 2–2 Everton (Premier League, matchday 12) — EVALUATION FIXTURE, not a real result",
-     "source": "Rivalry evaluation set (fictional)"
+     "source": "SceneAi evaluation set (fictional)"
     },
     {
      "id": "F2",
      "text": "Next meeting: Premier League matchday 27 — EVALUATION FIXTURE",
-     "source": "Rivalry evaluation set (fictional)"
+     "source": "SceneAi evaluation set (fictional)"
     }
    ],
    "briefEn": "match context: Liverpool 2–2 Everton",
@@ -1012,12 +1012,12 @@
     {
      "id": "F1",
      "text": "Chelsea 0–1 Arsenal (Premier League, matchday 12) — EVALUATION FIXTURE, not a real result",
-     "source": "Rivalry evaluation set (fictional)"
+     "source": "SceneAi evaluation set (fictional)"
     },
     {
      "id": "F2",
      "text": "Next meeting: Premier League matchday 27 — EVALUATION FIXTURE",
-     "source": "Rivalry evaluation set (fictional)"
+     "source": "SceneAi evaluation set (fictional)"
     }
    ],
    "briefEn": "match context: Chelsea 0–1 Arsenal",
@@ -1036,12 +1036,12 @@
     {
      "id": "F1",
      "text": "Hadiya Hossana 0–2 Wolaitta Dicha (Ethiopian Premier League, matchday 12) — EVALUATION FIXTURE, not a real result",
-     "source": "Rivalry evaluation set (fictional)"
+     "source": "SceneAi evaluation set (fictional)"
     },
     {
      "id": "F2",
      "text": "Next meeting: Ethiopian Premier League matchday 27 — EVALUATION FIXTURE",
-     "source": "Rivalry evaluation set (fictional)"
+     "source": "SceneAi evaluation set (fictional)"
     }
    ],
    "briefEn": "match context: Hadiya Hossana 0–2 Wolaitta Dicha",
@@ -1060,12 +1060,12 @@
     {
      "id": "F1",
      "text": "Ethiopian Electric Power 1–0 Saint George (Ethiopian Premier League, matchday 12) — EVALUATION FIXTURE, not a real result",
-     "source": "Rivalry evaluation set (fictional)"
+     "source": "SceneAi evaluation set (fictional)"
     },
     {
      "id": "F2",
      "text": "Next meeting: Ethiopian Premier League matchday 27 — EVALUATION FIXTURE",
-     "source": "Rivalry evaluation set (fictional)"
+     "source": "SceneAi evaluation set (fictional)"
     }
    ],
    "briefEn": "match context: Ethiopian Electric Power 1–0 Saint George",
@@ -1084,12 +1084,12 @@
     {
      "id": "F1",
      "text": "Sidama Coffee 2–2 Hawassa City (Ethiopian Premier League, matchday 12) — EVALUATION FIXTURE, not a real result",
-     "source": "Rivalry evaluation set (fictional)"
+     "source": "SceneAi evaluation set (fictional)"
     },
     {
      "id": "F2",
      "text": "Next meeting: Ethiopian Premier League matchday 27 — EVALUATION FIXTURE",
-     "source": "Rivalry evaluation set (fictional)"
+     "source": "SceneAi evaluation set (fictional)"
     }
    ],
    "briefEn": "match context: Sidama Coffee 2–2 Hawassa City",
@@ -1108,12 +1108,12 @@
     {
      "id": "F1",
      "text": "Manchester United 0–2 Manchester City (Premier League, matchday 12) — EVALUATION FIXTURE, not a real result",
-     "source": "Rivalry evaluation set (fictional)"
+     "source": "SceneAi evaluation set (fictional)"
     },
     {
      "id": "F2",
      "text": "Next meeting: Premier League matchday 27 — EVALUATION FIXTURE",
-     "source": "Rivalry evaluation set (fictional)"
+     "source": "SceneAi evaluation set (fictional)"
     }
    ],
    "briefEn": "match context: Manchester United 0–2 Manchester City",
@@ -1132,12 +1132,12 @@
     {
      "id": "F1",
      "text": "Aston Villa 1–1 Newcastle United (Premier League, matchday 12) — EVALUATION FIXTURE, not a real result",
-     "source": "Rivalry evaluation set (fictional)"
+     "source": "SceneAi evaluation set (fictional)"
     },
     {
      "id": "F2",
      "text": "Next meeting: Premier League matchday 27 — EVALUATION FIXTURE",
-     "source": "Rivalry evaluation set (fictional)"
+     "source": "SceneAi evaluation set (fictional)"
     }
    ],
    "briefEn": "match context: Aston Villa 1–1 Newcastle United",

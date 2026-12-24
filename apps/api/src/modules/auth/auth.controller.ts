@@ -1,5 +1,5 @@
 import { Body, Controller, HttpCode, Post, Req, Res } from '@nestjs/common';
-import { changePasswordSchema, loginSchema, passwordSchema, registerSchema } from '@rivalry/shared';
+import { changePasswordSchema, loginSchema, passwordSchema, registerSchema } from '@sceneai/shared';
 import { z } from 'zod';
 import type { CookieOptions, Request, Response } from 'express';
 import { env } from '../../config/env';
@@ -140,8 +140,8 @@ export class AuthController {
   @RateLimit({ key: 'auth-verify-resend-public', limit: 5, windowSec: 900, by: 'ip' })
   @HttpCode(200)
   @Post('verify-email/request')
-  async requestVerification(@Body(zod(z.object({ email: z.email().transform((v) => v.toLowerCase().trim()) }))) body: { email: string }, @Req() req: Request) {
-    await this.auth.resendVerificationByEmail(body.email, meta(req));
+  async requestVerification(@Body(zod(z.object({ email: z.email().transform((v) => v.toLowerCase().trim()), next: z.string().max(300).optional() }))) body: { email: string; next?: string }, @Req() req: Request) {
+    await this.auth.resendVerificationByEmail(body.email, meta(req), body.next);
     return { ok: true };
   }
 

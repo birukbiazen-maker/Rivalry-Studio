@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { DataSource, FixtureDto, FixturesResponse, LeagueDto, StandingRowDto } from '@rivalry/shared';
+import type { DataSource, FixtureDto, FixturesResponse, LeagueDto, StandingRowDto } from '@sceneai/shared';
 import { env, isProd } from '../../config/env';
 import { notFound } from '../../common/errors';
 import { logger } from '../../common/logger';

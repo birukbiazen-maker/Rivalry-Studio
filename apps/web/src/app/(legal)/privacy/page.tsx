@@ -4,7 +4,7 @@ export default function Privacy() {
   return (
     <>
       <h1>Privacy, plainly.</h1>
-      <p>This summary describes how the Chewie AI service handles your data. It must be reviewed by counsel for each launch market before going live.</p>
+      <p>This summary describes how the SceneAi service handles your data. It must be reviewed by counsel for each launch market before going live.</p>
       <h2>What we store</h2>
       <ul>
         <li>Account details: email, username, display name, password hash (never the password itself).</li>
@@ -15,8 +15,15 @@ export default function Privacy() {
       </ul>
       <h2>AI providers</h2>
       <p>To generate content, the prompts you write and the clubs/match context you choose are sent to the AI providers configured for the service. Uploaded images are stripped of location and camera metadata before storage.</p>
+      <h2>Your saved voice</h2>
+      <p>If you choose to save your voice (Settings → My voice), your two recordings and your name are sent to the voice service configured for SceneAi, which makes an AI copy of your voice. It is used only to speak your own scripts, and videos that use it are labelled. We delete the reading sample as soon as the copy is made, and keep the recording of you agreeing while the voice exists. Deleting your voice, or your account, deletes the recordings at once and tells the voice service to delete its copy.</p>
+      <h2>Your cartoon fan</h2>
+      <p>If you design a fan (My fan), we keep your choices: skin tone, hair, clothes, headwear and the rest. They describe a cartoon, not you, and no photo is involved. Other people see it only where you put it: in videos you share, in a friend’s video you say yes to and, if you choose it, your profile picture.</p>
+      <p>If you invite a friend to play the rival in a video, anyone with the link can see your name, how your fan looks and the video’s words until someone says yes, you withdraw it or it runs out after 14 days. If you say yes to a friend’s invitation, they see your fan’s design in that video, and your name is shown with the video when they post it. You can leave at any time: your name goes and new versions are made without your fan, but copies already made or posted still show it. Your saved voice is never used in a friend’s video.</p>
       <h2>Your controls</h2>
       <ul>
+        <li>Change or delete your cartoon fan at any time from Settings → My fan. Deleting it also takes it out of friends’ videos; you can leave a single one from the same page.</li>
+        <li>Delete your saved voice at any time from Settings → My voice.</li>
         <li>Download a copy of your data from Settings → Privacy.</li>
         <li>Make your profile visible to followers only, and hide your club from your profile.</li>
         <li>Delete your account from Settings. Your profile is anonymised and your posts, creations and media are removed; payment and credit records are retained only as required for accounting.</li>

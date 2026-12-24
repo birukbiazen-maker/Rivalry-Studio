@@ -43,7 +43,7 @@ describe('account emails in the recipient’s language', () => {
     await signUp({ accept: 'am-ET,am;q=0.9,en;q=0.5' }, `br${n}@example.test`, `br_${n}`).expect(202);
     await signUp({ cookie: 'en', accept: 'am-ET' }, `ch${n}@example.test`, `ch_${n}`).expect(202);
     expect(send.mock.calls[0]![0].subject).toMatch(ETHIOPIC);
-    expect(send.mock.calls[1]![0].subject).toBe('Confirm your email for Chewie AI');
+    expect(send.mock.calls[1]![0].subject).toBe('Confirm your email for SceneAi');
   });
 
   it('a sign-up with a registered email tells the owner in the owner’s language, not the requester’s', async () => {
@@ -65,7 +65,7 @@ describe('account emails in the recipient’s language', () => {
     const send = vi.spyOn(app.get(Mailer), 'send');
     await agent(app).post('/api/auth/forgot', { email }).expect(200);
     const mail = send.mock.calls[0]![0];
-    expect(mail.subject).toBe('የጨዌ AI የይለፍ ቃልዎን ይቀይሩ');
+    expect(mail.subject).toBe('የSceneAi የይለፍ ቃልዎን ይቀይሩ');
     expect(mail.text).toMatch(/reset-password\?token=/);
   });
 
@@ -78,20 +78,20 @@ describe('account emails in the recipient’s language', () => {
     await f.a.post('/api/auth/email-change', { newEmail: taken, password: PASSWORD }).expect(202);
     const toOld = send.mock.calls.find((c) => c[0].to !== taken)![0];
     const toTaken = send.mock.calls.find((c) => c[0].to === taken)![0];
-    expect(toOld.subject).toBe('የጨዌ AI ኢሜይልዎ ሊቀየር ነው');
+    expect(toOld.subject).toBe('የSceneAi ኢሜይልዎ ሊቀየር ነው');
     expect(toOld.text).toContain('ይህን ለውጥ ሰርዝ');
-    expect(toTaken.subject).toBe('This email already has a Chewie AI account');
+    expect(toTaken.subject).toBe('This email already has a SceneAi account');
     expect(toTaken.text.startsWith('Hi,')).toBe(true);
 
     send.mockClear();
     const fresh = `new${uniq()}@example.test`;
     await f.a.post('/api/auth/email-change', { newEmail: fresh, password: PASSWORD }).expect(202);
     const confirm = send.mock.calls.find((c) => c[0].to === fresh)![0];
-    expect(confirm.subject).toBe('አዲሱን የጨዌ AI ኢሜይልዎን ያረጋግጡ');
+    expect(confirm.subject).toBe('አዲሱን የSceneAi ኢሜይልዎን ያረጋግጡ');
     const token = /email-change\/confirm\?token=([A-Za-z0-9_-]+)/.exec(confirm.text)![1]!;
     send.mockClear();
     await agent(app).post('/api/auth/email-change/confirm', { token }).expect(200);
-    expect(send.mock.calls[0]![0].subject).toBe('የጨዌ AI ኢሜይልዎ ተቀይሯል');
+    expect(send.mock.calls[0]![0].subject).toBe('የSceneAi ኢሜይልዎ ተቀይሯል');
   });
 
   it('every account email exists in both languages, Amharic in Ethiopic script', () => {

@@ -1,6 +1,6 @@
 'use client';
 
-import type { Paginated, PostDto, ProfileDto, UserSummaryDto } from '@rivalry/shared';
+import type { Paginated, PostDto, ProfileDto, UserSummaryDto } from '@sceneai/shared';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Clapperboard, Flag, Flame, Handshake, Heart, Languages, type LucideIcon, Megaphone, MoreHorizontal, Settings, Sparkles, Swords, Trophy, Users } from 'lucide-react';
 import Link from 'next/link';
@@ -17,10 +17,10 @@ import { EmptyState, ErrorState, ListSkeleton } from '@/components/ui/states';
 import { errorMessage, useToast } from '@/components/ui/toast';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/cn';
-import { COUNTRIES } from '@rivalry/shared';
+import { COUNTRIES } from '@sceneai/shared';
 import { useFormat, useT } from '@/i18n/provider';
 import { useRegionName } from '@/i18n/regions';
-import { badgeText } from '@rivalry/shared';
+import { badgeText } from '@sceneai/shared';
 
 const BADGE_ICONS: Record<string, LucideIcon> = { heart: Heart, megaphone: Megaphone, clapperboard: Clapperboard, swords: Swords, handshake: Handshake, languages: Languages, flame: Flame, users: Users, sparkles: Sparkles, trophy: Trophy };
 const TIER: Record<string, string> = { bronze: 'from-[#c98a52] to-[#8a5a33]', silver: 'from-[#d9dde3] to-[#8e959f]', gold: 'from-[#f6d365] to-[#d4a017]' };

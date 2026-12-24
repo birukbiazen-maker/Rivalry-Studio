@@ -11,15 +11,15 @@ const arg = (k, d) => {
 const duration = Number(arg('duration', '15'));
 const levels = arg('connections', '10,50').split(',').map(Number);
 const only = arg('only', '');
-const H = { 'content-type': 'application/json', 'x-requested-with': 'rivalry' };
+const H = { 'content-type': 'application/json', 'x-requested-with': 'sceneai' };
 
 async function login(email) {
-  const res = await fetch(`${BASE}/api/auth/login`, { method: 'POST', headers: H, body: JSON.stringify({ email, password: 'Rivalry-demo-2026' }) });
+  const res = await fetch(`${BASE}/api/auth/login`, { method: 'POST', headers: H, body: JSON.stringify({ email, password: 'SceneAi-demo-2026' }) });
   if (!res.ok) throw new Error(`login ${email}: ${res.status} ${await res.text()}`);
   return res.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ');
 }
 
-const cookie = await login('yonas@rivalry.local');
+const cookie = await login('yonas@sceneai.local');
 const auth = { ...H, cookie };
 const latest = await (await fetch(`${BASE}/api/feed?tab=latest`, { headers: auth })).json();
 const postId = latest.items.find((p) => p.commentCount > 0)?.id ?? latest.items[0].id;
@@ -37,7 +37,7 @@ const scenarios = [
   { name: 'post page', path: `/api/posts/${postId}`, headers: auth },
   { name: 'comments', path: `/api/posts/${postId}/comments` },
   { name: 'react (write)', path: `/api/posts/${postId}/reactions`, method: 'POST', headers: auth, body: JSON.stringify({ kind: 'fire' }) },
-  { name: 'sign-in (argon2)', path: '/api/auth/login', method: 'POST', headers: H, body: JSON.stringify({ email: 'yonas@rivalry.local', password: 'Rivalry-demo-2026' }) },
+  { name: 'sign-in (argon2)', path: '/api/auth/login', method: 'POST', headers: H, body: JSON.stringify({ email: 'yonas@sceneai.local', password: 'SceneAi-demo-2026' }) },
 ].filter((s) => !only || s.name.includes(only));
 
 const rows = [];

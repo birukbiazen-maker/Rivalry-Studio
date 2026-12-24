@@ -1,10 +1,19 @@
 import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { type Celebration, type LookBrand, type SimFrameOptions, mixSoundTrack, type SceneSimulation, simPlaylist, simSoundCues, type SoundCue, wavBytes } from '@rivalry/shared';
+import { type LookBrand, type SimFrameOptions, mixSoundTrack, type SceneSimulation, simPlaylist, simSoundCues, type SoundCue, talkTrack, type TalkTrack, wavBytes } from '@sceneai/shared';
 import { buildBackground, buildSticker } from './look';
 import { fitClip } from './ai-clip';
 import { renderSimClip } from './sim-clip';
-import { layout, type RenderScene } from './renderer';
+import { layout, type RenderScene, voicePlacement } from './renderer';
+
+/** Scene `i`'s conversation on the scene's clock, exactly where and how fast its voice-over plays (null: no conversation). */
+export function talkOf(scenes: Pick<RenderScene, 'durationMs' | 'transition' | 'talk' | 'voicePath' | 'voiceDurationMs'>[], i: number): TalkTrack | null {
+  const sc = scenes[i]!;
+  if (!sc.talk) return null;
+  const { inSceneMs, tempo } = voicePlacement(layout(scenes).entries, i, sc.voiceDurationMs);
+  const voiced = sc.voicePath && sc.voiceDurationMs;
+  return talkTrack({ lines: sc.talk.lines, durationMs: sc.durationMs, voiceMs: voiced ? sc.voiceDurationMs : null, speech: sc.talk.speech, voiceFromMs: inSceneMs, speed: tempo, bubbles: sc.talk.bubbles, braids: sc.talk.braids });
+}
 
 /**
  * Gives every scene its movement before the final encode. Simulations are animated
@@ -26,10 +35,8 @@ export async function prepareScenes(opts: {
   dir: string;
   /** Keeps the same cartoon cast across a video's scenes. */
   seed: string;
-  /** The fan's player in every animated scene: their shirt number and celebration. */
-  player?: { heroNumber: number | null; celebration: Celebration };
-  /** The fan's banner, embedded (data: URI) with its shape, hung in every animated scene. */
-  banner?: SimFrameOptions['banner'];
+  /** The creator's choices in every animated scene: their fan and a friend's, their player's number and celebration, their banner (see frameLook). */
+  look?: Pick<SimFrameOptions, 'heroNumber' | 'celebration' | 'banner' | 'fan' | 'friend'>;
   /** Build the sound-effects track (kicks, the net, the whistle, the crowd). */
   soundEffects?: boolean;
   /** Matchday look with every overlay ('full') or captions only ('clean'): the badge sits above the ticker only when there is one. */
@@ -50,7 +57,7 @@ export async function prepareScenes(opts: {
     const clip = path.join(dir, `sim${i}.mp4`);
     // An animation fills the whole frame, in both looks: its world is drawn out to the frame's shape.
     // The scene plays its beat, then the moment's next beats, to its last second.
-    await renderSimClip({ parts: simPlaylist(sim, sc.durationMs, opts.sims[i + 1] ?? null), durationMs: sc.durationMs, W, H, brand, seed: opts.seed, outPath: clip, options: { ...opts.player, camera: sim.camera, banner: opts.banner ?? null, badgeBottom } });
+    await renderSimClip({ parts: simPlaylist(sim, sc.durationMs, opts.sims[i + 1] ?? null, talkOf(scenes, i)), durationMs: sc.durationMs, W, H, brand, seed: opts.seed, outPath: clip, options: { ...opts.look, camera: sim.camera, badgeBottom } });
     Object.assign(sc, { kind: 'clip', imagePath: clip } satisfies Partial<RenderScene>);
   };
   // Animated scenes draw on worker threads, SIM_PARALLEL at a time.
@@ -92,14 +99,14 @@ export async function writeSoundTrack(scenes: RenderScene[], sims: (SceneSimulat
 }
 
 /** Every sound of a video, on its timeline: the animations' own, and a pop as each matchday picture sticker appears (not for AI clips, which fill the frame). */
-export function videoSoundCues(scenes: Pick<RenderScene, 'durationMs' | 'transition' | 'kind'>[], sims: (SceneSimulation | null)[], matchday: boolean) {
+export function videoSoundCues(scenes: Pick<RenderScene, 'durationMs' | 'transition' | 'kind' | 'talk' | 'voicePath' | 'voiceDurationMs'>[], sims: (SceneSimulation | null)[], matchday: boolean) {
   const { entries, totalMs } = layout(scenes);
   const cues: SoundCue[] = [];
   scenes.forEach((sc, i) => {
     const start = entries[i]!.startMs / 1000;
     const sim = sims[i];
     if (sim)
-      for (const part of simPlaylist(sim, sc.durationMs, sims[i + 1] ?? null))
+      for (const part of simPlaylist(sim, sc.durationMs, sims[i + 1] ?? null, talkOf(scenes, i)))
         for (const c of simSoundCues(part.scene, part.end - part.start)) cues.push({ ...c, t: start + part.start + c.t });
     if (matchday && !sim && sc.kind !== 'clip') cues.push({ t: start + 0.03, kind: 'pop', gain: 1 }); // a picture's sticker pops in; animations and AI clips fill the frame
   });

@@ -1,5 +1,5 @@
 {
-  "name": "@rivalry/api",
+  "name": "@sceneai/api",
   "version": "0.1.0",
   "private": true,
   "scripts": {
@@ -42,7 +42,7 @@
     "@prisma/adapter-pg": "7.10.1",
     "@prisma/client": "7.10.1",
     "@resvg/resvg-js": "^2.6.2",
-    "@rivalry/shared": "workspace:*",
+    "@sceneai/shared": "workspace:*",
     "bullmq": "^6.9.0",
     "cookie-parser": "^1.4.7",
     "helmet": "^9.0.0",

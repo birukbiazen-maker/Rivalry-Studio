@@ -21,14 +21,14 @@ export async function signAccessToken(payload: { sub: string; role: Role; sid: s
     .setProtectedHeader({ alg: 'HS256' })
     .setSubject(payload.sub)
     .setIssuedAt()
-    .setIssuer('rivalry')
-    .setAudience('rivalry-web')
+    .setIssuer('sceneai')
+    .setAudience('sceneai-web')
     .setExpirationTime(`${ACCESS_TTL_SEC}s`)
     .sign(accessKey);
 }
 
 export async function verifyAccessToken(token: string) {
-  const { payload } = await jwtVerify(token, accessKey, { issuer: 'rivalry', audience: 'rivalry-web', algorithms: ['HS256'] });
+  const { payload } = await jwtVerify(token, accessKey, { issuer: 'sceneai', audience: 'sceneai-web', algorithms: ['HS256'] });
   if (!payload.sub || typeof payload.sid !== 'string' || typeof payload.role !== 'string') throw new Error('malformed token');
   return { sub: payload.sub, sid: payload.sid, role: payload.role as Role };
 }

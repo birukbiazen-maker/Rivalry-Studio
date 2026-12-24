@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { type AspectRatio, dimensionsFor, type MusicTrack, type SceneSimulation, sceneSimulationSchema, type VideoSettings, videoSettingsSchema } from '@rivalry/shared';
+import { braidsFor, isTalkScene, rivalOf, simSceneOf, MY_VOICE, voiceSpeechSchema, type AspectRatio, dimensionsFor, type MusicTrack, type SceneSimulation, sceneSimulationSchema, type VideoSettings, videoSettingsSchema } from '@sceneai/shared';
 import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -13,6 +13,8 @@ import { GamificationService } from '../gamification/gamification.service';
 import { JobsService } from '../jobs/jobs.service';
 import { MediaService } from '../media/media.service';
 import { lookBrand } from './look';
+import { linesOf } from '../video/animate';
+import { frameLook, friendIn } from '../video/frame-look';
 import { prepareScenes } from './prepare';
 import { NotificationsService } from '../notifications/notifications.service';
 import { AssetGenerator } from './media.processor';
@@ -48,7 +50,7 @@ export class RenderProcessor {
     if (!job) return;
     if (['SUCCEEDED', 'FAILED', 'CANCELLED'].includes(job.status)) return;
     if (job.status === 'CANCEL_REQUESTED') return this.finishCancelled(job);
-    const workDir = await mkdtemp(path.join(os.tmpdir(), `rivalry-render-${job.id}-`));
+    const workDir = await mkdtemp(path.join(os.tmpdir(), `sceneai-render-${job.id}-`));
     const started = Date.now();
     try {
       await this.jobs.updateRender(job.id, { status: 'RUNNING', startedAt: job.startedAt ?? new Date(), attempts: { increment: 1 }, stage: 'assets', progress: 2, message: 'Gathering scenes…' });
@@ -119,6 +121,7 @@ export class RenderProcessor {
     const scenes: RenderScene[] = [];
     const sims: (SceneSimulation | null)[] = [];
     const clips: (string | null)[] = [];
+    let aiVoice = false;
     for (const [i, s] of live.entries()) {
       const row = freshById.get(s.id)!;
       if (!row.image) throw new ProviderError('image missing', 'render', false, 'A scene is missing its visual.');
@@ -128,6 +131,7 @@ export class RenderProcessor {
       if (settings.voiceEnabled && row.voice) {
         voicePath = path.join(workDir, 'in', `voice${i}.${row.voice.mime === 'audio/mpeg' ? 'mp3' : 'wav'}`);
         await this.media.downloadTo(row.voice, voicePath);
+        if (row.voice.source === 'GENERATED' && row.voice.prompt?.startsWith(`${MY_VOICE}|`)) aiVoice = true;
       }
       // Voice generation may have lengthened the scene; never cut a line short.
       const durationMs = Math.max(s.durationMs, row.durationMs);
@@ -140,7 +144,10 @@ export class RenderProcessor {
         await this.media.downloadTo(row.clip, clipPath);
       }
       clips.push(clipPath);
-      scenes.push({ imagePath, voicePath, voiceDurationMs: row.voice?.durationMs ?? null, durationMs, motion: s.motion, transition: i === 0 ? 'fade' : s.transition, caption: s.caption });
+      // Two people talking face to face: acted out, with bubbles in place of the caption.
+      const lines = sim.success && isTalkScene(sim.data.moment) ? linesOf(row) : null;
+      const talk = lines ? { lines, speech: voiceSpeechSchema.nullable().catch(null).parse(row.voice?.speech ?? null), bubbles: settings.speechBubbles, braids: braidsFor(settings, project.language) } : null;
+      scenes.push({ imagePath, voicePath, voiceDurationMs: row.voice?.durationMs ?? null, durationMs, motion: s.motion, transition: i === 0 ? 'fade' : s.transition, caption: talk?.bubbles ? '' : s.caption, talk });
     }
 
     // Stage 3 — compose with FFmpeg.
@@ -150,6 +157,7 @@ export class RenderProcessor {
     const matchday = settings.look === 'matchday';
     const colours = lookBrand(project.club, project.rivalClub, project.language === 'am' ? 'am' : 'en');
     const brand = matchday ? colours : undefined;
+    const friend = await friendIn(this.prisma, project.id);
     const { soundTrack } = await prepareScenes({
       scenes,
       sims,
@@ -160,8 +168,7 @@ export class RenderProcessor {
       height,
       dir: path.join(workDir, 'in'),
       seed: project.id,
-      player: { heroNumber: settings.heroNumber, celebration: settings.celebration },
-      banner: await this.media.bannerForFrames(settings.bannerAssetId),
+      look: { ...(await frameLook({ prisma: this.prisma, media: this.media }, project, settings)), friend: friend?.fan ?? null },
       soundEffects: settings.soundEffects,
       screenText: settings.screenText,
       beforeAnimate: async (i) => {
@@ -172,7 +179,7 @@ export class RenderProcessor {
     const outPath = path.join(workDir, 'out.mp4');
     let lastWrite = 0;
     const handle = await render(
-      { scenes, settings, width, height, musicPath: await musicFile(settings.musicTrack as MusicTrack), soundTrack, workDir, outPath, watermark: settings.watermark, brand },
+      { scenes, settings, width, height, musicPath: await musicFile(settings.musicTrack as MusicTrack), soundTrack, workDir, outPath, watermark: settings.watermark, aiVoice: aiVoice ? (project.language === 'am' ? 'am' : 'en') : null, brand },
       (fraction) => {
         const now = Date.now();
         if (now - lastWrite < 900) return;
@@ -205,7 +212,11 @@ export class RenderProcessor {
     } catch {
       /* thumbnail is optional */
     }
-    await this.prisma.contentProject.update({ where: { id: project.id }, data: { status: 'RENDERED', outputAssetId: out.id, ...(thumbId ? { thumbnailAssetId: thumbId } : {}) } });
+    // Whether a friend's fan is in this video, for the post to name them. If they left while it was being made, it has to be made again before it can be posted.
+    const shown = !!friend && sims.some((s, i) => s && (scenes[i]!.talk || rivalOf(simSceneOf(s)) >= 0));
+    await this.prisma.fanInvite.updateMany({ where: { liveProjectId: project.id }, data: { renderedAt: null } });
+    const stillIn = !shown || (await this.prisma.fanInvite.updateMany({ where: { id: friend.inviteId, status: 'ACCEPTED' }, data: { renderedAt: new Date() } })).count > 0;
+    await this.prisma.contentProject.update({ where: { id: project.id }, data: { status: stillIn ? 'RENDERED' : 'READY', outputAssetId: out.id, ...(thumbId ? { thumbnailAssetId: thumbId } : {}) } });
     await this.jobs.updateRender(job.id, { status: 'SUCCEEDED', progress: 100, stage: 'done', message: 'Your video is ready', output: { connect: { id: out.id } }, finishedAt: new Date() });
     await this.notifications.create({ userId: job.userId, type: 'render', message: { key: 'render_ready', title: project.title }, href: `/studio/video/${project.id}`, dedupeKey: `render:${job.id}` });
     await this.gamification.awardBadge(job.userId, 'director', project.id);

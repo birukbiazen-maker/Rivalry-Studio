@@ -2,7 +2,7 @@ import { Queue, type JobsOptions } from 'bullmq';
 import { metrics } from '../../common/observability';
 import { createRedis } from '../../common/redis.service';
 
-export const QUEUE = { media: 'rivalry-media', render: 'rivalry-render', maintenance: 'rivalry-maintenance' } as const;
+export const QUEUE = { media: 'sceneai-media', render: 'sceneai-render', maintenance: 'sceneai-maintenance' } as const;
 
 export interface MediaJobData {
   generationJobId: string;
@@ -10,7 +10,7 @@ export interface MediaJobData {
 export interface RenderJobData {
   renderJobId: string;
 }
-export type MaintenanceJobName = 'football-sync' | 'challenge-tick' | 'reap-stale-jobs' | 'send-emails' | 'send-push';
+export type MaintenanceJobName = 'football-sync' | 'challenge-tick' | 'reap-stale-jobs' | 'send-emails' | 'send-push' | 'voice-cleanup';
 
 export const DEFAULT_JOB_OPTS: JobsOptions = {
   attempts: 3,

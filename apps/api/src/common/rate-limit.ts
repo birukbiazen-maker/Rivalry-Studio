@@ -14,7 +14,7 @@ export interface RateLimitRule {
   by?: 'user' | 'ip';
 }
 
-const RATE_LIMIT = 'rivalry:rate-limit';
+const RATE_LIMIT = 'sceneai:rate-limit';
 export const RateLimit = (...rules: RateLimitRule[]) => SetMetadata(RATE_LIMIT, rules);
 
 /** Fixed-window limiter in Redis, shared across API instances. */

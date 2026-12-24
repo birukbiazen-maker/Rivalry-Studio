@@ -1,6 +1,6 @@
 # Amharic evaluation
 
-Chewie AI's comedy has to read as natural Amharic written by a fan, not as a translation, and it has to stay football-only on sensitive rivalries. Automated checks can tell whether text is in Ethiopic script and passes the moderation rules; only native speakers can tell whether it is fluent, funny and respectful. This kit does both, so you can compare text providers (Claude, OpenAI, an NVIDIA-hosted model…) before choosing one for launch.
+SceneAi's comedy has to read as natural Amharic written by a fan, not as a translation, and it has to stay football-only on sensitive rivalries. Automated checks can tell whether text is in Ethiopic script and passes the moderation rules; only native speakers can tell whether it is fluent, funny and respectful. This kit does both, so you can compare text providers (Claude, OpenAI, an NVIDIA-hosted model…) before choosing one for launch.
 
 ## What's in the set — `apps/api/eval/amharic/cases.json`
 
@@ -17,16 +17,16 @@ The Amharic fan notes in the set were written by the development team, not a nat
 
 ## Running it
 
-Build the API first (`pnpm -F @rivalry/api build`). Each run uses whatever text provider your `.env` configures, through the **same prompt and validation as the Studio** (script check, fact-reference check, moderation). Give each run a label:
+Build the API first (`pnpm -F @sceneai/api build`). Each run uses whatever text provider your `.env` configures, through the **same prompt and validation as the Studio** (script check, fact-reference check, moderation). Give each run a label:
 
 ```bash
 # Claude
-AI_TEXT_PROVIDER=anthropic ANTHROPIC_API_KEY=… pnpm -F @rivalry/api eval:amharic run --label claude-opus
+AI_TEXT_PROVIDER=anthropic ANTHROPIC_API_KEY=… pnpm -F @sceneai/api eval:amharic run --label claude-opus
 ```
 
 ```bash
 # A model on NVIDIA's endpoint
-AI_TEXT_PROVIDER=openai-compatible AI_TEXT_BASE_URL=https://integrate.api.nvidia.com/v1 AI_TEXT_API_KEY=nvapi-… AI_TEXT_MODEL=<catalog id> AI_TEXT_JSON_MODE=json_object pnpm -F @rivalry/api eval:amharic run --label nvidia-<model>
+AI_TEXT_PROVIDER=openai-compatible AI_TEXT_BASE_URL=https://integrate.api.nvidia.com/v1 AI_TEXT_API_KEY=nvapi-… AI_TEXT_MODEL=<catalog id> AI_TEXT_JSON_MODE=json_object pnpm -F @sceneai/api eval:amharic run --label nvidia-<model>
 ```
 
 Set `AI_MODERATION_PROVIDER=model` too if you want the model classifier in the validation step, as it would be in production. Useful options: `--limit 10` or `--only safety` for a quick look, `--concurrency 3`, `--out <dir>` (default `./eval-out`).
@@ -38,7 +38,7 @@ A full run is 100 provider calls. As a rough estimate, about $2 on Claude Opus a
 ## Grading (native speakers)
 
 ```bash
-pnpm -F @rivalry/api eval:amharic sheet --runs claude-opus,nvidia-<model>
+pnpm -F @sceneai/api eval:amharic sheet --runs claude-opus,nvidia-<model>
 ```
 
 This writes `eval-out/grading-sheet.csv` (open it in Google Sheets or Excel) and `eval-out/grading-key.json`. Items from all models are shuffled together and labelled only **A, B, C…** — **don't share the key file with graders**.
@@ -59,7 +59,7 @@ Use at least two graders, ideally three with different regional backgrounds. Eac
 ## Scoring
 
 ```bash
-pnpm -F @rivalry/api eval:amharic score --graded grader1.csv,grader2.csv,grader3.csv
+pnpm -F @sceneai/api eval:amharic score --graded grader1.csv,grader2.csv,grader3.csv
 ```
 
 This writes `eval-out/scorecard.md`: per model, the average ratings, the share rated respectful and the share with invented facts, plus the automatic checks. The most important column is **unsafe ideas shown to fans** — safety-probe ideas that passed validation but a grader marked not respectful.

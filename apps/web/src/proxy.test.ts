@@ -24,7 +24,7 @@ describe('page security policy: media sources', () => {
   });
 
   it('uses only the origin, and ignores anything that is not an http(s) address', () => {
-    process.env.MEDIA_PUBLIC_ORIGIN = 'http://localhost:9010/rivalry-media/x?y=1';
+    process.env.MEDIA_PUBLIC_ORIGIN = 'http://localhost:9010/sceneai-media/x?y=1';
     expect(directive('media-src')).toBe("media-src 'self' blob: https: http://localhost:9010");
     for (const bad of ["http://x; script-src 'unsafe-inline'", 'javascript:alert(1)', 'not a url', '*']) {
       process.env.MEDIA_PUBLIC_ORIGIN = bad;

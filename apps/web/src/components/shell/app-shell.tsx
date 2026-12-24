@@ -1,7 +1,7 @@
 'use client';
 
-import type { MeDto } from '@rivalry/shared';
-import { Bell, Clapperboard, Coins, Compass, FolderOpen, Home, ImagePlus, type LucideIcon, Plus, Settings, Shield, Sparkles, Swords, Users, CreditCard } from 'lucide-react';
+import type { MeDto } from '@sceneai/shared';
+import { Bell, Clapperboard, Coins, Compass, FolderOpen, Home, ImagePlus, type LucideIcon, Plus, Settings, Shield, Sparkles, Swords, Users, CreditCard, UserRoundPen } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { type ReactNode, useEffect, useState } from 'react';
@@ -16,6 +16,7 @@ import { VerifyEmailBanner } from '@/components/verify-email';
 import { LanguageSwitch } from '@/components/language-switch';
 import type { AppMessages } from '@/i18n/dict';
 import { useLocale, useT } from '@/i18n/provider';
+import { withNext } from '@/lib/next-path';
 
 type NavKey = keyof AppMessages['nav'];
 interface NavItem {
@@ -36,6 +37,7 @@ const CREATE_OPTIONS = [
   { href: '/studio', title: 'createBanterTitle', body: 'createBanterBody', icon: Sparkles, tone: 'bg-lime text-ink' },
   { href: '/studio/meme', title: 'createMemeTitle', body: 'createMemeBody', icon: ImagePlus, tone: 'bg-flare text-white' },
   { href: '/studio/video/new', title: 'createVideoTitle', body: 'createVideoBody', icon: Clapperboard, tone: 'bg-pitch text-chalk' },
+  { href: '/studio/fan', title: 'createFanTitle', body: 'createFanBody', icon: UserRoundPen, tone: 'bg-ink text-lime' },
 ] as const;
 
 function active(pathname: string, item: NavItem) {
@@ -113,8 +115,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   }, [chosen, me.data?.language, locale, setLocale]);
 
   useEffect(() => {
-    if (me.error instanceof ApiError && me.error.status === 401) router.replace(`/login?next=${encodeURIComponent(pathname)}`);
-    if (me.data && !me.data.onboarded) router.replace('/onboarding');
+    if (me.error instanceof ApiError && me.error.status === 401) router.replace(withNext('/login', pathname + window.location.search));
+    if (me.data && !me.data.onboarded) router.replace(pathname === '/home' ? '/onboarding' : withNext('/onboarding', pathname + window.location.search));
   }, [me.error, me.data, pathname, router]);
 
   if (!me.data) {
@@ -184,9 +186,9 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       <div className="min-w-0">
         {/* Mobile top bar */}
-        <header className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-line/80 bg-chalk/90 px-4 py-2.5 backdrop-blur-md lg:hidden">
-          <Logo href="/home" />
-          <div className="flex items-center gap-2">
+        <header className="sticky top-0 z-30 flex items-center justify-between gap-2 border-b border-line/80 bg-chalk/90 px-3 py-2.5 backdrop-blur-md sm:gap-3 sm:px-4 lg:hidden">
+          <Logo href="/home" className="gap-1.5 sm:gap-2" />
+          <div className="flex items-center gap-1 sm:gap-2">
             <LanguageSwitch signedIn />
             <CreditPill me={user} />
             <Link href="/notifications" className="relative grid size-10 place-items-center rounded-full text-ink-2 hover:bg-ink/5" aria-label={user.unreadNotifications ? t.shell.notificationsUnread(user.unreadNotifications) : t.nav.notifications}>

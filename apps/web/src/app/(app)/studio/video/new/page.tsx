@@ -5,6 +5,7 @@ import {
   type AspectRatio,
   type BillingOverviewDto,
   estimateVideoCredits,
+  sceneCountFor,
   type FixturesResponse,
   HUMOR_STYLES,
   type HumorStyle,
@@ -13,11 +14,11 @@ import {
   VIDEO_FORMATS,
   type VideoFormat,
   type VideoProjectDto,
-} from '@rivalry/shared';
+} from '@sceneai/shared';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { ArrowLeft, ArrowRight, Clapperboard, Coins, Lock, PenLine, Sparkles } from 'lucide-react';
-import { useRouter } from 'next/navigation';
-import { useEffect, useMemo, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { Suspense, useEffect, useMemo, useState, useRef } from 'react';
 import { ClubCrest } from '@/components/club';
 import { FixtureCard } from '@/components/fixture-card';
 import { ClapperArt } from '@/components/illustrations';
@@ -28,6 +29,9 @@ import { errorMessage, useToast } from '@/components/ui/toast';
 import { api, ApiError, newKey } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { useClubs, useMe } from '@/lib/hooks';
+import { useReply } from '@/lib/use-reply';
+import { FanCard } from '@/components/my-fan';
+import { ReplyingTo } from '@/components/replying-to';
 import { useJob } from '@/lib/use-job';
 import { useFormat, useT } from '@/i18n/provider';
 import { pick } from '@/i18n/core';
@@ -35,9 +39,37 @@ import { dict } from '@/i18n/dict';
 import { clubName, serverText } from '@/i18n/data';
 
 const STEPS = ['idea', 'settings', 'review'] as const;
-const SCENES_FOR: Record<number, number> = { 15: 4, 30: 6, 45: 8, 60: 10 };
+/** What was filled in, kept (in this tab) while the creator goes off to design their fan. */
+const DRAFT = 'sceneai:new-video';
 
-export default function NewVideo() {
+export default function NewVideoPage() {
+  return (
+    <Suspense>
+      <NewVideo />
+    </Suspense>
+  );
+}
+
+interface Draft { idea: string; format: VideoFormat; fixtureId: string | null; durationSec: 15 | 30 | 45 | 60; language: 'en' | 'am'; aspect: AspectRatio; humor: HumorStyle; clubId: string; rivalId: string }
+/** The kept draft, once: only for whoever wrote it, and only for a while. */
+function takeDraft(by: string): Draft | null {
+  try {
+    const v = JSON.parse(sessionStorage.getItem(DRAFT) ?? 'null') as (Draft & { by: string; at: number }) | null;
+    sessionStorage.removeItem(DRAFT);
+    return v && v.by === by && Date.now() - v.at < 30 * 60_000 ? v : null;
+  } catch {
+    return null; // no storage (private mode)
+  }
+}
+function keepDraft(by: string, d: Draft) {
+  try {
+    sessionStorage.setItem(DRAFT, JSON.stringify({ ...d, by, at: Date.now() }));
+  } catch {
+    // no storage: the form starts over
+  }
+}
+
+function NewVideo() {
   const router = useRouter();
   const toast = useToast();
   const t = useT();
@@ -60,16 +92,47 @@ export default function NewVideo() {
   const [jobId, setJobId] = useState<string | null>(null);
   const [projectId, setProjectId] = useState<string | null>(null);
 
+  const replyTo = useSearchParams().get('reply');
+  const answered = useRef(false);
+  const started = useRef(false);
   useEffect(() => {
-    if (!me.data) return;
+    if (!me.data || started.current) return;
+    started.current = true;
+    const draft = takeDraft(me.data.id);
+    if (draft) {
+      answered.current = true; // an answer to a post keeps what they made of it
+      setStep(1);
+      setIdea(draft.idea);
+      setFormat(draft.format);
+      setFixtureId(draft.fixtureId);
+      setDuration(draft.durationSec);
+      setLanguage(draft.language);
+      setAspect(draft.aspect);
+      setHumor(draft.humor);
+      setClubId(draft.clubId);
+      setRivalId(draft.rivalId);
+      return;
+    }
     setLanguage(me.data.language);
     setClubId((v) => v || me.data.favoriteClub?.id || '');
     setRivalId((v) => v || me.data.rivalClubs[0]?.id || '');
   }, [me.data]);
 
+  // Answering a shared post: its rivalry from the other side, and an idea to start from.
+  const reply = useReply(replyTo, me.data);
+  useEffect(() => {
+    if (!reply || !me.data || answered.current) return;
+    answered.current = true;
+    if (reply.clubId) setClubId(reply.clubId);
+    if (reply.rivalClubId) setRivalId(reply.rivalClubId);
+    // In the video's language, which starts as the fan's own.
+    const words = pick(dict, me.data.language).common;
+    setIdea((v) => v || words.replyIdea(reply.title));
+  }, [reply, me.data]);
+
   const fixtures = useQuery({ queryKey: ['fixtures', 'video', clubId], queryFn: () => api<FixturesResponse>(`/football/fixtures?window=all&limit=6${clubId ? `&clubId=${clubId}` : ''}`), enabled: !!clubId });
   const maxSeconds = billing.data?.plan.limits.maxVideoSeconds ?? 15;
-  const estimate = useMemo(() => estimateVideoCredits(SCENES_FOR[durationSec] ?? 6, durationSec, billing.data ? (billing.data.costs as never) : undefined), [durationSec, billing.data]);
+  const estimate = useMemo(() => estimateVideoCredits(sceneCountFor(durationSec, format), durationSec, billing.data ? (billing.data.costs as never) : undefined), [durationSec, format, billing.data]);
   const club = clubs.data?.find((c) => c.id === clubId);
   const rival = clubs.data?.find((c) => c.id === rivalId);
 
@@ -123,6 +186,7 @@ export default function NewVideo() {
         <div>
           <div className="eyebrow text-pitch">{t.videoNew.stepOf(step + 1)}</div>
           <h1 className="display mt-1 text-[44px] text-ink sm:text-[52px]">{t.videoNew.stepTitles[STEPS[step]!]}</h1>
+          {reply && <ReplyingTo reply={reply} />}
         </div>
         <div className="hidden w-48 sm:block">
           <ProgressBar value={((step + 1) / 3) * 100} label={t.videoNew.wizardStep} />
@@ -269,6 +333,7 @@ export default function NewVideo() {
                 ))}
               </div>
             </div>
+            {me.data && <FanCard me={me.data} club={club} next={`/studio/video/new${replyTo ? `?reply=${encodeURIComponent(replyTo)}` : ''}`} onLeave={() => keepDraft(me.data.id, { idea, format, fixtureId, durationSec, language, aspect, humor, clubId, rivalId })} />}
           </Card>
         </div>
       )}
@@ -292,7 +357,7 @@ export default function NewVideo() {
               <Badge tone="pitch">{t.meta.humor[humor].label}</Badge>
             </div>
             <ol className="mt-6 space-y-2 text-[14px] text-ink-2">
-              {[t.videoNew.plan1(SCENES_FOR[durationSec] ?? 6), t.videoNew.plan2, t.videoNew.plan3, t.videoNew.plan4].map((s, i) => (
+              {[t.videoNew.plan1(sceneCountFor(durationSec, format)), t.videoNew.plan2, t.videoNew.plan3, t.videoNew.plan4].map((s, i) => (
                 <li key={s} className="flex items-center gap-3">
                   <span className="grid size-6 shrink-0 place-items-center rounded-full bg-lime text-[12px] font-bold text-ink">{i + 1}</span>
                   {s}

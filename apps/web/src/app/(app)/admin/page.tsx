@@ -1,6 +1,6 @@
 'use client';
 
-import { CREDIT_ACTION_LABELS, type CreditAction, formatMoney, type PlanDto, REPORT_REASON_LABELS, type ReportReason, type UserSummaryDto } from '@rivalry/shared';
+import { CREDIT_ACTION_LABELS, type CreditAction, formatMoney, type PlanDto, REPORT_REASON_LABELS, type ReportReason, type UserSummaryDto } from '@sceneai/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, CheckCircle2, Coins, Database, RefreshCw, Search, ShieldCheck, XCircle } from 'lucide-react';
 import Link from 'next/link';
@@ -465,7 +465,7 @@ export default function AdminPage() {
     { key: 'audit', label: 'Audit log', show: isAdmin },
   ].filter((t) => t.show);
   const [tab, setTab] = useState('overview');
-  if (me.data && me.data.role === 'USER') return <EmptyState art={<Database className="mx-auto size-14 text-ink-4" />} title="Staff only" body="This area is for Chewie AI moderators and admins." />;
+  if (me.data && me.data.role === 'USER') return <EmptyState art={<Database className="mx-auto size-14 text-ink-4" />} title="Staff only" body="This area is for SceneAi moderators and admins." />;
   return (
     <div className="space-y-6">
       <div>

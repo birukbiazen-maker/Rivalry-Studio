@@ -30,6 +30,9 @@ export function defaultVideoSettings(language: Language, aspectRatio: AspectRati
     bannerAssetId: null,
     visuals: 'animated',
     screenText: 'full',
+    rivalVoiceId: 'auto',
+    speechBubbles: true,
+    myFan: true,
   };
 }
 

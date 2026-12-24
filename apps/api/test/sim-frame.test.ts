@@ -1,4 +1,4 @@
-import { FAN_SCENE_SCRIPTS, lookBrand, MOMENT_SCENES, type SimScene, simFrameSvg, simSoundCues } from '@rivalry/shared';
+import { FAN_SCENE_SCRIPTS, lookBrand, MOMENT_SCENES, type SimScene, simFrameSvg, simSoundCues } from '@sceneai/shared';
 import { execFileSync } from 'node:child_process';
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import os from 'node:os';

@@ -13,7 +13,7 @@ import { freshFan } from './helpers';
  * Requires the API and worker to run with WEB_PUSH_* keys (CI generates them).
  */
 async function pushBrowser(): Promise<{ context: BrowserContext; done: () => Promise<void> }> {
-  const dir = mkdtempSync(path.join(tmpdir(), 'rivalry-push-'));
+  const dir = mkdtempSync(path.join(tmpdir(), 'sceneai-push-'));
   const base = process.env.E2E_BASE_URL ?? 'http://localhost:3000';
   const context = await chromium.launchPersistentContext(dir, {
     baseURL: base,
@@ -71,7 +71,7 @@ test.describe('push notifications', () => {
       try {
         const other = await (await followerBrowser.newContext({ baseURL: process.env.E2E_BASE_URL ?? 'http://localhost:3000' })).newPage();
         await freshFan(other);
-        const followed = await other.request.post(`/api/users/${fan.username}/follow`, { headers: { 'X-Requested-With': 'rivalry' } });
+        const followed = await other.request.post(`/api/users/${fan.username}/follow`, { headers: { 'X-Requested-With': 'sceneai' } });
         expect(followed.ok(), await followed.text()).toBe(true);
       } finally {
         await followerBrowser.close();

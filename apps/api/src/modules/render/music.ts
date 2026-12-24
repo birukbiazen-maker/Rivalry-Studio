@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
-import type { MusicTrack } from '@rivalry/shared';
+import type { MusicTrack } from '@sceneai/shared';
 import { env, paths } from '../../config/env';
 
 /**

@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { type CreditAction, DEFAULT_CREDIT_COSTS, DEFAULT_PLANS, type PlanDto, type PlanLimits } from '@rivalry/shared';
+import { type CreditAction, DEFAULT_CREDIT_COSTS, DEFAULT_PLANS, type PlanDto, type PlanLimits } from '@sceneai/shared';
 import { PrismaService, type Tx } from '../../common/prisma.service';
 import type { Plan } from '../../generated/prisma/client';
 

@@ -1,4 +1,4 @@
-import { CREDIT_ACTIONS, DEFAULT_CREDIT_COSTS, DEFAULT_CREDIT_PACKS, DEFAULT_PLANS } from '@rivalry/shared';
+import { CREDIT_ACTIONS, DEFAULT_CREDIT_COSTS, DEFAULT_CREDIT_PACKS, DEFAULT_PLANS } from '@sceneai/shared';
 import type { Prisma, PrismaClient } from '../generated/prisma/client';
 import { BADGES } from '../modules/gamification/gamification.service';
 

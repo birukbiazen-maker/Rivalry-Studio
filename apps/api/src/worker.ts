@@ -6,7 +6,7 @@ import { startTracing } from './common/tracing';
  * maintenance. Runs separately from the HTTP API so heavy jobs never block requests.
  */
 async function main() {
-  await startTracing('rivalry-worker');
+  await startTracing('sceneai-worker');
   const { NestFactory } = await import('@nestjs/core');
   const { Worker } = await import('bullmq');
   const { env } = await import('./config/env');
@@ -60,6 +60,7 @@ async function main() {
   await q.maintenance.upsertJobScheduler('challenge-tick', { every: 60_000 }, { name: 'challenge-tick' });
   await q.maintenance.upsertJobScheduler('reap-stale-jobs', { every: 5 * 60_000 }, { name: 'reap-stale-jobs' });
   await q.maintenance.upsertJobScheduler('send-emails', { every: 60_000 }, { name: 'send-emails' });
+  await q.maintenance.upsertJobScheduler('voice-cleanup', { every: 10 * 60_000 }, { name: 'voice-cleanup' });
   await q.maintenance.upsertJobScheduler('send-push', { every: 10_000 }, { name: 'send-push' });
   if (takes.has('maintenance')) await q.maintenance.add('football-sync', {}, { jobId: `football-sync-boot-${Date.now()}` });
   // Job, render and AI counters live in this process; serve them for Prometheus.
@@ -79,7 +80,7 @@ async function main() {
     })();
   });
   if (env.WORKER_METRICS_PORT) metricsServer.listen(env.WORKER_METRICS_PORT);
-  logger.info({ queues: env.WORKER_QUEUES, renderConcurrency: env.RENDER_CONCURRENCY, mediaConcurrency: env.MEDIA_CONCURRENCY, metricsPort: env.WORKER_METRICS_PORT || null }, 'Rivalry worker ready');
+  logger.info({ queues: env.WORKER_QUEUES, renderConcurrency: env.RENDER_CONCURRENCY, mediaConcurrency: env.MEDIA_CONCURRENCY, metricsPort: env.WORKER_METRICS_PORT || null }, 'SceneAi worker ready');
 
   const shutdown = async (signal: string) => {
     logger.info({ signal }, 'worker shutting down — finishing active jobs');

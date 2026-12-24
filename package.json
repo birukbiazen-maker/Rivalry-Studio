@@ -1,21 +1,21 @@
 {
-  "name": "rivalry",
+  "name": "sceneai",
   "private": true,
   "version": "0.1.0",
-  "description": "Rivalry — AI-powered football entertainment platform (English & Amharic).",
+  "description": "SceneAi — AI-powered football entertainment platform (English & Amharic).",
   "packageManager": "pnpm@10.28.0",
   "engines": { "node": ">=22" },
   "scripts": {
-    "build": "pnpm -F @rivalry/shared build && pnpm -F @rivalry/api build && pnpm -F @rivalry/web build",
-    "dev:shared": "pnpm -F @rivalry/shared dev",
-    "dev:api": "pnpm -F @rivalry/api dev",
-    "dev:worker": "pnpm -F @rivalry/api dev:worker",
-    "dev:web": "pnpm -F @rivalry/web dev",
-    "db:migrate": "pnpm -F @rivalry/api db:migrate",
-    "db:seed": "pnpm -F @rivalry/api db:seed",
+    "build": "pnpm -F @sceneai/shared build && pnpm -F @sceneai/api build && pnpm -F @sceneai/web build",
+    "dev:shared": "pnpm -F @sceneai/shared dev",
+    "dev:api": "pnpm -F @sceneai/api dev",
+    "dev:worker": "pnpm -F @sceneai/api dev:worker",
+    "dev:web": "pnpm -F @sceneai/web dev",
+    "db:migrate": "pnpm -F @sceneai/api db:migrate",
+    "db:seed": "pnpm -F @sceneai/api db:seed",
     "typecheck": "pnpm -r typecheck",
-    "test": "pnpm -F @rivalry/shared test && pnpm -F @rivalry/api test",
-    "test:e2e": "pnpm -F @rivalry/web test:e2e",
+    "test": "pnpm -F @sceneai/shared test && pnpm -F @sceneai/api test",
+    "test:e2e": "pnpm -F @sceneai/web test:e2e",
     "lint": "pnpm -r lint"
   }
 }

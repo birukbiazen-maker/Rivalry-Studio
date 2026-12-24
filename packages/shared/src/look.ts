@@ -75,8 +75,8 @@ export const stickerTilt = (sceneIndex: number) => (sceneIndex % 2 === 0 ? -3.5 
 
 /** Words the look shows, in the video's language. */
 export const LOOK_WORDS = {
-  en: { live: 'LIVE BANTER', varCheck: 'VAR CHECK', tag: 'TAG A RIVAL', vs: 'VS', brand: 'CHEWIE AI' },
-  am: { live: 'ቀጥታ ቀልድ', varCheck: 'VAR እያጣራ ነው…', tag: 'ተቀናቃኝዎን ይጥቀሱ', vs: 'ከ', brand: 'ጨዌ AI' },
+  en: { live: 'LIVE BANTER', varCheck: 'VAR CHECK', tag: 'TAG A RIVAL', vs: 'VS', brand: 'SceneAi' },
+  am: { live: 'ቀጥታ ቀልድ', varCheck: 'VAR እያጣራ ነው…', tag: 'ተቀናቃኝዎን ይጥቀሱ', vs: 'ከ', brand: 'SceneAi' },
 } as const;
 
 /**

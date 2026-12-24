@@ -32,6 +32,7 @@ All configuration is environment-based and validated at boot (`apps/api/src/conf
 | `AI_TEXT_PRICE_INPUT_PER_MTOK`, `AI_TEXT_PRICE_OUTPUT_PER_MTOK` | USD per million tokens | set for `openai` / `openai-compatible` so AI spend is tracked |
 | `AI_IMAGE_PROVIDER` | `openai` \| `openai-compatible` \| `dev` | `openai` (+ `OPENAI_API_KEY`; OpenAI requires organisation verification first), or `openai-compatible` for any service with OpenAI's Images API (+ `AI_IMAGE_BASE_URL`, `AI_IMAGE_MODEL`, usually `AI_IMAGE_API_KEY`). Optional: `AI_IMAGE_PRICE_PER_IMAGE` (USD) for spend tracking, `AI_IMAGE_RESPONSE_FORMAT` (e.g. `b64_json`) if the service needs it. `dev` picks from a small set of built-in drawings by words in the description, so Redraw changes little |
 | `AI_VIDEO_PROVIDER` | `openai` \| `none` \| `dev` | `openai` (+ `OPENAI_API_KEY`) to offer AI video clips per scene (credits per second, `scene_clip_second` in Admin), or `none` to hide them; `dev` (a labelled test pattern) is refused. Optional: `AI_VIDEO_MODEL` (`sora-2`, `sora-2-pro`), `AI_VIDEO_PRICE_PER_SECOND` (USD, for spend tracking; 0.10 when blank), `AI_VIDEO_PORTRAIT_SIZE` (`720x1280`; `1024x1792` with sora-2-pro), `AI_VIDEO_START_FROM_PICTURE=false` if the service declines cartoon faces as a first frame |
+| `AI_VOICE_PROVIDER` | `azure` \| `none` \| `dev` | `azure` to let creators save their own voice (Settings → My voice), with `AZURE_SPEECH_KEY` and `AZURE_SPEECH_REGION`: the resource must be paid (S0), in a personal voice region (`westeurope`, `eastus`, `westus2`, `southeastasia`, `eastasia`) and approved by Microsoft first ([aka.ms/customneural](https://aka.ms/customneural)). `none` hides it; `dev` is refused. `AI_VOICE_COMPANY` is named in the consent sentence creators read aloud and must be the resource's owner. Optional: `AI_VOICE_MODEL`, `AI_VOICE_PRICE_PER_MCHAR` (USD, for spend tracking). **Before switching away from `azure`, let the worker finish deleting removed voices** (it logs any it can no longer reach) |
 | `AI_SPEECH_PROVIDER` | `azure` \| `espeak` | `azure` recommended (+ `AZURE_SPEECH_KEY`, `AZURE_SPEECH_REGION`) for natural am-ET voices |
 | `AI_MODERATION_PROVIDER` | `rules` \| `model` | `model` recommended (layers a classifier over the rules, using the text provider; `anthropic` is accepted as a legacy alias) |
 | `FOOTBALL_PROVIDER` | `api-football` \| `football-data` \| `sample` | real provider + key; `sample` is refused |
@@ -41,7 +42,7 @@ All configuration is environment-based and validated at boot (`apps/api/src/conf
 | `CHAPA_SECRET_KEY` / `CHAPA_WEBHOOK_SECRET` | | enables Birr payments |
 | `STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET` | | enables USD card payments (merchant eligibility applies) |
 | `METRICS_TOKEN` | | required in production; protects `/api/metrics` and the worker's `/metrics` |
-| `WEB_PUSH_PUBLIC_KEY`, `WEB_PUSH_PRIVATE_KEY`, `WEB_PUSH_SUBJECT` | key pair from `pnpm -F @rivalry/api push:keys`; `mailto:` or `https:` contact | optional; push is off unless both keys are set. Keep the private key secret and stable (changing it invalidates every device's subscription) |
+| `WEB_PUSH_PUBLIC_KEY`, `WEB_PUSH_PRIVATE_KEY`, `WEB_PUSH_SUBJECT` | key pair from `pnpm -F @sceneai/api push:keys`; `mailto:` or `https:` contact | optional; push is off unless both keys are set. Keep the private key secret and stable (changing it invalidates every device's subscription) |
 | `WORKER_METRICS_PORT` | default `9464`; `0` disables | the worker's metrics port; scrape it alongside the API (`infra/monitoring/prometheus.yml`) |
 | `DATABASE_POOL_MAX` | default `20` | database connections each API or worker process may open; keep processes × this below PostgreSQL's limit (100 by default) or use PgBouncer (docs/SCALING.md) |
 | `RENDER_CONCURRENCY` | default `2` | videos each worker renders at once; half its CPUs (docs/SCALING.md) |
@@ -56,11 +57,11 @@ All configuration is environment-based and validated at boot (`apps/api/src/conf
 
 ```bash
 pnpm install
-pnpm -F @rivalry/shared build
-pnpm -F @rivalry/api build
+pnpm -F @sceneai/shared build
+pnpm -F @sceneai/api build
 pnpm db:migrate              # prisma migrate deploy
-pnpm -F @rivalry/api db:seed # reference data only (leagues, clubs, plans, badges)
-pnpm -F @rivalry/api db:seed:demo   # + development demo content
+pnpm -F @sceneai/api db:seed # reference data only (leagues, clubs, plans, badges)
+pnpm -F @sceneai/api db:seed:demo   # + development demo content
 ```
 
 Then run `pnpm dev:api`, `pnpm dev:worker` and `pnpm dev:web` in separate terminals. New accounts must confirm their email before signing in; with `MAIL_PROVIDER=log` the confirmation link is printed in the API's output (look for `DEV MAIL`). The seeded demo accounts are already confirmed. The web app proxies `/api/*` to the API (`API_URL`, default `http://localhost:4000`) so cookies stay first-party.
@@ -81,6 +82,7 @@ Turn on one provider at a time so a failure points at one adapter. API logs are 
 | OpenAI (images) | `AI_IMAGE_PROVIDER=openai`, `OPENAI_API_KEY` | Meme editor → generate a background; Video → render. Images should be photographic rather than the procedural SVG style. |
 | OpenAI (video clips) | `AI_VIDEO_PROVIDER=openai`, `OPENAI_API_KEY` | Video editor → a scene → AI video clip → confirm. The clip takes a minute or two; the scene then plays it in the preview and the render (badged AI VIDEO). If it fails, the job says why, the credits come back, and the worker log has the service's own message. Not tried against the live service in development. |
 | Another image service | `AI_IMAGE_PROVIDER=openai-compatible`, `AI_IMAGE_BASE_URL`, `AI_IMAGE_API_KEY`, `AI_IMAGE_MODEL` | Video editor → Draw or Redraw a scene; the worker log shows the service's own error message if it refuses (`docker compose logs worker`). Pictures may come back inline or as a link. |
+| Azure personal voice | `AI_VOICE_PROVIDER=azure`, `AI_VOICE_COMPANY`, `AZURE_SPEECH_KEY`, `AZURE_SPEECH_REGION` | Settings → My voice → record in English, then Hear it in both languages. Then try an Amharic recording: if it is refused, creators must record in English. Have a native speaker judge the Amharic. Delete the voice and check it is gone from the Azure resource. Not tried against the live service in development. |
 | Azure Speech | `AI_SPEECH_PROVIDER=azure`, `AZURE_SPEECH_KEY`, `AZURE_SPEECH_REGION` | Render a video with voice-over in Amharic (am-ET) and English; listen to the result. |
 | API-Football | `FOOTBALL_PROVIDER=api-football`, `API_FOOTBALL_KEY`, `FOOTBALL_SEASON` | Sign in as an admin and `POST /api/football/sync` (or use Admin). Check fixtures and tables on Home, and that the source label reads "API-Football". **Verify the league IDs** in `apps/api/src/seed/reference.ts` (Ethiopian Premier League is set to `363`, Premier League to `39`) and the season value against your API-Football dashboard; Ethiopian club names must match the seeded clubs for fixtures to attach. |
 | football-data.org | `FOOTBALL_PROVIDER=football-data`, `FOOTBALL_DATA_KEY` | As above; Premier League only. |
@@ -90,7 +92,7 @@ Turn on one provider at a time so a failure points at one adapter. API logs are 
 
 **Webhooks** need a public HTTPS URL. Locally, checkout verification on return is enough to test payments; to test webhook delivery, expose the API with a tunnel and point the provider at `https://<tunnel-host>/api/billing/webhooks/{chapa|stripe}`. Set `APP_URL` to the tunnel origin while doing so, because it builds the callback URL.
 
-When an adapter passes, record it in PROGRESS.md (what was tested, with which account mode and date) and re-run `pnpm -F @rivalry/api test` to confirm nothing regressed.
+When an adapter passes, record it in PROGRESS.md (what was tested, with which account mode and date) and re-run `pnpm -F @sceneai/api test` to confirm nothing regressed.
 
 ## Monitoring
 
@@ -110,15 +112,36 @@ One command builds and starts everything — Postgres, Redis, a local S3 emulato
 docker compose up -d --build
 ```
 
-A one-off `setup` step applies the database migrations and adds the reference data and the demo content before the API and worker start; it runs on every start and skips the demo content once it's there (`SEED_DEMO=false` in `.env` for reference data only). Then open http://localhost:3000 and sign in as `admin@rivalry.local` / `Rivalry-demo-2026`. New accounts' confirmation links are in `docker compose logs api` (look for `DEV MAIL`).
+A one-off `setup` step applies the database migrations and adds the reference data and the demo content before the API and worker start; it runs on every start and skips the demo content once it's there (`SEED_DEMO=false` in `.env` for reference data only). Then open http://localhost:3000 and sign in as `admin@sceneai.local` / `SceneAi-demo-2026`. New accounts' confirmation links are in `docker compose logs api` (look for `DEV MAIL`).
 
-**Ports already in use** (another project's Postgres, Redis or MinIO): set the ports on your computer in `.env` — `RIVALRY_WEB_PORT`, `RIVALRY_API_PORT`, `RIVALRY_DB_PORT`, `RIVALRY_REDIS_PORT`, `RIVALRY_S3_PORT`, `RIVALRY_WORKER_METRICS_PORT` (defaults 3000, 4000, 5432, 6379, 9000, 9464). Only the published ports change; the services still reach each other inside Docker.
+**Ports already in use** (another project's Postgres, Redis or MinIO): set the ports on your computer in `.env` — `SCENEAI_WEB_PORT`, `SCENEAI_API_PORT`, `SCENEAI_DB_PORT`, `SCENEAI_REDIS_PORT`, `SCENEAI_S3_PORT`, `SCENEAI_WORKER_METRICS_PORT` (defaults 3000, 4000, 5432, 6379, 9000, 9464). Only the published ports change; the services still reach each other inside Docker.
 
 ```bash
 docker compose ps        # setup shows "Exited (0)" when it finished
 docker compose logs -f api worker
 docker compose down      # stop (add -v to also delete the database)
 ```
+
+### Moving a local stack from the old name
+
+Before 2026-12-23 the Compose project, database and settings were named `rivalry`. The renamed stack starts with a new, empty database; your old one is kept. In your `.env`, rename any `RIVALRY_…_PORT` setting to `SCENEAI_…_PORT`, and update `DATABASE_URL` and `MAIL_FROM` if you set them. Then, to start fresh, stop the old stack so its ports are free and start the new one:
+
+```bash
+docker compose -p rivalry down
+docker compose up -d --build
+```
+
+To bring your accounts and projects along, copy the database first, while the old stack is still running:
+
+```bash
+docker compose -p rivalry exec -T postgres pg_dump -U rivalry --format=custom --no-owner --no-privileges rivalry > move.dump
+docker compose -p rivalry down
+docker compose up -d --wait postgres
+docker compose exec -T postgres pg_restore -U sceneai --no-owner --no-privileges --exit-on-error --single-transaction -d sceneai < move.dump
+docker compose up -d --build
+```
+
+Demo accounts brought along this way are switched to the current sign-in (`admin@sceneai.local` / `SceneAi-demo-2026`). Media made in the old stack doesn't come along (the local storage is in memory), and videos already rendered keep the name they were made with. The old database stays in the `rivalry_pgdata` volume until you remove it.
 
 The S3 emulator is in memory: media is lost when its container is recreated. Point the `S3_*` settings at a real bucket to keep it. Rebuild after pulling changes with the same `docker compose up -d --build`. CI runs exactly this command on moved ports on every push, checks the demo data is there and that a second start is safe.
 

@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { Worker } from 'node:worker_threads';
-import { type LookBrand, type SimFrameOptions, type SimPart, simPartAt, type SimScene, simFrameSvg } from '@rivalry/shared';
+import { type LookBrand, type SimFrameOptions, type SimPart, simPartAt, type SimScene, simFrameSvg } from '@sceneai/shared';
 import { env } from '../../config/env';
 import { svgToRgba } from '../media/raster';
 
@@ -18,7 +18,7 @@ export interface SimClipJob {
   seed: string;
   outPath: string;
   fps?: number;
-  /** The fan's choices: their player's number and celebration, and the camera. */
+  /** The creator's choices: their fan, their player's number and celebration, the banner, and the camera. */
   options?: SimFrameOptions;
 }
 

@@ -5,28 +5,39 @@ import {
   type MemeSpec,
   type Paginated,
   type PostDto,
+  type PostPreviewDto,
   REACTION_KINDS,
   type ReactionKind,
   type ReportInput,
-} from '@rivalry/shared';
+} from '@sceneai/shared';
 import { AuditService } from '../../common/audit.service';
 import { badRequest, conflict, forbidden, notFound } from '../../common/errors';
 import { PrismaService } from '../../common/prisma.service';
 import { randomBytes } from 'node:crypto';
 import { RedisService } from '../../common/redis.service';
-import { Prisma, type Language } from '../../generated/prisma/client';
+import { type MediaAsset, Prisma, type Language } from '../../generated/prisma/client';
 import { GamificationService, POINTS } from '../gamification/gamification.service';
 import { MediaService } from '../media/media.service';
 import { ModerationService } from '../moderation/moderation.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { Semaphore } from '../ai/resilience';
 import { userSummary, userSummaryInclude } from '../users/user.mapper';
+import { PREVIEW, previewJpeg } from './post-preview';
 
 export const postInclude = {
   author: { include: userSummaryInclude },
-  project: { include: { thumbnail: true, output: true } },
+  project: {
+    include: {
+      thumbnail: true,
+      output: true,
+      // The friend whose fan is in the finished video, while they are happy to be.
+      fanInvites: { where: { status: 'ACCEPTED', renderedAt: { not: null }, friend: { deletedAt: null, suspendedAt: null } }, take: 1, include: { friend: { include: userSummaryInclude } } },
+    },
+  },
   community: { select: { id: true, slug: true, name: true } },
   fixture: { select: { id: true, homeName: true, awayName: true, kickoffAt: true, status: true, homeClubId: true, awayClubId: true } },
 } satisfies Prisma.PostInclude;
+const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
 export type PostRow = Prisma.PostGetPayload<{ include: typeof postInclude }>;
 
 /** Only what feed ranking reads; full rows are loaded for the visible page. */
@@ -128,6 +139,9 @@ export class PostsService {
                 isFictional: p.project.isFictional,
                 meme: (p.project.memeSpec as MemeSpec | null) ?? null,
                 durationSec: p.project.durationSec,
+                clubId: p.project.clubId,
+                rivalClubId: p.project.rivalClubId,
+                friend: p.project.fanInvites[0]?.friend ? await userSummary(p.project.fanInvites[0].friend, this.media) : null,
               }
             : null,
         community: p.community,
@@ -142,6 +156,10 @@ export class PostsService {
       })),
     );
   }
+
+  /** Drawn link previews (at most 200, about 100 KB each), two drawn at a time. */
+  private readonly previews = new Map<string, Buffer>();
+  private readonly drawing = new Semaphore(2);
 
   private visible(): Prisma.PostWhereInput {
     return { deletedAt: null, status: 'PUBLISHED', author: { deletedAt: null, suspendedAt: null } };
@@ -180,6 +198,9 @@ export class PostsService {
     await this.gamification.afterPublish(userId);
     await this.audit.log({ actorId: userId, action: 'post.created', targetType: 'post', targetId: post.id });
     this.candidateCache = null; // the author should see their post in For you straight away
+    // A friend whose fan is in the video hears where it went.
+    const friend = post.project?.fanInvites[0]?.friend;
+    if (friend) await this.notifications.create({ userId: friend.id, type: 'fan', message: { key: 'fan_posted', actor: post.author.displayName, title: post.project!.title }, href: `/p/${post.id}`, actorId: userId, dedupeKey: `fan-posted:${post.id}` });
     return this.dto(post, userId);
   }
 
@@ -202,9 +223,53 @@ export class PostsService {
   }
 
   async share(id: string) {
-    const p = await this.prisma.post.update({ where: { id }, data: { shareCount: { increment: 1 } } }).catch(() => null);
+    const { count } = await this.prisma.post.updateMany({ where: { id, ...this.visible() }, data: { shareCount: { increment: 1 } } });
+    if (!count) throw notFound('That post');
+    const p = await this.prisma.post.findUniqueOrThrow({ where: { id }, select: { shareCount: true } });
+    return { shareCount: p.shareCount, path: `/p/${id}` };
+  }
+
+  /** What a link to the post shows in other apps. Same rule as the page itself: a hidden or removed post has none. */
+  async preview(id: string): Promise<PostPreviewDto> {
+    const p = await this.previewRow(id);
+    const project = p.project && !p.project.deletedAt ? p.project : null;
+    const name = p.author.displayName;
+    const text = p.body.replace(/\s+/g, ' ').trim();
+    const by = p.language === 'am' ? `${name} በSceneAi ላይ` : `${name} on SceneAi`;
+    return {
+      title: project?.title ?? by,
+      description: text ? clip(text, 200) : by,
+      language: p.language,
+      image: `/api/posts/${p.id}/preview.jpg?v=${this.previewAsset(p)?.id ?? 'text'}`,
+      ...PREVIEW,
+      indexable: p.author.preference?.profileVisibility !== 'followers',
+    };
+  }
+
+  private async previewRow(id: string) {
+    const p = await this.prisma.post.findFirst({ where: { id, ...this.visible() }, include: { author: { select: { displayName: true, preference: { select: { profileVisibility: true } } } }, project: { include: { thumbnail: true, output: true } } } });
     if (!p) throw notFound('That post');
-    return { shareCount: p.shareCount, path: `/p/${p.id}` };
+    return p;
+  }
+
+  private previewAsset(p: { project: { kind: string; deletedAt: Date | null; thumbnail: MediaAsset | null; output: MediaAsset | null } | null }): MediaAsset | null {
+    if (!p.project || p.project.deletedAt) return null;
+    return [p.project.output, p.project.thumbnail].find((a) => a && !a.deletedAt && a.kind === 'IMAGE') ?? null;
+  }
+
+  /** The preview's picture. The post is checked on every request; only the drawing is kept in memory. */
+  async previewImage(id: string): Promise<Buffer> {
+    const p = await this.previewRow(id);
+    const asset = this.previewAsset(p);
+    const text = p.body.trim() || (p.project && !p.project.deletedAt ? p.project.title : '') || 'SceneAi';
+    const key = `${id}:${asset?.id ?? `${text}|${p.author.displayName}`}`;
+    const kept = this.previews.get(key);
+    if (kept) return kept;
+    const image = asset ? await this.media.read(asset).catch(() => null) : null;
+    const jpeg = await this.drawing.run(() => previewJpeg({ image, video: p.project?.kind === 'VIDEO', text, author: p.author.displayName }));
+    if (this.previews.size >= 200) this.previews.delete(this.previews.keys().next().value!);
+    this.previews.set(key, jpeg);
+    return jpeg;
   }
 
   /* ----------------------------------------------------------- reactions */

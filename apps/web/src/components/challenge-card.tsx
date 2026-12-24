@@ -1,6 +1,6 @@
 'use client';
 
-import type { ChallengeDto, ChallengePhase } from '@rivalry/shared';
+import type { ChallengeDto, ChallengePhase } from '@sceneai/shared';
 import { Clock, Trophy, Users } from 'lucide-react';
 import Link from 'next/link';
 import { cn } from '@/lib/cn';

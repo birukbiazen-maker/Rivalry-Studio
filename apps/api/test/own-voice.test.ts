@@ -56,7 +56,7 @@ function take(name: string, opts: { tone?: number; secs?: number; lead?: number;
 }
 
 const send = (a: Fan['a'], id: string, sceneId: string, file: Buffer | null, name = 'take.webm', ownVoice = 'true') => {
-  const r = a.raw.post(`/api/video/projects/${id}/scenes/${sceneId}/voice`).set('X-Requested-With', 'rivalry').field('ownVoice', ownVoice);
+  const r = a.raw.post(`/api/video/projects/${id}/scenes/${sceneId}/voice`).set('X-Requested-With', 'sceneai').field('ownVoice', ownVoice);
   return file ? r.attach('file', file, name) : r;
 };
 

@@ -1,7 +1,7 @@
 'use client';
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import type { ClubDto, MeDto } from '@rivalry/shared';
+import type { ClubDto, MeDto } from '@sceneai/shared';
 import { api, ApiError } from './api';
 
 export function useMe(opts: { enabled?: boolean } = {}) {

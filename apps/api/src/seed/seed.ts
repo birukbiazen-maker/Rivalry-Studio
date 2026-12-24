@@ -16,7 +16,7 @@ async function main() {
   if (withDemo) {
     const demo = await seedDemo(app);
     // eslint-disable-next-line no-console
-    console.log(demo.skipped ? 'Demo content already present — skipped.' : `Demo content created. Sign in as admin@rivalry.local / ${DEMO_PASSWORD} (development only).`);
+    console.log(demo.skipped ? 'Demo content already present — skipped.' : `Demo content created. Sign in as admin@sceneai.local / ${DEMO_PASSWORD} (development only).`);
   }
   await closeQueues();
   await app.close();

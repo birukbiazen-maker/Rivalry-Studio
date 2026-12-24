@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { NotificationDto, Paginated } from '@rivalry/shared';
+import type { NotificationDto, Paginated } from '@sceneai/shared';
 import { logger } from '../../common/logger';
 import { PrismaService, type Tx } from '../../common/prisma.service';
 import { PushService } from './push.service';
@@ -10,7 +10,7 @@ import { type NotificationMessage, renderNotification } from './messages';
 
 export interface NotifyInput {
   userId: string;
-  type: 'comment' | 'reaction' | 'follow' | 'challenge' | 'render' | 'billing' | 'moderation' | 'badge' | 'match';
+  type: 'comment' | 'reaction' | 'follow' | 'challenge' | 'render' | 'billing' | 'moderation' | 'badge' | 'match' | 'fan';
   /** Text rendered in the recipient's language (see messages.ts). */
   message: NotificationMessage;
   href?: string;
@@ -34,7 +34,7 @@ const TRANSACTIONAL_EMAIL = new Set<NotifyInput['type']>(['billing', 'moderation
 /** Notices emailed only when the user turned on email notifications. Social activity stays in-app. */
 const OPT_IN_EMAIL = new Set<NotifyInput['type']>(['render', 'challenge']);
 /** Pushed to the user's subscribed devices (reactions stay in-app: too noisy). */
-const PUSH_TYPES = new Set<NotifyInput['type']>(['render', 'challenge', 'badge', 'comment', 'follow', 'billing', 'moderation', 'match']);
+const PUSH_TYPES = new Set<NotifyInput['type']>(['render', 'challenge', 'badge', 'comment', 'follow', 'billing', 'moderation', 'match', 'fan']);
 
 @Injectable()
 export class NotificationsService {

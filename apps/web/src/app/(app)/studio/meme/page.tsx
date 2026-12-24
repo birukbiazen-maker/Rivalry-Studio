@@ -12,7 +12,7 @@ import {
   type ProjectDto,
   VISUAL_STYLE_KEYS,
   VISUAL_STYLES,
-} from '@rivalry/shared';
+} from '@sceneai/shared';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { AlignCenter, AlignLeft, AlignRight, Download, ImageUp, Save, Send, Sparkles, Trash2, Wand2 } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
@@ -24,7 +24,8 @@ import { Field, Input, Segmented, Select, Slider, Switch, Textarea } from '@/com
 import { Badge, Card, ProgressBar, Skeleton } from '@/components/ui/primitives';
 import { ErrorState } from '@/components/ui/states';
 import { errorMessage, useToast } from '@/components/ui/toast';
-import { api, download, newKey, upload } from '@/lib/api';
+import { api, download, newKey, upload, fetchBlob } from '@/lib/api';
+import { ShareFileButton } from '@/components/share-file-button';
 import { cn } from '@/lib/cn';
 import { MEME_DRAFT_KEY } from '@/lib/drafts';
 import { useClubs, useMe } from '@/lib/hooks';
@@ -151,7 +152,7 @@ function MemeEditor() {
   });
 
   const dl = useMutation({
-    mutationFn: () => download('/studio/memes/render', `chewie-ai-${Date.now()}.png`, { method: 'POST', body: spec }),
+    mutationFn: () => download('/studio/memes/render', `sceneai-${Date.now()}.png`, { method: 'POST', body: spec }),
     onError: (e) => toast({ tone: 'error', title: t.meme.downloadFailed, description: errorMessage(e) }),
   });
 
@@ -221,6 +222,8 @@ function MemeEditor() {
             <input value={meta.title} onChange={(e) => setMeta((m) => ({ ...m, title: e.target.value }))} aria-label={t.meme.title} maxLength={120} className="display display-normal mt-1 w-full bg-transparent text-[32px] text-ink outline-none focus:underline decoration-lime decoration-4" />
           </div>
           <div className="flex flex-wrap gap-2">
+            {/* Remade for every edit: the picture shared is always the one on screen. */}
+            <ShareFileButton key={JSON.stringify(spec)} load={() => fetchBlob('/studio/memes/render', { method: 'POST', body: spec })} name={projectId ?? 'meme'} kind="MEME" title={meta.title} variant="secondary" />
             <Button variant="secondary" icon={<Download className="size-4" />} loading={dl.isPending} onClick={() => dl.mutate()}>
               PNG
             </Button>

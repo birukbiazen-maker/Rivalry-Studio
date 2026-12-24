@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { BadgeDto, LeaderboardRowDto } from '@rivalry/shared';
+import type { BadgeDto, LeaderboardRowDto } from '@sceneai/shared';
 import { logger } from '../../common/logger';
 import { PrismaService, type Tx } from '../../common/prisma.service';
 import { dayKey, isoWeekKey, monthKey } from '../../common/time';

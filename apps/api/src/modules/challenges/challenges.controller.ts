@@ -1,5 +1,5 @@
 import { Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
-import { createChallengeSchema, type CreateChallengeInput, submitEntrySchema, type SubmitEntryInput, voteSchema } from '@rivalry/shared';
+import { createChallengeSchema, type CreateChallengeInput, submitEntrySchema, type SubmitEntryInput, voteSchema } from '@sceneai/shared';
 import { RateLimit } from '../../common/rate-limit';
 import { zod } from '../../common/zod.pipe';
 import { type AuthUser, CurrentUser, OptionalUser, Public, Roles } from '../auth/auth.decorators';

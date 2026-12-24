@@ -56,7 +56,7 @@ export const MOMENT_SCENES: Record<PitchMoment, [SimScene, SimScene, SimScene]> 
       actors: [
         { role: 'hero', cast: 0, keys: [{ t: 0, x: 120, y: 870, pose: 'run', face: 'smug' }, { t: 3, x: 520, y: 870, pose: 'run', face: 'smug' }] },
         { role: 'villain', cast: 3, keys: [{ t: 0, x: -40, y: 880, s: 1.25, pose: 'run', face: 'shock' }, { t: 3, x: 330, y: 880, s: 1.25, pose: 'run', face: 'shock' }] },
-        { role: 'villainKeeper', cast: 2, keys: [{ t: 0, x: 880, y: 690, s: 0.8, pose: 'crouch', face: 'neutral', flip: true }] },
+        { role: 'villainKeeper', cast: 2, lead: true, keys: [{ t: 0, x: 880, y: 690, s: 0.8, pose: 'crouch', face: 'neutral', flip: true }] },
       ],
       ball: [{ t: 0, x: 0, y: 0, attach: 0 }],
       camera: [{ t: 0, zoom: 1.25, cx: 300, cy: 680 }, { t: 3, zoom: 1.15, cx: 560, cy: 660 }],

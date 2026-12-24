@@ -1,6 +1,6 @@
 'use client';
 
-import type { CommunityDto } from '@rivalry/shared';
+import type { CommunityDto } from '@sceneai/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Lock, Users } from 'lucide-react';
 import Link from 'next/link';

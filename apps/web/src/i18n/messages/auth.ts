@@ -12,7 +12,7 @@ export const auth = {
     subtitle: ['Your rivals have been busy. Time to answer back.', 'ተቀናቃኞችዎ ሥራ ላይ ናቸው። መልስ የሚሰጡበት ጊዜ ደርሷል።'],
     submit: ['Sign in', 'ግባ'],
     forgot: ['Forgot your password?', 'የይለፍ ቃልዎን ረሱት?'],
-    newHere: ['New to Chewie AI?', 'ለጨዌ AI አዲስ ነዎት?'],
+    newHere: ['New to SceneAi?', 'ለSceneAi አዲስ ነዎት?'],
     createAccount: ['Create an account', 'መለያ ይፍጠሩ'],
     unverifiedTitle: ['Confirm your email to sign in.', 'ለመግባት ኢሜይልዎን ያረጋግጡ።'],
     unverifiedBody: [(email: string) => `Open the link we sent to ${email}, or get a new one.`, (email: string) => `ወደ ${email} የላክነውን ማስፈንጠሪያ ይክፈቱ፣ ወይም አዲስ ያስልኩ።`],
@@ -89,7 +89,7 @@ export const auth = {
   },
   emailChange: {
     confirmTitle: ['New email.', 'አዲስ ኢሜይል።'],
-    confirmSubtitle: ['Confirming this address for your Chewie AI account.', 'ይህን አድራሻ ለጨዌ AI መለያዎ በማረጋገጥ ላይ።'],
+    confirmSubtitle: ['Confirming this address for your SceneAi account.', 'ይህን አድራሻ ለSceneAi መለያዎ በማረጋገጥ ላይ።'],
     confirming: ['Confirming your new email…', 'አዲሱ ኢሜይልዎ እየተረጋገጠ ነው…'],
     changed: ['Your email is changed.', 'ኢሜይልዎ ተቀይሯል።'],
     changedBody: ['You’re signed in here; other devices were signed out. Sign in with your new email from now on.', 'እዚህ ገብተዋል፤ ከሌሎች መሣሪያዎች ወጥተዋል። ከአሁን ጀምሮ በአዲሱ ኢሜይል ይግቡ።'],

@@ -29,10 +29,10 @@ export const landing = {
     eyebrow: ['Three ways to wind them up', 'እነሱን ለማበሳጨት ሦስት መንገዶች'],
     title: ['Built for the group chat.', 'ለቡድን ውይይቱ የተሠራ።'],
     body: [
-      'Pick your club and your rival, set the heat, and let Chewie AI do the rest. You stay in control — edit every word, swap every scene.',
-      'ክለብዎንና ተቀናቃኝዎን ይምረጡ፣ ሙቀቱን ያስተካክሉ፣ የቀረውን ጨዌ AI ይሥራው። ቁጥጥሩ በእጅዎ ነው — እያንዳንዱን ቃል ያርሙ፣ እያንዳንዱን ትዕይንት ይቀይሩ።',
+      'Pick your club and your rival, set the heat, and let SceneAi do the rest. You stay in control — edit every word, swap every scene.',
+      'ክለብዎንና ተቀናቃኝዎን ይምረጡ፣ ሙቀቱን ያስተካክሉ፣ የቀረውን SceneAi ይሥራው። ቁጥጥሩ በእጅዎ ነው — እያንዳንዱን ቃል ያርሙ፣ እያንዳንዱን ትዕይንት ይቀይሩ።',
     ],
-    studioTitle: ['Chewie AI Studio', 'የጨዌ AI ስቱዲዮ'],
+    studioTitle: ['SceneAi Studio', 'የSceneAi ስቱዲዮ'],
     studioBody: [
       'Memes, captions, rivalry jokes, club comparisons, matchday posters and social posts. Choose a style — funny, sarcastic, savage-but-friendly, dramatic, absurd, clever or meme-native — and get several takes to pick from.',
       'ሚሞች፣ መግለጫዎች፣ የፉክክር ቀልዶች፣ የክለብ ንጽጽሮች፣ የጨዋታ ቀን ፖስተሮችና የማህበራዊ ሚዲያ ልጥፎች። ስልት ይምረጡ — አስቂኝ፣ ሽሙጥ፣ ጠንካራ ግን ወዳጃዊ፣ ድራማዊ፣ የማይታሰብ፣ ብልህ ወይም የሚም ስልት — እና ከብዙ ሃሳቦች ይምረጡ።',
@@ -113,22 +113,22 @@ export const landing = {
   },
   faq: {
     title: ['Questions from the terraces', 'ከስታንዱ የመጡ ጥያቄዎች'],
-    q1: ['Is Chewie AI free?', 'ጨዌ AI ነጻ ነው?'],
+    q1: ['Is SceneAi free?', 'SceneAi ነጻ ነው?'],
     a1: [
       'Yes. The Free plan includes daily AI text generations, monthly credits for images and short videos, and full access to battles and communities. Paid plans add more credits, longer videos and pro tools.',
       'አዎ። ነጻው ዕቅድ ዕለታዊ የAI ጽሑፍ ፈጠራዎችን፣ ለምስሎችና ለአጫጭር ቪዲዮዎች ወርሃዊ ክሬዲትን እንዲሁም በፍልሚያዎችና በማህበረሰቦች ሙሉ ተሳትፎን ያካትታል። የሚከፈልባቸው ዕቅዶች ተጨማሪ ክሬዲት፣ ረዘም ያሉ ቪዲዮዎችንና የባለሙያ መሣሪያዎችን ይጨምራሉ።',
     ],
     q2: ['Does the AI really write in Amharic?', 'AI በእርግጥ በአማርኛ ይጽፋል?'],
     a2: [
-      'Yes — Chewie AI writes Amharic comedy natively rather than translating English jokes, and every Amharic result is checked for proper Ethiopic script before you see it. Fonts, captions and line breaks are built for Ethiopic text.',
-      'አዎ — ጨዌ AI የእንግሊዝኛ ቀልዶችን ከመተርጎም ይልቅ በቀጥታ በአማርኛ ይጽፋል፤ እያንዳንዱ የአማርኛ ውጤት እርስዎ ከማየትዎ በፊት በትክክለኛ የግዕዝ ፊደል መጻፉ ይረጋገጣል። ፊደላት፣ ጽሑፎችና የመስመር አከፋፈል ለግዕዝ ፊደል የተሠሩ ናቸው።',
+      'Yes — SceneAi writes Amharic comedy natively rather than translating English jokes, and every Amharic result is checked for proper Ethiopic script before you see it. Fonts, captions and line breaks are built for Ethiopic text.',
+      'አዎ — SceneAi የእንግሊዝኛ ቀልዶችን ከመተርጎም ይልቅ በቀጥታ በአማርኛ ይጽፋል፤ እያንዳንዱ የአማርኛ ውጤት እርስዎ ከማየትዎ በፊት በትክክለኛ የግዕዝ ፊደል መጻፉ ይረጋገጣል። ፊደላት፣ ጽሑፎችና የመስመር አከፋፈል ለግዕዝ ፊደል የተሠሩ ናቸው።',
     ],
     q3: ['Is this betting?', 'ይህ ውርርድ ነው?'],
     a3: ['No. Battles and predictions are for points, badges and bragging rights only. There is no money staked, ever.', 'አይደለም። ፍልሚያዎችና ግምቶች ለነጥብ፣ ለባጅና ለጉራ መብት ብቻ ናቸው። ምንም ገንዘብ አይያዝም፣ በፍጹም።'],
     q4: ['Can I use club logos or match footage?', 'የክለብ አርማዎችን ወይም የጨዋታ ምስሎችን መጠቀም እችላለሁ?'],
     a4: [
-      'No. Chewie AI is an independent fan platform. We generate original crests, characters and illustrations, and we do not use broadcast footage or official logos.',
-      'አይችሉም። ጨዌ AI ነጻ የደጋፊዎች መድረክ ነው። ኦሪጅናል አርማዎችን፣ ገጸ-ባህሪያትንና ምስሎችን እንፈጥራለን፤ የቴሌቪዥን ስርጭት ምስሎችን ወይም ይፋዊ አርማዎችን አንጠቀምም።',
+      'No. SceneAi is an independent fan platform. We generate original crests, characters and illustrations, and we do not use broadcast footage or official logos.',
+      'አይችሉም። SceneAi ነጻ የደጋፊዎች መድረክ ነው። ኦሪጅናል አርማዎችን፣ ገጸ-ባህሪያትንና ምስሎችን እንፈጥራለን፤ የቴሌቪዥን ስርጭት ምስሎችን ወይም ይፋዊ አርማዎችን አንጠቀምም።',
     ],
     q5: ['How do you keep it friendly?', 'ወዳጃዊነቱን እንዴት ትጠብቃላችሁ?'],
     a5: [
@@ -143,7 +143,7 @@ export const landing = {
   },
   cta: {
     title: ['The next match is your next meme.', 'ቀጣዩ ጨዋታ ቀጣዩ ሚምዎ ነው።'],
-    button: ['Join Chewie AI free', 'የጨዌ AI ማህበረሰብን በነጻ ይቀላቀሉ'],
+    button: ['Join SceneAi free', 'የSceneAi ማህበረሰብን በነጻ ይቀላቀሉ'],
   },
   footer: {
     label: ['Footer', 'ግርጌ'],
@@ -161,7 +161,7 @@ export const landing = {
     yourRival: ['Your rival', 'ተቀናቃኝዎ'],
     language: ['Language of the meme', 'የሚሙ ቋንቋ'],
     another: ['Another one', 'ሌላ'],
-    note: ['Sample lines for this demo. Inside Chewie AI, the AI writes fresh ones for your exact rivalry.', 'ለዚህ ማሳያ የቀረቡ ናሙና መስመሮች። በጨዌ AI ውስጥ AI ለእርስዎ ፉክክር አዳዲሶችን ይጽፋል።'],
+    note: ['Sample lines for this demo. Inside SceneAi, the AI writes fresh ones for your exact rivalry.', 'ለዚህ ማሳያ የቀረቡ ናሙና መስመሮች። በSceneAi ውስጥ AI ለእርስዎ ፉክክር አዳዲሶችን ይጽፋል።'],
   },
 } as const;
 

@@ -1,5 +1,5 @@
 import { Body, Controller, Get, Param, Patch, Post, Query } from '@nestjs/common';
-import { adminGrantCreditsSchema, adminResolveReportSchema, adminUpdateCostSchema, adminUpdatePlanSchema, adminUpdateUserSchema } from '@rivalry/shared';
+import { adminGrantCreditsSchema, adminResolveReportSchema, adminUpdateCostSchema, adminUpdatePlanSchema, adminUpdateUserSchema } from '@sceneai/shared';
 import type { z } from 'zod';
 import { zod } from '../../common/zod.pipe';
 import { type AuthUser, CurrentUser, Roles } from '../auth/auth.decorators';

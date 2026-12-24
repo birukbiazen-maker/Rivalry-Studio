@@ -1,13 +1,15 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query, Res } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Put, Query, Res } from '@nestjs/common';
 import {
   deleteAccountSchema,
+  type MyFan,
+  myFanSchema,
   onboardingSchema,
   type OnboardingInput,
   updatePreferencesSchema,
   type UpdatePreferencesInput,
   updateProfileSchema,
   type UpdateProfileInput,
-} from '@rivalry/shared';
+} from '@sceneai/shared';
 import type { Response } from 'express';
 import { RateLimit } from '../../common/rate-limit';
 import { zod } from '../../common/zod.pipe';
@@ -39,10 +41,29 @@ export class UsersController {
     return this.users.updatePreferences(user.id, body);
   }
 
+  /** The signed-in person's own cartoon fan. Someone else's design is shown only to a friend whose video they joined (FanInvitesController). */
+  @RateLimit({ key: 'my-fan', limit: 120, windowSec: 3600 })
+  @Put('me/fan')
+  saveFan(@CurrentUser() user: AuthUser, @Body(zod(myFanSchema)) body: MyFan) {
+    return this.users.saveFan(user.id, body);
+  }
+
+  @Delete('me/fan')
+  removeFan(@CurrentUser() user: AuthUser) {
+    return this.users.removeFan(user.id);
+  }
+
+  @RateLimit({ key: 'my-fan-photo', limit: 30, windowSec: 3600 })
+  @HttpCode(200)
+  @Post('me/fan/photo')
+  fanAsPhoto(@CurrentUser() user: AuthUser) {
+    return this.users.fanAsPhoto(user.id);
+  }
+
   @RateLimit({ key: 'export', limit: 3, windowSec: 3600 })
   @Get('me/export')
   export(@CurrentUser() user: AuthUser, @Res({ passthrough: true }) res: Response) {
-    res.setHeader('Content-Disposition', 'attachment; filename="chewie-ai-data-export.json"');
+    res.setHeader('Content-Disposition', 'attachment; filename="sceneai-data-export.json"');
     return this.users.exportData(user.id);
   }
 

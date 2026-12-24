@@ -1,6 +1,6 @@
 'use client';
 
-import { type MemeSpec, renderMemeSvg } from '@rivalry/shared';
+import { type MemeSpec, renderMemeSvg } from '@sceneai/shared';
 import { useMemo } from 'react';
 import { cn } from '@/lib/cn';
 

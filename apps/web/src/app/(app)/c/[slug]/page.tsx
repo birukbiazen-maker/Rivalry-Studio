@@ -1,6 +1,6 @@
 'use client';
 
-import type { ChallengeDto, CommunityDto, Paginated, PostDto, UserSummaryDto } from '@rivalry/shared';
+import type { ChallengeDto, CommunityDto, Paginated, PostDto, UserSummaryDto } from '@sceneai/shared';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, Users } from 'lucide-react';
 import Link from 'next/link';

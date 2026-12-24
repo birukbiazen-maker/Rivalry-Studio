@@ -1,4 +1,4 @@
-# Prometheus for a Rivalry stack running on this computer (API and worker started
+# Prometheus for a SceneAi stack running on this computer (API and worker started
 # with `node dist/...` or `pnpm dev`), used by docker-compose.yml in this folder.
 # Inside the container, host.docker.internal is your computer.
 global:
@@ -14,7 +14,7 @@ alerting:
         - targets: ["alertmanager:9093"]
 
 scrape_configs:
-  - job_name: rivalry-api
+  - job_name: sceneai-api
     metrics_path: /api/metrics
     authorization:
       type: Bearer
@@ -23,7 +23,7 @@ scrape_configs:
     static_configs:
       - targets: ["host.docker.internal:4000"]
 
-  - job_name: rivalry-worker
+  - job_name: sceneai-worker
     metrics_path: /metrics
     authorization:
       type: Bearer

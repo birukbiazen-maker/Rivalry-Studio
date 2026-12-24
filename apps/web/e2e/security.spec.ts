@@ -27,7 +27,7 @@ test.describe('content security policy', () => {
 
   test('the signed-in app runs with no CSP violations', async ({ page }) => {
     const violations = await watchViolations(page);
-    await signIn(page, 'admin@rivalry.local');
+    await signIn(page, 'admin@sceneai.local');
     for (const path of ['/home', '/studio', '/studio/meme', '/battles', '/communities', '/billing', '/settings', '/admin']) {
       await page.goto(path);
       await expect(page.locator('main')).toBeVisible();

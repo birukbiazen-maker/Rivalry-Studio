@@ -39,7 +39,7 @@ export class ChapaProvider implements PaymentProvider {
         tx_ref: req.providerRef,
         callback_url: req.callbackUrl,
         return_url: req.returnUrl,
-        customization: { title: 'Chewie AI', description: req.description.replace(/[^\w\s.-]/g, '').slice(0, 50) },
+        customization: { title: 'SceneAi', description: req.description.replace(/[^\w\s.-]/g, '').slice(0, 50) },
       }),
     });
     const json = (await res.json().catch(() => ({}))) as { status?: string; message?: unknown; data?: { checkout_url?: string } };

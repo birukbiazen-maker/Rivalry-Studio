@@ -1,4 +1,4 @@
-# Rivalry API + media worker image (same build, different command).
+# SceneAi API + media worker image (same build, different command).
 # The worker needs FFmpeg (libass/harfbuzz), espeak-ng and Ethiopic fonts.
 FROM node:22-bookworm-slim AS base
 ENV PNPM_HOME=/pnpm PATH=/pnpm:$PATH
@@ -15,11 +15,11 @@ WORKDIR /repo
 COPY pnpm-lock.yaml pnpm-workspace.yaml package.json .npmrc tsconfig.base.json ./
 COPY packages/shared/package.json packages/shared/
 COPY apps/api/package.json apps/api/
-RUN pnpm install --frozen-lockfile --filter @rivalry/api... --filter @rivalry/shared
+RUN pnpm install --frozen-lockfile --filter @sceneai/api... --filter @sceneai/shared
 COPY packages/shared packages/shared
 COPY apps/api apps/api
-RUN pnpm -F @rivalry/shared build && pnpm -F @rivalry/api build \
- && pnpm deploy --filter @rivalry/api --prod --legacy /out
+RUN pnpm -F @sceneai/shared build && pnpm -F @sceneai/api build \
+ && pnpm deploy --filter @sceneai/api --prod --legacy /out
 
 FROM base AS runtime
 RUN apt-get update \

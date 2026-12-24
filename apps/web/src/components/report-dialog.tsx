@@ -1,6 +1,6 @@
 'use client';
 
-import { REPORT_REASONS, type ReportReason } from '@rivalry/shared';
+import { REPORT_REASONS, type ReportReason } from '@sceneai/shared';
 import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api } from '@/lib/api';

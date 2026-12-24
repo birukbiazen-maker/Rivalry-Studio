@@ -1,6 +1,6 @@
 'use client';
 
-import type { RenderJobDto, VideoProjectDto } from '@rivalry/shared';
+import type { RenderJobDto, VideoProjectDto } from '@sceneai/shared';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Check, Clapperboard, Download, Loader2, Pencil, Send, X } from 'lucide-react';
 import { useParams, useRouter } from 'next/navigation';
@@ -14,6 +14,7 @@ import { api, newKey } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { useMe } from '@/lib/hooks';
 import { useJob } from '@/lib/use-job';
+import { creationFile, ShareFileButton } from '@/components/share-file-button';
 import { useFormat, useT } from '@/i18n/provider';
 import { serverText } from '@/i18n/data';
 
@@ -74,7 +75,8 @@ export default function RenderPage() {
               <Button variant="accent" size="lg" icon={<Send className="size-5" />} onClick={() => setPublishing(true)}>
                 {t.renderPage.publish}
               </Button>
-              <a href={output.url} download={`chewie-ai-${id}.mp4`} className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-paper px-5 text-sm font-semibold text-ink ring-1 ring-line-2 hover:ring-ink-3">
+              <ShareFileButton load={creationFile(id)} name={id} kind="VIDEO" title={project.data?.title ?? 'SceneAi'} size="lg" variant="primary" />
+              <a href={output.url} download={`sceneai-${id}.mp4`} className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-paper px-5 text-sm font-semibold text-ink ring-1 ring-line-2 hover:ring-ink-3">
                 <Download className="size-4" /> {t.renderPage.download}
               </a>
               <ButtonLink href={`/studio/video/${id}`} variant="ghost" icon={<Pencil className="size-4" />}>

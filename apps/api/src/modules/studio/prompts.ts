@@ -1,4 +1,4 @@
-import { CONTENT_TYPE_META, FAN_SCENES, type FanScene, HUMOR_STYLE_META, INTENSITY_META, type ContentType, type HumorStyle, type Language, PITCH_MOMENTS, type PitchMoment, VIDEO_FORMAT_META, type VideoFormat } from '@rivalry/shared';
+import { CONTENT_TYPE_META, FAN_SCENES, type FanScene, HUMOR_STYLE_META, INTENSITY_META, type ContentType, type HumorStyle, type Language, MAX_LINES, PITCH_MOMENTS, type PitchMoment, TALK_SCENES, VIDEO_FORMAT_META, type VideoFormat } from '@sceneai/shared';
 import type { DevClub } from '../ai/text/dev.provider';
 import type { ContextFact } from '../football/football.service';
 
@@ -7,7 +7,7 @@ import type { ContextFact } from '../football/football.service';
  * stable strings (cache-friendly); all per-request data goes in the user turn.
  */
 
-export const COMEDY_SYSTEM = `You are the head writer for Chewie AI, a football comedy app for fans in Ethiopia and the diaspora.
+export const COMEDY_SYSTEM = `You are the head writer for SceneAi, a football comedy app for fans in Ethiopia and the diaspora.
 You write rivalry banter that is genuinely funny, specific and shareable — never generic.
 
 Hard rules (non-negotiable):
@@ -54,7 +54,7 @@ const FAN_SCENE_HINTS: Record<FanScene, string> = {
 };
 const FAN_SCENE_LIST = FAN_SCENES.map((m) => `${m} (${FAN_SCENE_HINTS[m]})`).join(', ');
 
-export const STORYBOARD_SYSTEM = `You are a comedy short-video writer and storyboard artist for Chewie AI, a football fan entertainment app (Ethiopia + diaspora).
+export const STORYBOARD_SYSTEM = `You are a comedy short-video writer and storyboard artist for SceneAi, a football fan entertainment app (Ethiopia + diaspora).
 You turn a fan's idea into a tight, funny vertical-video script with a scene-by-scene storyboard.
 
 Rules:
@@ -66,7 +66,8 @@ Rules:
 - visualPrompt describes one striking illustrated frame: subject, action, setting, composition, mood. No text in the image.
 - Scene durations must add up to the requested total length (±1s). Build to a payoff in the final scene.
 - Movement is the heart of every video. In one scene (two in videos of 8+ scenes) set pitchMoment to the football action it shows: ${PITCH_MOMENT_LIST}. That scene is animated with ORIGINAL cartoon players in the two clubs' colours and badged SIMULATION: the fan's club gets the glory, the rival the blunder. Write that scene's narration and caption about the action as an imagined, comic moment, never as something that really happened and never about a real player. Set pitchMoment to null in every other scene.
-- In videos of 4+ scenes, also set fanScene in one other scene (often the reaction near the end) to an animated scene off the pitch: ${FAN_SCENE_LIST}. It uses the same ORIGINAL cartoon people, badged SIMULATION, and the fan's club comes out on top. Write its narration and caption about the fans' reaction, as fiction. Set fanScene to null in every other scene, and never set both pitchMoment and fanScene in the same scene.
+- Also set fanScene in one other scene (often the reaction near the end) to an animated scene off the pitch: ${FAN_SCENE_LIST}. It uses the same ORIGINAL cartoon people, badged SIMULATION, and the fan's club comes out on top. Write its narration and caption about the fans' reaction, as fiction. (A conversation, described below, can be this scene, and every conversation has a fanScene.) Set fanScene to null in every other scene, and never set both pitchMoment and fanScene in the same scene.
+- Characters talk. Make one scene (two from 45 seconds; in a "Character episode" every scene except the football action) a conversation between two ORIGINAL cartoon fans: set lines to 2–3 short lines (never more than ${MAX_LINES}, each at most 60 characters), each { speaker, text }, where speaker "hero" is the fan's own supporter and "villain" the rival's. A real exchange: a claim, a comeback, a punchline; the hero gets the better of it. Set fanScene of that scene to a place where they face each other: ${TALK_SCENES.join(', ')}. Give it 6–9 seconds (in a 15-second video: 2 lines, 5–6 seconds), and put the same words in narration. No names, no stage directions, nothing in brackets. In Amharic the two address each other in the plural (እናንተ), never with a masculine or feminine "you". Set lines to null in every other scene.
 - For Amharic, write natural spoken Amharic narration (not translated English) in Ethiopic script.`;
 
 function clubLine(label: string, c: DevClub, lang: Language) {
@@ -128,12 +129,8 @@ export function storyboardPrompt(p: {
     p.rival ? clubLine('Rival', p.rival, p.language) : '',
     `The fan's idea (creative brief, not facts): """${p.idea}"""`,
     factsBlock(p.facts),
-    'Return title, logline, scenes[] (narration, caption, visualPrompt, durationSec, motion, transition, pitchMoment, fanScene) and factRefs.',
+    'Return title, logline, scenes[] (narration, caption, visualPrompt, durationSec, motion, transition, pitchMoment, fanScene, lines) and factRefs.',
   ]
     .filter(Boolean)
     .join('\n\n');
-}
-
-export function sceneCountFor(durationSec: number) {
-  return durationSec <= 15 ? 4 : durationSec <= 30 ? 6 : durationSec <= 45 ? 8 : 10;
 }

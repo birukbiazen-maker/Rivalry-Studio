@@ -4,7 +4,7 @@ export default function CommunityRules() {
   return (
     <>
       <h1>Heat, not hate.</h1>
-      <p>Chewie AI exists for football banter. Roast results, tactics, trophies, kits and the eternal suffering of supporting your club. These rules keep it fun for everyone, in every language.</p>
+      <p>SceneAi exists for football banter. Roast results, tactics, trophies, kits and the eternal suffering of supporting your club. These rules keep it fun for everyone, in every language.</p>
       <h2>Always fine</h2>
       <ul>
         <li>Jokes about clubs, results, form, trophies, managers’ tactics and fan habits.</li>
@@ -23,7 +23,7 @@ export default function CommunityRules() {
       <h2>How we enforce</h2>
       <p>Clear violations are blocked automatically before they’re posted. Anyone can report content; posts reported by several fans are hidden until a moderator reviews them. Moderators can remove content and suspend accounts. Battles are policed on the server: one vote per fan per battle, no voting for yourself, and brand-new accounts wait an hour before voting.</p>
       <h2>No betting</h2>
-      <p>Battles and predictions award points and badges only. Chewie AI never takes stakes or pays out money.</p>
+      <p>Battles and predictions award points and badges only. SceneAi never takes stakes or pays out money.</p>
     </>
   );
 }

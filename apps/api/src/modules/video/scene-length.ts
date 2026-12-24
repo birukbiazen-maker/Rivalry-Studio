@@ -1,3 +1,4 @@
+import { TALK_TAIL_MS } from '@sceneai/shared';
 import type { PrismaService } from '../../common/prisma.service';
 
 /**
@@ -7,6 +8,11 @@ import type { PrismaService } from '../../common/prisma.service';
  */
 export function lengthForVoice(prisma: PrismaService, project: { id: string; durationSec: number | null }, scene: { id: string; durationMs: number }, voiceMs: number) {
   return lengthFor(prisma, project, scene, voiceMs + 600);
+}
+
+/** The same for a conversation, with room after the last word for the reaction. */
+export function lengthForTalk(prisma: PrismaService, project: { id: string; durationSec: number | null }, scene: { id: string; durationMs: number }, voiceMs: number) {
+  return lengthFor(prisma, project, scene, voiceMs + TALK_TAIL_MS);
 }
 
 /**

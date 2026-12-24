@@ -15,7 +15,7 @@ export const nav = {
 } as const;
 
 export const shell = {
-  cantReach: ['We couldn’t reach Chewie AI.', 'ከጨዌ AI ጋር መገናኘት አልቻልንም።'],
+  cantReach: ['We couldn’t reach SceneAi.', 'ከSceneAi ጋር መገናኘት አልቻልንም።'],
   notificationsUnread: [(n: number) => `Notifications, ${n} unread`, (n: number) => `ማሳወቂያዎች፣ ${n} ያልተነበቡ`],
   creditsManage: [(n: number) => `${n} credits — manage plan`, (n: number) => `${n} ክሬዲት — ዕቅድ ያስተዳድሩ`],
   createTitle: ['What are we making?', 'ምን እንፍጠር?'],
@@ -25,5 +25,7 @@ export const shell = {
   createMemeTitle: ['Meme editor', 'የሚም አርታዒ'],
   createMemeBody: ['Start from a template, add your own lines', 'ከአብነት ይጀምሩ፣ የራስዎን ጽሑፍ ያክሉ'],
   createVideoTitle: ['Short video', 'አጭር ቪዲዮ'],
+  createFanTitle: ['My fan', 'የእኔ ደጋፊ'],
+  createFanBody: ['Design the cartoon fan who stars in your videos', 'በቪዲዮዎችዎ ውስጥ የሚተውነውን የካርቱን ደጋፊ ይንደፉ'],
   createVideoBody: ['Script, storyboard, voice and render — 15 to 60s', 'ስክሪፕት፣ ስቶሪቦርድ፣ ድምፅና ቪዲዮ — ከ15 እስከ 60 ሰከንድ'],
 } as const;

@@ -8,7 +8,7 @@
 @font-face { font-family: 'Noto Sans Ethiopic'; src: url('/fonts/NotoSansEthiopic-Bold.ttf') format('truetype'); font-weight: 600 900; font-display: swap; unicode-range: U+1200-139F, U+2D80-2DDF, U+AB00-AB2F; }
 
 /* ------------------------------------------------------------------
-   Rivalry design tokens. See docs/DESIGN_SYSTEM.md for usage rules.
+   SceneAi design tokens. See docs/DESIGN_SYSTEM.md for usage rules.
    ------------------------------------------------------------------ */
 @theme {
   /* Surfaces */

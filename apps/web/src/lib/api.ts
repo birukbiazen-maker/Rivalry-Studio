@@ -1,6 +1,6 @@
 'use client';
 
-import type { ApiErrorBody } from '@rivalry/shared';
+import type { ApiErrorBody } from '@sceneai/shared';
 import { clientLocale } from '@/i18n/client-locale';
 import { localizeError } from '@/i18n/errors';
 
@@ -29,7 +29,7 @@ let refreshing: Promise<boolean> | null = null;
 
 /** Refreshes the session once, even if many requests 401 at the same time. */
 function refreshSession(): Promise<boolean> {
-  refreshing ??= fetch('/api/auth/refresh', { method: 'POST', credentials: 'same-origin', headers: { 'X-Requested-With': 'rivalry' } })
+  refreshing ??= fetch('/api/auth/refresh', { method: 'POST', credentials: 'same-origin', headers: { 'X-Requested-With': 'sceneai' } })
     .then((r) => r.ok)
     .catch(() => false)
     .finally(() => setTimeout(() => (refreshing = null), 0));
@@ -60,7 +60,7 @@ export async function api<T>(path: string, opts: Options = {}): Promise<T> {
       credentials: 'same-origin',
       signal: opts.signal,
       headers: {
-        'X-Requested-With': 'rivalry',
+        'X-Requested-With': 'sceneai',
         ...(opts.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
         ...(opts.idempotencyKey ? { 'Idempotency-Key': opts.idempotencyKey } : {}),
       },
@@ -91,11 +91,25 @@ export async function upload<T>(path: string, file: Blob, opts: { name?: string;
   const form = new FormData();
   for (const [k, v] of Object.entries(opts.fields ?? {})) form.append(k, v);
   form.append('file', file, opts.name ?? (file instanceof File ? file.name : 'upload'));
-  const send = () => fetch(`/api${path}`, { method: 'POST', credentials: 'same-origin', headers: { 'X-Requested-With': 'rivalry' }, body: form });
+  return uploadForm<T>(path, form);
+}
+
+/** Sends a form with files. */
+export async function uploadForm<T>(path: string, form: FormData): Promise<T> {
+  const send = () => fetch(`/api${path}`, { method: 'POST', credentials: 'same-origin', headers: { 'X-Requested-With': 'sceneai' }, body: form });
   let res = await send();
   if (res.status === 401 && (await refreshSession())) res = await send();
   if (!res.ok) throw await toError(res);
   return (await res.json()) as T;
+}
+
+/** Fetches a file from the API (a sound to play, say). */
+export async function fetchBlob(path: string, init: { method?: Method; body?: unknown } = {}): Promise<Blob> {
+  const send = () => fetch(`/api${path}`, { method: init.method ?? 'GET', credentials: 'same-origin', headers: { 'X-Requested-With': 'sceneai', ...(init.body ? { 'Content-Type': 'application/json' } : {}) }, body: init.body ? JSON.stringify(init.body) : undefined });
+  let res = await send();
+  if (res.status === 401 && (await refreshSession())) res = await send();
+  if (!res.ok) throw await toError(res);
+  return res.blob();
 }
 
 /** Downloads a binary API response as a file. */
@@ -103,7 +117,7 @@ export async function download(path: string, filename: string, init?: { method?:
   const res = await fetch(`/api${path}`, {
     method: init?.method ?? 'GET',
     credentials: 'same-origin',
-    headers: { 'X-Requested-With': 'rivalry', ...(init?.body ? { 'Content-Type': 'application/json' } : {}) },
+    headers: { 'X-Requested-With': 'sceneai', ...(init?.body ? { 'Content-Type': 'application/json' } : {}) },
     body: init?.body ? JSON.stringify(init.body) : undefined,
   });
   if (!res.ok) throw await toError(res);

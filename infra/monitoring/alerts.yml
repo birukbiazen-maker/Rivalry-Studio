@@ -1,49 +1,49 @@
-# Rivalry alert rules. Validate with: promtool check rules alerts.yml
+# SceneAi alert rules. Validate with: promtool check rules alerts.yml
 # Unit tests: promtool test rules alerts.test.yml
 #
 # Thresholds are starting points for a small launch; tune them once real
 # traffic exists. "page" means wake someone up; "ticket" means next working day.
 groups:
-  - name: rivalry-availability
+  - name: sceneai-availability
     rules:
-      - alert: RivalryTargetDown
-        expr: up{job=~"rivalry-api|rivalry-worker"} == 0
+      - alert: SceneAiTargetDown
+        expr: up{job=~"sceneai-api|sceneai-worker"} == 0
         for: 2m
         labels: { severity: page }
         annotations:
           summary: "{{ $labels.job }} on {{ $labels.instance }} is not answering metrics scrapes"
           description: "The process is down or unreachable. With no worker, renders and AI jobs queue up; with no API, the app is offline."
 
-      - alert: RivalryApiErrorRate
+      - alert: SceneAiApiErrorRate
         expr: |
-          sum(rate(http_requests_total{job="rivalry-api",status="5xx"}[5m]))
-            / clamp_min(sum(rate(http_requests_total{job="rivalry-api"}[5m])), 0.001) > 0.02
-          and sum(rate(http_requests_total{job="rivalry-api"}[5m])) > 0.2
+          sum(rate(http_requests_total{job="sceneai-api",status="5xx"}[5m]))
+            / clamp_min(sum(rate(http_requests_total{job="sceneai-api"}[5m])), 0.001) > 0.02
+          and sum(rate(http_requests_total{job="sceneai-api"}[5m])) > 0.2
         for: 10m
         labels: { severity: page }
         annotations:
           summary: "More than 2% of API requests are failing with 5xx"
           description: "Check API logs (request ids) and the database/Redis readiness at /api/health/ready."
 
-      - alert: RivalryApiSlow
+      - alert: SceneAiApiSlow
         expr: |
-          histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket{job="rivalry-api"}[5m]))) > 2
-          and sum(rate(http_requests_total{job="rivalry-api"}[5m])) > 0.2
+          histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket{job="sceneai-api"}[5m]))) > 2
+          and sum(rate(http_requests_total{job="sceneai-api"}[5m])) > 0.2
         for: 10m
         labels: { severity: ticket }
         annotations:
           summary: "1 in 20 API requests takes more than 2 seconds"
           description: "Check database load and slow queries, the event-loop lag panel, and whether one API process is CPU-bound (docs/API_CAPACITY.md)."
 
-      - alert: RivalryEventLoopBlocked
-        expr: max by (job, instance) (nodejs_eventloop_lag_p99_seconds{job=~"rivalry-api|rivalry-worker"}) > 0.5
+      - alert: SceneAiEventLoopBlocked
+        expr: max by (job, instance) (nodejs_eventloop_lag_p99_seconds{job=~"sceneai-api|sceneai-worker"}) > 0.5
         for: 5m
         labels: { severity: page }
         annotations:
           summary: "{{ $labels.job }} on {{ $labels.instance }} is stalling (event loop blocked for over 0.5 s)"
           description: "The process is overloaded or stuck in synchronous work; every request or job on it waits. Add processes or find the blocking code."
 
-  - name: rivalry-jobs
+  - name: sceneai-jobs
     rules:
       - alert: RenderFailureRate
         expr: |
@@ -83,7 +83,7 @@ groups:
           summary: "An AI asset job has been waiting more than 10 minutes"
           description: "Storyboards or illustrations are stuck behind slow providers or too few workers."
 
-  - name: rivalry-money
+  - name: sceneai-money
     rules:
       - alert: PaymentWebhookErrors
         expr: sum by (provider) (increase(payment_webhooks_total{result="error"}[15m])) > 0
@@ -110,7 +110,7 @@ groups:
           summary: "AI spend over the last 24 hours is {{ $value | printf \"%.2f\" }} USD"
           description: "Above the daily budget. Check the admin dashboard for unusual usage and the plan quotas."
 
-  - name: rivalry-data
+  - name: sceneai-data
     rules:
       - alert: FootballDataStale
         expr: max by (resource) (football_sync_last_success_age_seconds) > 3 * 3600

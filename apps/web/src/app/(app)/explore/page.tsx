@@ -1,6 +1,6 @@
 'use client';
 
-import type { CommunityDto, FixturesResponse, LeaderboardRowDto, LeagueDto, Paginated, PostDto, StandingRowDto, UserSummaryDto, DataSource } from '@rivalry/shared';
+import type { CommunityDto, FixturesResponse, LeaderboardRowDto, LeagueDto, Paginated, PostDto, StandingRowDto, UserSummaryDto, DataSource } from '@sceneai/shared';
 import { useQuery } from '@tanstack/react-query';
 import { Database, Search, Users } from 'lucide-react';
 import Link from 'next/link';

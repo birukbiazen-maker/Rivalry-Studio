@@ -117,6 +117,17 @@ export const ANIMATED_SCENES = [...PITCH_MOMENTS, ...FAN_SCENES] as const;
 export type AnimatedScene = (typeof ANIMATED_SCENES)[number];
 export const isFanScene = (m: string): m is FanScene => (FAN_SCENES as readonly string[]).includes(m);
 
+/** Who speaks a line of a conversation: the fan's own supporter (`hero`), or the rival's (`villain`). */
+export const SPEAKERS = ['hero', 'villain'] as const;
+export type Speaker = (typeof SPEAKERS)[number];
+/** The fan scenes with two people face to face: there a conversation is acted out, mouths and all. */
+export const TALK_SCENES = ['buna_watch', 'sofa_scream', 'pundit_desk', 'minibus_ride'] as const satisfies readonly FanScene[];
+export type TalkScene = (typeof TALK_SCENES)[number];
+export const isTalkScene = (m: string): m is TalkScene => (TALK_SCENES as readonly string[]).includes(m);
+/** A conversation's most lines, and a line's most characters (a scene is at most 20 seconds). */
+export const MAX_LINES = 4;
+export const MAX_LINE_CHARS = 100;
+
 /** How the fan's player celebrates in pitch moments; `auto` keeps each moment's own. */
 export const CELEBRATIONS = ['auto', 'arms_up', 'knee_slide', 'airplane', 'shush', 'dance'] as const;
 export type Celebration = (typeof CELEBRATIONS)[number];
@@ -124,7 +135,7 @@ export type Celebration = (typeof CELEBRATIONS)[number];
 export const SIM_CAMERAS = ['match', 'close', 'wide'] as const;
 export type SimCamera = (typeof SIM_CAMERAS)[number];
 
-/** Video looks: matchday (the default Chewie AI look) or classic (full-frame pictures, plain captions). */
+/** Video looks: matchday (the default SceneAi look) or classic (full-frame pictures, plain captions). */
 export const VIDEO_LOOKS = ['matchday', 'classic'] as const;
 export type VideoLook = (typeof VIDEO_LOOKS)[number];
 
@@ -155,6 +166,21 @@ export const VOICES = {
 } as const;
 export type VoiceId = keyof typeof VOICES;
 export const VOICE_IDS = Object.keys(VOICES) as VoiceId[];
+/** The narrator that is the creator's own saved voice (Settings → My voice), not one of the built-in ones. */
+export const MY_VOICE = 'my_voice';
+/** The rival's voice when none is chosen: the language's other built-in voice, so two people are heard. */
+export const AUTO_VOICE = 'auto';
+/** A language's built-in voice, man's or woman's, that every plan has. */
+export const freeVoice = (language: string, gender: 'male' | 'female'): VoiceId => {
+  const free = VOICE_IDS.filter((v) => VOICES[v].language === language && !VOICES[v].premium);
+  return free.find((v) => VOICES[v].gender === gender) ?? free[0] ?? 'commentator_en';
+};
+/** The voice the rival speaks with: the one chosen, or a built-in one that sounds unlike the fan's. */
+export function rivalVoice(settings: { voiceId: string; rivalVoiceId: string }, language: string): VoiceId {
+  if (settings.rivalVoiceId !== AUTO_VOICE && settings.rivalVoiceId in VOICES) return settings.rivalVoiceId as VoiceId;
+  const mine = VOICES[settings.voiceId as VoiceId]?.gender ?? 'female';
+  return freeVoice(language, mine === 'male' ? 'female' : 'male');
+}
 
 /** Original, procedurally synthesised music beds (no licensing exposure). */
 export const MUSIC_TRACKS = {
@@ -251,4 +277,4 @@ export const ROLES = ['USER', 'MODERATOR', 'ADMIN'] as const;
 export type Role = (typeof ROLES)[number];
 
 export const DISCLAIMER =
-  'Chewie AI is an independent fan entertainment platform. It is not affiliated with, endorsed by, or sponsored by the Premier League, the Ethiopian Football Federation, or any club. Club names are used for identification only; crests shown are original artwork. AI-generated jokes are fiction, not statements of fact.';
+  'SceneAi is an independent fan entertainment platform. It is not affiliated with, endorsed by, or sponsored by the Premier League, the Ethiopian Football Federation, or any club. Club names are used for identification only; crests shown are original artwork. AI-generated jokes are fiction, not statements of fact.';

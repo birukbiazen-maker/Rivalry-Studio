@@ -1,7 +1,7 @@
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { aiBadgeSvg } from '@rivalry/shared';
+import { aiBadgeSvg } from '@sceneai/shared';
 import { runFfmpeg } from '../media/ffmpeg';
 import { svgToPng } from '../media/raster';
 

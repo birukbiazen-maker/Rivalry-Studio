@@ -2,8 +2,9 @@
  * Response shapes returned by the REST API. Kept here so the web client is
  * typed against the same contract the API serialises.
  */
-import type { ChallengeType, ContentType, HumorStyle, Language, ReactionKind, Role, VideoFormat } from './constants';
-import type { MemeSpec, Scene, VideoSettings } from './schemas';
+import type { ChallengeType, ContentType, HumorStyle, Language, ReactionKind, Role, Speaker, TalkScene, VideoFormat } from './constants';
+import type { MyFan } from './fan-look';
+import type { MemeSpec, Scene, SceneLine, VideoSettings, VoiceSpeech } from './schemas';
 
 export type ISODate = string;
 
@@ -57,6 +58,8 @@ export interface MeDto extends UserSummaryDto {
   humorStyles: HumorStyle[];
   defaultIntensity: 1 | 2 | 3;
   contentPreferences: string[];
+  /** Their own cartoon fan, once designed (My fan). Only in `me`: no one else is sent the design. */
+  fan: MyFan | null;
   notifications: Record<string, boolean>;
   profileVisibility: 'public' | 'followers';
   showClubOnProfile: boolean;
@@ -164,12 +167,80 @@ export interface VideoProjectDto extends ProjectDto {
   settings: VideoSettings;
   /** The fan's banner picture (settings.bannerAssetId), for the editor's preview. */
   banner: MediaRef | null;
-  /** `clip`: the scene's AI video clip, when it has one (its `image` is then the clip's poster frame). */
-  scenes: (Scene & { image: MediaRef | null; voice: MediaRef | null; clip: MediaRef | null })[];
+  /** The creator's own fan as designed now, when this video stars them (settings.myFan). */
+  fan: MyFan | null;
+  /** The friend invited to play the rival, if any. */
+  friend: VideoFriendDto | null;
+  /** `clip`: the scene's AI video clip, when it has one (its `image` is then the clip's poster frame). `speech`: how its voice-over sounds over time, for the mouths. */
+  scenes: (Scene & { image: MediaRef | null; voice: MediaRef | null; clip: MediaRef | null; speech: VoiceSpeech | null })[];
   /** Whether AI video clips can be made here, and at what price; `development` = a stand-in, not a real AI service. */
   aiClips: { available: boolean; development: boolean; creditsPerSecond: number };
   activeJob: JobDto | null;
   latestRender: RenderJobDto | null;
+}
+
+/** A video's friend as its creator sees them: the open invitation, or who accepted it. */
+export interface VideoFriendDto {
+  token: string;
+  status: 'invited' | 'accepted';
+  /** When the open invitation ends. */
+  expiresAt: ISODate;
+  /** Who accepted, and their fan as designed now. */
+  friend: UserSummaryDto | null;
+  fan: MyFan | null;
+}
+
+/** An invitation as the person holding its link sees it. */
+export interface FanInviteDto {
+  token: string;
+  status: 'open' | 'accepted';
+  /** Who is looking: the creator, the friend who accepted, or anyone else with the link. */
+  you: 'owner' | 'friend' | 'guest';
+  from: UserSummaryDto;
+  projectId: string | null;
+  title: string;
+  language: Language;
+  club: InviteClub | null;
+  rivalClub: InviteClub | null;
+  /** The creator's own fan, when the video stars them. */
+  fan: MyFan | null;
+  /** Everything said in the video as it is now, in order. */
+  words: { speaker: Speaker | 'narrator'; text: string }[];
+  /** The first conversation, for the preview. */
+  talk: { place: TalkScene; lines: SceneLine[] } | null;
+  expiresAt: ISODate;
+}
+export type InviteClub = NonNullable<UserSummaryDto['favoriteClub']> & { nameAm: string | null };
+
+/** What a link to an invitation shows in other apps. */
+export interface FanInvitePreviewDto {
+  title: string;
+  description: string;
+  language: Language;
+  image: string;
+  width: number;
+  height: number;
+}
+
+/** A friend's video that my fan is in. */
+export interface FanPartDto {
+  token: string;
+  title: string;
+  from: UserSummaryDto;
+  rivalClub: InviteClub | null;
+  since: ISODate;
+  /** The latest post that shows my fan, if the video was posted. */
+  postId: string | null;
+}
+
+/** The creator's saved voice (Settings → My voice). Only its owner ever sees this. */
+export interface MyVoiceDto {
+  /** Whether voices can be saved on this server; `development` = a stand-in that sounds like a robot. */
+  available: boolean;
+  development: boolean;
+  /** The company named in the consent sentence. */
+  company: string;
+  voice: { status: 'PENDING' | 'READY' | 'FAILED'; language: Language; speakerName: string; error: string | null; createdAt: ISODate } | null;
 }
 
 export interface IdeaDto {
@@ -215,7 +286,7 @@ export interface PostDto {
   author: UserSummaryDto;
   body: string;
   language: Language;
-  project: Pick<ProjectDto, 'id' | 'kind' | 'title' | 'thumbnail' | 'output' | 'isFictional'> & { meme: MemeSpec | null; durationSec: number | null } | null;
+  project: Pick<ProjectDto, 'id' | 'kind' | 'title' | 'thumbnail' | 'output' | 'isFictional'> & { meme: MemeSpec | null; durationSec: number | null; clubId: string | null; rivalClubId: string | null; /** The friend whose fan plays the rival in it. */ friend: UserSummaryDto | null } | null;
   community: { id: string; slug: string; name: string } | null;
   fixture: Pick<FixtureDto, 'id' | 'homeName' | 'awayName' | 'kickoffAt' | 'status'> | null;
   reactions: Record<ReactionKind, number>;
@@ -225,6 +296,19 @@ export interface PostDto {
   createdAt: ISODate;
   isMine: boolean;
   reason?: string | null;
+}
+
+/** What a link to a post shows in other apps. */
+export interface PostPreviewDto {
+  title: string;
+  description: string;
+  language: Language;
+  /** Path of the picture (JPEG); changes when the post's creation does. */
+  image: string;
+  width: number;
+  height: number;
+  /** False when the author shows their profile to followers only: not for search engines. */
+  indexable: boolean;
 }
 
 export interface CommentDto {

@@ -1,4 +1,4 @@
-import type { UserSummaryDto } from '@rivalry/shared';
+import type { UserSummaryDto } from '@sceneai/shared';
 import type { Club, MediaAsset, Prisma, User, UserPreference } from '../../generated/prisma/client';
 import { clubLite } from '../football/club.mapper';
 import type { MediaService } from '../media/media.service';

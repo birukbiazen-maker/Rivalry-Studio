@@ -1,17 +1,20 @@
 import { Injectable } from '@nestjs/common';
-import type { MeDto, OnboardingInput, ProfileDto, UpdatePreferencesInput, UpdateProfileInput, UserSummaryDto } from '@rivalry/shared';
+import { fanPortraitSvg, lookBrand, type MeDto, MY_VOICE, type MyFan, type OnboardingInput, parseFan, type ProfileDto, type UpdatePreferencesInput, type UpdateProfileInput, type UserSummaryDto } from '@sceneai/shared';
 import { AuditService } from '../../common/audit.service';
 import { AppError, badRequest, conflict, notFound } from '../../common/errors';
 import { PrismaService } from '../../common/prisma.service';
-import type { Language } from '../../generated/prisma/client';
+import { type Language, Prisma } from '../../generated/prisma/client';
 import { verifyPassword } from '../auth/password';
 import { CreditsService } from '../billing/credits.service';
 import { PlansService } from '../billing/plans.service';
 import { clubDto, clubInclude } from '../football/club.mapper';
 import { GamificationService } from '../gamification/gamification.service';
 import { MediaService } from '../media/media.service';
+import { svgToPng } from '../media/raster';
 import { ModerationService } from '../moderation/moderation.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { FanInvitesService } from '../fans/fan-invites.service';
+import { VoiceProfilesService } from '../voice/voice-profiles.service';
 import { userSummary, userSummaryInclude } from './user.mapper';
 
 @Injectable()
@@ -25,6 +28,8 @@ export class UsersService {
     private readonly notifications: NotificationsService,
     private readonly gamification: GamificationService,
     private readonly audit: AuditService,
+    private readonly voices: VoiceProfilesService,
+    private readonly invites: FanInvitesService,
   ) {}
 
   async me(userId: string): Promise<MeDto> {
@@ -56,6 +61,7 @@ export class UsersService {
       humorStyles: (pref?.humorStyles ?? []) as MeDto['humorStyles'],
       defaultIntensity: (pref?.defaultIntensity ?? 2) as 1 | 2 | 3,
       contentPreferences: pref?.contentPreferences ?? [],
+      fan: parseFan(pref?.fan),
       notifications: (pref?.notifications ?? {}) as Record<string, boolean>,
       profileVisibility: (pref?.profileVisibility ?? 'public') as 'public' | 'followers',
       showClubOnProfile: pref?.showClubOnProfile ?? true,
@@ -149,6 +155,31 @@ export class UsersService {
     return this.me(userId);
   }
 
+  /** Saves the person's own fan. Every animated video of theirs stars them from then on (unless a video says otherwise). */
+  async saveFan(userId: string, fan: MyFan) {
+    if (fan.voice === 'mine') await this.voices.assertUsable(userId, MY_VOICE);
+    await this.prisma.userPreference.upsert({ where: { userId }, create: { userId, fan }, update: { fan } });
+    return this.me(userId);
+  }
+
+  /** Deletes the design, and takes the fan out of friends' videos. */
+  async removeFan(userId: string) {
+    await this.invites.leaveAll(userId);
+    await this.prisma.userPreference.updateMany({ where: { userId }, data: { fan: Prisma.DbNull } });
+    return this.me(userId);
+  }
+
+  /** Makes a portrait of the saved fan, in their club's colours, the profile picture. */
+  async fanAsPhoto(userId: string) {
+    const pref = await this.prisma.userPreference.findUnique({ where: { userId }, include: { favoriteClub: true } });
+    const fan = parseFan(pref?.fan);
+    if (!fan) throw badRequest('Save your fan first.');
+    const png = svgToPng(fanPortraitSvg(fan, 512, lookBrand(pref!.favoriteClub, null, 'en').home));
+    const asset = await this.media.ingestImageUpload(userId, png, { maxEdge: 512, square: true });
+    await this.prisma.user.update({ where: { id: userId }, data: { avatarAssetId: asset.id } });
+    return this.me(userId);
+  }
+
   async profile(username: string, viewerId: string | null): Promise<ProfileDto> {
     const u = await this.prisma.user.findUnique({
       where: { username: username.toLowerCase() },
@@ -228,17 +259,19 @@ export class UsersService {
 
   /** Portable copy of the user's personal data (privacy right of access). */
   async exportData(userId: string) {
-    const [user, posts, comments, projects, ledger, payments] = await Promise.all([
+    const [user, posts, comments, projects, ledger, payments, fanParts] = await Promise.all([
       this.prisma.user.findUniqueOrThrow({ where: { id: userId }, include: { preference: true, rivalClubs: true } }),
       this.prisma.post.findMany({ where: { authorId: userId } }),
       this.prisma.comment.findMany({ where: { authorId: userId } }),
       this.prisma.contentProject.findMany({ where: { ownerId: userId }, include: { scenes: true } }),
       this.prisma.creditLedger.findMany({ where: { userId } }),
       this.prisma.paymentTransaction.findMany({ where: { userId }, select: { id: true, provider: true, status: true, amountCents: true, currency: true, description: true, createdAt: true } }),
+      this.prisma.fanInvite.findMany({ where: { friendId: userId }, select: { status: true, acceptedAt: true, endedAt: true, project: { select: { title: true, owner: { select: { username: true } } } } } }),
     ]);
     const { passwordHash: _omit, ...safeUser } = user;
     await this.audit.log({ actorId: userId, action: 'user.data_exported', targetType: 'user', targetId: userId });
-    return { exportedAt: new Date().toISOString(), user: safeUser, posts, comments, projects, creditLedger: ledger, payments };
+    const voice = await this.prisma.voiceProfile.findUnique({ where: { activeUserId: userId }, select: { status: true, language: true, speakerName: true, companyName: true, consentText: true, createdAt: true } });
+    return { exportedAt: new Date().toISOString(), user: safeUser, savedVoice: voice, posts, comments, projects, creditLedger: ledger, payments, friendsVideosMyFanWasIn: fanParts };
   }
 
   /**
@@ -280,15 +313,22 @@ export class UsersService {
       await tx.communityMember.deleteMany({ where: { userId } });
       await tx.notification.deleteMany({ where: { userId } });
       await tx.userRivalClub.deleteMany({ where: { userId } });
+      // Their fan is drawn after them: it goes too, also from friends' videos; and their own invitations end.
+      await this.invites.end(tx, { friendId: userId }, 'LEFT');
+      await this.invites.end(tx, { project: { ownerId: userId } }, 'CANCELLED');
+      await tx.userPreference.updateMany({ where: { userId }, data: { fan: Prisma.DbNull } });
       // Pending email changes hold an address; verification and reset tokens are useless now.
       await tx.emailChange.deleteMany({ where: { userId } });
       await tx.pushSubscription.deleteMany({ where: { userId } });
+      // Their saved voice: out of use now, and deleted from the voice service by the worker.
+      await this.voices.retire(tx, userId);
       await tx.emailVerification.deleteMany({ where: { userId } });
       await tx.passwordReset.deleteMany({ where: { userId } });
       await tx.mediaAsset.updateMany({ where: { ownerId: userId }, data: { deletedAt: now } });
       await this.audit.log({ actorId: userId, action: 'user.deleted', targetType: 'user', targetId: userId, metadata: { assets: assets.length } }, tx);
     });
     await Promise.allSettled(assets.map((a) => this.media.storage.delete(a.storageKey)));
+    await this.voices.requestCleanup();
     return { ok: true };
   }
 }
