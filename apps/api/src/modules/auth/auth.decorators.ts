@@ -7,6 +7,8 @@ export interface AuthUser {
   id: string;
   role: Role;
   sessionId: string;
+  /** A visitor making one video without an account: only reaches routes marked @AllowGuest. */
+  guest: boolean;
 }
 
 export type AuthedRequest = Request & { user?: AuthUser };
@@ -14,10 +16,13 @@ export type AuthedRequest = Request & { user?: AuthUser };
 export const IS_PUBLIC = 'sceneai:public';
 export const ROLES = 'sceneai:roles';
 export const SKIP_CSRF = 'sceneai:skip-csrf';
+export const ALLOW_GUEST = 'sceneai:allow-guest';
 export const ALLOW_UNONBOARDED = 'sceneai:allow-unonboarded';
 
 /** Route works without a session; `req.user` is still populated when present. */
 export const Public = () => SetMetadata(IS_PUBLIC, true);
+/** Open to guests too. Everything else answers them `signup_required`. */
+export const AllowGuest = () => SetMetadata(ALLOW_GUEST, true);
 export const Roles = (...roles: Role[]) => SetMetadata(ROLES, roles);
 /** For machine-to-machine endpoints (payment webhooks) that authenticate by signature. */
 export const SkipCsrf = () => SetMetadata(SKIP_CSRF, true);

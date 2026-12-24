@@ -27,10 +27,12 @@ export class AdminService {
   async stats() {
     const since = new Date(Date.now() - 86400000);
     const week = new Date(Date.now() - 7 * 86400000);
-    const [users, active, newUsers, posts, gens, genFailed, renders, renderFailed, aiCost, credits, payments, openReports, syncs] = await Promise.all([
-      this.prisma.user.count({ where: { deletedAt: null } }),
+    const [users, active, newUsers, guests, guestsJoined, posts, gens, genFailed, renders, renderFailed, aiCost, credits, payments, openReports, syncs] = await Promise.all([
+      this.prisma.user.count({ where: { deletedAt: null, guest: false } }),
       this.prisma.user.count({ where: { lastSeenAt: { gte: since } } }),
-      this.prisma.user.count({ where: { createdAt: { gte: week } } }),
+      this.prisma.user.count({ where: { createdAt: { gte: week }, guest: false } }),
+      this.prisma.user.count({ where: { guest: true, createdAt: { gte: week } } }),
+      this.prisma.user.count({ where: { guest: true, createdAt: { gte: week }, claimedById: { not: null } } }),
       this.prisma.post.count({ where: { createdAt: { gte: since }, deletedAt: null } }),
       this.prisma.generationJob.count({ where: { createdAt: { gte: since } } }),
       this.prisma.generationJob.count({ where: { createdAt: { gte: since }, status: 'FAILED' } }),
@@ -43,7 +45,7 @@ export class AdminService {
       this.prisma.providerSync.findMany({ orderBy: { lastAttemptAt: 'desc' }, take: 10 }),
     ]);
     return {
-      users: { total: users, active24h: active, new7d: newUsers },
+      users: { total: users, active24h: active, new7d: newUsers, guests7d: guests, guestsJoined7d: guestsJoined },
       content: { posts24h: posts },
       ai: {
         generations24h: gens,
@@ -71,7 +73,7 @@ export class AdminService {
   }
 
   async users(q: string | undefined, cursor?: string) {
-    const where: Prisma.UserWhereInput = { deletedAt: null };
+    const where: Prisma.UserWhereInput = { deletedAt: null, guest: false };
     if (q) where.OR = [{ username: { contains: q.toLowerCase() } }, { email: { contains: q.toLowerCase() } }, { displayName: { contains: q, mode: 'insensitive' } }];
     const rows = await this.prisma.user.findMany({
       where,

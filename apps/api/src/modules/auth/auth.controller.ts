@@ -24,6 +24,8 @@ export function clearAuthCookies(res: Response) {
   res.clearCookie(SESSION_HINT_COOKIE, { ...base, path: '/' });
 }
 
+const refreshCookie = (req: Request) => req.cookies?.[REFRESH_COOKIE] as string | undefined;
+
 const meta = (req: Request): SessionMeta => ({
   ip: req.ip ?? null,
   userAgent: req.headers['user-agent'] ?? null,
@@ -39,9 +41,19 @@ export class AuthController {
   @HttpCode(202)
   @Post('register')
   async register(@Body(zod(registerSchema)) body: ReturnType<typeof registerSchema.parse>, @Req() req: Request) {
-    await this.auth.register(body, meta(req));
+    await this.auth.register(body, meta(req), refreshCookie(req));
     // Same answer for new and already-registered emails; the next step arrives by email.
     return { ok: true, next: 'verify_email' as const };
+  }
+
+  /** Starts a visitor's one video without an account: a session that only reaches it. Someone already signed in stays so. */
+  @Public()
+  @RateLimit({ key: 'auth-guest', limit: 10, windowSec: 600, by: 'ip' })
+  @HttpCode(200)
+  @Post('guest')
+  async guest(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    setAuthCookies(res, await this.auth.startGuest(refreshCookie(req), meta(req)));
+    return { ok: true };
   }
 
   @Public()
@@ -49,7 +61,7 @@ export class AuthController {
   @HttpCode(200)
   @Post('login')
   async login(@Body(zod(loginSchema)) body: ReturnType<typeof loginSchema.parse>, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
-    const tokens = await this.auth.login(body, meta(req));
+    const tokens = await this.auth.login(body, meta(req), refreshCookie(req));
     setAuthCookies(res, tokens);
     return { ok: true, userId: tokens.userId };
   }
@@ -60,7 +72,7 @@ export class AuthController {
   @Post('refresh')
   async refresh(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
     try {
-      const tokens = await this.auth.refresh(req.cookies?.[REFRESH_COOKIE] as string | undefined, meta(req));
+      const tokens = await this.auth.refresh(refreshCookie(req), meta(req));
       setAuthCookies(res, tokens);
       return { ok: true };
     } catch (err) {
@@ -91,7 +103,7 @@ export class AuthController {
   @HttpCode(200)
   @Post('verify-email')
   async verifyEmail(@Body(zod(z.object({ token: z.string().min(20).max(100) }))) body: { token: string }, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
-    const tokens = await this.auth.verifyEmailAndSignIn(body.token, meta(req));
+    const tokens = await this.auth.verifyEmailAndSignIn(body.token, meta(req), refreshCookie(req));
     setAuthCookies(res, tokens);
     return { ok: true };
   }
@@ -156,7 +168,7 @@ export class AuthController {
   @HttpCode(200)
   @Post('logout')
   async logout(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
-    await this.auth.logout(req.cookies?.[REFRESH_COOKIE] as string | undefined);
+    await this.auth.logout(refreshCookie(req));
     clearAuthCookies(res);
     return { ok: true };
   }

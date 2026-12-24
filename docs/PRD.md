@@ -17,6 +17,7 @@ Entertainment-first · creation-first · community-driven · football-context-aw
 - **The community admin** runs a supporters' group and wants battles and shared credits.
 
 ## Scope (v1)
+0. One short video without an account; signing up is asked for to download, share or publish it.
 1. Accounts, onboarding (club, rivals, language, humour), profile, preferences, privacy controls, data export, account deletion, password reset.
 2. Football context: leagues, clubs, fixtures, results, tables, events where available — from a provider, cached, attributed, never invented.
 3. SceneAi Studio: 10 content types × 7 humour styles × 3 intensities × 2 languages; multiple ideas; edit, regenerate, customise as meme, illustrate, save, download, publish, share.

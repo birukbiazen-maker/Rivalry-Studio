@@ -42,7 +42,9 @@ export default function Onboarding() {
 
   useEffect(() => {
     if (me.error instanceof ApiError && me.error.status === 401) router.replace(withNext('/login', window.location.pathname + window.location.search));
-  }, [me.error, router]);
+    // A guest has no profile to set up yet.
+    if (me.data?.guest && !me.isFetching) router.replace('/signup');
+  }, [me.error, me.data, me.isFetching, router]);
 
   const favorite = useMemo(() => clubs.data?.find((c) => c.id === club) ?? null, [clubs.data, club]);
   const rivalClubs = useMemo(() => clubs.data?.filter((c) => rivals.includes(c.id)) ?? [], [clubs.data, rivals]);

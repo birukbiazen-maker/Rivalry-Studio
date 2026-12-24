@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { NotificationDto, Paginated } from '@sceneai/shared';
 import { logger } from '../../common/logger';
+import { ownerNow } from '../../common/owner';
 import { PrismaService, type Tx } from '../../common/prisma.service';
 import { PushService } from './push.service';
 import { Prisma } from '../../generated/prisma/client';
@@ -40,9 +41,12 @@ const PUSH_TYPES = new Set<NotifyInput['type']>(['render', 'challenge', 'badge',
 export class NotificationsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async create(input: NotifyInput, tx?: Tx) {
-    if (input.actorId && input.actorId === input.userId) return null;
+  async create(to: NotifyInput, tx?: Tx) {
+    if (to.actorId && to.actorId === to.userId) return null;
     const db = tx ?? this.prisma;
+    const owner = await ownerNow(db, to.userId);
+    if (owner.guest) return null; // no account to read it in
+    const input = { ...to, userId: owner.id };
     const recipient = await db.user.findUnique({
       where: { id: input.userId },
       select: { emailVerifiedAt: true, deletedAt: true, preference: { select: { notifications: true, language: true } }, _count: { select: { pushSubscriptions: true } } },

@@ -5,18 +5,21 @@ import {
   type AspectRatio,
   type BillingOverviewDto,
   estimateVideoCredits,
+  GUEST_KEEP_DAYS,
   sceneCountFor,
   type FixturesResponse,
   HUMOR_STYLES,
   type HumorStyle,
   type JobDto,
+  type MeDto,
   VIDEO_DURATIONS,
   VIDEO_FORMATS,
   type VideoFormat,
   type VideoProjectDto,
 } from '@sceneai/shared';
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, ArrowRight, Clapperboard, Coins, Lock, PenLine, Sparkles } from 'lucide-react';
+import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useMemo, useState, useRef } from 'react';
 import { ClubCrest } from '@/components/club';
@@ -28,7 +31,8 @@ import { Badge, Card, ProgressBar } from '@/components/ui/primitives';
 import { errorMessage, useToast } from '@/components/ui/toast';
 import { api, ApiError, newKey } from '@/lib/api';
 import { cn } from '@/lib/cn';
-import { useClubs, useMe } from '@/lib/hooks';
+import { fanOf, isSignedOut, useClubs, useMe } from '@/lib/hooks';
+import { useGuest } from '@/components/guest';
 import { useReply } from '@/lib/use-reply';
 import { FanCard } from '@/components/my-fan';
 import { ReplyingTo } from '@/components/replying-to';
@@ -51,19 +55,40 @@ export default function NewVideoPage() {
 }
 
 interface Draft { idea: string; format: VideoFormat; fixtureId: string | null; durationSec: 15 | 30 | 45 | 60; language: 'en' | 'am'; aspect: AspectRatio; humor: HumorStyle; clubId: string; rivalId: string }
-/** The kept draft, once: only for whoever wrote it, and only for a while. */
-function takeDraft(by: string): Draft | null {
+interface Kept extends Draft { by: string; at: number; step?: number; reply?: string | null }
+/**
+ * Without an account the draft is kept in the browser for a day, not just in this tab: signing
+ * up goes through an email, which opens another one. Whoever signs up here picks it up.
+ */
+const VISITOR = 'visitor';
+const KEEP_MS = { [VISITOR]: 24 * 3600_000, tab: 30 * 60_000 };
+
+function read(store: 'localStorage' | 'sessionStorage'): Kept | null {
   try {
-    const v = JSON.parse(sessionStorage.getItem(DRAFT) ?? 'null') as (Draft & { by: string; at: number }) | null;
-    sessionStorage.removeItem(DRAFT);
-    return v && v.by === by && Date.now() - v.at < 30 * 60_000 ? v : null;
+    return JSON.parse(window[store].getItem(DRAFT) ?? 'null') as Kept | null;
   } catch {
     return null; // no storage (private mode)
   }
 }
-function keepDraft(by: string, d: Draft) {
+function dropDraft() {
   try {
-    sessionStorage.setItem(DRAFT, JSON.stringify({ ...d, by, at: Date.now() }));
+    sessionStorage.removeItem(DRAFT);
+    localStorage.removeItem(DRAFT);
+  } catch {
+    // no storage: nothing was kept
+  }
+}
+/** The kept draft, once: this fan's own from this tab, or what was written here before signing up. */
+function takeDraft(by: string): Kept | null {
+  const mine = read('sessionStorage');
+  const before = read('localStorage');
+  dropDraft();
+  if (mine && mine.by === by && Date.now() - mine.at < KEEP_MS.tab) return mine;
+  return before && before.by === VISITOR && Date.now() - before.at < KEEP_MS[VISITOR] ? before : null;
+}
+function keepDraft(by: string, d: Draft & Pick<Kept, 'step' | 'reply'>) {
+  try {
+    (by === VISITOR ? localStorage : sessionStorage).setItem(DRAFT, JSON.stringify({ ...d, by, at: Date.now() }));
   } catch {
     // no storage: the form starts over
   }
@@ -74,9 +99,14 @@ function NewVideo() {
   const toast = useToast();
   const t = useT();
   const fmt = useFormat();
+  const qc = useQueryClient();
   const me = useMe();
+  // Anyone may make their first video here; an account is asked for when they download or publish it.
+  const { guest, ask } = useGuest();
+  const fan = fanOf(me.data);
+  const theirVideo = guest && !isSignedOut(me.error) ? (me.data?.guest?.projectId ?? null) : null;
   const clubs = useClubs();
-  const billing = useQuery({ queryKey: ['billing'], queryFn: () => api<BillingOverviewDto>('/billing/overview') });
+  const billing = useQuery({ queryKey: ['billing'], queryFn: () => api<BillingOverviewDto>('/billing/overview'), enabled: !!fan });
   const [step, setStep] = useState(0);
   const [idea, setIdea] = useState('');
   const [format, setFormat] = useState<VideoFormat>('derby_roast');
@@ -96,12 +126,13 @@ function NewVideo() {
   const answered = useRef(false);
   const started = useRef(false);
   useEffect(() => {
-    if (!me.data || started.current) return;
+    if (started.current || !(fan || guest)) return;
     started.current = true;
-    const draft = takeDraft(me.data.id);
-    if (draft) {
+    const draft = takeDraft(fan?.id ?? VISITOR);
+    // What was written before signing up belongs to the page it was written on.
+    if (draft && (draft.by !== VISITOR || (draft.reply ?? null) === replyTo)) {
       answered.current = true; // an answer to a post keeps what they made of it
-      setStep(1);
+      setStep(draft.step ?? 1);
       setIdea(draft.idea);
       setFormat(draft.format);
       setFixtureId(draft.fixtureId);
@@ -113,22 +144,26 @@ function NewVideo() {
       setRivalId(draft.rivalId);
       return;
     }
-    setLanguage(me.data.language);
-    setClubId((v) => v || me.data.favoriteClub?.id || '');
-    setRivalId((v) => v || me.data.rivalClubs[0]?.id || '');
-  }, [me.data]);
+    setLanguage(fan?.language ?? fmt.locale);
+    setClubId((v) => v || fan?.favoriteClub?.id || '');
+    setRivalId((v) => v || fan?.rivalClubs[0]?.id || '');
+  }, [fan, guest, fmt.locale, replyTo]);
+  // Without an account, what is typed is kept as it is typed.
+  useEffect(() => {
+    if (guest && started.current && !jobId && idea.trim()) keepDraft(VISITOR, { idea, format, fixtureId, durationSec, language, aspect, humor, clubId, rivalId, step, reply: replyTo });
+  }, [guest, jobId, replyTo, idea, format, fixtureId, durationSec, language, aspect, humor, clubId, rivalId, step]);
 
   // Answering a shared post: its rivalry from the other side, and an idea to start from.
-  const reply = useReply(replyTo, me.data);
+  const reply = useReply(replyTo, guest ? null : fan);
   useEffect(() => {
-    if (!reply || !me.data || answered.current) return;
+    if (!reply || answered.current) return;
     answered.current = true;
     if (reply.clubId) setClubId(reply.clubId);
     if (reply.rivalClubId) setRivalId(reply.rivalClubId);
     // In the video's language, which starts as the fan's own.
-    const words = pick(dict, me.data.language).common;
+    const words = pick(dict, fan?.language ?? fmt.locale).common;
     setIdea((v) => v || words.replyIdea(reply.title));
-  }, [reply, me.data]);
+  }, [reply, fan, fmt.locale]);
 
   const fixtures = useQuery({ queryKey: ['fixtures', 'video', clubId], queryFn: () => api<FixturesResponse>(`/football/fixtures?window=all&limit=6${clubId ? `&clubId=${clubId}` : ''}`), enabled: !!clubId });
   const maxSeconds = billing.data?.plan.limits.maxVideoSeconds ?? 15;
@@ -137,24 +172,33 @@ function NewVideo() {
   const rival = clubs.data?.find((c) => c.id === rivalId);
 
   const create = useMutation({
-    mutationFn: () =>
-      api<{ project: VideoProjectDto; job: JobDto }>('/video/projects', {
+    mutationFn: async () => {
+      // Only now, when they mean it: a session that holds this one video until they sign up.
+      if (guest) {
+        await api('/auth/guest', { method: 'POST', noRefresh: true });
+        qc.setQueryData(['me'], await api<MeDto>('/me'));
+      }
+      return api<{ project: VideoProjectDto; job: JobDto }>('/video/projects', {
         method: 'POST',
         idempotencyKey: newKey(),
         body: { idea, format, durationSec, language, humorStyle: humor, aspectRatio: aspect, clubId: clubId || null, rivalClubId: rivalId || null, fixtureId },
-      }),
+      });
+    },
     onSuccess: (r) => {
+      if (guest) dropDraft();
       setProjectId(r.project.id);
       setJobId(r.job.id);
       me.refetch();
     },
     onError: (e) => {
+      if (guest && e instanceof ApiError && (e.code === 'guest_limit' || e.code === 'signup_required')) return ask(e.code === 'guest_limit' ? 'full' : 'more');
       const upgrade = e instanceof ApiError && (e.code === 'plan_limit' || e.code === 'insufficient_credits');
       toast({ tone: 'error', title: t.videoNew.couldNotStart, description: errorMessage(e), action: upgrade ? { label: t.videoNew.plans, onClick: () => router.push('/billing') } : undefined });
     },
   });
   const job = useJob(jobId, (j) => {
     if (j.status === 'SUCCEEDED' && projectId) router.replace(`/studio/video/${projectId}`);
+    else if (guest) me.refetch(); // a script that failed isn't their one video: they may try again
   });
 
   if (jobId) {
@@ -165,20 +209,39 @@ function NewVideo() {
         <h1 className="display mt-4 text-[44px] text-ink">{failed ? t.videoNew.scriptFailed : t.videoNew.writingScript}</h1>
         <p className="mt-2 text-[15px] text-ink-3">{failed ? (serverText(job?.error, fmt.locale) ?? t.videoNew.creditsRefunded) : (serverText(job?.message, fmt.locale) ?? t.videoNew.warmingUp)}</p>
         {!failed && <ProgressBar value={Math.max(6, job?.progress ?? 6)} label={t.videoNew.storyboardProgress} className="mt-6" />}
-        <p className="mt-4 text-[12.5px] text-ink-4">{t.videoNew.canLeave}</p>
+        <p className="mt-4 text-[12.5px] text-ink-4">{guest ? t.guest.stays(GUEST_KEEP_DAYS) : t.videoNew.canLeave}</p>
         {failed && (
           <div className="mt-6 flex justify-center gap-2">
             <Button variant="secondary" onClick={() => setJobId(null)}>
               {t.videoNew.editIdea}
             </Button>
-            <ButtonLink href="/creations">{t.videoNew.myCreations}</ButtonLink>
+            {!guest && <ButtonLink href="/creations">{t.videoNew.myCreations}</ButtonLink>}
           </div>
         )}
       </div>
     );
   }
 
-  const canNext = [idea.trim().length >= 8, durationSec <= maxSeconds && clubId !== rivalId, true][step];
+  // Come back in the same browser: the one video is still here.
+  if (theirVideo) {
+    return (
+      <div className="mx-auto max-w-xl py-10 text-center">
+        <ClapperArt className="mx-auto w-48" />
+        <h1 className="display mt-4 text-[44px] text-ink">{t.guest.haveOne}</h1>
+        <p className="mt-2 text-[15px] text-ink-3">{t.guest.haveOneBody}</p>
+        <div className="mt-6 flex flex-wrap justify-center gap-2">
+          <ButtonLink href={`/studio/video/${theirVideo}`} variant="accent" size="lg">
+            {t.guest.open}
+          </ButtonLink>
+          <Button variant="secondary" size="lg" onClick={() => ask('more')}>
+            {t.guest.signUp}
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  const canNext = [idea.trim().length >= 8, durationSec <= maxSeconds && (!clubId || clubId !== rivalId), true][step];
 
   return (
     <div className="mx-auto max-w-4xl">
@@ -264,7 +327,8 @@ function NewVideo() {
                   );
                 })}
               </div>
-              {maxSeconds < 60 && (
+              {guest && <p className="mt-2 text-[12px] text-ink-3">{t.guest.length}</p>}
+              {fan && maxSeconds < 60 && (
                 <p className="mt-2 text-[12px] text-ink-3">
                   {t.videoNew.planMax(maxSeconds)}{' '}
                   <a href="/billing" className="font-semibold text-ink underline">
@@ -333,7 +397,7 @@ function NewVideo() {
                 ))}
               </div>
             </div>
-            {me.data && <FanCard me={me.data} club={club} next={`/studio/video/new${replyTo ? `?reply=${encodeURIComponent(replyTo)}` : ''}`} onLeave={() => keepDraft(me.data.id, { idea, format, fixtureId, durationSec, language, aspect, humor, clubId, rivalId })} />}
+            {fan && <FanCard me={fan} club={club} next={`/studio/video/new${replyTo ? `?reply=${encodeURIComponent(replyTo)}` : ''}`} onLeave={() => keepDraft(fan.id, { idea, format, fixtureId, durationSec, language, aspect, humor, clubId, rivalId })} />}
           </Card>
         </div>
       )}
@@ -365,31 +429,55 @@ function NewVideo() {
               ))}
             </ol>
           </Card>
-          <Card className="p-6">
-            <h2 className="flex items-center gap-2 text-[15px] font-bold text-ink">
-              <Coins className="size-4 text-gold" /> {t.videoNew.credits}
-            </h2>
-            <dl className="mt-4 space-y-2 text-[14px]">
-              {[
-                [t.videoNew.costStoryboard, estimate.storyboard],
-                [t.videoNew.costVisuals, estimate.images || t.videoNew.costFree],
-                [t.videoNew.costVoice, estimate.voice],
-                [t.videoNew.costRender, estimate.render],
-              ].map(([k, v]) => (
-                <div key={k as string} className="flex justify-between">
-                  <dt className="text-ink-3">{k}</dt>
-                  <dd className="font-semibold tabular text-ink">{v}</dd>
+          {guest ? (
+            <Card className="h-fit bg-lime/25 p-6 ring-lime/60">
+              <h2 className="flex items-center gap-2 text-[17px] font-bold text-ink">
+                <Sparkles className="size-5" aria-hidden /> {t.guest.freeTitle}
+              </h2>
+              <p className="mt-2 text-[14.5px] leading-relaxed text-ink-2">{t.guest.freeBody}</p>
+              <p className="mt-4 text-[12.5px] text-ink-2">
+                {t.guest.accept}{' '}
+                <Link href="/terms" target="_blank" className="font-semibold text-ink underline">
+                  {t.auth.signup.terms}
+                </Link>
+                ,{' '}
+                <Link href="/community-rules" target="_blank" className="font-semibold text-ink underline">
+                  {t.auth.signup.rules}
+                </Link>{' '}
+                {t.auth.signup.and}{' '}
+                <Link href="/privacy" target="_blank" className="font-semibold text-ink underline">
+                  {t.auth.signup.privacy}
+                </Link>
+                .
+              </p>
+            </Card>
+          ) : (
+            <Card className="p-6">
+              <h2 className="flex items-center gap-2 text-[15px] font-bold text-ink">
+                <Coins className="size-4 text-gold" /> {t.videoNew.credits}
+              </h2>
+              <dl className="mt-4 space-y-2 text-[14px]">
+                {[
+                  [t.videoNew.costStoryboard, estimate.storyboard],
+                  [t.videoNew.costVisuals, estimate.images || t.videoNew.costFree],
+                  [t.videoNew.costVoice, estimate.voice],
+                  [t.videoNew.costRender, estimate.render],
+                ].map(([k, v]) => (
+                  <div key={k as string} className="flex justify-between">
+                    <dt className="text-ink-3">{k}</dt>
+                    <dd className="font-semibold tabular text-ink">{v}</dd>
+                  </div>
+                ))}
+                <div className="flex justify-between border-t border-line pt-2 text-[15px]">
+                  <dt className="font-bold text-ink">{t.videoNew.fullBuild}</dt>
+                  <dd className="font-bold tabular text-ink">{estimate.total}</dd>
                 </div>
-              ))}
-              <div className="flex justify-between border-t border-line pt-2 text-[15px]">
-                <dt className="font-bold text-ink">{t.videoNew.fullBuild}</dt>
-                <dd className="font-bold tabular text-ink">{estimate.total}</dd>
-              </div>
-            </dl>
-            <p className="mt-3 text-[12.5px] text-ink-3">
-              {t.videoNew.youHave(String(billing.data?.credits ?? me.data?.credits ?? '—'), estimate.storyboard)}
-            </p>
-          </Card>
+              </dl>
+              <p className="mt-3 text-[12.5px] text-ink-3">
+                {t.videoNew.youHave(String(billing.data?.credits ?? me.data?.credits ?? '—'), estimate.storyboard)}
+              </p>
+            </Card>
+          )}
         </div>
       )}
 
@@ -403,7 +491,7 @@ function NewVideo() {
           </Button>
         ) : (
           <Button size="lg" variant="accent" icon={create.isPending ? undefined : <Sparkles className="size-5" />} loading={create.isPending} onClick={() => create.mutate()}>
-            {t.videoNew.writeScript(estimate.storyboard)}
+            {guest ? t.guest.write : t.videoNew.writeScript(estimate.storyboard)}
           </Button>
         )}
       </div>

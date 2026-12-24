@@ -14,13 +14,14 @@ import type { Response } from 'express';
 import { RateLimit } from '../../common/rate-limit';
 import { zod } from '../../common/zod.pipe';
 import { clearAuthCookies } from '../auth/auth.controller';
-import { type AuthUser, CurrentUser, OptionalUser, Public } from '../auth/auth.decorators';
+import { AllowGuest, type AuthUser, CurrentUser, OptionalUser, Public } from '../auth/auth.decorators';
 import { UsersService } from './users.service';
 
 @Controller()
 export class UsersController {
   constructor(private readonly users: UsersService) {}
 
+  @AllowGuest()
   @Get('me')
   me(@CurrentUser() user: AuthUser) {
     return this.users.me(user.id);

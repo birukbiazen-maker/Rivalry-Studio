@@ -1,9 +1,10 @@
 import { Controller, Get, HttpCode, Param, Post, Req, Res } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { RedisService } from '../../common/redis.service';
-import { type AuthUser, CurrentUser } from '../auth/auth.decorators';
+import { AllowGuest, type AuthUser, CurrentUser } from '../auth/auth.decorators';
 import { JobsService, TERMINAL } from './jobs.service';
 
+@AllowGuest()
 @Controller('jobs')
 export class JobsController {
   constructor(

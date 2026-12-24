@@ -10,7 +10,8 @@ import { PostCard } from '@/components/post-card';
 import { ButtonLink } from '@/components/ui/button';
 import { ListSkeleton, ErrorState } from '@/components/ui/states';
 import { api } from '@/lib/api';
-import { useMe } from '@/lib/hooks';
+import { fanOf, useMe } from '@/lib/hooks';
+import { withNext } from '@/lib/next-path';
 import { replyPath } from '@/lib/use-reply';
 import { useT } from '@/i18n/provider';
 
@@ -18,7 +19,7 @@ import { useT } from '@/i18n/provider';
 export function PostView({ id }: { id: string }) {
   const me = useMe();
   const t = useT();
-  const signedIn = !!me.data;
+  const signedIn = !!fanOf(me.data);
   const q = useQuery({ queryKey: ['post', id], queryFn: () => api<PostDto>(`/posts/${id}`) });
   return (
     <div className="min-h-dvh">
@@ -42,7 +43,7 @@ export function PostView({ id }: { id: string }) {
           <div className="rounded-[24px] bg-ink p-6 text-center text-chalk">
             <p className="display text-[30px]">{t.postPage.comeback}</p>
             <p className="mt-1 text-[14px] text-chalk/70">{t.postPage.comebackBody}</p>
-            <ButtonLink href={signedIn ? replyPath(q.data) : `/signup?next=${encodeURIComponent(replyPath(q.data))}`} variant="accent" className="mt-4" icon={<Reply className="size-5" />}>
+            <ButtonLink href={signedIn || q.data.project?.kind === 'VIDEO' ? replyPath(q.data) : withNext('/signup', replyPath(q.data))} variant="accent" className="mt-4" icon={<Reply className="size-5" />}>
               {t.postPage.reply}
             </ButtonLink>
           </div>

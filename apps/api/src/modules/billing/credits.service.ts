@@ -128,8 +128,9 @@ export class CreditsService {
   /** Lazily grants the plan's monthly credits once per calendar month. */
   async ensureMonthlyGrant(userId: string) {
     const period = monthKey();
-    const acct = await this.prisma.creditAccount.findUnique({ where: { userId } });
-    if (acct?.lastMonthlyGrant === period) return;
+    const acct = await this.prisma.creditAccount.findUnique({ where: { userId }, include: { user: { select: { guest: true } } } });
+    // A guest has credits for one video, once; the monthly ones come with an account.
+    if (acct?.lastMonthlyGrant === period || acct?.user.guest) return;
     const { plan } = await this.plans.effective(userId);
     await this.prisma.$transaction(async (tx) => {
       if (plan.limits.monthlyCredits > 0) {

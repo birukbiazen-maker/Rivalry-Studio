@@ -50,6 +50,8 @@ export interface MeDto extends UserSummaryDto {
   country: string | null;
   language: Language;
   onboarded: boolean;
+  /** Set for a visitor without an account: their one free video, if started. They sign up to download or publish it. */
+  guest: { projectId: string | null } | null;
   emailVerified: boolean;
   /** A requested new email awaiting confirmation from that address, if any. */
   pendingEmail: string | null;

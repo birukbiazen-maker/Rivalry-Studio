@@ -4,6 +4,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
 import sharp from 'sharp';
 import { badRequest, forbidden, notFound } from '../../common/errors';
+import { ownerNow } from '../../common/owner';
 import { PrismaService, type Tx } from '../../common/prisma.service';
 import type { AssetKind, AssetSource, MediaAsset } from '../../generated/prisma/client';
 import { createStorage, type StorageDriver } from './storage';
@@ -36,12 +37,13 @@ export class MediaService {
   async put(input: PutInput, tx?: Tx): Promise<MediaAsset> {
     const ext = EXT[input.mime];
     if (!ext) throw badRequest(`Unsupported media type ${input.mime}`);
+    const ownerId = input.ownerId ? (await ownerNow(tx ?? this.prisma, input.ownerId)).id : null;
     const id = randomUUID();
-    const key = `${input.kind.toLowerCase()}/${new Date().toISOString().slice(0, 7)}/${input.ownerId ?? 'system'}/${id}.${ext}`;
+    const key = `${input.kind.toLowerCase()}/${new Date().toISOString().slice(0, 7)}/${ownerId ?? 'system'}/${id}.${ext}`;
     await this.storage.put(key, input.body, input.mime);
     return (tx ?? this.prisma).mediaAsset.create({
       data: {
-        ownerId: input.ownerId,
+        ownerId,
         kind: input.kind,
         source: input.source,
         storageKey: key,

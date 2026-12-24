@@ -156,6 +156,13 @@ const schema = z
       .default('media,render,maintenance')
       .transform((v) => [...new Set(v.split(',').map((q) => q.trim()).filter(Boolean))])
       .pipe(z.array(z.enum(['media', 'render', 'maintenance'])).min(1)),
+    /**
+     * Visitors who may make one video before signing up, per day (UTC): for everyone, and per
+     * network address (mobile networks share addresses between many people). 0 for everyone
+     * turns it off: people then sign up first.
+     */
+    GUEST_VIDEOS_PER_DAY: z.coerce.number().int().min(0).default(200),
+    GUEST_VIDEOS_PER_IP_PER_DAY: z.coerce.number().int().min(1).default(30),
     /** Scales every rate-limit ceiling (tests raise it; never set above 1 in production). */
     RATE_LIMIT_MULTIPLIER: z.coerce.number().min(1).max(1000).default(1),
   })

@@ -1,8 +1,8 @@
 # API specification
 
-Base path `/api`. JSON over HTTPS. Auth via `rv_at` access cookie (15 min JWT) with `rv_rt` refresh cookie (30 days, path `/api/auth`, rotated); a `Bearer` header is also accepted. Signing in also sets `rv_sess` ("signed in on this browser", no secret): when it is present but the access token is missing or expired, the app's own requests (`X-Requested-With: sceneai`) to public routes answer `401 session_expired` instead of a signed-out response, so the client refreshes and retries rather than briefly treating the fan as a visitor. A failed refresh clears it. All mutating requests must send `X-Requested-With: sceneai` (except signed webhooks). Generation endpoints accept `Idempotency-Key` (8–80 chars `[A-Za-z0-9_-]`).
+Base path `/api`. JSON over HTTPS. Auth via `rv_at` access cookie (15 min JWT) with `rv_rt` refresh cookie (30 days, path `/api/auth`, rotated); a `Bearer` header is also accepted. Signing in also sets `rv_sess` ("signed in on this browser", no secret): when it is present but the access token is missing or expired, the app's own requests (`X-Requested-With: sceneai`) answer `401 session_expired` instead of a signed-out response, so the client refreshes and retries rather than briefly treating the fan as a visitor. A failed refresh clears it. All mutating requests must send `X-Requested-With: sceneai` (except signed webhooks). Generation endpoints accept `Idempotency-Key` (8–80 chars `[A-Za-z0-9_-]`).
 
-Errors: `{ "statusCode": 4xx|5xx, "code": "snake_case", "message": "user-safe text", "details"?: … }`. Notable codes: `validation_failed`, `unauthorized`, `session_expired` (401, refresh and retry), `forbidden`, `not_found`, `already_exists`, `email_taken`, `username_taken`, `insufficient_credits` (402), `plan_limit` (402), `project_limit` (402), `quota_exceeded` (429), `rate_limited` (429 + `Retry-After`), `moderation_blocked` (422), `window_closed` (409), `already_voted`, `already_entered`, `payments_unavailable` (503), `email_unverified` (403), `already_verified`, `invalid_token`, `same_email`, `email_unavailable`, `already_changed`, `invalid_signature`.
+Errors: `{ "statusCode": 4xx|5xx, "code": "snake_case", "message": "user-safe text", "details"?: … }`. Notable codes: `validation_failed`, `unauthorized`, `session_expired` (401, refresh and retry), `signup_required` (403, a guest reached for something that needs an account), `guest_limit` (429), `forbidden`, `not_found`, `already_exists`, `email_taken`, `username_taken`, `insufficient_credits` (402), `plan_limit` (402), `project_limit` (402), `quota_exceeded` (429), `rate_limited` (429 + `Retry-After`), `moderation_blocked` (422), `window_closed` (409), `already_voted`, `already_entered`, `payments_unavailable` (503), `email_unverified` (403), `already_verified`, `invalid_token`, `same_email`, `email_unavailable`, `already_changed`, `invalid_signature`.
 
 Request/response shapes are the Zod schemas and DTOs in `packages/shared/src/schemas.ts` and `dto.ts`.
 
@@ -10,6 +10,7 @@ Request/response shapes are the Zod schemas and DTOs in `packages/shared/src/sch
 | Method | Path | Notes |
 |---|---|---|
 | POST | `/register` | `registerSchema` → **202** `{ ok, next: "verify_email" }` with **no session**, identical whether or not the email is registered. New or unconfirmed address: confirmation link emailed. Confirmed address: the owner gets a "you already have an account" email. `username_taken` (409) is checked before the email. 5/5 min per IP |
+| POST | `/guest` | Public. Starts a session without an account, for one video (see **Guests**), or answers with the caller's own if they have one. 429 `guest_limit` when the day's allowance (`GUEST_VIDEOS_PER_DAY`, `GUEST_VIDEOS_PER_IP_PER_DAY`) is used |
 | POST | `/login` | `loginSchema`; 20/5 min per IP, 8/15 min per email. Correct password on an unconfirmed address → 403 `email_unverified` |
 | POST | `/refresh` | Rotates refresh token; reuse revokes the session family |
 | POST | `/logout`, `/logout-all` | |
@@ -23,6 +24,10 @@ Request/response shapes are the Zod schemas and DTOs in `packages/shared/src/sch
 | POST | `/verify-email/request` | Public. `{ email }` → always 200; sends a new link only if that address is registered and unconfirmed (3/h per email, 20/h per IP) |
 | POST | `/verify-email/resend` | Signed in; 3 per hour; `already_verified` if confirmed |
 | POST | `/reset` | `{ token, password }` |
+
+**Guests.** A guest is a `users` row with `guest = true`, no password and no usable email. Every signed-in route refuses them with 403 `signup_required` unless it is marked `@AllowGuest()`: `GET /me`, `/video/*`, `/jobs/*` and `POST /media/upload`. Public routes treat them as signed out. They get one video (a script that failed doesn't count), at most 15 s, with the watermark, and 25 credits once. Downloading, publishing and everything social needs an account. `GET /me` answers `guest: { projectId }`, or `null` for a fan.
+
+Signing up sends the guest's id along with the confirmation; confirming the email on any device, or signing in from the guest's browser, moves the video, its media and its jobs to the account. A render still running finishes there. Guests nobody claims are deleted with their files after 7 days.
 
 ## Users
 | GET | `/me` | `MeDto` (grants monthly credits lazily) |

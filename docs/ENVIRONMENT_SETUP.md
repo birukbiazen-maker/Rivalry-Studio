@@ -47,6 +47,8 @@ All configuration is environment-based and validated at boot (`apps/api/src/conf
 | `DATABASE_POOL_MAX` | default `20` | database connections each API or worker process may open; keep processes × this below PostgreSQL's limit (100 by default) or use PgBouncer (docs/SCALING.md) |
 | `RENDER_CONCURRENCY` | default `2` | videos each worker renders at once; half its CPUs (docs/SCALING.md) |
 | `MEDIA_CONCURRENCY` | default `4` | script, picture and voice jobs each worker runs at once; they mostly wait on the AI services, so raise it for bursts if their rate limits allow |
+| `GUEST_VIDEOS_PER_DAY` | default `200` | videos people may start without an account each day, all together; this caps what trying costs you in AI calls. `0` turns it off: people sign up first |
+| `GUEST_VIDEOS_PER_IP_PER_DAY` | default `30` | the same from one network address; mobile networks share one between many people, so don't set it very low |
 | `WORKER_QUEUES` | default `media,render,maintenance` | the queues a worker takes; run render-only and media-only workers to scale video rendering and AI work separately (docs/SCALING.md) |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | | enables OpenTelemetry traces |
 | `SENTRY_DSN` | | enables error forwarding |

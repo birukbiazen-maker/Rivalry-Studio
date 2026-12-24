@@ -12,7 +12,7 @@ import { Checkbox, Field, Input } from '@/components/ui/form';
 import { RequestVerificationLink } from '@/components/verify-email';
 import { api, ApiError } from '@/lib/api';
 import { useFormat, useT } from '@/i18n/provider';
-import { withNext } from '@/lib/next-path';
+import { ownVideo, withNext } from '@/lib/next-path';
 
 /** Shown after every sign-up: the same screen whether or not the email already had an account. */
 function CheckInbox({ email, next, onBack }: { email: string; next: string | null; onBack: () => void }) {
@@ -69,7 +69,7 @@ function SignupForm() {
   return (
     <>
       <h1 className="display text-[52px] text-ink">{t.auth.signup.title}</h1>
-      <p className="mt-2 text-[15px] text-ink-3">{t.auth.signup.subtitle}</p>
+      <p className="mt-2 text-[15px] text-ink-3">{ownVideo(next) ? t.guest.saved : t.auth.signup.subtitle}</p>
       <form onSubmit={onSubmit} className="mt-8 space-y-4" noValidate>
         {error && (
           <div role="alert" className="rounded-xl bg-danger-50 px-4 py-3 text-[14px] font-medium text-danger">

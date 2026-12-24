@@ -14,7 +14,7 @@ export default function Terms() {
       <h2>Using SceneAi</h2>
       <ul>
         <li>SceneAi is an independent fan platform for football banter. It is not affiliated with, endorsed by or sponsored by any league, club, player or broadcaster.</li>
-        <li>You need an account to create and post. Keep your password private; you are responsible for activity on your account.</li>
+        <li>You can make one short video without an account, and these terms apply to it too. You need an account to download it, publish it or do anything else. Keep your password private; you are responsible for activity on your account.</li>
         <li>You must be old enough to agree to these terms where you live. Accounts used by people under that age will be closed.</li>
         <li>Confirm your email address to buy credits or plans and to receive email notifications.</li>
       </ul>

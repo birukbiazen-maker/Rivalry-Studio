@@ -9,6 +9,11 @@ import type { VideoFormat } from './constants';
 export const PLAN_CODES = ['free', 'creator', 'creator_pro', 'community'] as const;
 export type PlanCode = (typeof PLAN_CODES)[number];
 
+/** What a visitor without an account gets, once: enough for one 15-second video, pictures and a change or two included. */
+export const GUEST_CREDITS = 25;
+/** How long a video made without an account waits for its maker to sign up. */
+export const GUEST_KEEP_DAYS = 7;
+
 export interface PlanLimits {
   dailyTextGenerations: number;
   monthlyCredits: number;

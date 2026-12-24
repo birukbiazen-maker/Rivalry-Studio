@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { logger } from '../../common/logger';
 import { PrismaService } from '../../common/prisma.service';
+import { GuestsService } from '../auth/guests.service';
 import { CreditsService } from '../billing/credits.service';
 import { ChallengesService } from '../challenges/challenges.service';
 import { FootballService } from '../football/football.service';
@@ -23,6 +24,7 @@ export class MaintenanceProcessor {
     private readonly emails: EmailOutboxService,
     private readonly push: PushService,
     private readonly voices: VoiceProfilesService,
+    private readonly guests: GuestsService,
   ) {}
 
   async process(name: MaintenanceJobName) {
@@ -39,6 +41,8 @@ export class MaintenanceProcessor {
         return this.push.drain();
       case 'voice-cleanup':
         return this.voices.cleanup();
+      case 'guest-sweep':
+        return this.guests.sweep();
     }
   }
 

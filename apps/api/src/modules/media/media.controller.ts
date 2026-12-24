@@ -4,7 +4,8 @@ import type { Response } from 'express';
 import { badRequest, notFound } from '../../common/errors';
 import { PrismaService } from '../../common/prisma.service';
 import { RateLimit } from '../../common/rate-limit';
-import { type AuthUser, CurrentUser, Public } from '../auth/auth.decorators';
+import { AllowGuest, type AuthUser, CurrentUser, Public } from '../auth/auth.decorators';
+import { GuestsService } from '../auth/guests.service';
 import { MediaService } from './media.service';
 import { LocalStorage, verifyMediaSignature } from './storage';
 
@@ -15,13 +16,16 @@ export class MediaController {
   constructor(
     private readonly media: MediaService,
     private readonly prisma: PrismaService,
+    private readonly guests: GuestsService,
   ) {}
 
+  @AllowGuest()
   @RateLimit({ key: 'upload', limit: 30, windowSec: 3600 })
   @Post('upload')
   @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_UPLOAD, files: 1 } }))
   async upload(@CurrentUser() user: AuthUser, @UploadedFile() file: Express.Multer.File | undefined, @Query('purpose') purpose: string) {
     if (!file) throw badRequest('Choose an image to upload (max 8 MB).');
+    await this.guests.assertUpload(user);
     const asset =
       purpose === 'avatar'
         ? await this.media.ingestImageUpload(user.id, file.buffer, { maxEdge: 512, square: true })

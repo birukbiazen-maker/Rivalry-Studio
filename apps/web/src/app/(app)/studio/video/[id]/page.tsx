@@ -107,6 +107,7 @@ import { withNext } from '@/lib/next-path';
 import { FriendSettings } from '@/components/friend-fan';
 import { clubColour, FanCard, FanPortrait, fillBox } from '@/components/my-fan';
 import { useMyVoice } from '@/components/my-voice';
+import { useGuest } from '@/components/guest';
 import { errorMessage, useToast } from '@/components/ui/toast';
 import { api, ApiError, newKey, upload } from '@/lib/api';
 import { cn } from '@/lib/cn';
@@ -857,7 +858,8 @@ function ProjectSettings({ project, onChange, premiumVoices, canRemoveWatermark 
   const [musicPreview, setMusicPreview] = useState<HTMLAudioElement | null>(null);
   useEffect(() => () => musicPreview?.pause(), [musicPreview]);
   const voices = VOICE_IDS.filter((v) => VOICES[v].language === project.language);
-  const mine = useMyVoice().data;
+  const { guest, ask } = useGuest();
+  const mine = useMyVoice({ enabled: !guest }).data;
   const mineReady = mine?.voice?.status === 'READY';
   return (
     <div className="space-y-5">
@@ -1037,8 +1039,22 @@ function ProjectSettings({ project, onChange, premiumVoices, canRemoveWatermark 
         </div>
         <Switch label={t.videoEditor.watermark} description={canRemoveWatermark ? undefined : t.videoEditor.creatorRemoves} checked={s.watermark || !canRemoveWatermark} disabled={!canRemoveWatermark} onCheckedChange={(v) => onChange({ watermark: v })} />
       </section>
-      <FanSettings project={project} onChange={onChange} />
-      <FriendSettings project={project} />
+      {guest ? (
+        <section className="space-y-2 border-t border-line pt-4">
+          <h3 className="flex items-center gap-2 text-[14px] font-bold text-ink">
+            <UserRoundPen className="size-4" aria-hidden /> {t.guest.extrasTitle}
+          </h3>
+          <p className="text-[12.5px] text-ink-3">{t.guest.extrasBody}</p>
+          <Button size="sm" variant="secondary" onClick={() => ask('account')}>
+            {t.guest.signUp}
+          </Button>
+        </section>
+      ) : (
+        <>
+          <FanSettings project={project} onChange={onChange} />
+          <FriendSettings project={project} />
+        </>
+      )}
       <PlayerSettings s={s} onChange={onChange} />
       <BannerSettings project={project} onChange={onChange} />
     </div>
@@ -1174,6 +1190,7 @@ export default function VideoEditor() {
   const fmt = useFormat();
   const qc = useQueryClient();
   const me = useMe();
+  const { guest, ask } = useGuest();
   const [selected, setSelected] = useState(0);
   const [tab, setTab] = useState<'scene' | 'project'>('scene');
   const [jobId, setJobId] = useState<string | null>(null);
@@ -1200,6 +1217,8 @@ export default function VideoEditor() {
   });
 
   const onError = (e: unknown) => {
+    // Out of credits, or on to more than one free video: that is what an account is for.
+    if (guest && e instanceof ApiError && ['insufficient_credits', 'plan_limit', 'signup_required'].includes(e.code)) return ask('more');
     const upgrade = e instanceof ApiError && (e.code === 'insufficient_credits' || e.code === 'plan_limit');
     toast({ tone: 'error', title: t.videoEditor.didntWork, description: errorMessage(e), action: upgrade ? { label: t.videoEditor.getCredits, onClick: () => router.push('/billing') } : undefined });
   };
@@ -1273,9 +1292,11 @@ export default function VideoEditor() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0 basis-full md:flex-1 md:basis-0">
-          <Link href="/creations" className="text-[13px] font-semibold text-ink-3 hover:text-ink">
-            {t.videoEditor.backToCreations}
-          </Link>
+          {!guest && (
+            <Link href="/creations" className="text-[13px] font-semibold text-ink-3 hover:text-ink">
+              {t.videoEditor.backToCreations}
+            </Link>
+          )}
           <input
             defaultValue={project.title}
             key={project.title}
@@ -1305,6 +1326,10 @@ export default function VideoEditor() {
           </Button>
         </div>
       </div>
+
+      {guest && me.data && (
+        <p className="rounded-2xl bg-lime/25 px-4 py-3 text-[13.5px] font-medium text-ink ring-1 ring-lime/60">{t.guest.credits(me.data.credits)}</p>
+      )}
 
       {(busy || job) && (
         <Card className="flex items-center gap-4 p-4" aria-live="polite">

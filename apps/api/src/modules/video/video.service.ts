@@ -39,8 +39,8 @@ import {
 import { AuditService } from '../../common/audit.service';
 import { VIDEO_CLIP_PROVIDER, type VideoClipProvider } from '../ai/types';
 import { VoiceProfilesService } from '../voice/voice-profiles.service';
-import { AppError, badRequest, conflict, notFound } from '../../common/errors';
-import { PrismaService } from '../../common/prisma.service';
+import { AppError, badRequest, conflict, notFound, signupRequired } from '../../common/errors';
+import { PrismaService, type Tx } from '../../common/prisma.service';
 import { type ContentScene, type MediaAsset, Prisma } from '../../generated/prisma/client';
 import { CreditsService } from '../billing/credits.service';
 import { PlansService } from '../billing/plans.service';
@@ -158,6 +158,7 @@ export class VideoService {
     const settings: VideoSettings = { ...defaultVideoSettings(input.language, input.aspectRatio as '9:16' | '1:1' | '16:9'), watermark: !limits.watermarkRemoval, ...(await this.fanVoice(userId, input.language)) };
 
     const { project, job } = await this.prisma.$transaction(async (tx) => {
+      await this.assertGuestMay(tx, userId);
       const project = await tx.contentProject.create({
         data: {
           ownerId: userId,
@@ -195,6 +196,15 @@ export class VideoService {
     await this.jobs.enqueueMedia(job.id);
     await this.audit.log({ actorId: userId, action: 'video.created', targetType: 'project', targetId: project.id, metadata: { durationSec: input.durationSec, language: input.language } });
     return { project: await this.dto(userId, project.id), job: jobDto(job) };
+  }
+
+  /** Without an account someone makes one video. A script that never came doesn't count. */
+  private async assertGuestMay(tx: Tx, userId: string) {
+    const me = await tx.user.findUnique({ where: { id: userId }, select: { guest: true } });
+    if (!me?.guest) return;
+    // One at a time for this guest, so two requests at once can't both be the first.
+    const [locked] = await tx.$queryRaw<{ deletedAt: Date | null }[]>`SELECT "deletedAt" FROM users WHERE id = ${userId} FOR UPDATE`;
+    if (locked?.deletedAt || (await tx.contentProject.count({ where: { ownerId: userId, status: { not: 'FAILED' } } }))) throw signupRequired();
   }
 
   /** The voice a new video starts with: the one the creator chose for their fan, if they designed one. */

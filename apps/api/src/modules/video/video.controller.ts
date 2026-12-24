@@ -15,7 +15,8 @@ import {
 import { z } from 'zod';
 import { RateLimit } from '../../common/rate-limit';
 import { zod } from '../../common/zod.pipe';
-import { type AuthUser, CurrentUser, Public } from '../auth/auth.decorators';
+import { AllowGuest, type AuthUser, CurrentUser, Public } from '../auth/auth.decorators';
+import { GuestsService } from '../auth/guests.service';
 import { musicFile } from '../render/music';
 import { MUSIC_TRACK_KEYS, type MusicTrack } from '@sceneai/shared';
 import { notFound } from '../../common/errors';
@@ -24,9 +25,14 @@ import { VideoService } from './video.service';
 
 const regenSchema = z.object({ what: z.enum(['image', 'voice', 'clip']) });
 
+/** Open to guests, whose one video this is; publishing and downloading it are not (community, studio). */
+@AllowGuest()
 @Controller('video')
 export class VideoController {
-  constructor(private readonly video: VideoService) {}
+  constructor(
+    private readonly video: VideoService,
+    private readonly guests: GuestsService,
+  ) {}
 
   /** Preview of the original, procedurally synthesised music beds. */
   @Public()
@@ -87,7 +93,8 @@ export class VideoController {
   @RateLimit({ key: 'own-voice', limit: 60, windowSec: 3600 })
   @Post('projects/:id/scenes/:sceneId/voice')
   @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 10 * 1024 * 1024, files: 1, fields: 4 } }))
-  ownVoice(@CurrentUser() user: AuthUser, @Param('id') id: string, @Param('sceneId') sceneId: string, @UploadedFile() file: Express.Multer.File | undefined, @Body() body: { ownVoice?: string }) {
+  async ownVoice(@CurrentUser() user: AuthUser, @Param('id') id: string, @Param('sceneId') sceneId: string, @UploadedFile() file: Express.Multer.File | undefined, @Body() body: { ownVoice?: string }) {
+    await this.guests.assertUpload(user);
     return this.video.setOwnVoice(user.id, id, sceneId, file?.buffer, body?.ownVoice === 'true');
   }
 

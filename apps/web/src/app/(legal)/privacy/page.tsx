@@ -13,6 +13,8 @@ export default function Privacy() {
         <li>Billing records: plan, credit ledger and payment status. Card or mobile-money details are handled by the payment provider, not stored by us.</li>
         <li>Security logs: sign-ins, important account changes and moderation actions.</li>
       </ul>
+      <h2>Making a video without an account</h2>
+      <p>You can make one short video before signing up. We keep what you write and upload for it, the clubs you pick and the finished video, together with a temporary, nameless record that a cookie in your browser points to. When you sign up or sign in, the video moves to your account. If you do neither, we delete it all after 7 days. Your unfinished idea is also kept in your own browser for a day. We count videos made from each network address to stop abuse.</p>
       <h2>AI providers</h2>
       <p>To generate content, the prompts you write and the clubs/match context you choose are sent to the AI providers configured for the service. Uploaded images are stripped of location and camera metadata before storage.</p>
       <h2>Your saved voice</h2>

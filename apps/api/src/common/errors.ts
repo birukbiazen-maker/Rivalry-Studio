@@ -13,6 +13,8 @@ export class AppError extends Error {
 export const badRequest = (message: string, details?: unknown) => new AppError(400, 'bad_request', message, details);
 export const unauthorized = (message = 'Please sign in to continue.') => new AppError(401, 'unauthorized', message);
 export const forbidden = (message = "You don't have permission to do that.") => new AppError(403, 'forbidden', message);
+/** A guest (see GuestsService) reached for something that needs an account. */
+export const signupRequired = () => new AppError(403, 'signup_required', 'Sign up free to do that. Your video is kept for you.');
 export const notFound = (what = 'That') => new AppError(404, 'not_found', `${what} could not be found.`);
 export const conflict = (message: string, code = 'conflict') => new AppError(409, code, message);
 export const gone = (message: string) => new AppError(410, 'gone', message);
