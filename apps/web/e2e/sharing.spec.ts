@@ -146,3 +146,21 @@ test('a sign-in link can’t send people to another site', async ({ page }) => {
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page).toHaveURL(/\/home$/);
 });
+
+test('a shared video can be answered without an account', async ({ page, browser }) => {
+  await freshFan(page, { club: 'arsenal', rival: 'chelsea', language: 'en' });
+  const { postId } = await postedMeme(page, 'August again');
+  const chat = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
+  // The page as it is for a video: only the kind of post differs.
+  await chat.route(`**/api/posts/${postId}`, async (r) => {
+    const res = await r.fetch();
+    const post = (await res.json()) as { project: { kind: string } };
+    post.project.kind = 'VIDEO';
+    await r.fulfill({ response: res, json: post });
+  });
+  await chat.goto(`/p/${postId}`);
+  await chat.getByRole('link', { name: 'Make your own reply' }).click();
+  await expect(chat).toHaveURL(new RegExp(`/studio/video/new\\?reply=${postId}$`));
+  await expect(chat.getByLabel('Your idea')).toHaveValue('Our reply to “August again”');
+  await chat.context().close();
+});

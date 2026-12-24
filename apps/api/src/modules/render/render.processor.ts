@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { braidsFor, isTalkScene, rivalOf, simSceneOf, MY_VOICE, voiceSpeechSchema, type AspectRatio, dimensionsFor, type MusicTrack, type SceneSimulation, sceneSimulationSchema, type VideoSettings, videoSettingsSchema } from '@sceneai/shared';
+import { braidsFor, isChantScene, isTalkScene, rivalOf, simSceneOf, MY_VOICE, voiceSpeechSchema, type AspectRatio, dimensionsFor, type MusicTrack, type SceneSimulation, sceneSimulationSchema, type VideoSettings, videoSettingsSchema } from '@sceneai/shared';
 import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -13,7 +13,7 @@ import { GamificationService } from '../gamification/gamification.service';
 import { JobsService } from '../jobs/jobs.service';
 import { MediaService } from '../media/media.service';
 import { lookBrand } from './look';
-import { linesOf } from '../video/animate';
+import { chantOf, linesOf } from '../video/animate';
 import { frameLook, friendIn } from '../video/frame-look';
 import { prepareScenes } from './prepare';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -147,7 +147,11 @@ export class RenderProcessor {
       // Two people talking face to face: acted out, with bubbles in place of the caption.
       const lines = sim.success && isTalkScene(sim.data.moment) ? linesOf(row) : null;
       const talk = lines ? { lines, speech: voiceSpeechSchema.nullable().catch(null).parse(row.voice?.speech ?? null), bubbles: settings.speechBubbles, braids: braidsFor(settings, project.language) } : null;
-      scenes.push({ imagePath, voicePath, voiceDurationMs: row.voice?.durationMs ?? null, durationMs, motion: s.motion, transition: i === 0 ? 'fade' : s.transition, caption: talk?.bubbles ? '' : s.caption, talk });
+      // A chant: seen in the stand or the street, its words lighting up in place of the caption; heard anywhere.
+      const words = chantOf(row);
+      const chant = words ? { chant: words, own: row.voice?.source === 'UPLOAD', speech: voiceSpeechSchema.nullable().catch(null).parse(row.voice?.speech ?? null), words: settings.speechBubbles } : null;
+      const lit = !!chant?.words && sim.success && isChantScene(sim.data.moment);
+      scenes.push({ imagePath, voicePath, voiceDurationMs: row.voice?.durationMs ?? null, durationMs, motion: s.motion, transition: i === 0 ? 'fade' : s.transition, caption: talk?.bubbles || lit ? '' : s.caption, talk, chant });
     }
 
     // Stage 3 — compose with FFmpeg.
@@ -158,7 +162,7 @@ export class RenderProcessor {
     const colours = lookBrand(project.club, project.rivalClub, project.language === 'am' ? 'am' : 'en');
     const brand = matchday ? colours : undefined;
     const friend = await friendIn(this.prisma, project.id);
-    const { soundTrack } = await prepareScenes({
+    const { soundTrack, beatTrack } = await prepareScenes({
       scenes,
       sims,
       clips,
@@ -179,7 +183,7 @@ export class RenderProcessor {
     const outPath = path.join(workDir, 'out.mp4');
     let lastWrite = 0;
     const handle = await render(
-      { scenes, settings, width, height, musicPath: await musicFile(settings.musicTrack as MusicTrack), soundTrack, workDir, outPath, watermark: settings.watermark, aiVoice: aiVoice ? (project.language === 'am' ? 'am' : 'en') : null, brand },
+      { scenes, settings, width, height, musicPath: await musicFile(settings.musicTrack as MusicTrack), soundTrack, beatTrack, workDir, outPath, watermark: settings.watermark, aiVoice: aiVoice ? (project.language === 'am' ? 'am' : 'en') : null, brand },
       (fraction) => {
         const now = Date.now();
         if (now - lastWrite < 900) return;

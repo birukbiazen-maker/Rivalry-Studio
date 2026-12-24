@@ -690,7 +690,7 @@ export class PostsService {
   }
 
   async byUser(username: string, viewerId: string | null, cursor?: string): Promise<Paginated<PostDto>> {
-    const u = await this.prisma.user.findUnique({ where: { username: username.toLowerCase() }, include: { preference: true } });
+    const u = await this.prisma.user.findUnique({ where: { username: username.toLowerCase(), guest: false }, include: { preference: true } });
     if (!u || u.deletedAt) throw notFound('That fan');
     if (u.preference?.profileVisibility === 'followers' && viewerId !== u.id) {
       const f = viewerId ? await this.prisma.follow.findUnique({ where: { followerId_followingId: { followerId: viewerId, followingId: u.id } } }) : null;

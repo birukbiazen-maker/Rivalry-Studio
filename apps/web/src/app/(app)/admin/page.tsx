@@ -16,7 +16,7 @@ import { cn } from '@/lib/cn';
 import { useMe } from '@/lib/hooks';
 
 interface Stats {
-  users: { total: number; active24h: number; new7d: number };
+  users: { total: number; active24h: number; new7d: number; guests7d: number; guestsJoined7d: number };
   content: { posts24h: number };
   ai: { generations24h: number; generationFailures24h: number; renders24h: number; renderFailures24h: number; costUsd24h: number; creditsSpent24h: number };
   revenue30d: { currency: string; amountCents: number; count: number }[];
@@ -55,7 +55,7 @@ function Overview() {
   return (
     <div className="space-y-6">
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Card className="p-5"><Stat label="Fans" value={s.users.total.toLocaleString()} hint={`${s.users.active24h} active today · ${s.users.new7d} new this week`} /></Card>
+        <Card className="p-5"><Stat label="Fans" value={s.users.total.toLocaleString()} hint={`${s.users.active24h} active today · ${s.users.new7d} new this week · ${s.users.guests7d} tried a video without an account (${s.users.guestsJoined7d} signed up)`} /></Card>
         <Card className="p-5"><Stat label="Posts today" value={s.content.posts24h} /></Card>
         <Card className="p-5"><Stat label="AI jobs today" value={s.ai.generations24h} hint={`${s.ai.generationFailures24h} failed · ${s.ai.renders24h} renders (${s.ai.renderFailures24h} failed)`} /></Card>
         <Card className="p-5"><Stat label="AI cost today" value={`$${s.ai.costUsd24h.toFixed(2)}`} hint={`${s.ai.creditsSpent24h} credits spent`} /></Card>

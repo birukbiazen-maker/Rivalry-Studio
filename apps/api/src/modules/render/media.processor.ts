@@ -1,6 +1,12 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
   aiStoryboardSchema,
+  type Chant,
+  chantMs,
+  chantPlan,
+  chantSchema,
+  chantText,
+  isChantScene,
   clipSecondsFor,
   ASPECT_RATIOS,
   type AspectRatio,
@@ -34,10 +40,11 @@ import { PrismaService } from '../../common/prisma.service';
 import { type Club, type ContentProject, type ContentScene, type GenerationJob, Prisma } from '../../generated/prisma/client';
 import { withRetry } from '../ai/resilience';
 import type { StoryboardInput } from '../ai/text/dev.provider';
-import { IMAGE_PROVIDER, type ImageProvider, ProviderError, SPEECH_PROVIDER, type SpeechProvider, TEXT_PROVIDER, type TextProvider, VIDEO_CLIP_PROVIDER, type VideoClipProvider } from '../ai/types';
+import { IMAGE_PROVIDER, type ImageProvider, ProviderError, SPEECH_PROVIDER, type SpeechProvider, type SpeechResult, TEXT_PROVIDER, type TextProvider, VIDEO_CLIP_PROVIDER, type VideoClipProvider } from '../ai/types';
 import { env } from '../../config/env';
 import { clipPosterPng } from './ai-clip';
-import { joinLines } from './dialogue';
+import { chantVoice, chantWordsToSay, CROWD_VOICES } from './chant-voice';
+import { joinLines, voiceSamples } from './dialogue';
 import { CreditsService } from '../billing/credits.service';
 import { PlansService } from '../billing/plans.service';
 import type { ContextFact } from '../football/football.service';
@@ -48,10 +55,10 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { STORYBOARD_SYSTEM, storyboardPrompt } from '../studio/prompts';
 import { devClub } from '../studio/studio.service';
 import { frameLook } from '../video/frame-look';
-import { animatedBeats, makeRoomForMoments, momentPosterPng, sceneNeeds, talkPosterPng } from '../video/moments';
-import { animateSceneInPlace, linesOf } from '../video/animate';
+import { animatedBeats, makeRoomForMoments, scenePosterPng, sceneNeeds } from '../video/moments';
+import { animateSceneInPlace, chantOf, linesOf } from '../video/animate';
 import { VoiceProfilesService } from '../voice/voice-profiles.service';
-import { lengthForTalk, lengthForVoice } from '../video/scene-length';
+import { lengthFor, lengthForTalk, lengthForVoice } from '../video/scene-length';
 
 class CancelledError extends Error {}
 
@@ -177,10 +184,55 @@ export class AssetGenerator {
     return { asset, cost: said.reduce((a, r) => a + r.usage.costMicrosUsd, 0), provider: info };
   }
 
-  /** A scene's voice-over: its conversation in two voices, or its narration in one. */
+  /**
+   * A chant's voice-over: the leader's words in the video's voice, the crowd's in the
+   * language's own voices, each word spoken once and set on the drum's beat (chant-voice.ts).
+   */
+  private async chantVoiceOver(project: ProjectWithClubs, scene: ContentScene, chant: Chant, settings: VideoSettings, signal?: AbortSignal) {
+    const plan = chantPlan(chant);
+    const need = chantWordsToSay(plan);
+    const results: SpeechResult[] = [];
+    const say = async (words: string[], voiceId: string) => {
+      const out = new Map<string, Float32Array>();
+      // A few at a time: a chant has up to a few dozen words, each in two voices.
+      for (let i = 0; i < words.length; i += 4) {
+        const some = words.slice(i, i + 4);
+        const said = await Promise.all(some.map((w) => this.say(project, w, voiceId, signal)));
+        results.push(...said);
+        const samples = await Promise.all(said.map((r) => voiceSamples(r.audio)));
+        some.forEach((w, k) => out.set(w, samples[k]!));
+      }
+      return out;
+    };
+    const leader = await say(need.leader, settings.voiceId);
+    const led = results.length > 0;
+    const crowd: Map<string, Float32Array>[] = [];
+    if (need.crowd.length) for (const voice of CROWD_VOICES[project.language === 'am' ? 'am' : 'en']) crowd.push(await say(need.crowd, voice));
+    const { wav, durationMs, speech } = await chantVoice(plan, leader, crowd);
+    const { info } = results[0]!;
+    const asset = await this.media.put({
+      ownerId: project.ownerId,
+      kind: 'AUDIO',
+      source: 'GENERATED',
+      body: wav,
+      mime: 'audio/wav',
+      durationMs,
+      provider: info.name,
+      // Marked with the leader's voice: when that is the creator's saved one, the video says so.
+      prompt: `${led ? settings.voiceId : 'crowd'}|${chant.lines.map((l) => `${l.by}: ${l.text}`).join('\n')}`,
+      speech,
+    });
+    const length = await lengthFor(this.prisma, project, scene, chantMs(chant));
+    await this.prisma.contentScene.update({ where: { id: scene.id }, data: { voiceAssetId: asset.id, durationMs: length } });
+    return { asset, cost: results.reduce((a, r) => a + r.usage.costMicrosUsd, 0), provider: info };
+  }
+
+  /** A scene's voice-over: its conversation in two voices, its chant in a crowd's, or its narration in one. */
   async sceneVoice(project: ProjectWithClubs, scene: ContentScene, settings: VideoSettings, signal?: AbortSignal) {
     const lines = linesOf(scene);
     if (lines) return this.conversationVoice(project, scene, lines, settings, signal);
+    const chant = chantOf(scene);
+    if (chant) return this.chantVoiceOver(project, scene, chant, settings, signal);
     const res = await this.say(project, scene.narration, settings.voiceId, signal);
     const asset = await this.media.put({
       ownerId: project.ownerId,
@@ -357,7 +409,12 @@ export class MediaProcessor {
       usage = { inputTokens: usage.inputTokens + res.usage.inputTokens, outputTokens: usage.outputTokens + res.usage.outputTokens, costMicrosUsd: usage.costMicrosUsd + res.usage.costMicrosUsd };
       await this.jobs.updateGeneration(job.id, { stage: 'review', progress: 55 + pass * 15, message: 'Checking jokes against the community rules…' });
       // A conversation is what the scene says: its narration is the same words, whatever the writer put there.
-      for (const s of res.data.scenes) if (s.lines?.length) s.narration = linesText(s.lines);
+      // (So is a chant, and a scene has one or the other.)
+      for (const s of res.data.scenes) {
+        if (s.lines?.length) s.chant = null;
+        if (s.lines?.length) s.narration = linesText(s.lines);
+        else if (s.chant) s.narration = chantText(s.chant);
+      }
       const allText = res.data.scenes.map((s) => `${s.narration}\n${s.caption}`).join('\n');
       const badRefs = res.data.factRefs.some((r) => !factIds.has(r));
       const wrongLang = input.language === 'am' ? ethiopicRatio(allText) < 0.55 : ethiopicRatio(allText) > 0.3;
@@ -377,13 +434,19 @@ export class MediaProcessor {
     // play out, with its poster frame drawn for free.
     // Two people talking off the pitch need a place where they face each other.
     const lines = board.scenes.map((s) => (s.lines?.length ? (sceneLinesSchema.safeParse(s.lines).data ?? null) : null));
-    const moments: (AnimatedScene | null)[] = board.scenes.map((s, i) => s.pitchMoment ?? (lines[i] && !(s.fanScene && isTalkScene(s.fanScene)) ? 'buna_watch' : (s.fanScene ?? null)));
+    // A chant needs a crowd: the stand, or the street. (One too long for a scene is only narrated.)
+    const chants = board.scenes.map((s, i) => (s.chant && !lines[i] ? (chantSchema.safeParse(s.chant).data ?? null) : null));
+    const moments: (AnimatedScene | null)[] = board.scenes.map((s, i) => {
+      if (lines[i]) return s.pitchMoment ?? (s.fanScene && isTalkScene(s.fanScene) ? s.fanScene : 'buna_watch');
+      if (chants[i]) return s.fanScene && isChantScene(s.fanScene) ? s.fanScene : 'terrace_drums';
+      return s.pitchMoment ?? s.fanScene ?? null;
+    });
     const beatOf = (m: AnimatedScene) => (isFanScene(m) ? 0 : 1);
     const durations = makeRoomForMoments(
       fitDurations(board.scenes.map((s) => Math.round(s.durationSec * 1000)), input.durationSec * 1000, transitionsCount),
       sceneNeeds(
         moments.map((m) => (m ? simSceneMs({ moment: m, beat: beatOf(m) }) : null)),
-        lines.map((l) => (l ? talkMs(l) : null)),
+        lines.map((l, i) => (l ? talkMs(l) : chants[i] ? chantMs(chants[i]!) : null)),
         input.durationSec * 1000 + transitionsCount * TRANSITION_MS,
       ),
     );
@@ -393,7 +456,7 @@ export class MediaProcessor {
     const look = await frameLook({ prisma: this.prisma, media: this.media }, project, settings);
     const posters = await Promise.all(
       moments.map((m, i) =>
-        m ? this.media.put({ ownerId: job.userId, kind: 'IMAGE', source: 'GENERATED', body: lines[i] && isTalkScene(m) ? talkPosterPng(m, lines[i]!, width, height, brand, project.id, settings, look) : momentPosterPng(m, beatOf(m), width, height, brand, project.id, look), mime: 'image/png', width, height, provider: 'moment-illustrator', prompt: animatedBeats(m)[beatOf(m)]!.visualPrompt }) : null,
+        m ? this.media.put({ ownerId: job.userId, kind: 'IMAGE', source: 'GENERATED', body: scenePosterPng({ moment: m, beat: beatOf(m) }, { lines: lines[i]!, chant: chants[i]! }, width, height, brand, project.id, settings, look), mime: 'image/png', width, height, provider: 'moment-illustrator', prompt: animatedBeats(m)[beatOf(m)]!.visualPrompt }) : null,
       ),
     );
     await this.prisma.$transaction(async (tx) => {
@@ -409,6 +472,7 @@ export class MediaProcessor {
           motion: s.motion,
           transition: i === 0 ? 'fade' : s.transition,
           ...(lines[i] ? { lines: lines[i]! } : {}),
+          ...(chants[i] ? { chant: chants[i]! } : {}),
           ...(moments[i] ? { simulation: { moment: moments[i], beat: beatOf(moments[i]!) }, imageAssetId: posters[i]!.id } : {}),
         })),
       });

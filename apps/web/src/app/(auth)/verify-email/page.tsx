@@ -27,7 +27,7 @@ function Verify() {
     api('/auth/verify-email', { method: 'POST', body: { token }, noRefresh: true })
       .then(() => {
         setState({ status: 'done' });
-        void qc.invalidateQueries({ queryKey: ['me'] });
+        qc.removeQueries({ queryKey: ['me'] }); // whoever was here before, a guest say
       })
       .catch((err: Error) => setState({ status: 'error', message: err.message }));
   }, [token, qc]);

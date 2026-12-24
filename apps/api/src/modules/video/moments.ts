@@ -1,4 +1,4 @@
-import { type AnimatedScene, braidsFor, FAN_SCENE_MS, type FanScene, isFanScene, type LookBrand, mouthAt, type PitchMoment, posterT, type SceneLine, type SimFrameOptions, simFrameSvg, simSceneMs, simSceneOf, type TalkScene, talkScene, talkTrack } from '@sceneai/shared';
+import { type AnimatedScene, braidsFor, type Chant, chantScene, type ChantScene, chantTrack, FAN_SCENE_MS, type FanScene, isChantScene, isFanScene, isTalkScene, type LookBrand, mouthAt, type PitchMoment, posterT, type SceneLine, type SimFrameOptions, simFrameSvg, simSceneMs, simSceneOf, type TalkScene, talkScene, talkTrack } from '@sceneai/shared';
 import { svgToPng } from '../media/raster';
 
 /**
@@ -114,9 +114,25 @@ export function talkPosterPng(place: TalkScene, lines: SceneLine[], W: number, H
   return svgToPng(simFrameSvg(talkScene(place, track, 8), t, W, H, brand, seed, options));
 }
 
+/** The poster of a chant: the crowd on its first beat, fists up. No words on it, so new words need no new picture. */
+export function chantPosterPng(place: ChantScene, chant: Chant, W: number, H: number, brand: LookBrand, seed: string, options?: SimFrameOptions) {
+  const track = chantTrack({ chant: { ...chant, times: 1 }, words: false });
+  const line = track.lines.find((l) => l.by === 'crowd') ?? track.lines[0]!;
+  // A beat in, once the camera shows everyone; mouths open just after the beat.
+  const word = line.words[1] ?? line.words[0]!;
+  return svgToPng(simFrameSvg(chantScene(place, track, track.end + 1), word.from + 0.05, W, H, brand, seed, options));
+}
+
+/** A scene's still: its conversation or its chant acted out where they can be, else the animation itself. */
+export function scenePosterPng(sim: { moment: AnimatedScene; beat: 0 | 1 | 2 }, said: { lines: SceneLine[] | null; chant: Chant | null }, W: number, H: number, brand: LookBrand, seed: string, voices: { voiceId: string; rivalVoiceId: string }, options?: SimFrameOptions) {
+  if (said.lines && isTalkScene(sim.moment)) return talkPosterPng(sim.moment, said.lines, W, H, brand, seed, voices, options);
+  if (said.chant && isChantScene(sim.moment)) return chantPosterPng(sim.moment, said.chant, W, H, brand, seed, options);
+  return momentPosterPng(sim.moment, sim.beat, W, H, brand, seed, options);
+}
+
 /**
- * The least each scene needs: an animation its length (`acts`), a conversation the time to
- * say it (`talks`). When the conversations together don't fit the video, each gives up the
+ * The least each scene needs: an animation its length (`acts`), a conversation or a chant
+ * the time to say it (`talks`). When the conversations together don't fit the video, each gives up the
  * same share (at most 30%: its voice-over is then sped up a little, as any long one is).
  */
 export function sceneNeeds(acts: (number | null)[], talks: (number | null)[], totalMs: number): (number | null)[] {

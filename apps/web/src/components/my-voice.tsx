@@ -17,8 +17,8 @@ import { useRecorder } from '@/lib/use-recorder';
 
 export const MY_VOICE_KEY = ['my-voice'];
 /** The creator's saved voice; asks again every 2 s while it is being made. */
-export const useMyVoice = () =>
-  useQuery({ queryKey: MY_VOICE_KEY, queryFn: () => api<MyVoiceDto>('/me/voice'), refetchInterval: (q) => (q.state.data?.voice?.status === 'PENDING' ? 2000 : false) });
+export const useMyVoice = (opts: { enabled?: boolean } = {}) =>
+  useQuery({ enabled: opts.enabled ?? true, queryKey: MY_VOICE_KEY, queryFn: () => api<MyVoiceDto>('/me/voice'), refetchInterval: (q) => (q.state.data?.voice?.status === 'PENDING' ? 2000 : false) });
 
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 interface Take {

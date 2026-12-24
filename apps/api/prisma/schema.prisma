@@ -42,9 +42,15 @@ model User {
   suspendedAt     DateTime?
   deletedAt       DateTime?
   lastSeenAt      DateTime?
+  /// A visitor making one video without an account. Never listed, mailed or signed in with a password.
+  guest           Boolean   @default(false)
+  /// The account a guest's video moved to when they signed up or logged in.
+  claimedById     String?
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
+  claimedBy     User?           @relation("ClaimedGuests", fields: [claimedById], references: [id], onDelete: SetNull)
+  claimedGuests User[]          @relation("ClaimedGuests")
   avatar        MediaAsset?     @relation("UserAvatar", fields: [avatarAssetId], references: [id], onDelete: SetNull)
   preference    UserPreference?
   rivalClubs    UserRivalClub[]
@@ -83,6 +89,7 @@ model User {
   fanParts      FanInvite[]
 
   @@index([createdAt])
+  @@index([guest, createdAt])
   @@map("users")
 }
 
@@ -198,6 +205,8 @@ model PasswordReset {
 model EmailVerification {
   id        String    @id @default(cuid())
   userId    String
+  /// The guest who signed up: confirming the address moves their video to the account, on any device.
+  guestId   String?
   tokenHash String    @unique
   expiresAt DateTime
   usedAt    DateTime?
@@ -206,6 +215,7 @@ model EmailVerification {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+  @@index([guestId])
   @@map("email_verifications")
 }
 
@@ -682,6 +692,8 @@ model ContentScene {
   simulation   Json?
   /// A conversation: [{ speaker: 'hero' | 'villain', text }]. Null: one narrator reads `narration`.
   lines        Json?
+  /// A fan chant: { lines: [{ by: 'leader' | 'crowd', text }], pace, times }. Never together with `lines`.
+  chant        Json?
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 

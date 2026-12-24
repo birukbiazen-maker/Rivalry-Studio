@@ -33,7 +33,7 @@ const RULES: { category: ModerationCategory; severity: 'block' | 'review'; reaso
     reason: 'threats of violence',
     patterns: [
       /\b(i|we)('?ll| will| am going to| gonna)\s+(kill|murder|stab|shoot|hurt|beat up|find)\s+(you|u|him|her|them)\b/,
-      /\b(kill|murder|stab|shoot)\s+(all\s+)?(the\s+)?(fans?|supporters?|you|them)\b/,
+      /\b(kill|murder|stab|shoot)\s+(all\s+)?((the|that|their|this)\s+)?(fans?|supporters?|you|them|ref(eree)?s?|linesm[ae]n|players?|coach(es)?|managers?)\b/,
       /\bburn (your|their|his|her) (house|home|car)\b/,
       /\b(death to|hope (you|they) die)\b/,
       /እገድል(ሃለሁ|ሻለሁ|ችኋለሁ|ሀለሁ)/u,

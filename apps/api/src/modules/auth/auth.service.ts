@@ -13,6 +13,7 @@ import { hitLimit } from '../../common/rate-limit';
 import { RedisService } from '../../common/redis.service';
 import { Prisma } from '../../generated/prisma/client';
 import { ModerationService } from '../moderation/moderation.service';
+import { GuestsService } from './guests.service';
 import { hashPassword, verifyPassword } from './password';
 import { hashRefreshToken, newRefreshToken, REFRESH_TTL_SEC, signAccessToken } from './tokens';
 
@@ -47,14 +48,23 @@ export class AuthService {
     private readonly audit: AuditService,
     private readonly moderation: ModerationService,
     private readonly mailer: Mailer,
+    private readonly guests: GuestsService,
   ) {}
+
+  /** A session for a visitor's one video. Keeps the session this browser already has, a fan's or a guest's. */
+  async startGuest(refreshToken: string | undefined, meta: SessionMeta): Promise<IssuedTokens> {
+    const kept = refreshToken ? await this.refresh(refreshToken, meta).catch(() => null) : null;
+    if (kept) return kept;
+    const guest = await this.guests.create({ ip: meta.ip, language: meta.language ?? 'en' });
+    return this.issue(guest.id, guest.role, meta);
+  }
 
   /** Always succeeds from the caller's view so it can't be used to discover accounts. */
   async requestPasswordReset(email: string, meta: SessionMeta) {
     if (await hitLimit(this.redis, `forgot:${email}`, 3, 3600)) return;
     if (meta.ip && (await hitLimit(this.redis, `forgot-ip:${meta.ip}`, 20, 3600))) return;
     const user = await this.prisma.user.findUnique({ where: { email }, include: PREF_LANG });
-    if (!user || user.deletedAt || user.suspendedAt) return;
+    if (!user || user.guest || user.deletedAt || user.suspendedAt) return;
     const token = randomBytes(32).toString('base64url');
     await this.prisma.passwordReset.create({
       data: { userId: user.id, tokenHash: createHash('sha256').update(token).digest('hex'), expiresAt: new Date(Date.now() + 30 * 60_000) },
@@ -85,13 +95,13 @@ export class AuthService {
   }
 
   /** Emails a single-use verification link (valid 48 hours). Best effort: failures are logged. */
-  async sendVerification(userId: string, opts: { manual?: boolean; next?: string } = {}) {
+  async sendVerification(userId: string, opts: { manual?: boolean; next?: string; guestId?: string | null } = {}) {
     const user = await this.prisma.user.findUniqueOrThrow({ where: { id: userId }, include: PREF_LANG });
     if (user.emailVerifiedAt) throw new AppError(400, 'already_verified', 'Your email is already verified.');
     if (opts.manual && (await hitLimit(this.redis, `verify-resend:${userId}`, 3, 3600))) throw tooManyRequests(3600);
     const token = randomBytes(32).toString('base64url');
     await this.prisma.emailVerification.create({
-      data: { userId, tokenHash: createHash('sha256').update(token).digest('hex'), expiresAt: new Date(Date.now() + 48 * 3600_000) },
+      data: { userId, guestId: opts.guestId ?? null, tokenHash: createHash('sha256').update(token).digest('hex'), expiresAt: new Date(Date.now() + 48 * 3600_000) },
     });
     const next = safeNextPath(opts.next);
     const link = `${env.APP_URL}/verify-email?token=${token}${next ? `&next=${encodeURIComponent(next)}` : ''}`;
@@ -119,12 +129,18 @@ export class AuthService {
     return { userId: row.userId };
   }
 
-  /** The confirmation link proves control of the inbox, so it also signs the user in. */
-  async verifyEmailAndSignIn(token: string, meta: SessionMeta): Promise<IssuedTokens> {
+  /**
+   * The confirmation link proves control of the inbox, so it also signs the user in. A video
+   * they made before signing up comes along: the guest is on record from the sign-up, because
+   * the link is often opened on another device.
+   */
+  async verifyEmailAndSignIn(token: string, meta: SessionMeta, refreshToken?: string): Promise<IssuedTokens> {
     const { userId } = await this.verifyEmail(token);
     const user = await this.prisma.user.findUniqueOrThrow({ where: { id: userId } });
     if (user.suspendedAt) throw new AppError(403, 'suspended', 'This account is suspended. Contact support if you think this is a mistake.');
     await this.audit.log({ actorId: userId, action: 'auth.login', targetType: 'user', targetId: userId, ip: meta.ip, metadata: { via: 'email_verification' } });
+    const signUps = await this.prisma.emailVerification.findMany({ where: { userId, guestId: { not: null } }, select: { guestId: true }, distinct: ['guestId'] });
+    for (const guestId of new Set([...signUps.map((s) => s.guestId), await this.guests.of(refreshToken)])) if (guestId) await this.guests.claim(guestId, userId);
     return this.issue(userId, user.role, meta);
   }
 
@@ -234,7 +250,7 @@ export class AuthService {
     return { ok: true as const };
   }
 
-  async register(input: Omit<RegisterInput, 'acceptTerms'> & { username: string }, meta: SessionMeta): Promise<{ ok: true }> {
+  async register(input: Omit<RegisterInput, 'acceptTerms'> & { username: string }, meta: SessionMeta, refreshToken?: string): Promise<{ ok: true }> {
     if (meta.ip && (await hitLimit(this.redis, `register:${meta.ip}`, 10, 3600))) throw tooManyRequests(3600);
     if (RESERVED.has(input.username)) throw conflict('That username is reserved. Try another.', 'username_taken');
     await this.moderation.assertAllowed(`${input.username} ${input.displayName}`, { surface: 'profile' });
@@ -244,12 +260,14 @@ export class AuthService {
     if (await this.prisma.user.findUnique({ where: { username: input.username }, select: { id: true } })) {
       throw conflict('That username is already taken.', 'username_taken');
     }
+    // The video they made before signing up, to bring along once the address is confirmed.
+    const guestId = await this.guests.of(refreshToken);
     const passwordHash = await hashPassword(input.password);
     const existing = await this.prisma.user.findUnique({ where: { email: input.email } });
     if (existing) {
-      if (!existing.deletedAt) {
+      if (!existing.deletedAt && !existing.guest) {
         if (existing.emailVerifiedAt) await this.sendAlreadyRegistered(existing.id);
-        else await this.sendVerification(existing.id, { next: input.next }).catch((err) => logger.error({ err }, 'could not send verification email'));
+        else await this.sendVerification(existing.id, { next: input.next, guestId }).catch((err) => logger.error({ err }, 'could not send verification email'));
       }
       await this.audit.log({ actorId: existing.id, action: 'auth.register_existing_email', targetType: 'user', targetId: existing.id, ip: meta.ip });
       return { ok: true };
@@ -272,7 +290,7 @@ export class AuthService {
         await this.audit.log({ actorId: u.id, action: 'auth.register', targetType: 'user', targetId: u.id, ip: meta.ip }, tx);
         return u;
       });
-      await this.sendVerification(user.id, { next: input.next }).catch((err) => logger.error({ err }, 'could not send verification email'));
+      await this.sendVerification(user.id, { next: input.next, guestId }).catch((err) => logger.error({ err }, 'could not send verification email'));
       return { ok: true };
     } catch (err) {
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
@@ -302,11 +320,11 @@ export class AuthService {
     if (await hitLimit(this.redis, `verify-resend-email:${email}`, 3, 3600)) return;
     if (meta.ip && (await hitLimit(this.redis, `verify-resend-ip:${meta.ip}`, 20, 3600))) return;
     const user = await this.prisma.user.findUnique({ where: { email } });
-    if (!user || user.deletedAt || user.suspendedAt || user.emailVerifiedAt) return;
+    if (!user || user.guest || user.deletedAt || user.suspendedAt || user.emailVerifiedAt) return;
     await this.sendVerification(user.id, { next }).catch((err) => logger.error({ err }, 'could not send verification email'));
   }
 
-  async login(input: { email: string; password: string }, meta: SessionMeta): Promise<IssuedTokens> {
+  async login(input: { email: string; password: string }, meta: SessionMeta, refreshToken?: string): Promise<IssuedTokens> {
     if (await hitLimit(this.redis, `login:${input.email}`, 8, 900)) throw tooManyRequests(900);
     if (meta.ip && (await hitLimit(this.redis, `login-ip:${meta.ip}`, 40, 900))) throw tooManyRequests(900);
     const user = await this.prisma.user.findUnique({ where: { email: input.email } });
@@ -320,6 +338,8 @@ export class AuthService {
     if (!user.emailVerifiedAt) throw new AppError(403, 'email_unverified', 'Confirm your email to sign in. Check your inbox for our link, or send a new one.');
     await this.prisma.user.update({ where: { id: user.id }, data: { lastSeenAt: new Date() } });
     await this.audit.log({ actorId: user.id, action: 'auth.login', targetType: 'user', targetId: user.id, ip: meta.ip });
+    const guestId = await this.guests.of(refreshToken);
+    if (guestId) await this.guests.claim(guestId, user.id);
     return this.issue(user.id, user.role, meta);
   }
 

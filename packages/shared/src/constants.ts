@@ -74,6 +74,7 @@ export const VIDEO_FORMATS = [
   'reaction_video',
   'meme_animation',
   'character_episode',
+  'fan_chant',
 ] as const;
 export type VideoFormat = (typeof VIDEO_FORMATS)[number];
 export const VIDEO_FORMAT_META: Record<VideoFormat, { label: string; blurb: string }> = {
@@ -85,6 +86,7 @@ export const VIDEO_FORMAT_META: Record<VideoFormat, { label: string; blurb: stri
   reaction_video: { label: 'Reaction video', blurb: 'The emotional rollercoaster, replayed' },
   meme_animation: { label: 'Meme animation', blurb: 'Your meme, now with motion' },
   character_episode: { label: 'Character episode', blurb: 'Recurring fictional fans, new episode' },
+  fan_chant: { label: 'Fan chant', blurb: 'The whole stand claps and shouts your words' },
 };
 
 export const VIDEO_DURATIONS = [15, 30, 45, 60] as const;
@@ -127,6 +129,24 @@ export const isTalkScene = (m: string): m is TalkScene => (TALK_SCENES as readon
 /** A conversation's most lines, and a line's most characters (a scene is at most 20 seconds). */
 export const MAX_LINES = 4;
 export const MAX_LINE_CHARS = 100;
+
+/**
+ * Fan chants: a leader with a megaphone calls, the crowd answers, on a drum's beat. The fan
+ * scenes with a crowd in them are where a chant is seen as well as heard.
+ */
+export const CHANT_SCENES = ['terrace_drums', 'street_party'] as const satisfies readonly FanScene[];
+export type ChantScene = (typeof CHANT_SCENES)[number];
+export const isChantScene = (m: string): m is ChantScene => (CHANT_SCENES as readonly string[]).includes(m);
+/** Who shouts a line of a chant. */
+export const CHANT_PARTS = ['leader', 'crowd'] as const;
+export type ChantPart = (typeof CHANT_PARTS)[number];
+/** How fast a chant goes. */
+export const CHANT_PACES = ['steady', 'fast'] as const;
+export type ChantPace = (typeof CHANT_PACES)[number];
+/** A chant's most lines, a line's most characters, and how often it may be sung in one scene. */
+export const MAX_CHANT_LINES = 4;
+export const MAX_CHANT_CHARS = 40;
+export const MAX_CHANT_TIMES = 3;
 
 /** How the fan's player celebrates in pitch moments; `auto` keeps each moment's own. */
 export const CELEBRATIONS = ['auto', 'arms_up', 'knee_slide', 'airplane', 'shush', 'dance'] as const;

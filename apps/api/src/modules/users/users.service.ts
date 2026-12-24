@@ -48,12 +48,13 @@ export class UsersService {
     const pref = u.preference;
     return {
       ...summary,
-      email: u.email,
+      email: u.guest ? '' : u.email,
       role: u.role,
       bio: u.bio,
       country: u.country,
       language: (pref?.language ?? 'en') as MeDto['language'],
       onboarded: !!u.onboardedAt,
+      guest: u.guest ? { projectId: await this.guestVideo(userId) } : null,
       emailVerified: !!u.emailVerifiedAt,
       pendingEmail: pending?.newEmail ?? null,
       createdAt: u.createdAt.toISOString(),
@@ -182,7 +183,7 @@ export class UsersService {
 
   async profile(username: string, viewerId: string | null): Promise<ProfileDto> {
     const u = await this.prisma.user.findUnique({
-      where: { username: username.toLowerCase() },
+      where: { username: username.toLowerCase(), guest: false },
       include: {
         ...userSummaryInclude,
         rivalClubs: { include: { club: { include: clubInclude } } },
@@ -217,7 +218,7 @@ export class UsersService {
   }
 
   async follow(userId: string, username: string) {
-    const target = await this.prisma.user.findUnique({ where: { username: username.toLowerCase() } });
+    const target = await this.prisma.user.findUnique({ where: { username: username.toLowerCase(), guest: false } });
     if (!target || target.deletedAt) throw notFound('That fan');
     if (target.id === userId) throw badRequest("You can't follow yourself — but we admire the confidence.");
     const created = await this.prisma.follow.createMany({ data: [{ followerId: userId, followingId: target.id }], skipDuplicates: true });
@@ -229,14 +230,14 @@ export class UsersService {
   }
 
   async unfollow(userId: string, username: string) {
-    const target = await this.prisma.user.findUnique({ where: { username: username.toLowerCase() } });
+    const target = await this.prisma.user.findUnique({ where: { username: username.toLowerCase(), guest: false } });
     if (!target) throw notFound('That fan');
     await this.prisma.follow.deleteMany({ where: { followerId: userId, followingId: target.id } });
     return { following: false };
   }
 
   async connections(username: string, kind: 'followers' | 'following'): Promise<UserSummaryDto[]> {
-    const u = await this.prisma.user.findUnique({ where: { username: username.toLowerCase() } });
+    const u = await this.prisma.user.findUnique({ where: { username: username.toLowerCase(), guest: false } });
     if (!u) throw notFound('That fan');
     const rows =
       kind === 'followers'
@@ -245,11 +246,16 @@ export class UsersService {
     return Promise.all(rows.filter((r) => !r.deletedAt).map((r) => userSummary(r, this.media)));
   }
 
+  /** The one video a guest is making. */
+  private async guestVideo(guestId: string) {
+    return (await this.prisma.contentProject.findFirst({ where: { ownerId: guestId, deletedAt: null, status: { not: 'FAILED' } }, orderBy: { createdAt: 'desc' }, select: { id: true } }))?.id ?? null;
+  }
+
   async search(q: string, limit = 12): Promise<UserSummaryDto[]> {
     const term = q.trim().slice(0, 40);
     if (term.length < 2) return [];
     const rows = await this.prisma.user.findMany({
-      where: { deletedAt: null, suspendedAt: null, OR: [{ username: { contains: term.toLowerCase() } }, { displayName: { contains: term, mode: 'insensitive' } }] },
+      where: { guest: false, deletedAt: null, suspendedAt: null, OR: [{ username: { contains: term.toLowerCase() } }, { displayName: { contains: term, mode: 'insensitive' } }] },
       include: userSummaryInclude,
       take: limit,
       orderBy: { points: 'desc' },

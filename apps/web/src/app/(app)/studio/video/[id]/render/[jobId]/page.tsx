@@ -1,8 +1,8 @@
 'use client';
 
-import type { RenderJobDto, VideoProjectDto } from '@sceneai/shared';
+import { GUEST_KEEP_DAYS, type RenderJobDto, type VideoProjectDto } from '@sceneai/shared';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { Check, Clapperboard, Download, Loader2, Pencil, Send, X } from 'lucide-react';
+import { Check, Clapperboard, Download, Loader2, Pencil, Send, Share2, X } from 'lucide-react';
 import { useParams, useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { PublishDialog } from '@/components/publish-dialog';
@@ -10,11 +10,12 @@ import { Button, ButtonLink } from '@/components/ui/button';
 import { Card, ProgressBar, Skeleton } from '@/components/ui/primitives';
 import { ErrorState } from '@/components/ui/states';
 import { errorMessage, useToast } from '@/components/ui/toast';
-import { api, newKey } from '@/lib/api';
+import { useGuest } from '@/components/guest';
+import { api, ApiError, newKey } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { useMe } from '@/lib/hooks';
 import { useJob } from '@/lib/use-job';
-import { creationFile, ShareFileButton } from '@/components/share-file-button';
+import { creationFile, ShareFileButton, useCanShareFile } from '@/components/share-file-button';
 import { useFormat, useT } from '@/i18n/provider';
 import { serverText } from '@/i18n/data';
 
@@ -27,6 +28,8 @@ export default function RenderPage() {
   const t = useT();
   const fmt = useFormat();
   const me = useMe();
+  const { guest, ask } = useGuest();
+  const canShare = useCanShareFile('VIDEO');
   const [publishing, setPublishing] = useState(false);
   const project = useQuery({ queryKey: ['video', id], queryFn: () => api<VideoProjectDto>(`/video/projects/${id}`) });
   const initial = useQuery({ queryKey: ['job', jobId], queryFn: () => api<RenderJobDto>(`/jobs/${jobId}`) });
@@ -41,7 +44,10 @@ export default function RenderPage() {
   const retry = useMutation({
     mutationFn: () => api<RenderJobDto>(`/video/projects/${id}/render`, { method: 'POST', idempotencyKey: newKey() }),
     onSuccess: (r) => router.replace(`/studio/video/${id}/render/${r.id}`),
-    onError: (e) => toast({ tone: 'error', title: t.renderPage.couldNotStart, description: errorMessage(e) }),
+    onError: (e) => {
+      if (guest && e instanceof ApiError && e.code === 'insufficient_credits') return ask('more');
+      toast({ tone: 'error', title: t.renderPage.couldNotStart, description: errorMessage(e) });
+    },
   });
 
   if (initial.error) return <ErrorState error={initial.error} onRetry={() => initial.refetch()} />;
@@ -64,26 +70,42 @@ export default function RenderPage() {
       {done && output ? (
         <div className={cn('grid gap-6', vertical && 'md:grid-cols-[340px_1fr]')}>
           <div className="overflow-hidden rounded-[24px] bg-ink">
-            <video src={output.url} controls playsInline className={cn('w-full', vertical ? 'aspect-[9/16]' : '')} poster={project.data?.thumbnail?.url} />
+            {/* Without an account it is there to watch: the player's own download button would lead past the sign-up. */}
+            <video src={output.url} controls {...(guest ? { controlsList: 'nodownload', onContextMenu: (e: React.MouseEvent) => e.preventDefault() } : {})} playsInline className={cn('w-full', vertical ? 'aspect-[9/16]' : '')} poster={project.data?.thumbnail?.url} />
           </div>
           <Card className="h-fit space-y-4 p-6">
             <div className="flex items-center gap-2 text-[15px] font-bold text-ink">
               <Check className="size-5 text-pitch" strokeWidth={3} /> {output.width}×{output.height} · {Math.round((output.durationMs ?? 0) / 100) / 10}s · MP4
             </div>
-            <p className="text-[14px] text-ink-3">{t.renderPage.postIt}</p>
+            <p className="text-[14px] text-ink-3">{guest ? t.guest.watch : t.renderPage.postIt}</p>
             <div className="flex flex-col gap-2">
-              <Button variant="accent" size="lg" icon={<Send className="size-5" />} onClick={() => setPublishing(true)}>
+              <Button variant="accent" size="lg" icon={<Send className="size-5" />} onClick={() => (guest ? ask('publish') : setPublishing(true))}>
                 {t.renderPage.publish}
               </Button>
-              <ShareFileButton load={creationFile(id)} name={id} kind="VIDEO" title={project.data?.title ?? 'SceneAi'} size="lg" variant="primary" />
-              <a href={output.url} download={`sceneai-${id}.mp4`} className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-paper px-5 text-sm font-semibold text-ink ring-1 ring-line-2 hover:ring-ink-3">
-                <Download className="size-4" /> {t.renderPage.download}
-              </a>
+              {guest ? (
+                <>
+                  {canShare && (
+                    <Button size="lg" icon={<Share2 className="size-4" />} onClick={() => ask('share')}>
+                      {t.common.shareVideo}
+                    </Button>
+                  )}
+                  <Button variant="secondary" icon={<Download className="size-4" />} onClick={() => ask('download')}>
+                    {t.renderPage.download}
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <ShareFileButton load={creationFile(id)} name={id} kind="VIDEO" title={project.data?.title ?? 'SceneAi'} size="lg" variant="primary" />
+                  <a href={output.url} download={`sceneai-${id}.mp4`} className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-paper px-5 text-sm font-semibold text-ink ring-1 ring-line-2 hover:ring-ink-3">
+                    <Download className="size-4" /> {t.renderPage.download}
+                  </a>
+                </>
+              )}
               <ButtonLink href={`/studio/video/${id}`} variant="ghost" icon={<Pencil className="size-4" />}>
                 {t.renderPage.backToEditor}
               </ButtonLink>
             </div>
-            <p className="text-[12px] text-ink-4">{t.renderPage.creditsUsed(job.creditsCharged)}</p>
+            <p className="text-[12px] text-ink-4">{guest ? t.guest.keepDays(GUEST_KEEP_DAYS) : t.renderPage.creditsUsed(job.creditsCharged)}</p>
           </Card>
         </div>
       ) : failed ? (
@@ -123,10 +145,10 @@ export default function RenderPage() {
               );
             })}
           </ol>
-          <p className="mt-6 rounded-2xl bg-chalk p-4 text-[13px] text-ink-3">{t.renderPage.canLeave}</p>
+          <p className="mt-6 rounded-2xl bg-chalk p-4 text-[13px] text-ink-3">{guest ? t.guest.stays(GUEST_KEEP_DAYS) : t.renderPage.canLeave}</p>
         </Card>
       )}
-      <PublishDialog open={publishing} onOpenChange={setPublishing} ensureProject={async () => id} defaultBody={project.data?.logline ?? ''} language={project.data?.language ?? 'en'} fixtureId={project.data?.fixtureId} />
+      {!guest && <PublishDialog open={publishing} onOpenChange={setPublishing} ensureProject={async () => id} defaultBody={project.data?.logline ?? ''} language={project.data?.language ?? 'en'} fixtureId={project.data?.fixtureId} />}
     </div>
   );
 }

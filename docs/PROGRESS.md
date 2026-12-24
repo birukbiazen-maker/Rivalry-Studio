@@ -64,6 +64,37 @@ Landing · Sign-up/Login (+ forgot/reset) · Onboarding · Home feed · Explore 
 
 Built email verification, notification emails (outbox) and a draft terms page; added Playwright and Docker jobs to CI. Fixed while doing so: the API image could not write its storage/music cache as the `node` user; the web image ran pnpm through corepack at container start (network download); the Prisma CLI was a dev dependency, so `migrate deploy` in the image would have fetched an unpinned version; development logs were pretty-printed even into files (now JSON when not a terminal); Docker Compose ignored most provider settings. The first CI runs then caught three more, all fixed: `next build` refused the job-level `NODE_ENV=development`; `minio/minio` is no longer on Docker Hub (replaced by moto plus an `ensure-bucket` script); and the API image's build and runtime stages detected different OpenSSL versions, so `prisma migrate deploy` tried to download an engine at runtime.
 
+## Try first, sign up later (2026-12-24)
+
+Anyone can make and watch one short video without an account. Signing up is asked for when they want to download, share or publish it.
+
+- **The way in:** the front page's buttons open the video wizard directly, in both languages. A shared video can be answered the same way. No session or cookie is made until they ask for the script.
+- **What they get:** one video of up to 15 seconds, with the watermark and 25 credits to make and change it. A script that fails doesn't count.
+- **What asks for an account:** download, share, publish, a second video, their own fan, their own voice and everything outside the video pages. The server refuses these too, not only the screen.
+- **Nothing is lost:** the idea is kept in the browser, and the finished video moves to the account when the email is confirmed, even on another device, or when they sign in. Videos nobody claims are deleted with their files after 7 days.
+- **What it can cost:** two settings cap free videos a day, for everyone (200) and per network address (30). `GUEST_VIDEOS_PER_DAY=0` turns the whole thing off.
+- **Admin overview:** how many tried this week, and how many of them signed up.
+- One new database migration.
+
+**Limits:** the page has no download button for them and the server refuses the download, but a video that can be watched can be saved by someone technical; it carries the watermark. Clearing cookies gives another free video, within the daily caps. Someone who signs up later in a browser that has forgotten them can't claim the video.
+
+## Fan chants: a crowd shouts your words (2026-12-24)
+
+A scene can now be a **fan chant**: write a short call and answer, and a crowd of cartoon fans shouts and claps it to a drum, with the words lighting up on the beat. Your own fan leads with a megaphone.
+
+- **Editor:** Narrator, Conversation or Chant per scene. Each line is the leader's or everyone's; the drum is steady or fast; the chant repeats up to three times. The scene becomes as long as the chant needs, and the editor says so when one is too long. A narrator's words turn into call and answer where they are short enough.
+- **One tap:** "They chant" in Animated scene adds a ready-made one (5 in each language, our own words) in the stand or the street, to change.
+- **A new format, Fan chant:** the script ends with a chant (60-second and 45-second videos have two).
+- **Hear it first:** the editor's preview plays the same drum, claps and voices as the video.
+- **Voices:** made by our own code from the built-in voices, so there is no new service or key; one voice-over credit, as before. The fan's own recording and My voice (as the leader) work too.
+- One new database migration.
+
+Fixed on the way: the threat filter missed "kill the referee" (and players, coaches, linesmen); it now blocks them, and still lets "that goal killed the game" through.
+
+**Limits:** shouted in rhythm, not sung. The offline voices are robotic, and a crowd of them is a rough, buzzing roar; Azure's voices should sound more human (not tried: no key). Away from the stand and the street a chant is heard, not seen.
+
+**To check:** by ear, by a native speaker, that Amharic words keep their right stress on the beat; so far the timing has been measured, not listened to. The ready-made Amharic chants need the same review as the rest.
+
 ## A friend's fan: argue with a real rival (2026-12-24)
 
 A creator can now invite a friend to play the rival in a video. If the friend says yes, their own cartoon fan plays the other side in every animated scene, so the two of them argue on screen.

@@ -10,7 +10,7 @@ export interface MediaJobData {
 export interface RenderJobData {
   renderJobId: string;
 }
-export type MaintenanceJobName = 'football-sync' | 'challenge-tick' | 'reap-stale-jobs' | 'send-emails' | 'send-push' | 'voice-cleanup';
+export type MaintenanceJobName = 'football-sync' | 'challenge-tick' | 'reap-stale-jobs' | 'send-emails' | 'send-push' | 'voice-cleanup' | 'guest-sweep';
 
 export const DEFAULT_JOB_OPTS: JobsOptions = {
   attempts: 3,

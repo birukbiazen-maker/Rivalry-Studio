@@ -10,6 +10,8 @@ export const ERRORS_AM: Record<string, string> = {
   internal_error: 'በእኛ በኩል ችግር ተፈጥሯል። እባክዎ ትንሽ ቆይተው እንደገና ይሞክሩ።',
   unauthorized: 'ለመቀጠል እባክዎ ይግቡ።',
   forbidden: 'ይህን ለማድረግ ፈቃድ የለዎትም።',
+  signup_required: 'ይህን ለማድረግ በነጻ ይመዝገቡ። ቪዲዮዎ ተቀምጦ ይጠብቅዎታል።',
+  guest_limit: 'ያለ መለያ ቪዲዮ መሥራት አሁን አይቻልም። ቪዲዮዎን ለመሥራት በነጻ ይመዝገቡ።',
   not_found: 'የሚፈልጉት አልተገኘም።',
   validation_failed: 'አንዳንድ መረጃዎች ትክክል አይደሉም። እባክዎ ያስተካክሉና እንደገና ይሞክሩ።',
   rate_limited: 'በጣም ብዙ ሙከራዎች። እባክዎ ትንሽ ቆይተው እንደገና ይሞክሩ።',

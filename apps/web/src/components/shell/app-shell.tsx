@@ -9,9 +9,9 @@ import { Logo, LogoMark } from '@/components/brand';
 import { ClubCrest } from '@/components/club';
 import { Dialog } from '@/components/ui/overlay';
 import { Avatar } from '@/components/ui/primitives';
-import { ApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
-import { useMe } from '@/lib/hooks';
+import { isSignedOut, useMe } from '@/lib/hooks';
+import { GuestShell } from '@/components/guest';
 import { VerifyEmailBanner } from '@/components/verify-email';
 import { LanguageSwitch } from '@/components/language-switch';
 import type { AppMessages } from '@/i18n/dict';
@@ -107,22 +107,38 @@ export function AppShell({ children }: { children: ReactNode }) {
   const t = useT();
   const { locale, setLocale, chosen } = useLocale();
   const [createOpen, setCreateOpen] = useState(false);
+  // Someone without an account may make one video. Remembered while the question is asked
+  // again, so what they typed isn't thrown away with the page.
+  const signedOut = isSignedOut(me.error);
+  const [visitor, setVisitor] = useState(false);
+  useEffect(() => {
+    if (signedOut) setVisitor(true);
+    else if (me.data) setVisitor(false);
+  }, [signedOut, me.data]);
+  const guest = !signedOut && !!me.data?.guest;
+  const forGuests = pathname.startsWith('/studio/video/');
+  const forVisitors = pathname === '/studio/video/new';
 
   // Until someone picks a language here, follow the language on their profile.
   useEffect(() => {
-    const preferred = me.data?.language;
+    const preferred = me.data?.guest ? undefined : me.data?.language;
     if (!chosen && (preferred === 'am' || preferred === 'en') && preferred !== locale) setLocale(preferred);
-  }, [chosen, me.data?.language, locale, setLocale]);
+  }, [chosen, me.data, locale, setLocale]);
 
   useEffect(() => {
-    if (me.error instanceof ApiError && me.error.status === 401) router.replace(withNext('/login', pathname + window.location.search));
-    if (me.data && !me.data.onboarded) router.replace(pathname === '/home' ? '/onboarding' : withNext('/onboarding', pathname + window.location.search));
-  }, [me.error, me.data, pathname, router]);
+    if (signedOut) {
+      if (!forVisitors) router.replace(withNext('/login', pathname + window.location.search));
+    } else if (guest) {
+      if (!forGuests && !me.isFetching) router.replace(withNext('/signup', pathname + window.location.search));
+    } else if (me.data && !me.data.onboarded) router.replace(pathname === '/home' ? '/onboarding' : withNext('/onboarding', pathname + window.location.search));
+  }, [signedOut, guest, forVisitors, forGuests, me.data, me.isFetching, pathname, router]);
 
-  if (!me.data) {
+  if (guest ? forGuests : forVisitors && (signedOut || (visitor && !me.data))) return <GuestShell>{children}</GuestShell>;
+
+  if (!me.data || guest) {
     return (
       <div className="grid min-h-dvh place-items-center" aria-busy>
-        {me.error && !(me.error instanceof ApiError && me.error.status === 401) ? (
+        {me.error && !signedOut ? (
           <div className="max-w-sm text-center">
             <LogoMark size={44} className="mx-auto mb-4" />
             <p className="font-semibold text-ink">{t.shell.cantReach}</p>

@@ -2,6 +2,7 @@ import { Global, Module } from '@nestjs/common';
 import { AuditService } from './common/audit.service';
 import { PrismaService } from './common/prisma.service';
 import { RedisService } from './common/redis.service';
+import { GuestsService } from './modules/auth/guests.service';
 import { AiModule } from './modules/ai/ai.module';
 import { CreditsService } from './modules/billing/credits.service';
 import { PlansService } from './modules/billing/plans.service';
@@ -38,6 +39,7 @@ const shared = [
   Mailer,
   VoiceProfilesService,
   FanInvitesService,
+  GuestsService,
 ];
 
 /** Services shared by the HTTP app and the media worker. */

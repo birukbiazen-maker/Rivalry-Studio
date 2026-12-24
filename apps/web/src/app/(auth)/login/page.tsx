@@ -12,7 +12,7 @@ import { Field, Input } from '@/components/ui/form';
 import { RequestVerificationLink } from '@/components/verify-email';
 import { api, ApiError } from '@/lib/api';
 import { useT } from '@/i18n/provider';
-import { withNext } from '@/lib/next-path';
+import { ownVideo, withNext } from '@/lib/next-path';
 
 function LoginForm() {
   const t = useT();
@@ -28,7 +28,8 @@ function LoginForm() {
     setUnverified(null);
     try {
       await api('/auth/login', { method: 'POST', body: values, noRefresh: true });
-      await qc.invalidateQueries({ queryKey: ['me'] });
+      // Whoever was here before (a guest with their video, say) is forgotten, not shown until the answer comes.
+      qc.removeQueries({ queryKey: ['me'] });
       router.replace(safeNextPath(params.get('next')) ?? '/home');
     } catch (e) {
       if (e instanceof ApiError && e.code === 'email_unverified') setUnverified(values.email.trim().toLowerCase());
@@ -39,7 +40,7 @@ function LoginForm() {
   return (
     <>
       <h1 className="display text-[52px] text-ink">{t.auth.login.title}</h1>
-      <p className="mt-2 text-[15px] text-ink-3">{t.auth.login.subtitle}</p>
+      <p className="mt-2 text-[15px] text-ink-3">{ownVideo(params.get('next')) ? t.guest.saved : t.auth.login.subtitle}</p>
       {unverified && (
         <div role="alert" className="mt-8 rounded-2xl bg-gold-50 p-4 ring-1 ring-gold/30">
           <p className="text-[14px] font-semibold text-ink">{t.auth.login.unverifiedTitle}</p>

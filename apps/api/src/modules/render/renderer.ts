@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import type { SceneLine, Speaker, VideoSettings, VoiceSpeech } from '@sceneai/shared';
+import type { Chant, SceneLine, Speaker, VideoSettings, VoiceSpeech } from '@sceneai/shared';
 import { env, paths } from '../../config/env';
 import { type CaptionCue, buildAss } from './ass';
 import { STICKER_MOTION_EXPR, stickerTilt } from '@sceneai/shared';
@@ -28,6 +28,8 @@ export interface RenderScene {
   caption: string;
   /** A conversation: who says what, and how the voice-over sounds over time (the mouths follow it). */
   talk?: { lines: SceneLine[]; speech: VoiceSpeech | null; bubbles: boolean; braids: Speaker[] } | null;
+  /** A fan chant. `own`: its voice-over is the creator's own recording (else it is made to the drum's beat); `words`: they light up on the screen. */
+  chant?: { chant: Chant; own: boolean; speech: VoiceSpeech | null; words: boolean } | null;
 }
 
 export interface RenderPlan {
@@ -38,6 +40,8 @@ export interface RenderPlan {
   musicPath: string | null;
   /** Sound effects for the whole video (mono WAV), mixed with the music under the voice. */
   soundTrack?: string | null;
+  /** The drum and claps of chants (mono WAV): not turned down under the crowd's voices, which keep to them. */
+  beatTrack?: string | null;
   workDir: string;
   outPath: string;
   watermark: boolean;
@@ -76,6 +80,18 @@ export function voicePlacement(entries: ReturnType<typeof layout>['entries'], i:
   const maxMs = Math.max(800, e.endMs - startMs - 200);
   const tempo = voiceDurationMs && voiceDurationMs > maxMs ? Math.min(1.5, voiceDurationMs / maxMs) : 1;
   return { startMs, inSceneMs, maxMs, tempo };
+}
+
+/** The music stops for chants, which have their own beat: its volume over time, as an FFmpeg expression. */
+export function musicLevel(scenes: Pick<RenderScene, 'durationMs' | 'transition' | 'chant'>[], volume: number) {
+  const { entries } = layout(scenes);
+  const quiet = scenes.flatMap((sc, i) => {
+    if (!sc.chant) return [];
+    const [from, to] = [entries[i]!.startMs / 1000, entries[i]!.endMs / 1000];
+    // Out as the chant's scene comes in, back as it goes.
+    return [`(${from ? `clip((${(from + 0.4).toFixed(2)}-t)/0.4,0,1)+` : ''}clip((t-${(to - 0.4).toFixed(2)})/0.4,0,1))`];
+  });
+  return quiet.length ? `'${volume.toFixed(2)}*${quiet.join('*')}':eval=frame` : volume.toFixed(2);
 }
 
 function motionFilter(motion: string, frames: number, w: number, h: number, z = 1.18) {
@@ -147,6 +163,11 @@ export function buildFfmpegArgs(plan: RenderPlan, assPath: string) {
     args.push('-i', plan.soundTrack);
     sfxIdx = inputIdx++;
   }
+  let beatIdx: number | null = null;
+  if (plan.beatTrack) {
+    args.push('-i', plan.beatTrack);
+    beatIdx = inputIdx++;
+  }
 
   // Video: per-scene motion, then an xfade chain.
   const matchday = s.look === 'matchday';
@@ -215,7 +236,7 @@ export function buildFfmpegArgs(plan: RenderPlan, assPath: string) {
   });
   if (voiceLabels.length) filters.push(`${voiceLabels.join('')}amix=inputs=${voiceLabels.length}:normalize=0:dropout_transition=0,apad[vox]`);
   if (musicIdx !== null) {
-    filters.push(`[${musicIdx}:a]aresample=44100,aformat=channel_layouts=stereo,atrim=0:${totalSec},volume=${s.musicVolume.toFixed(2)},afade=t=out:st=${Math.max(0, totalMs / 1000 - 1.5).toFixed(3)}:d=1.5[music]`);
+    filters.push(`[${musicIdx}:a]aresample=44100,aformat=channel_layouts=stereo,atrim=0:${totalSec},volume=${musicLevel(scenes, s.musicVolume)},afade=t=out:st=${Math.max(0, totalMs / 1000 - 1.5).toFixed(3)}:d=1.5[music]`);
   }
   // The bed under the voice: music and sound effects together.
   if (sfxIdx !== null) {
@@ -225,16 +246,22 @@ export function buildFfmpegArgs(plan: RenderPlan, assPath: string) {
     filters.push('[music]anull[mus]');
   }
   const bed = musicIdx !== null || sfxIdx !== null;
+  const mixed = beatIdx === null ? 'aout' : 'amain';
   if (voiceLabels.length && bed) {
     filters.push('[vox]asplit=2[vox1][vox2]');
     filters.push('[mus][vox1]sidechaincompress=threshold=0.04:ratio=6:attack=15:release=350[duck]');
-    filters.push(`[duck][vox2]amix=inputs=2:normalize=0:duration=first,atrim=0:${totalSec}[aout]`);
+    filters.push(`[duck][vox2]amix=inputs=2:normalize=0:duration=first,atrim=0:${totalSec}[${mixed}]`);
   } else if (voiceLabels.length) {
-    filters.push(`[vox]atrim=0:${totalSec}[aout]`);
+    filters.push(`[vox]atrim=0:${totalSec}[${mixed}]`);
   } else if (bed) {
-    filters.push('[mus]anull[aout]');
+    filters.push(`[mus]anull[${mixed}]`);
   } else {
-    filters.push(`anullsrc=r=44100:cl=stereo,atrim=0:${totalSec}[aout]`);
+    filters.push(`anullsrc=r=44100:cl=stereo,atrim=0:${totalSec}[${mixed}]`);
+  }
+  // The drum and claps on top, as loud under the shouting as between it; a limiter keeps the sum clean.
+  if (beatIdx !== null) {
+    filters.push(`[${beatIdx}:a]aresample=44100,aformat=channel_layouts=stereo,apad,atrim=0:${totalSec},volume=${s.soundVolume.toFixed(2)}[beat]`);
+    filters.push('[amain][beat]amix=inputs=2:normalize=0:duration=first,alimiter=limit=0.95:level=disabled[aout]');
   }
 
   args.push(
@@ -270,7 +297,7 @@ export async function render(plan: RenderPlan, onProgress: (fraction: number) =>
   const cues = plan.settings.captionsEnabled ? captionCues(plan.scenes) : [];
   const script =
     plan.settings.look === 'matchday' && plan.brand
-      ? buildMatchdayAss(cues, plan.settings, plan.width, plan.height, plan.watermark, plan.brand, layout(plan.scenes), !!plan.aiVoice, !plan.scenes.at(-1)?.talk)
+      ? buildMatchdayAss(cues, plan.settings, plan.width, plan.height, plan.watermark, plan.brand, layout(plan.scenes), !!plan.aiVoice, !plan.scenes.at(-1)?.talk && !plan.scenes.at(-1)?.chant)
       : buildAss(cues, plan.settings, plan.width, plan.height, plan.watermark, plan.aiVoice ?? null);
   await writeFile(assPath, script, 'utf8');
   const { args, totalMs } = buildFfmpegArgs(plan, assPath);

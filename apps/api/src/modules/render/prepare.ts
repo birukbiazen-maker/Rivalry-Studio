@@ -1,6 +1,6 @@
 import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { type LookBrand, type SimFrameOptions, mixSoundTrack, type SceneSimulation, simPlaylist, simSoundCues, type SoundCue, talkTrack, type TalkTrack, wavBytes } from '@sceneai/shared';
+import { chantCues, chantLength, chantPlan, chantTrack, type ChantTrack, isChantScene, type LookBrand, type SimFrameOptions, mixSoundTrack, type SceneSimulation, simPlaylist, simSoundCues, type SoundCue, talkTrack, type TalkTrack, wavBytes } from '@sceneai/shared';
 import { buildBackground, buildSticker } from './look';
 import { fitClip } from './ai-clip';
 import { renderSimClip } from './sim-clip';
@@ -13,6 +13,18 @@ export function talkOf(scenes: Pick<RenderScene, 'durationMs' | 'transition' | '
   const { inSceneMs, tempo } = voicePlacement(layout(scenes).entries, i, sc.voiceDurationMs);
   const voiced = sc.voicePath && sc.voiceDurationMs;
   return talkTrack({ lines: sc.talk.lines, durationMs: sc.durationMs, voiceMs: voiced ? sc.voiceDurationMs : null, speech: sc.talk.speech, voiceFromMs: inSceneMs, speed: tempo, bubbles: sc.talk.bubbles, braids: sc.talk.braids });
+}
+
+type Heard = Pick<RenderScene, 'durationMs' | 'transition' | 'talk' | 'chant' | 'voicePath' | 'voiceDurationMs'>;
+
+/** Scene `i`'s chant on the scene's clock, exactly where and how fast its voices play (null: no chant). */
+export function chantTrackOf(scenes: Heard[], i: number): ChantTrack | null {
+  const sc = scenes[i]!;
+  if (!sc.chant) return null;
+  const { chant, own, speech, words } = sc.chant;
+  const recorded = own && sc.voicePath && sc.voiceDurationMs ? sc.voiceDurationMs : null;
+  const { inSceneMs, tempo } = voicePlacement(layout(scenes).entries, i, recorded ?? Math.round(chantLength(chantPlan(chant)) * 1000));
+  return chantTrack({ chant, fromMs: inSceneMs, speed: tempo, words, recording: recorded ? { durationMs: recorded, speech } : null });
 }
 
 /**
@@ -43,7 +55,7 @@ export async function prepareScenes(opts: {
   screenText?: 'full' | 'clean';
   /** Called before each simulation is animated; throw from it to stop (e.g. the render was cancelled). */
   beforeAnimate?: (sceneIndex: number) => Promise<void>;
-}): Promise<{ soundTrack: string | null }> {
+}): Promise<{ soundTrack: string | null; beatTrack: string | null }> {
   const { scenes, width: W, height: H, dir, brand } = opts;
   const background = path.join(dir, 'background.png');
   const clips = opts.clips ?? [];
@@ -57,7 +69,7 @@ export async function prepareScenes(opts: {
     const clip = path.join(dir, `sim${i}.mp4`);
     // An animation fills the whole frame, in both looks: its world is drawn out to the frame's shape.
     // The scene plays its beat, then the moment's next beats, to its last second.
-    await renderSimClip({ parts: simPlaylist(sim, sc.durationMs, opts.sims[i + 1] ?? null, talkOf(scenes, i)), durationMs: sc.durationMs, W, H, brand, seed: opts.seed, outPath: clip, options: { ...opts.look, camera: sim.camera, badgeBottom } });
+    await renderSimClip({ parts: simPlaylist(sim, sc.durationMs, opts.sims[i + 1] ?? null, talkOf(scenes, i), chantTrackOf(scenes, i)), durationMs: sc.durationMs, W, H, brand, seed: opts.seed, outPath: clip, options: { ...opts.look, camera: sim.camera, badgeBottom } });
     Object.assign(sc, { kind: 'clip', imagePath: clip } satisfies Partial<RenderScene>);
   };
   // Animated scenes draw on worker threads, SIM_PARALLEL at a time.
@@ -83,31 +95,39 @@ export async function prepareScenes(opts: {
       Object.assign(sc, { kind: 'sticker', imagePath: sticker, background, stickerCentre: { x: card.cx, y: card.cy } } satisfies Partial<RenderScene>);
     }
   }
-  return { soundTrack: opts.soundEffects ? await writeSoundTrack(scenes, opts.sims, opts.matchday, path.join(dir, 'sfx.wav')) : null };
+  return opts.soundEffects ? writeSoundTrack(scenes, opts.sims, opts.matchday, dir) : { soundTrack: null, beatTrack: null };
 }
 
 /**
  * The video's sound effects on one track: each animated scene's sounds at its
- * place on the timeline, and a pop as each matchday sticker appears. Null when
- * nothing in the video makes a sound.
+ * place on the timeline, and a pop as each matchday sticker appears; the drum and claps
+ * of chants on another, since they aren't turned down under the voices. Null when there
+ * is nothing to hear.
  */
-export async function writeSoundTrack(scenes: RenderScene[], sims: (SceneSimulation | null)[], matchday: boolean, outPath: string) {
+export async function writeSoundTrack(scenes: RenderScene[], sims: (SceneSimulation | null)[], matchday: boolean, dir: string) {
   const { cues, totalMs } = videoSoundCues(scenes, sims, matchday);
-  if (!cues.length) return null;
-  await writeFile(outPath, wavBytes(mixSoundTrack(cues, totalMs / 1000)));
-  return outPath;
+  const write = async (name: string, part: SoundCue[]) => {
+    if (!part.length) return null;
+    const outPath = path.join(dir, name);
+    await writeFile(outPath, wavBytes(mixSoundTrack(part, totalMs / 1000)));
+    return outPath;
+  };
+  return { soundTrack: await write('sfx.wav', cues.filter((c) => !c.beat)), beatTrack: await write('beat.wav', cues.filter((c) => c.beat)) };
 }
 
 /** Every sound of a video, on its timeline: the animations' own, and a pop as each matchday picture sticker appears (not for AI clips, which fill the frame). */
-export function videoSoundCues(scenes: Pick<RenderScene, 'durationMs' | 'transition' | 'kind' | 'talk' | 'voicePath' | 'voiceDurationMs'>[], sims: (SceneSimulation | null)[], matchday: boolean) {
+export function videoSoundCues(scenes: (Heard & Pick<RenderScene, 'kind'>)[], sims: (SceneSimulation | null)[], matchday: boolean) {
   const { entries, totalMs } = layout(scenes);
   const cues: SoundCue[] = [];
   scenes.forEach((sc, i) => {
     const start = entries[i]!.startMs / 1000;
     const sim = sims[i];
+    const chant = chantTrackOf(scenes, i);
     if (sim)
-      for (const part of simPlaylist(sim, sc.durationMs, sims[i + 1] ?? null, talkOf(scenes, i)))
+      for (const part of simPlaylist(sim, sc.durationMs, sims[i + 1] ?? null, talkOf(scenes, i), chant))
         for (const c of simSoundCues(part.scene, part.end - part.start)) cues.push({ ...c, t: start + part.start + c.t });
+    // A chant over a picture or on the pitch is heard, not seen: its drum and claps all the same.
+    if (chant && !(sim && isChantScene(sim.moment))) for (const c of chantCues(chant, sc.durationMs / 1000)) cues.push({ ...c, t: start + c.t });
     if (matchday && !sim && sc.kind !== 'clip') cues.push({ t: start + 0.03, kind: 'pop', gain: 1 }); // a picture's sticker pops in; animations and AI clips fill the frame
   });
   return { cues, totalMs };
