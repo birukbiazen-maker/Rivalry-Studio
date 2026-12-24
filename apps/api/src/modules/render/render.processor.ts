@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { braidsFor, isTalkScene, MY_VOICE, voiceSpeechSchema, type AspectRatio, dimensionsFor, type MusicTrack, type SceneSimulation, sceneSimulationSchema, type VideoSettings, videoSettingsSchema } from '@sceneai/shared';
+import { braidsFor, isTalkScene, rivalOf, simSceneOf, MY_VOICE, voiceSpeechSchema, type AspectRatio, dimensionsFor, type MusicTrack, type SceneSimulation, sceneSimulationSchema, type VideoSettings, videoSettingsSchema } from '@sceneai/shared';
 import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -14,7 +14,7 @@ import { JobsService } from '../jobs/jobs.service';
 import { MediaService } from '../media/media.service';
 import { lookBrand } from './look';
 import { linesOf } from '../video/animate';
-import { frameLook } from '../video/frame-look';
+import { frameLook, friendIn } from '../video/frame-look';
 import { prepareScenes } from './prepare';
 import { NotificationsService } from '../notifications/notifications.service';
 import { AssetGenerator } from './media.processor';
@@ -157,6 +157,7 @@ export class RenderProcessor {
     const matchday = settings.look === 'matchday';
     const colours = lookBrand(project.club, project.rivalClub, project.language === 'am' ? 'am' : 'en');
     const brand = matchday ? colours : undefined;
+    const friend = await friendIn(this.prisma, project.id);
     const { soundTrack } = await prepareScenes({
       scenes,
       sims,
@@ -167,7 +168,7 @@ export class RenderProcessor {
       height,
       dir: path.join(workDir, 'in'),
       seed: project.id,
-      look: await frameLook({ prisma: this.prisma, media: this.media }, project.ownerId, settings),
+      look: { ...(await frameLook({ prisma: this.prisma, media: this.media }, project, settings)), friend: friend?.fan ?? null },
       soundEffects: settings.soundEffects,
       screenText: settings.screenText,
       beforeAnimate: async (i) => {
@@ -211,7 +212,11 @@ export class RenderProcessor {
     } catch {
       /* thumbnail is optional */
     }
-    await this.prisma.contentProject.update({ where: { id: project.id }, data: { status: 'RENDERED', outputAssetId: out.id, ...(thumbId ? { thumbnailAssetId: thumbId } : {}) } });
+    // Whether a friend's fan is in this video, for the post to name them. If they left while it was being made, it has to be made again before it can be posted.
+    const shown = !!friend && sims.some((s, i) => s && (scenes[i]!.talk || rivalOf(simSceneOf(s)) >= 0));
+    await this.prisma.fanInvite.updateMany({ where: { liveProjectId: project.id }, data: { renderedAt: null } });
+    const stillIn = !shown || (await this.prisma.fanInvite.updateMany({ where: { id: friend.inviteId, status: 'ACCEPTED' }, data: { renderedAt: new Date() } })).count > 0;
+    await this.prisma.contentProject.update({ where: { id: project.id }, data: { status: stillIn ? 'RENDERED' : 'READY', outputAssetId: out.id, ...(thumbId ? { thumbnailAssetId: thumbId } : {}) } });
     await this.jobs.updateRender(job.id, { status: 'SUCCEEDED', progress: 100, stage: 'done', message: 'Your video is ready', output: { connect: { id: out.id } }, finishedAt: new Date() });
     await this.notifications.create({ userId: job.userId, type: 'render', message: { key: 'render_ready', title: project.title }, href: `/studio/video/${project.id}`, dedupeKey: `render:${job.id}` });
     await this.gamification.awardBadge(job.userId, 'director', project.id);

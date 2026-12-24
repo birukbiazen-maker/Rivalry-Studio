@@ -45,6 +45,7 @@ import { MediaService } from '../media/media.service';
 import { ModerationService } from '../moderation/moderation.service';
 import { projectInclude, StudioService } from '../studio/studio.service';
 import { cleanVoice } from '../media/voice-intake';
+import { FanInvitesService } from '../fans/fan-invites.service';
 import { fanFor, frameLook } from './frame-look';
 import { animatedBeats, beatDurationMs, momentPosterPng, talkPosterPng } from './moments';
 import { animateSceneInPlace, linesOf } from './animate';
@@ -69,6 +70,7 @@ export class VideoService {
     private readonly audit: AuditService,
     @Inject(VIDEO_CLIP_PROVIDER) private readonly clips: VideoClipProvider,
     private readonly voices: VoiceProfilesService,
+    private readonly invites: FanInvitesService,
   ) {}
 
   private async ownedVideo(userId: string, id: string) {
@@ -104,6 +106,7 @@ export class VideoService {
       settings,
       banner: await this.bannerRef(settings.bannerAssetId),
       fan: await fanFor(this.prisma, p.ownerId, settings),
+      friend: await this.invites.ofVideo(p.id),
       scenes: await Promise.all(
         scenes.map(async (s) => ({
           id: s.id,
@@ -309,7 +312,7 @@ export class VideoService {
     const settings = videoSettingsSchema.parse(p.settings ?? defaultVideoSettings(p.language));
     const { width, height } = dimensionsFor(settings.aspectRatio as AspectRatio, 1080);
     const brand = lookBrand(p.club, p.rivalClub, p.language === 'am' ? 'am' : 'en');
-    const look = await frameLook({ prisma: this.prisma, media: this.media }, p.ownerId, settings);
+    const look = await frameLook({ prisma: this.prisma, media: this.media }, p, settings);
     const body = lines ? talkPosterPng(place, lines, width, height, brand, p.id, settings, look) : momentPosterPng(place, 0, width, height, brand, p.id, look);
     return this.media.put({ ownerId: p.ownerId, kind: 'IMAGE', source: 'GENERATED', body, mime: 'image/png', width, height, provider: 'moment-illustrator', prompt: animatedBeats(place)[0]!.visualPrompt });
   }
@@ -378,7 +381,7 @@ export class VideoService {
     const settings = videoSettingsSchema.parse(p.settings ?? defaultVideoSettings(p.language));
     const { width, height } = dimensionsFor(settings.aspectRatio as AspectRatio, 1080);
     const brand = lookBrand(p.club, p.rivalClub, lang);
-    const look = await frameLook({ prisma: this.prisma, media: this.media }, p.ownerId, settings);
+    const look = await frameLook({ prisma: this.prisma, media: this.media }, p, settings);
     const images: MediaAsset[] = [];
     for (const [b, beat] of beats.entries()) {
       const png = momentPosterPng(moment, b as 0 | 1 | 2, width, height, brand, projectId, look);

@@ -2,7 +2,7 @@
 
 import type { NotificationDto, Paginated } from '@sceneai/shared';
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { AtSign, Bell, Clapperboard, CreditCard, Flame, MessageCircle, Shield, Swords, Trophy, UserPlus } from 'lucide-react';
+import { AtSign, Bell, Clapperboard, CreditCard, Flame, MessageCircle, Shield, Swords, Trophy, UserPlus, UserRoundPen } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { BellArt } from '@/components/illustrations';
 import { Button, ButtonLink } from '@/components/ui/button';
@@ -13,7 +13,7 @@ import { cn } from '@/lib/cn';
 import { useRefreshMe } from '@/lib/hooks';
 import { useFormat, useT } from '@/i18n/provider';
 
-const ICONS: Record<string, typeof Bell> = { comment: MessageCircle, reaction: Flame, follow: UserPlus, challenge: Swords, badge: Trophy, render: Clapperboard, billing: CreditCard, moderation: Shield, match: AtSign };
+const ICONS: Record<string, typeof Bell> = { comment: MessageCircle, reaction: Flame, follow: UserPlus, challenge: Swords, badge: Trophy, render: Clapperboard, billing: CreditCard, moderation: Shield, match: AtSign, fan: UserRoundPen };
 
 export default function Notifications() {
   const router = useRouter();

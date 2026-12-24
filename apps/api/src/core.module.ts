@@ -16,6 +16,7 @@ import { PostsService } from './modules/community/posts.service';
 import { ChallengesService } from './modules/challenges/challenges.service';
 import { StudioService } from './modules/studio/studio.service';
 import { Mailer } from './modules/mail/mailer';
+import { FanInvitesService } from './modules/fans/fan-invites.service';
 import { VoiceProfilesService } from './modules/voice/voice-profiles.service';
 
 const shared = [
@@ -36,6 +37,7 @@ const shared = [
   StudioService,
   Mailer,
   VoiceProfilesService,
+  FanInvitesService,
 ];
 
 /** Services shared by the HTTP app and the media worker. */

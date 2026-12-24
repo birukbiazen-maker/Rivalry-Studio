@@ -37,7 +37,7 @@ export async function animateSceneInPlace(
   const lang = project.language === 'am' ? 'am' : 'en';
   const { width, height } = dimensionsFor(settings.aspectRatio as AspectRatio, 1080);
   const brand = lookBrand(project.club, project.rivalClub, lang);
-  const look = await frameLook(deps, project.ownerId, settings);
+  const look = await frameLook(deps, project, settings);
   const png = lines && isTalkScene(picked.moment) ? talkPosterPng(picked.moment, lines, width, height, brand, project.id, settings, look) : momentPosterPng(picked.moment, picked.beat, width, height, brand, project.id, look);
   const poster = await deps.media.put({ ownerId: project.ownerId, kind: 'IMAGE', source: 'GENERATED', body: png, mime: 'image/png', width, height, provider: 'moment-illustrator', prompt: animatedBeats(picked.moment)[picked.beat]!.visualPrompt });
   const camera = sims[scenes.findIndex((s) => s.id === scene.id)]?.camera ?? 'match';

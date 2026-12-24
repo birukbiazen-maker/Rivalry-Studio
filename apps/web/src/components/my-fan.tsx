@@ -2,7 +2,7 @@
 
 import { FAN_STAGE_S, fanPortraitSvg, fanStageSvg, type LookBrand, lookBrand, type MeDto, type MyFan, simFrameSvg, simPartAt, simPlaylist } from '@sceneai/shared';
 import { Pause, Play, UserRoundPen } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ButtonLink } from '@/components/ui/button';
 import { useT } from '@/i18n/provider';
 import { cn } from '@/lib/cn';
@@ -28,13 +28,17 @@ const pitchParts = simPlaylist({ moment: 'screamer', beat: 1 }, PITCH_S * 1000);
 /** Where each view rests while paused: the fan facing us. */
 const STILL: Record<FanView, number> = { street: 1.2, pitch: 5.4 };
 
-/** The fan alive, drawn by the engine that draws the videos. Starts still for people who ask for less motion. */
-export function FanPreview({ fan, brand, view, className }: { fan: MyFan; brand: LookBrand; view: FanView; className?: string }) {
+/**
+ * A drawing that moves: sized by its box, 30 pictures a second as in the videos (easy on a
+ * phone), over and over, with a pause button. Starts still, at `still`, for people who ask
+ * for less motion. `draw` makes the picture at a time; keep it stable between renders.
+ */
+export function Moving({ label, draw, seconds, still, testId, className, buttonAt = 'bottom-3' }: { label: string; draw: (t: number, W: number, H: number) => string; seconds: number; still: number; testId: string; className?: string; buttonAt?: 'bottom-3' | 'top-3' }) {
   const t = useT().myFan;
   const box = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState<[number, number]>([480, 480]);
   const [playing, setPlaying] = useState(false);
-  const [time, setTime] = useState(STILL.street);
+  const [time, setTime] = useState(still);
   useEffect(() => setPlaying(!window.matchMedia('(prefers-reduced-motion: reduce)').matches), []);
   useEffect(() => {
     const el = box.current;
@@ -43,7 +47,7 @@ export function FanPreview({ fan, brand, view, className }: { fan: MyFan; brand:
     o.observe(el);
     return () => o.disconnect();
   }, []);
-  useEffect(() => setTime(STILL[view]), [view]);
+  useEffect(() => setTime(still), [still]);
   const now = useRef(time);
   now.current = time;
   useEffect(() => {
@@ -52,35 +56,44 @@ export function FanPreview({ fan, brand, view, className }: { fan: MyFan; brand:
     let raf = 0;
     let last = 0;
     const tick = (at: number) => {
-      // 30 pictures a second, as in the videos: easy on a phone.
       if (at - last > 30) {
         last = at;
-        setTime(((performance.now() - started) / 1000) % (view === 'pitch' ? PITCH_S : FAN_STAGE_S));
+        setTime(((performance.now() - started) / 1000) % seconds);
       }
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [playing, view]);
+  }, [playing, seconds, still]);
   const [W, H] = size;
-  const svg = useMemo(() => {
-    if (view === 'street') return fillBox(fanStageSvg(fan, time, W, H, brand));
-    const part = simPartAt(pitchParts, time);
-    return fillBox(simFrameSvg(part.scene, part.t, W, H, brand, 'my-fan', { badge: false, camera: 'close', fan }));
-  }, [fan, brand, view, time, W, H]);
+  const svg = useMemo(() => fillBox(draw(time, W, H)), [draw, time, W, H]);
   return (
     <div ref={box} className={cn('relative overflow-hidden bg-pitch', className)}>
-      <div role="img" aria-label={t.preview} data-testid="fan-preview" className="absolute inset-0" dangerouslySetInnerHTML={{ __html: svg }} />
+      <div role="img" aria-label={label} data-testid={testId} className="absolute inset-0" dangerouslySetInnerHTML={{ __html: svg }} />
       <button
         type="button"
         onClick={() => setPlaying((p) => !p)}
         aria-label={playing ? t.pause : t.play}
-        className="absolute bottom-3 right-3 grid size-11 place-items-center rounded-full bg-ink/85 text-chalk transition hover:bg-ink"
+        className={cn('absolute right-3 grid size-11 place-items-center rounded-full bg-ink/85 text-chalk transition hover:bg-ink', buttonAt)}
       >
         {playing ? <Pause className="size-5" aria-hidden /> : <Play className="size-5" aria-hidden />}
       </button>
     </div>
   );
+}
+
+/** The fan alive, drawn by the engine that draws the videos. */
+export function FanPreview({ fan, brand, view, className }: { fan: MyFan; brand: LookBrand; view: FanView; className?: string }) {
+  const t = useT().myFan;
+  const draw = useCallback(
+    (time: number, W: number, H: number) => {
+      if (view === 'street') return fanStageSvg(fan, time, W, H, brand);
+      const part = simPartAt(pitchParts, time);
+      return simFrameSvg(part.scene, part.t, W, H, brand, 'my-fan', { badge: false, camera: 'close', fan });
+    },
+    [fan, brand, view],
+  );
+  return <Moving label={t.preview} draw={draw} seconds={view === 'pitch' ? PITCH_S : FAN_STAGE_S} still={STILL[view]} testId="fan-preview" className={className} />;
 }
 
 /** "Starring your fan", or the way to design one. `next`: where the designer comes back to. */

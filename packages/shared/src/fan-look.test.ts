@@ -20,6 +20,7 @@ import {
   parseFan,
   PITCH_MOMENTS,
   randomFan,
+  rivalOf,
   simFrameSvg,
   simSceneOf,
   SKIN_TONES,
@@ -148,5 +149,62 @@ describe('my fan', () => {
     }
     expect(seen.size).toBeGreaterThan(280);
     expect(new Set([...seen].map((s) => (JSON.parse(s) as MyFan).hair)).size).toBe(FAN_HAIR.length);
+  });
+});
+
+describe('a friend’s fan', () => {
+  /** The friend: a blonde afro nobody else has. */
+  const FRIEND: MyFan = { ...FAN, skin: 'tone6', hairColour: 'blonde', glasses: 'none', top: 'hoodie' };
+  const afrosOf = (svg: string, colour: string) => svg.split(`r="31" fill="${colour}"`).length - 1;
+
+  it('plays the rival’s lead in every scene that has one, beside the creator’s own fan, and nobody else changes', () => {
+    for (const moment of [...PITCH_MOMENTS, ...FAN_SCENES]) {
+      for (const beat of [0, 1, 2] as const) {
+        if (beat && (FAN_SCENES as readonly string[]).includes(moment)) continue;
+        const scene = simSceneOf({ moment, beat });
+        const at = `${moment} ${beat}`;
+        const draw = (o: { fan?: MyFan | null; friend?: MyFan | null }) => simFrameSvg(scene, 1.6, 540, 960, brand, 'seed', o);
+        const svg = draw({ fan: FAN, friend: FRIEND });
+        expect(wellFormed(svg), at).toBe(true);
+        const theirs = scene.actors.some((a) => a.role === 'villain' || a.role === 'villainKeeper');
+        const ours = scene.actors.some((a) => a.role === 'hero' || a.role === 'heroKeeper') || !!scene.vehicle;
+        expect(afrosOf(svg, HAIR_COLOURS.blonde), at).toBe(theirs ? 1 : 0);
+        expect(afrosOf(svg, HENNA), at).toBe(ours ? 1 : 0);
+        // Without a friend, a video is drawn exactly as before.
+        expect(draw({ fan: FAN, friend: null })).toBe(draw({ fan: FAN }));
+        if (!theirs) expect(svg).toBe(draw({ fan: FAN }));
+      }
+    }
+  });
+
+  it('is one person through a whole moment: the same player on the rival side in every beat', () => {
+    for (const moment of PITCH_MOMENTS) {
+      const leads = ([0, 1, 2] as const).map((beat) => {
+        const scene = simSceneOf({ moment, beat });
+        return scene.actors[rivalOf(scene)];
+      });
+      expect(new Set(leads.flatMap((a) => (a ? [`${a.role}${a.cast}`] : []))).size, moment).toBe(1);
+    }
+  });
+
+  it('argues back: their mouth and words under their own hair, with the bubble clear of it', () => {
+    const lines = [{ speaker: 'villain' as const, text: 'Only the car park.' }, { speaker: 'hero' as const, text: 'We own this city.' }];
+    for (const place of TALK_SCENES) {
+      const track = talkTrack({ lines, durationMs: 6000 });
+      const at = (friend: MyFan) => simFrameSvg(talkScene(place, track, 6), 0.9, 1080, 1920, brand, 'seed', { fan: FAN, friend, badge: false });
+      const svg = at(FRIEND);
+      expect(svg).toContain('Only the');
+      expect(svg).toContain(HAIR_COLOURS.blonde);
+      expect(svg).toContain(HENNA);
+      const bubbleTop = (s: string) => Math.min(...[...s.slice(s.lastIndexOf('<rect')).matchAll(/y="([\d.]+)"/g)].map((m) => Number(m[1])));
+      expect(bubbleTop(svg)).toBeLessThan(bubbleTop(at({ ...FRIEND, hair: 'short' })));
+    }
+  });
+
+  it('wears the rival club’s colours, never the creator’s club', () => {
+    // Both designs the same: the two sides are told apart by their clubs alone.
+    const scene = simSceneOf({ moment: 'sofa_scream', beat: 0 });
+    const draw = (away: string) => simFrameSvg(scene, 1, 540, 540, { ...brand, away }, 'seed', { fan: FAN, friend: FAN });
+    expect(draw('#123456').split('#123456').length).toBeGreaterThan(draw('#654321').split('#123456').length);
   });
 });

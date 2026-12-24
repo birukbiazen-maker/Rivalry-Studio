@@ -13,6 +13,7 @@ import { BillingService } from './modules/billing/billing.service';
 import { ChallengesController } from './modules/challenges/challenges.controller';
 import { CommunitiesService } from './modules/community/communities.service';
 import { CommunityController } from './modules/community/community.controller';
+import { FanInvitesController } from './modules/fans/fan-invites.controller';
 import { FootballController } from './modules/football/football.controller';
 import { HealthController, MetricsController } from './modules/health/health.controller';
 import { JobsController } from './modules/jobs/jobs.controller';
@@ -33,6 +34,7 @@ import { VideoService } from './modules/video/video.service';
     MetricsController,
     AuthController,
     UsersController,
+    FanInvitesController,
     VoiceController,
     FootballController,
     MediaController,
