@@ -67,6 +67,7 @@ _Last updated: 2026-12-24_
 - A new site had no way to get its first admin (`make-admin.js`).
 - Resend's explanation of a refused email was thrown away; it is now logged.
 - `.env.example` said the built-in illustrator is refused in production; it is allowed.
+- Two changes made quickly in the video editor were saved at the same time; on a slow connection the first one's late answer put the old scene length back on screen. The editor now saves one change after another.
 - `backup-db.sh` left its half-written file behind when it failed, which would fill a full disk further.
 
 ## Screens (20 required)

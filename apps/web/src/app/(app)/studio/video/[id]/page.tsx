@@ -1226,10 +1226,15 @@ export default function VideoEditor() {
     qc.setQueryData(key, p);
     refreshEstimate();
   };
-  const patchScene = useMutation({ mutationFn: ({ sceneId, patch }: { sceneId: string; patch: UpdateSceneInput }) => api<VideoProjectDto>(`/video/projects/${id}/scenes/${sceneId}`, { method: 'PATCH', body: patch }), onSuccess: apply, onError });
-  const patchProject = useMutation({ mutationFn: (body: { title?: string; settings?: Partial<VideoSettings> }) => api<VideoProjectDto>(`/video/projects/${id}`, { method: 'PATCH', body }), onSuccess: apply, onError });
-  const reorder = useMutation({ mutationFn: (sceneIds: string[]) => api<VideoProjectDto>(`/video/projects/${id}/scenes/reorder`, { method: 'POST', body: { sceneIds } }), onSuccess: apply, onError });
+  // Changes go to the server one after another. Sent together, a slow answer to an earlier one could
+  // put its old state back on screen, and a job could start without the words typed just before it.
+  // The two uploads (own voice, own picture) stay out: nothing should wait for them.
+  const scope = { id: `video-${id}` };
+  const patchScene = useMutation({ scope, mutationFn: ({ sceneId, patch }: { sceneId: string; patch: UpdateSceneInput }) => api<VideoProjectDto>(`/video/projects/${id}/scenes/${sceneId}`, { method: 'PATCH', body: patch }), onSuccess: apply, onError });
+  const patchProject = useMutation({ scope, mutationFn: (body: { title?: string; settings?: Partial<VideoSettings> }) => api<VideoProjectDto>(`/video/projects/${id}`, { method: 'PATCH', body }), onSuccess: apply, onError });
+  const reorder = useMutation({ scope, mutationFn: (sceneIds: string[]) => api<VideoProjectDto>(`/video/projects/${id}/scenes/reorder`, { method: 'POST', body: { sceneIds } }), onSuccess: apply, onError });
   const moment = useMutation({
+    scope,
     mutationFn: ({ m, as }: { m: AnimatedScene; as: string }) => api<VideoProjectDto>(`/video/projects/${id}/moments`, { method: 'POST', body: { moment: m, talk: as === 'talk', chant: as === 'chant', afterSceneId: q.data?.scenes[selected]?.id ?? null } }),
     onSuccess: (p) => {
       apply(p);
@@ -1239,12 +1244,13 @@ export default function VideoEditor() {
     },
     onError,
   });
-  const add = useMutation({ mutationFn: (afterSceneId: string | null) => api<VideoProjectDto>(`/video/projects/${id}/scenes`, { method: 'POST', body: { afterSceneId } }), onSuccess: (p) => { apply(p); setSelected(Math.min(p.scenes.length - 1, selected + 1)); }, onError });
-  const dup = useMutation({ mutationFn: (sceneId: string) => api<VideoProjectDto>(`/video/projects/${id}/scenes/${sceneId}/duplicate`, { method: 'POST' }), onSuccess: apply, onError });
-  const del = useMutation({ mutationFn: (sceneId: string) => api<VideoProjectDto>(`/video/projects/${id}/scenes/${sceneId}`, { method: 'DELETE' }), onSuccess: (p) => { apply(p); setSelected((s) => Math.min(s, p.scenes.length - 1)); }, onError });
-  const regen = useMutation({ mutationFn: ({ sceneId, what }: { sceneId: string; what: 'image' | 'voice' | 'clip' }) => api<JobDto>(`/video/projects/${id}/scenes/${sceneId}/regenerate`, { method: 'POST', body: { what }, idempotencyKey: newKey() }), onSuccess: (j) => { setJobId(j.id); me.refetch(); refreshEstimate(); }, onError });
+  const add = useMutation({ scope, mutationFn: (afterSceneId: string | null) => api<VideoProjectDto>(`/video/projects/${id}/scenes`, { method: 'POST', body: { afterSceneId } }), onSuccess: (p) => { apply(p); setSelected(Math.min(p.scenes.length - 1, selected + 1)); }, onError });
+  const dup = useMutation({ scope, mutationFn: (sceneId: string) => api<VideoProjectDto>(`/video/projects/${id}/scenes/${sceneId}/duplicate`, { method: 'POST' }), onSuccess: apply, onError });
+  const del = useMutation({ scope, mutationFn: (sceneId: string) => api<VideoProjectDto>(`/video/projects/${id}/scenes/${sceneId}`, { method: 'DELETE' }), onSuccess: (p) => { apply(p); setSelected((s) => Math.min(s, p.scenes.length - 1)); }, onError });
+  const regen = useMutation({ scope, mutationFn: ({ sceneId, what }: { sceneId: string; what: 'image' | 'voice' | 'clip' }) => api<JobDto>(`/video/projects/${id}/scenes/${sceneId}/regenerate`, { method: 'POST', body: { what }, idempotencyKey: newKey() }), onSuccess: (j) => { setJobId(j.id); me.refetch(); refreshEstimate(); }, onError });
   // Redraw: the scene becomes the animation that shows it (free, drawn by the engine).
   const animate = useMutation({
+    scope,
     mutationFn: async ({ sceneId, choice, unsaved }: { sceneId: string; choice: AnimateSceneInput; unsaved: Pick<UpdateSceneInput, 'visualPrompt' | 'caption' | 'narration' | 'lines' | 'chant'> }) => {
       // Words typed but not yet saved go first, so the animation reads what is on screen.
       if (Object.keys(unsaved).length) await api<VideoProjectDto>(`/video/projects/${id}/scenes/${sceneId}`, { method: 'PATCH', body: unsaved });
@@ -1268,7 +1274,7 @@ export default function VideoEditor() {
     },
     onError,
   });
-  const removeVoice = useMutation({ mutationFn: (sceneId: string) => api<VideoProjectDto>(`/video/projects/${id}/scenes/${sceneId}/voice`, { method: 'DELETE' }), onSuccess: (p) => { apply(p); refreshEstimate(); }, onError });
+  const removeVoice = useMutation({ scope, mutationFn: (sceneId: string) => api<VideoProjectDto>(`/video/projects/${id}/scenes/${sceneId}/voice`, { method: 'DELETE' }), onSuccess: (p) => { apply(p); refreshEstimate(); }, onError });
   const replace = useMutation({
     mutationFn: async ({ sceneId, file }: { sceneId: string; file: File }) => {
       const ref = await upload<MediaRef>('/media/upload?purpose=scene', file);
@@ -1277,9 +1283,9 @@ export default function VideoEditor() {
     onSuccess: apply,
     onError,
   });
-  const assets = useMutation({ mutationFn: () => api<JobDto>(`/video/projects/${id}/assets`, { method: 'POST', idempotencyKey: newKey() }), onSuccess: (j) => { setJobId(j.id); me.refetch(); refreshEstimate(); }, onError });
-  const rewrite = useMutation({ mutationFn: () => api<JobDto>(`/video/projects/${id}/storyboard`, { method: 'POST', idempotencyKey: newKey() }), onSuccess: (j) => { setRewriteOpen(false); setJobId(j.id); setSelected(0); me.refetch(); qc.invalidateQueries({ queryKey: key }); }, onError });
-  const render = useMutation({ mutationFn: () => api<RenderJobDto>(`/video/projects/${id}/render`, { method: 'POST', idempotencyKey: newKey() }), onSuccess: (r) => { me.refetch(); router.push(`/studio/video/${id}/render/${r.id}`); }, onError });
+  const assets = useMutation({ scope, mutationFn: () => api<JobDto>(`/video/projects/${id}/assets`, { method: 'POST', idempotencyKey: newKey() }), onSuccess: (j) => { setJobId(j.id); me.refetch(); refreshEstimate(); }, onError });
+  const rewrite = useMutation({ scope, mutationFn: () => api<JobDto>(`/video/projects/${id}/storyboard`, { method: 'POST', idempotencyKey: newKey() }), onSuccess: (j) => { setRewriteOpen(false); setJobId(j.id); setSelected(0); me.refetch(); qc.invalidateQueries({ queryKey: key }); }, onError });
+  const render = useMutation({ scope, mutationFn: () => api<RenderJobDto>(`/video/projects/${id}/render`, { method: 'POST', idempotencyKey: newKey() }), onSuccess: (r) => { me.refetch(); router.push(`/studio/video/${id}/render/${r.id}`); }, onError });
 
   if (q.isLoading) return <Skeleton className="h-[80vh] rounded-[28px]" />;
   if (q.error) return <ErrorState error={q.error} onRetry={() => q.refetch()} />;
