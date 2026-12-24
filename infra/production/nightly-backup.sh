@@ -14,7 +14,8 @@ run() {
   find "$dir" -name 'sceneai-*.dump*' -mtime +14 -delete
 }
 
-fresh() { find "$dir" -name 'sceneai-*.dump' -mmin -1440 | grep -q .; }
+# Not `find | grep -q`: grep leaves at the first file, and with pipefail that sometimes reads as "none".
+fresh() { [ -n "$(find "$dir" -name 'sceneai-*.dump' -mmin -1440)" ]; }
 
 fresh || until run; do echo "backup failed, trying again in 15 minutes" >&2; pause 900; done
 while true; do

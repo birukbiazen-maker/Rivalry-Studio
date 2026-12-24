@@ -306,6 +306,7 @@ H4, H6 and H7 from RELEASE_READINESS.md. Found and fixed on the way: job, render
 - Found by the `docker` check on main after the alerts were merged: Docker could not open port 443 because something on GitHub's machine held it for a moment. The same commit passed on a second run; which program it was is not known, because the log did not say.
 - `./sceneai start` now looks for programs on every address of the server (before: only 127.0.0.1), names the one that uses the port, and tries again for about 30 seconds.
 - Found while testing that: after such a failure Docker later starts the front door without its ports, so a second `./sceneai start` said "ready" while nobody could reach the site. The front door is now made anew in that case. Its certificates are kept.
+- Found by the `docker` check on that fix: the nightly backup service sometimes (about 2 in 100 starts) missed that a fresh backup was there and made one more. Harmless, and fixed.
 - The rehearsal takes the port on purpose, before and during the start. By hand: with the port taken all the time, the start gives up after about a minute and says why; the next start works.
 
 ## Audit log (2026-12-21 milestone)
