@@ -1,10 +1,10 @@
 import type { PostPreviewDto } from '@sceneai/shared';
 import type { Metadata } from 'next';
-import { headers } from 'next/headers';
 import { PostView } from '@/components/post-view';
 import { pick } from '@/i18n/core';
 import { dict } from '@/i18n/dict';
 import { requestLocale } from '@/i18n/server';
+import { siteUrl } from '@/lib/site-url';
 
 const API_URL = process.env.API_URL ?? 'http://localhost:4000';
 
@@ -18,13 +18,6 @@ async function preview(id: string): Promise<PostPreviewDto | null | undefined> {
   } catch {
     return undefined;
   }
-}
-
-/** This site's public address: APP_URL, or the one the request came to. */
-async function siteUrl(): Promise<URL> {
-  if (process.env.APP_URL) return new URL(process.env.APP_URL);
-  const h = await headers();
-  return new URL(`${h.get('x-forwarded-proto') ?? 'http'}://${h.get('x-forwarded-host') ?? h.get('host') ?? 'localhost:3000'}`);
 }
 
 /** What Telegram, WhatsApp, Facebook and X show for a shared post, in the post's own language. */

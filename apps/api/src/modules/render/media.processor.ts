@@ -153,7 +153,10 @@ export class AssetGenerator {
   private async conversationVoice(project: ProjectWithClubs, scene: ContentScene, lines: SceneLine[], settings: VideoSettings, signal?: AbortSignal) {
     const voiceOf = (l: SceneLine) => (l.speaker === 'hero' ? settings.voiceId : rivalVoice(settings, project.language));
     const said = await Promise.all(lines.map((l) => this.say(project, l.text, voiceOf(l), signal)));
-    const { wav, durationMs, speech } = await joinLines(said.map((r) => r.audio));
+    const { wav, durationMs, speech } = await joinLines(
+      said.map((r) => r.audio),
+      lines.map((l) => l.speaker === 'villain' && voiceOf(l) === settings.voiceId),
+    );
     // Marked as the creator's saved voice when any line is spoken in it: the video then says so.
     const voices = [...new Set(lines.map(voiceOf))];
     const mark = voices.includes(MY_VOICE) ? MY_VOICE : voices[0]!;
@@ -387,7 +390,7 @@ export class MediaProcessor {
     const settings = videoSettingsSchema.parse(project.settings ?? defaultVideoSettings(project.language));
     const { width, height } = dimensionsFor(settings.aspectRatio as AspectRatio, 1080);
     const brand = lookBrand(project.club, project.rivalClub, project.language === 'am' ? 'am' : 'en');
-    const look = await frameLook({ prisma: this.prisma, media: this.media }, project.ownerId, settings);
+    const look = await frameLook({ prisma: this.prisma, media: this.media }, project, settings);
     const posters = await Promise.all(
       moments.map((m, i) =>
         m ? this.media.put({ ownerId: job.userId, kind: 'IMAGE', source: 'GENERATED', body: lines[i] && isTalkScene(m) ? talkPosterPng(m, lines[i]!, width, height, brand, project.id, settings, look) : momentPosterPng(m, beatOf(m), width, height, brand, project.id, look), mime: 'image/png', width, height, provider: 'moment-illustrator', prompt: animatedBeats(m)[beatOf(m)]!.visualPrompt }) : null,

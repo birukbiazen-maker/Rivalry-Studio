@@ -199,6 +199,13 @@ export function PostCard({ post: initial, onDeleted, linkToDetail = true }: { po
           ) : (
             <Media post={post} />
           )}
+          {post.project.friend && (
+            <p className="mt-2 text-[13px] text-ink-2">
+              <Link href={`/u/${post.project.friend.username}`} className="font-semibold hover:underline">
+                {t.friendFan.asRival(post.project.friend.displayName)}
+              </Link>
+            </p>
+          )}
           {post.project.isFictional && <p className="mt-2 text-[11.5px] font-medium text-ink-4">{t.post.fiction}</p>}
         </div>
       )}

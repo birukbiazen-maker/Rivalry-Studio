@@ -13,6 +13,7 @@ import { MediaService } from '../media/media.service';
 import { svgToPng } from '../media/raster';
 import { ModerationService } from '../moderation/moderation.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { FanInvitesService } from '../fans/fan-invites.service';
 import { VoiceProfilesService } from '../voice/voice-profiles.service';
 import { userSummary, userSummaryInclude } from './user.mapper';
 
@@ -28,6 +29,7 @@ export class UsersService {
     private readonly gamification: GamificationService,
     private readonly audit: AuditService,
     private readonly voices: VoiceProfilesService,
+    private readonly invites: FanInvitesService,
   ) {}
 
   async me(userId: string): Promise<MeDto> {
@@ -160,7 +162,9 @@ export class UsersService {
     return this.me(userId);
   }
 
+  /** Deletes the design, and takes the fan out of friends' videos. */
   async removeFan(userId: string) {
+    await this.invites.leaveAll(userId);
     await this.prisma.userPreference.updateMany({ where: { userId }, data: { fan: Prisma.DbNull } });
     return this.me(userId);
   }
@@ -255,18 +259,19 @@ export class UsersService {
 
   /** Portable copy of the user's personal data (privacy right of access). */
   async exportData(userId: string) {
-    const [user, posts, comments, projects, ledger, payments] = await Promise.all([
+    const [user, posts, comments, projects, ledger, payments, fanParts] = await Promise.all([
       this.prisma.user.findUniqueOrThrow({ where: { id: userId }, include: { preference: true, rivalClubs: true } }),
       this.prisma.post.findMany({ where: { authorId: userId } }),
       this.prisma.comment.findMany({ where: { authorId: userId } }),
       this.prisma.contentProject.findMany({ where: { ownerId: userId }, include: { scenes: true } }),
       this.prisma.creditLedger.findMany({ where: { userId } }),
       this.prisma.paymentTransaction.findMany({ where: { userId }, select: { id: true, provider: true, status: true, amountCents: true, currency: true, description: true, createdAt: true } }),
+      this.prisma.fanInvite.findMany({ where: { friendId: userId }, select: { status: true, acceptedAt: true, endedAt: true, project: { select: { title: true, owner: { select: { username: true } } } } } }),
     ]);
     const { passwordHash: _omit, ...safeUser } = user;
     await this.audit.log({ actorId: userId, action: 'user.data_exported', targetType: 'user', targetId: userId });
     const voice = await this.prisma.voiceProfile.findUnique({ where: { activeUserId: userId }, select: { status: true, language: true, speakerName: true, companyName: true, consentText: true, createdAt: true } });
-    return { exportedAt: new Date().toISOString(), user: safeUser, savedVoice: voice, posts, comments, projects, creditLedger: ledger, payments };
+    return { exportedAt: new Date().toISOString(), user: safeUser, savedVoice: voice, posts, comments, projects, creditLedger: ledger, payments, friendsVideosMyFanWasIn: fanParts };
   }
 
   /**
@@ -308,7 +313,9 @@ export class UsersService {
       await tx.communityMember.deleteMany({ where: { userId } });
       await tx.notification.deleteMany({ where: { userId } });
       await tx.userRivalClub.deleteMany({ where: { userId } });
-      // Their fan is drawn after them: it goes too.
+      // Their fan is drawn after them: it goes too, also from friends' videos; and their own invitations end.
+      await this.invites.end(tx, { friendId: userId }, 'LEFT');
+      await this.invites.end(tx, { project: { ownerId: userId } }, 'CANCELLED');
       await tx.userPreference.updateMany({ where: { userId }, data: { fan: Prisma.DbNull } });
       // Pending email changes hold an address; verification and reset tokens are useless now.
       await tx.emailChange.deleteMany({ where: { userId } });

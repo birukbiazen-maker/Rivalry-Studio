@@ -64,6 +64,22 @@ Landing · Sign-up/Login (+ forgot/reset) · Onboarding · Home feed · Explore 
 
 Built email verification, notification emails (outbox) and a draft terms page; added Playwright and Docker jobs to CI. Fixed while doing so: the API image could not write its storage/music cache as the `node` user; the web image ran pnpm through corepack at container start (network download); the Prisma CLI was a dev dependency, so `migrate deploy` in the image would have fetched an unpinned version; development logs were pretty-printed even into files (now JSON when not a terminal); Docker Compose ignored most provider settings. The first CI runs then caught three more, all fixed: `next build` refused the job-level `NODE_ENV=development`; `minio/minio` is no longer on Docker Hub (replaced by moto plus an `ensure-bucket` script); and the API image's build and runtime stages detected different OpenSSL versions, so `prisma migrate deploy` tried to download an engine at runtime.
 
+## A friend's fan: argue with a real rival (2026-12-24)
+
+A creator can now invite a friend to play the rival in a video. If the friend says yes, their own cartoon fan plays the other side in every animated scene, so the two of them argue on screen.
+
+- **Inviting:** Video settings → A friend as the rival gives a link to send in any app (it shows a picture with the creator's fan). There is no search for people inside the app, so nobody can be pestered there. One invitation per video, for one friend, for 14 days; the creator can withdraw it.
+- **Saying yes:** the invitation page (`/invite/<token>`) works without an account and shows who asks, a moving preview, the video's words now, and what a yes means. New people come back to it after signing up, designing their fan or signing in. Nothing joins by itself: the friend taps yes, with their own fan in the preview.
+- **What the creator gets:** the design in that video only. No photo, and never the friend's own saved voice: a built-in voice of the kind the friend's fan was designed with speaks.
+- **Leaving:** the friend can leave at any time (My fan → In friends' videos), and the creator can take them out. Their name goes from posts, previews and new renders are made without them, and a finished video that shows them must be rendered again before it can be posted. Copies already made or posted still show the fan, and the page says so before the yes. Deleting the fan or the account leaves every video.
+- **In the feed:** a post whose video shows the friend names them, with a link to their profile, and they are told when it is posted.
+- When both fans speak with the same built-in voice, the rival's lines are said a little lower so they can be told apart.
+- Free, with no new service or key. One new database migration.
+
+**Limits:** scenes without a rival in them (the minibus of our own fans, for one) don't show the friend; AI pictures and AI clips never do.
+
+**To check:** the invitation's Amharic, by a native speaker; the phone's own share sheet, on real phones.
+
 ## My fan: star in your own videos (2026-12-24)
 
 Everyone can now design their own cartoon fan once (**My fan**, `/studio/fan`), and that fan plays the lead on their side in every animated scene: the scorer, the keeper, the one at the coffee table, on the minibus, at the pundit desk, and the one who does the talking.

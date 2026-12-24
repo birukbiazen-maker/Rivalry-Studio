@@ -26,7 +26,14 @@ import { PREVIEW, previewJpeg } from './post-preview';
 
 export const postInclude = {
   author: { include: userSummaryInclude },
-  project: { include: { thumbnail: true, output: true } },
+  project: {
+    include: {
+      thumbnail: true,
+      output: true,
+      // The friend whose fan is in the finished video, while they are happy to be.
+      fanInvites: { where: { status: 'ACCEPTED', renderedAt: { not: null }, friend: { deletedAt: null, suspendedAt: null } }, take: 1, include: { friend: { include: userSummaryInclude } } },
+    },
+  },
   community: { select: { id: true, slug: true, name: true } },
   fixture: { select: { id: true, homeName: true, awayName: true, kickoffAt: true, status: true, homeClubId: true, awayClubId: true } },
 } satisfies Prisma.PostInclude;
@@ -134,6 +141,7 @@ export class PostsService {
                 durationSec: p.project.durationSec,
                 clubId: p.project.clubId,
                 rivalClubId: p.project.rivalClubId,
+                friend: p.project.fanInvites[0]?.friend ? await userSummary(p.project.fanInvites[0].friend, this.media) : null,
               }
             : null,
         community: p.community,
@@ -190,6 +198,9 @@ export class PostsService {
     await this.gamification.afterPublish(userId);
     await this.audit.log({ actorId: userId, action: 'post.created', targetType: 'post', targetId: post.id });
     this.candidateCache = null; // the author should see their post in For you straight away
+    // A friend whose fan is in the video hears where it went.
+    const friend = post.project?.fanInvites[0]?.friend;
+    if (friend) await this.notifications.create({ userId: friend.id, type: 'fan', message: { key: 'fan_posted', actor: post.author.displayName, title: post.project!.title }, href: `/p/${post.id}`, actorId: userId, dedupeKey: `fan-posted:${post.id}` });
     return this.dto(post, userId);
   }
 

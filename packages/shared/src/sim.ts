@@ -56,6 +56,8 @@ export interface SimActor {
   speaker?: Speaker;
   /** Long braided hair, instead of short. */
   braids?: boolean;
+  /** The rival side's lead, where the moment's other beats show someone else first (see `rivalOf`). */
+  lead?: boolean;
   keys: SimKey[];
 }
 export interface BallKey {
@@ -593,6 +595,8 @@ export interface SimFrameOptions {
   banner?: string | { href: string; aspect: number | null } | null;
   /** The creator's own fan, who plays the lead on their side (`starOf`) in place of a made-up person. */
   fan?: MyFan | null;
+  /** A friend's fan, who plays the lead on the rival's side (`rivalOf`), when they agreed to. */
+  friend?: MyFan | null;
 }
 
 const CELEBRATION_POSE: Record<Exclude<Celebration, 'auto'>, SimPose> = { arms_up: 'celebrate', knee_slide: 'kneeSlide', airplane: 'airplane', shush: 'shush', dance: 'dance' };
@@ -600,6 +604,15 @@ const CELEBRATION_POSE: Record<Exclude<Celebration, 'auto'>, SimPose> = { arms_u
 /** The fan's player: the hero side's cast 0 (scripts give the scorer, tackler or dribbler that slot), else the first hero, else the hero keeper. */
 const starOf = (scene: SimScene) => {
   for (const pick of [(a: SimActor) => a.role === 'hero' && a.cast === 0, (a: SimActor) => a.role === 'hero', (a: SimActor) => a.role === 'heroKeeper']) {
+    const i = scene.actors.findIndex(pick);
+    if (i >= 0) return i;
+  }
+  return -1;
+};
+
+/** The rival side's lead: the one marked, else their first player, else their keeper. The same person in every beat of a moment. */
+export const rivalOf = (scene: SimScene) => {
+  for (const pick of [(a: SimActor) => !!a.lead, (a: SimActor) => a.role === 'villain', (a: SimActor) => a.role === 'villainKeeper']) {
     const i = scene.actors.findIndex(pick);
     if (i >= 0) return i;
   }
@@ -768,12 +781,13 @@ export function simFrameSvg(authored: SimScene, T: number, W: number, H: number,
   if (scene.spot) parts.push(`<ellipse cx="${scene.spot[0]}" cy="${scene.spot[1]}" rx="10" ry="4" fill="#FFFFFF"/>`);
 
   // Actors and the ball, drawn back to front by ground position.
+  const rival = opts.friend ? rivalOf(scene) : -1;
   const ball = scene.ball ? ballAt(scene.ball, scene.actors, T, phases) : null;
   const items: { y: number; svg: string }[] = scene.actors.map((a, i) => {
     const st = actorAt(a, T, phases[i]!);
     const club = a.role === 'villain' || a.role === 'villainKeeper' ? brand.away : brand.home;
     const ex = talk && a.speaker ? expressionAt(talk, a.speaker, st.face, T) : undefined;
-    const mine = i === star && (a.role === 'hero' || a.role === 'heroKeeper') ? (opts.fan ?? null) : null;
+    const mine = i === star && (a.role === 'hero' || a.role === 'heroKeeper') ? (opts.fan ?? null) : i === rival ? (opts.friend ?? null) : null;
     return { y: st.y, svg: drawPlayer(st, kitOf(a, i), skin(a.cast), st.poseName === 'cardUp', a.outfit, club, T, a.seat, ex, a.braids, mine) };
   });
   if (setting === 'studio') items.push({ y: 1010, svg: studioDesk(brand.home, brand.away) });
@@ -863,7 +877,8 @@ export function simFrameSvg(authored: SimScene, T: number, W: number, H: number,
     const st = actorAt(scene.actors[who]!, T, phases[who]!);
     const px = ox + k * (500 + z * (st.x - cx));
     const mine = line.speaker === 'hero';
-    const top = oy + k * (500 + z * (st.y + (st.pose.dy - (mine && opts.fan ? fanHeadTop(opts.fan) : 214)) * st.s - cy));
+    const look = mine ? opts.fan : opts.friend;
+    const top = oy + k * (500 + z * (st.y + (st.pose.dy - (look ? fanHeadTop(look) : 214)) * st.s - cy));
     const colour = mine ? brand.home : brand.away;
     const label = mine ? brand.homeLabel : brand.awayLabel;
     return bubbleSvg(talk, T, { W, H, k, head: { x: px, top } }, label ? { label, colour, ink: luminance(colour) > 0.36 ? INK : '#FFFFFF' } : null);

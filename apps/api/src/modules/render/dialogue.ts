@@ -61,13 +61,27 @@ function tidy(samples: Float32Array): Float32Array {
   return cut.map((v) => v * gain);
 }
 
+/** The rival's pitch when both speak in the same voice: a little deeper (and slower), so two people are heard. */
+const OTHER_PITCH = 0.9;
+function deeper(samples: Float32Array): Float32Array {
+  const out = new Float32Array(Math.floor(samples.length / OTHER_PITCH));
+  for (let i = 0; i < out.length; i++) {
+    const at = i * OTHER_PITCH;
+    const k = Math.floor(at);
+    const a = samples[k] ?? 0;
+    out[i] = a + ((samples[k + 1] ?? a) - a) * (at - k);
+  }
+  return out;
+}
+
 /**
  * Joins the lines of a conversation, each already spoken in its own voice, into one
  * voice-over: a short pause between them, equally loud, with how loud it is over time and
- * when each line is said, so the characters' mouths follow it.
+ * when each line is said, so the characters' mouths follow it. `other` marks the lines of
+ * someone who has the same voice as the first speaker: they are said a little deeper.
  */
-export async function joinLines(lines: Buffer[]): Promise<{ wav: Buffer; durationMs: number; speech: VoiceSpeech }> {
-  const voices = await Promise.all(lines.map(async (l) => tidy(await voiceSamples(l))));
+export async function joinLines(lines: Buffer[], other: boolean[] = []): Promise<{ wav: Buffer; durationMs: number; speech: VoiceSpeech }> {
+  const voices = await Promise.all(lines.map(async (l, i) => tidy(other[i] ? deeper(await voiceSamples(l)) : await voiceSamples(l))));
   if (voices.some((v) => !v.length)) throw new ProviderError('a line came back silent', 'worker', true, "We couldn't make this scene's voices. Please try again.");
   const gap = Math.round(LINE_GAP * RATE);
   const out = new Float32Array(voices.reduce((a, v) => a + v.length, 0) + gap * (voices.length - 1));

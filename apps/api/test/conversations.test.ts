@@ -83,6 +83,20 @@ describe('conversations', () => {
     await expect(joinLines([tone(1, 0.3), tone(0.5, 0)])).rejects.toThrow(/silent/);
   });
 
+  it('says the rival’s lines a little deeper when both have the same voice, so two people are heard', async () => {
+    const { wav, speech } = await joinLines([tone(1, 0.3), tone(1, 0.3)], [false, true]);
+    const pcm = new Int16Array(wav.buffer.slice(wav.byteOffset + 44, wav.byteOffset + wav.length));
+    /** How often the sound crosses zero upwards in a second: its pitch in Hz. */
+    const pitch = ({ fromMs, toMs }: { fromMs: number; toMs: number }) => {
+      const mid = Math.round((((fromMs + toMs) / 2 - 200) / 1000) * 44100);
+      let n = 0;
+      for (let i = mid + 1; i < mid + 0.4 * 44100; i++) if (pcm[i - 1]! < 0 && pcm[i]! >= 0) n++;
+      return n / 0.4;
+    };
+    expect(Math.abs(pitch(speech.spans[0]!) - 300)).toBeLessThan(8);
+    expect(Math.abs(pitch(speech.spans[1]!) - 270)).toBeLessThan(8);
+  });
+
   it('writes scripts that end with the two fans talking, in the video’s language', async () => {
     for (const language of ['en', 'am'] as const) {
       const f = await fan(app, prisma);

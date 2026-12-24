@@ -47,7 +47,7 @@ export const myFan = {
   photoFailed: ['Couldn’t change your picture', 'ፎቶዎን መቀየር አልተቻለም'],
   delete: ['Delete my fan', 'ደጋፊዬን ሰርዝ'],
   deleteTitle: ['Delete your fan?', 'ደጋፊዎ ይሰረዝ?'],
-  deleteBody: ['Your videos go back to made-up people the next time you render them. Finished videos and your profile picture stay as they are.', 'ቪዲዮዎችዎ በሚቀጥለው ሲሠሩ ወደ ምናባዊ ሰዎች ይመለሳሉ። ያለቁ ቪዲዮዎችና የመገለጫ ፎቶዎ እንዳሉ ይቆያሉ።'],
+  deleteBody: ['Your videos go back to made-up people the next time you render them. They also leave your friends’ videos. Finished videos and your profile picture stay as they are.', 'ቪዲዮዎችዎ በሚቀጥለው ሲሠሩ ወደ ምናባዊ ሰዎች ይመለሳሉ። ከጓደኞችዎ ቪዲዮዎችም ይወጣል። ያለቁ ቪዲዮዎችና የመገለጫ ፎቶዎ እንዳሉ ይቆያሉ።'],
   // Not "Cancel": in Amharic that is the same word as "delete".
   keep: ['Keep them', 'ይቆይ'],
   deleted: ['Your fan is deleted', 'ደጋፊዎ ተሰርዟል'],

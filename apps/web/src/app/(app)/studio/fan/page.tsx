@@ -24,6 +24,7 @@ import { ArrowLeft, Camera, Check, Dices, Trash2 } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { type ReactNode, Suspense, useMemo, useState } from 'react';
+import { FanParts } from '@/components/friend-fan';
 import { clubColour, FanPortrait, FanPreview, type FanView } from '@/components/my-fan';
 import { useMyVoice } from '@/components/my-voice';
 import { Button } from '@/components/ui/button';
@@ -114,6 +115,7 @@ function Designer({ me }: { me: MeDto }) {
   const took = (d: MeDto) => {
     qc.setQueryData(['me'], d);
     void qc.invalidateQueries({ queryKey: ['video'] });
+    void qc.invalidateQueries({ queryKey: ['fan-parts'] });
   };
   const put = () => api<MeDto>('/me/fan', { method: 'PUT', body: fan });
   const save = useMutation({
@@ -221,6 +223,7 @@ function Designer({ me }: { me: MeDto }) {
           </div>
         </div>
       </div>
+      <FanParts />
       <Dialog
         open={deleting}
         onOpenChange={setDeleting}

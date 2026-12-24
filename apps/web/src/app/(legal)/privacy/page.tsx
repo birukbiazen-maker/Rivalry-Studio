@@ -18,10 +18,11 @@ export default function Privacy() {
       <h2>Your saved voice</h2>
       <p>If you choose to save your voice (Settings → My voice), your two recordings and your name are sent to the voice service configured for SceneAi, which makes an AI copy of your voice. It is used only to speak your own scripts, and videos that use it are labelled. We delete the reading sample as soon as the copy is made, and keep the recording of you agreeing while the voice exists. Deleting your voice, or your account, deletes the recordings at once and tells the voice service to delete its copy.</p>
       <h2>Your cartoon fan</h2>
-      <p>If you design a fan (My fan), we keep your choices: skin tone, hair, clothes, headwear and the rest. They describe a cartoon, not you, and no photo is involved. The design is only sent to you. Other people see it where you put it: in videos you share and, if you choose it, your profile picture.</p>
+      <p>If you design a fan (My fan), we keep your choices: skin tone, hair, clothes, headwear and the rest. They describe a cartoon, not you, and no photo is involved. Other people see it only where you put it: in videos you share, in a friend’s video you say yes to and, if you choose it, your profile picture.</p>
+      <p>If you invite a friend to play the rival in a video, anyone with the link can see your name, how your fan looks and the video’s words until someone says yes, you withdraw it or it runs out after 14 days. If you say yes to a friend’s invitation, they see your fan’s design in that video, and your name is shown with the video when they post it. You can leave at any time: your name goes and new versions are made without your fan, but copies already made or posted still show it. Your saved voice is never used in a friend’s video.</p>
       <h2>Your controls</h2>
       <ul>
-        <li>Change or delete your cartoon fan at any time from Settings → My fan.</li>
+        <li>Change or delete your cartoon fan at any time from Settings → My fan. Deleting it also takes it out of friends’ videos; you can leave a single one from the same page.</li>
         <li>Delete your saved voice at any time from Settings → My voice.</li>
         <li>Download a copy of your data from Settings → Privacy.</li>
         <li>Make your profile visible to followers only, and hide your club from your profile.</li>

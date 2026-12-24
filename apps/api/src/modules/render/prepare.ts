@@ -35,8 +35,8 @@ export async function prepareScenes(opts: {
   dir: string;
   /** Keeps the same cartoon cast across a video's scenes. */
   seed: string;
-  /** The creator's choices in every animated scene: their fan, their player's number and celebration, their banner (see frameLook). */
-  look?: Pick<SimFrameOptions, 'heroNumber' | 'celebration' | 'banner' | 'fan'>;
+  /** The creator's choices in every animated scene: their fan and a friend's, their player's number and celebration, their banner (see frameLook). */
+  look?: Pick<SimFrameOptions, 'heroNumber' | 'celebration' | 'banner' | 'fan' | 'friend'>;
   /** Build the sound-effects track (kicks, the net, the whistle, the crowd). */
   soundEffects?: boolean;
   /** Matchday look with every overlay ('full') or captions only ('clean'): the badge sits above the ticker only when there is one. */
