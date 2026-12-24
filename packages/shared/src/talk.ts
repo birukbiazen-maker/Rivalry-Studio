@@ -179,8 +179,13 @@ export function mouthAt(track: TalkTrack, T: number): number {
     const beat = Math.abs(Math.sin(T * 13.2)) * (0.65 + 0.35 * Math.sin(T * 5.1 + 1));
     return Math.sin(T * 2.7) > 0.93 ? 0 : Math.max(0, Math.min(1, beat));
   }
-  const at = (T - track.voiceFrom) * track.speed * track.rate - 0.5;
-  const read = (i: number) => Number(track.loudness[Math.max(0, Math.min(track.loudness.length - 1, i))] ?? 0) / 9;
+  return loudnessAt(track.loudness, (T - track.voiceFrom) * track.speed * track.rate);
+}
+
+/** How loud a voice is (0–1) at a point in its loudness readings, blended between them. */
+export function loudnessAt(loudness: string, reading: number): number {
+  const at = reading - 0.5;
+  const read = (i: number) => Number(loudness[Math.max(0, Math.min(loudness.length - 1, i))] ?? 0) / 9;
   const i = Math.floor(at);
   return read(i) + (read(i + 1) - read(i)) * (at - i);
 }

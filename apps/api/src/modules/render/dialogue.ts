@@ -4,7 +4,7 @@ import { env } from '../../config/env';
 import { ProviderError } from '../ai/types';
 
 /** The sample rate conversations are joined at (and the recordings' own). */
-const RATE = 44100;
+export const RATE = 44100;
 /** Below this a sample is silence, for trimming a line's ends (about −46 dB). */
 const SILENT = 0.005;
 /** A little kept before and after each line, so no word is clipped. */
@@ -39,7 +39,7 @@ export function voiceSamples(audio: Buffer): Promise<Float32Array> {
 }
 
 /** One line, its silent ends cut and its level set (empty when it is all silence). */
-function tidy(samples: Float32Array): Float32Array {
+export function tidy(samples: Float32Array): Float32Array {
   let from = 0;
   let to = samples.length;
   while (from < to && Math.abs(samples[from]!) < SILENT) from++;

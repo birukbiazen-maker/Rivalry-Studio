@@ -1,4 +1,4 @@
-import { CONTENT_TYPE_META, FAN_SCENES, type FanScene, HUMOR_STYLE_META, INTENSITY_META, type ContentType, type HumorStyle, type Language, MAX_LINES, PITCH_MOMENTS, type PitchMoment, TALK_SCENES, VIDEO_FORMAT_META, type VideoFormat } from '@sceneai/shared';
+import { CHANT_SCENES, CONTENT_TYPE_META, FAN_SCENES, type FanScene, HUMOR_STYLE_META, INTENSITY_META, type ContentType, type HumorStyle, type Language, MAX_CHANT_LINES, MAX_LINES, PITCH_MOMENTS, type PitchMoment, TALK_SCENES, VIDEO_FORMAT_META, type VideoFormat } from '@sceneai/shared';
 import type { DevClub } from '../ai/text/dev.provider';
 import type { ContextFact } from '../football/football.service';
 
@@ -68,6 +68,7 @@ Rules:
 - Movement is the heart of every video. In one scene (two in videos of 8+ scenes) set pitchMoment to the football action it shows: ${PITCH_MOMENT_LIST}. That scene is animated with ORIGINAL cartoon players in the two clubs' colours and badged SIMULATION: the fan's club gets the glory, the rival the blunder. Write that scene's narration and caption about the action as an imagined, comic moment, never as something that really happened and never about a real player. Set pitchMoment to null in every other scene.
 - Also set fanScene in one other scene (often the reaction near the end) to an animated scene off the pitch: ${FAN_SCENE_LIST}. It uses the same ORIGINAL cartoon people, badged SIMULATION, and the fan's club comes out on top. Write its narration and caption about the fans' reaction, as fiction. (A conversation, described below, can be this scene, and every conversation has a fanScene.) Set fanScene to null in every other scene, and never set both pitchMoment and fanScene in the same scene.
 - Characters talk. Make one scene (two from 45 seconds; in a "Character episode" every scene except the football action) a conversation between two ORIGINAL cartoon fans: set lines to 2–3 short lines (never more than ${MAX_LINES}, each at most 60 characters), each { speaker, text }, where speaker "hero" is the fan's own supporter and "villain" the rival's. A real exchange: a claim, a comeback, a punchline; the hero gets the better of it. Set fanScene of that scene to a place where they face each other: ${TALK_SCENES.join(', ')}. Give it 6–9 seconds (in a 15-second video: 2 lines, 5–6 seconds), and put the same words in narration. No names, no stage directions, nothing in brackets. In Amharic the two address each other in the plural (እናንተ), never with a masculine or feminine "you". Set lines to null in every other scene.
+- A crowd can chant. In a "Fan chant" video one scene (two from 45 seconds) is a chant, near the end; in other videos use one only when the idea is about singing, chanting, drums or the stands. Set chant to { lines, pace }: 2 lines (never more than ${MAX_CHANT_LINES}), each { by, text } with by "leader" (one fan with a megaphone calls) or "crowd" (everyone answers), and pace "steady" or "fast". Each line is 2–4 short words, at most 24 characters, easy to shout on a drum's beat: a call, then an answer that repeats or lands the joke. Write ORIGINAL words, never a real club's song or any existing chant; the rival club may be teased, nobody's identity. Set fanScene of that scene to ${CHANT_SCENES.join(' or ')}, give it 8–9 seconds, and put the same words in narration. A scene never has both lines and chant. Set chant to null in every other scene.
 - For Amharic, write natural spoken Amharic narration (not translated English) in Ethiopic script.`;
 
 function clubLine(label: string, c: DevClub, lang: Language) {
@@ -129,7 +130,7 @@ export function storyboardPrompt(p: {
     p.rival ? clubLine('Rival', p.rival, p.language) : '',
     `The fan's idea (creative brief, not facts): """${p.idea}"""`,
     factsBlock(p.facts),
-    'Return title, logline, scenes[] (narration, caption, visualPrompt, durationSec, motion, transition, pitchMoment, fanScene, lines) and factRefs.',
+    'Return title, logline, scenes[] (narration, caption, visualPrompt, durationSec, motion, transition, pitchMoment, fanScene, lines, chant) and factRefs.',
   ]
     .filter(Boolean)
     .join('\n\n');

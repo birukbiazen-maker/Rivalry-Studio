@@ -25,10 +25,16 @@ import {
   SCENE_VISUALS,
   SCREEN_TEXTS,
   AUTO_VOICE,
+  CHANT_PACES,
+  CHANT_PARTS,
+  MAX_CHANT_CHARS,
+  MAX_CHANT_LINES,
+  MAX_CHANT_TIMES,
   MAX_LINE_CHARS,
   MAX_LINES,
   SPEAKERS,
 } from './constants';
+import { CHANT_MAX_MS, chantMs } from './chant';
 import { safeNextPath } from './links';
 
 const id = z.string().min(1).max(64);
@@ -238,6 +244,24 @@ export const sceneLinesSchema = z.array(sceneLineSchema).min(1).max(MAX_LINES);
 /** The words of a conversation as one text (what the scene says, whoever says it). */
 export const linesText = (lines: Pick<SceneLine, 'text'>[]) => lines.map((l) => l.text.trim()).filter(Boolean).join(' ').slice(0, 400);
 
+/** One line of a chant: the leader's call, or the whole crowd. */
+export const chantLineSchema = z.object({
+  by: z.enum(CHANT_PARTS),
+  text: z.string().trim().min(1).max(MAX_CHANT_CHARS).refine((s) => /[\p{L}\p{N}]/u.test(s), 'Write a word to shout'),
+});
+export type ChantLine = z.infer<typeof chantLineSchema>;
+/** A fan chant: its lines, how fast the drum goes, and how many times it is sung. It must fit in one scene. */
+export const chantSchema = z
+  .object({
+    lines: z.array(chantLineSchema).min(1).max(MAX_CHANT_LINES),
+    pace: z.enum(CHANT_PACES).default('steady'),
+    times: z.number().int().min(1).max(MAX_CHANT_TIMES).default(1),
+  })
+  .refine((c) => chantMs(c) <= CHANT_MAX_MS, { message: 'This chant is too long for one scene. Shorten a line, or repeat it fewer times.', path: ['lines'] });
+export type Chant = z.infer<typeof chantSchema>;
+/** The words of a chant as one text (what the scene says). */
+export const chantText = (c: { lines: Pick<ChantLine, 'text'>[] }) => c.lines.map((l) => l.text.trim()).filter(Boolean).join(' ').slice(0, 400);
+
 /**
  * What a voice-over sounds like over time, worked out when it is made or recorded: how
  * loud it is (a digit 0–9, `rate` times a second), which moves the mouths, and when each
@@ -267,6 +291,8 @@ export const sceneSchema = z.object({
   ownVoice: z.boolean().default(false),
   /** A conversation between the fan and a rival, spoken in two voices (null: one narrator reads `narration`). */
   lines: sceneLinesSchema.nullable().default(null),
+  /** A fan chant, called by a leader and shouted by the crowd on a drum's beat (a scene has a conversation or a chant, never both). */
+  chant: chantSchema.nullable().default(null),
 });
 export type Scene = z.infer<typeof sceneSchema>;
 
@@ -363,6 +389,8 @@ export const aiStoryboardSchema = z.object({
         fanScene: z.enum(FAN_SCENES).nullable().optional(),
         /** A conversation, spoken by two characters (the scene's narration is then the same words). */
         lines: z.array(z.object({ speaker: z.enum(SPEAKERS), text: z.string().min(1).max(MAX_LINE_CHARS) })).max(MAX_LINES).nullable().optional(),
+        /** A fan chant: a leader calls, the crowd answers, on the drum's beat (the scene's narration is then the same words). */
+        chant: z.object({ lines: z.array(z.object({ by: z.enum(CHANT_PARTS), text: z.string().min(1).max(MAX_CHANT_CHARS) })).min(1).max(MAX_CHANT_LINES), pace: z.enum(CHANT_PACES) }).nullable().optional(),
       }),
     )
     .min(2)
@@ -382,6 +410,8 @@ export const addMomentSchema = z.object({
   afterSceneId: id.nullable(),
   /** The two fans talk (coffee house, sofa, studio, minibus): the scene comes with a conversation to edit. */
   talk: z.boolean().optional(),
+  /** The crowd chants (the stand, the street): the scene comes with a chant to edit. */
+  chant: z.boolean().optional(),
 });
 
 /**
@@ -406,6 +436,8 @@ export const updateSceneSchema = z.object({
   camera: z.enum(SIM_CAMERAS).optional(),
   /** A conversation in place of the narration; null: back to one narrator, reading the same words. */
   lines: sceneLinesSchema.nullable().optional(),
+  /** A fan chant in place of the narration; null: back to one narrator, reading the same words. */
+  chant: chantSchema.nullable().optional(),
 });
 export type UpdateSceneInput = z.infer<typeof updateSceneSchema>;
 

@@ -64,6 +64,23 @@ Landing · Sign-up/Login (+ forgot/reset) · Onboarding · Home feed · Explore 
 
 Built email verification, notification emails (outbox) and a draft terms page; added Playwright and Docker jobs to CI. Fixed while doing so: the API image could not write its storage/music cache as the `node` user; the web image ran pnpm through corepack at container start (network download); the Prisma CLI was a dev dependency, so `migrate deploy` in the image would have fetched an unpinned version; development logs were pretty-printed even into files (now JSON when not a terminal); Docker Compose ignored most provider settings. The first CI runs then caught three more, all fixed: `next build` refused the job-level `NODE_ENV=development`; `minio/minio` is no longer on Docker Hub (replaced by moto plus an `ensure-bucket` script); and the API image's build and runtime stages detected different OpenSSL versions, so `prisma migrate deploy` tried to download an engine at runtime.
 
+## Fan chants: a crowd shouts your words (2026-12-24)
+
+A scene can now be a **fan chant**: write a short call and answer, and a crowd of cartoon fans shouts and claps it to a drum, with the words lighting up on the beat. Your own fan leads with a megaphone.
+
+- **Editor:** Narrator, Conversation or Chant per scene. Each line is the leader's or everyone's; the drum is steady or fast; the chant repeats up to three times. The scene becomes as long as the chant needs, and the editor says so when one is too long. A narrator's words turn into call and answer where they are short enough.
+- **One tap:** "They chant" in Animated scene adds a ready-made one (5 in each language, our own words) in the stand or the street, to change.
+- **A new format, Fan chant:** the script ends with a chant (60-second and 45-second videos have two).
+- **Hear it first:** the editor's preview plays the same drum, claps and voices as the video.
+- **Voices:** made by our own code from the built-in voices, so there is no new service or key; one voice-over credit, as before. The fan's own recording and My voice (as the leader) work too.
+- One new database migration.
+
+Fixed on the way: the threat filter missed "kill the referee" (and players, coaches, linesmen); it now blocks them, and still lets "that goal killed the game" through.
+
+**Limits:** shouted in rhythm, not sung. The offline voices are robotic, and a crowd of them is a rough, buzzing roar; Azure's voices should sound more human (not tried: no key). Away from the stand and the street a chant is heard, not seen.
+
+**To check:** by ear, by a native speaker, that Amharic words keep their right stress on the beat; so far the timing has been measured, not listened to. The ready-made Amharic chants need the same review as the rest.
+
 ## A friend's fan: argue with a real rival (2026-12-24)
 
 A creator can now invite a friend to play the rival in a video. If the friend says yes, their own cartoon fan plays the other side in every animated scene, so the two of them argue on screen.

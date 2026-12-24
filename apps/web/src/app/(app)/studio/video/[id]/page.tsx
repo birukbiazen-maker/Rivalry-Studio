@@ -56,6 +56,14 @@ import {
   AI_VOICE_LABEL,
   AUTO_VOICE,
   braidsFor,
+  type Chant,
+  chantCues,
+  chantLength,
+  chantPlan,
+  CHANT_SCENES,
+  chantTrack,
+  type ChantTrack,
+  isChantScene,
   isTalkScene,
   MY_VOICE,
   rivalVoice,
@@ -106,7 +114,8 @@ import { useMe } from '@/lib/hooks';
 import { useJob } from '@/lib/use-job';
 import { useFormat, useT } from '@/i18n/provider';
 import { serverText } from '@/i18n/data';
-import { ConversationEditor, savedLines } from './conversation-editor';
+import { savedChant } from './chant-editor';
+import { SaidEditor, savedLines } from './conversation-editor';
 import { VoiceRecorder } from './voice-recorder';
 
 type SceneView = VideoProjectDto['scenes'][number];
@@ -214,6 +223,19 @@ function talkOf(project: VideoProjectDto, scene: SceneView): TalkTrack | null {
   return talkTrack({ lines: scene.lines, durationMs: scene.durationMs, voiceMs: s.voiceEnabled ? (scene.voice?.durationMs ?? null) : null, speech: scene.speech, bubbles: s.speechBubbles, braids: braidsFor(s, project.language) });
 }
 
+/**
+ * A scene's chant on the preview's clock (null: none). As in the render, one longer than its
+ * scene is sped up a little to fit; its voice-over plays at the track's speed.
+ */
+function chantTrackOf(project: VideoProjectDto, scene: SceneView): ChantTrack | null {
+  if (!scene.chant) return null;
+  const s = project.settings;
+  const recorded = s.voiceEnabled && scene.ownVoice ? (scene.voice?.durationMs ?? null) : null;
+  const length = recorded ?? chantLength(chantPlan(scene.chant)) * 1000;
+  const speed = Math.min(1.5, Math.max(1, length / Math.max(800, scene.durationMs - 200)));
+  return chantTrack({ chant: scene.chant, speed, words: s.speechBubbles, recording: recorded ? { durationMs: recorded, speech: scene.speech } : null });
+}
+
 /** The fan's banner as the engine takes it. */
 const bannerOf = ({ banner }: VideoProjectDto) => (banner ? { href: banner.url, aspect: banner.width && banner.height ? banner.width / banner.height : null } : null);
 
@@ -221,12 +243,12 @@ const bannerOf = ({ banner }: VideoProjectDto) => (banner ? { href: banner.url, 
  * An animated scene (a pitch moment or a fan scene), drawn live by the same engine,
  * colours and cast as the renderer, so what plays here is what the video shows.
  */
-function SimPlayer({ project, scene, talk, t, W, H, badgeBottom = 0 }: { project: VideoProjectDto; scene: SceneView; talk: TalkTrack | null; t: number; W: number; H: number; badgeBottom?: number }) {
+function SimPlayer({ project, scene, talk, chant, t, W, H, badgeBottom = 0 }: { project: VideoProjectDto; scene: SceneView; talk: TalkTrack | null; chant: ChantTrack | null; t: number; W: number; H: number; badgeBottom?: number }) {
   const sim = scene.simulation!;
   const brand = useMemo(() => lookBrand(project.club, project.rivalClub, project.language === 'am' ? 'am' : 'en'), [project.club, project.rivalClub, project.language]);
   // The beat, then the moment's next beats to the scene's last second (as the render plays them).
   const next = project.scenes[project.scenes.findIndex((s) => s.id === scene.id) + 1]?.simulation ?? null;
-  const parts = useMemo(() => simPlaylist(sim, scene.durationMs, next, talk), [sim, scene.durationMs, next, talk]);
+  const parts = useMemo(() => simPlaylist(sim, scene.durationMs, next, talk, chant), [sim, scene.durationMs, next, talk, chant]);
   const svg = useMemo(
     () =>
       fillBox(simFrameSvg(simPartAt(parts, t).scene, simPartAt(parts, t).t, W, H, brand, project.id, { heroNumber: project.settings.heroNumber, celebration: project.settings.celebration, fan: project.fan, friend: project.friend?.fan, camera: sim.camera, badgeBottom, banner: bannerOf(project) })),
@@ -284,10 +306,12 @@ function soundBuffer(ctx: AudioContext, kind: SoundKind, dur = 3) {
  * Plays a scene's sound effects from `from` seconds into it, exactly as the render
  * places them. Returns a function that stops them (pause, next scene).
  */
-function playSceneSound({ scene, talk, next, matchday, volume, from }: { scene: SceneView; talk: TalkTrack | null; next: SceneView['simulation'] | null; matchday: boolean; volume: number; from: number }) {
+function playSceneSound({ scene, talk, chant, next, matchday, volume, from }: { scene: SceneView; talk: TalkTrack | null; chant: ChantTrack | null; next: SceneView['simulation'] | null; matchday: boolean; volume: number; from: number }) {
   const cues: SoundCue[] = scene.simulation
-    ? simPlaylist(scene.simulation, scene.durationMs, next, talk).flatMap((p) => simSoundCues(p.scene, p.end - p.start).map((c) => ({ ...c, t: c.t + p.start })))
+    ? simPlaylist(scene.simulation, scene.durationMs, next, talk, chant).flatMap((p) => simSoundCues(p.scene, p.end - p.start).map((c) => ({ ...c, t: c.t + p.start })))
     : [];
+  // A chant over a picture or on the pitch is heard, not seen.
+  if (chant && !(scene.simulation && isChantScene(scene.simulation.moment))) cues.push(...chantCues(chant, scene.durationMs / 1000));
   if (matchday && !scene.simulation && !scene.clip) cues.push({ t: 0.03, kind: 'pop', gain: 1 }); // a picture's sticker pops in
   if (!cues.length || typeof window === 'undefined' || !('AudioContext' in window)) return () => undefined;
   audio ??= new AudioContext();
@@ -333,6 +357,9 @@ function Animatic({ project, selected, onSelect }: { project: VideoProjectDto; s
   const music = useRef<HTMLAudioElement | null>(null);
   const scene = project.scenes[selected];
   const talk = useMemo(() => (scene ? talkOf(project, scene) : null), [project, scene]);
+  const chant = useMemo(() => (scene ? chantTrackOf(project, scene) : null), [project, scene]);
+  // The words light up on the screen in place of the caption (as in the render).
+  const lit = !!chant?.words && !!scene?.simulation && isChantScene(scene.simulation.moment);
   const timeline = useMemo(() => computeTimeline(project.scenes), [project.scenes]);
   const [W, H] = FRAME_PX[s.aspectRatio as keyof typeof FRAME_PX] ?? FRAME_PX['9:16'];
   // Paused at a scene's start, the sticker rests; once playing it pops in and floats.
@@ -371,20 +398,23 @@ function Animatic({ project, selected, onSelect }: { project: VideoProjectDto; s
   useEffect(() => {
     voice.current?.pause();
     // From where the picture is, so lips and voice stay together after a pause. (An ended voice would start over.)
-    if (playing && s.voiceEnabled && scene?.voice && elapsedNow.current < (scene.voice.durationMs ?? Infinity) - 50) {
+    const speed = chant?.speed ?? 1;
+    if (playing && s.voiceEnabled && scene?.voice && elapsedNow.current * speed < (scene.voice.durationMs ?? Infinity) - 50) {
       const a = new Audio(scene.voice.url);
       a.volume = Math.min(1, s.voiceVolume);
-      a.currentTime = elapsedNow.current / 1000;
+      a.playbackRate = speed;
+      a.currentTime = (elapsedNow.current * speed) / 1000;
       // It took a moment to load: catch up with the picture.
-      a.addEventListener('playing', () => { if (elapsedNow.current / 1000 - a.currentTime > 0.12) a.currentTime = elapsedNow.current / 1000; }, { once: true });
+      a.addEventListener('playing', () => { if ((elapsedNow.current * speed) / 1000 - a.currentTime > (chant ? 0.05 : 0.12)) a.currentTime = (elapsedNow.current * speed) / 1000; }, { once: true });
       voice.current = a;
       void a.play().catch(() => undefined);
     }
     return () => voice.current?.pause();
-  }, [playing, selected, scene?.voice, s.voiceEnabled, s.voiceVolume]);
+  }, [playing, selected, scene?.voice, chant?.speed, s.voiceEnabled, s.voiceVolume]);
 
   useEffect(() => {
-    if (playing && s.musicTrack !== 'none') {
+    // A chant has its own beat: the music stops for it.
+    if (playing && s.musicTrack !== 'none' && !chant) {
       if (!music.current || !music.current.src.endsWith(`/${s.musicTrack}`)) {
         music.current?.pause();
         music.current = new Audio(`/api/video/music/${s.musicTrack}`);
@@ -393,16 +423,16 @@ function Animatic({ project, selected, onSelect }: { project: VideoProjectDto; s
       music.current.volume = s.musicVolume;
       void music.current.play().catch(() => undefined);
     } else music.current?.pause();
-  }, [playing, s.musicTrack, s.musicVolume]);
+  }, [playing, s.musicTrack, s.musicVolume, !chant]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => () => music.current?.pause(), []);
 
   // Sound effects for this scene (kicks, the net, the whistle, the crowd), as the render mixes them.
   useEffect(() => {
     if (!playing || !scene || !s.soundEffects) return;
-    return playSceneSound({ scene, talk, next: project.scenes[selected + 1]?.simulation ?? null, matchday, volume: s.soundVolume, from: elapsedNow.current / 1000 });
+    return playSceneSound({ scene, talk, chant, next: project.scenes[selected + 1]?.simulation ?? null, matchday, volume: s.soundVolume, from: elapsedNow.current / 1000 });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [playing, selected, scene?.id, scene?.simulation?.moment, scene?.simulation?.beat, scene?.durationMs, talk, s.soundEffects, s.soundVolume, matchday]);
+  }, [playing, selected, scene?.id, scene?.simulation?.moment, scene?.simulation?.beat, scene?.durationMs, talk, chant, s.soundEffects, s.soundVolume, matchday]);
 
   // Size from height for portrait/square (fits the screen), from width for landscape.
   const frame =
@@ -423,7 +453,7 @@ function Animatic({ project, selected, onSelect }: { project: VideoProjectDto; s
           {(() => {
             const badgeBottom = matchday && s.screenText !== 'clean' ? Math.round(80 * (Math.min(W, H) / 1080)) : 0;
             const picture = scene?.simulation ? (
-              <SimPlayer project={project} scene={scene} talk={talk} t={elapsed / 1000} W={W} H={H} badgeBottom={badgeBottom} />
+              <SimPlayer project={project} scene={scene} talk={talk} chant={chant} t={elapsed / 1000} W={W} H={H} badgeBottom={badgeBottom} />
             ) : scene?.clip ? (
               <ClipPlayer key={scene.id} scene={scene} t={elapsed / 1000} playing={playing} W={W} H={H} badgeBottom={badgeBottom} language={project.language === 'am' ? 'am' : 'en'} />
             ) : scene?.image ? (
@@ -447,8 +477,8 @@ function Animatic({ project, selected, onSelect }: { project: VideoProjectDto; s
             );
             return matchday ? <MatchdayStage project={project} scene={scene} motion={motion} picture={picture} /> : picture;
           })()}
-          {/* A conversation shows its words in speech bubbles instead (as in the render). */}
-          {scene && !talk?.bubbles && <Caption text={scene.caption} s={s} matchday={matchday} />}
+          {/* A conversation shows its words in speech bubbles instead, a chant lights them up (as in the render). */}
+          {scene && !talk?.bubbles && !lit && <Caption text={scene.caption} s={s} matchday={matchday} />}
           {s.watermark && (
             <span className={cn('absolute right-[3%] text-[2.4cqw] font-black tracking-widest', matchday ? 'top-[3.4%] bg-ink px-[1cqw] py-[0.4cqw] text-white' : 'top-[3%] text-white/70')}>MADE WITH SceneAi</span>
           )}
@@ -577,7 +607,7 @@ function SceneInspector({ project, scene, index, onPatch, onMove, onDuplicate, o
   onDelete: () => void;
   onRegenerate: (what: 'image' | 'voice' | 'clip') => void;
   /** Animates the scene: as `choice`, or from its words (`unsaved`: words typed but not yet saved). */
-  onAnimate: (choice: AnimateSceneInput, unsaved: Pick<UpdateSceneInput, 'visualPrompt' | 'caption' | 'narration' | 'lines'>) => void;
+  onAnimate: (choice: AnimateSceneInput, unsaved: Pick<UpdateSceneInput, 'visualPrompt' | 'caption' | 'narration' | 'lines' | 'chant'>) => void;
   onReplace: (file: File) => void;
   /** The fan's own voice-over (a take or a file), confirmed as their own voice. */
   onOwnVoice: (audio: Blob, name: string, done: () => void) => void;
@@ -589,6 +619,8 @@ function SceneInspector({ project, scene, index, onPatch, onMove, onDuplicate, o
   const [narration, setNarration] = useState(scene.narration);
   /** The conversation as typed (null: one narrator), before it is saved. */
   const [lines, setLines] = useState(scene.lines);
+  /** The chant as typed (null: none), before it is saved. */
+  const [chant, setChant] = useState<Chant | null>(scene.chant);
   const [caption, setCaption] = useState(scene.caption);
   const [prompt, setPrompt] = useState(scene.visualPrompt);
   const [duration, setDuration] = useState(scene.durationMs);
@@ -611,6 +643,7 @@ function SceneInspector({ project, scene, index, onPatch, onMove, onDuplicate, o
   }, [duration]);
   const am = project.language === 'am';
   const bubbles = project.settings.speechBubbles && !!scene.lines && !!scene.simulation && isTalkScene(scene.simulation.moment);
+  const lit = project.settings.speechBubbles && !!scene.chant && !!scene.simulation && isChantScene(scene.simulation.moment);
   const speakerName = (who: 'hero' | 'villain') => t.videoEditor.speakers[who];
   return (
     <div className="space-y-4">
@@ -631,12 +664,12 @@ function SceneInspector({ project, scene, index, onPatch, onMove, onDuplicate, o
           </IconButton>
         </div>
       </div>
-      <ConversationEditor key={scene.id} project={project} scene={scene} narration={narration} lines={lines} setLines={setLines} onPatch={onPatch} onPlace={(moment) => onAnimate({ moment, beat: 0 }, {})} busy={busy}>
+      <SaidEditor key={scene.id} project={project} scene={scene} narration={narration} lines={lines} setLines={setLines} chant={chant} setChant={setChant} onPatch={onPatch} onPlace={(moment) => onAnimate({ moment, beat: 0 }, {})} busy={busy}>
         <Field label={t.videoEditor.narration} htmlFor="narration" hint={t.videoEditor.narrationHint}>
           <Textarea id="narration" lang={project.language} className={cn('min-h-20', am && 'am')} value={narration} maxLength={400} onChange={(e) => setNarration(e.target.value)} onBlur={() => narration !== scene.narration && onPatch({ narration })} />
         </Field>
-      </ConversationEditor>
-      <Field label={t.videoEditor.caption} htmlFor="caption" hint={bubbles ? t.videoEditor.captionInBubbles : undefined}>
+      </SaidEditor>
+      <Field label={t.videoEditor.caption} htmlFor="caption" hint={bubbles ? t.videoEditor.captionInBubbles : lit ? t.videoEditor.captionLitUp : undefined}>
         <Textarea id="caption" lang={project.language} rows={2} className={cn('min-h-0', am && 'am')} value={caption} maxLength={160} onChange={(e) => setCaption(e.target.value)} onBlur={() => caption !== scene.caption && onPatch({ caption })} />
       </Field>
       <Slider label={t.videoEditor.duration} value={duration} min={1500} max={20000} step={100} onChange={setDuration} format={(v) => formatDuration(v)} />
@@ -735,8 +768,8 @@ function SceneInspector({ project, scene, index, onPatch, onMove, onDuplicate, o
                 {
                   ...(prompt !== scene.visualPrompt ? { visualPrompt: prompt } : {}),
                   ...(caption !== scene.caption ? { caption } : {}),
-                  // A conversation is saved as its lines; a narrator's words as they are.
-                  ...(lines ? (savedLines(lines, scene.lines) ?? {}) : narration !== scene.narration ? { narration } : {}),
+                  // A conversation or a chant is saved as its lines; a narrator's words as they are.
+                  ...(chant ? (savedChant(chant, scene.chant) ?? {}) : lines ? (savedLines(lines, scene.lines) ?? {}) : narration !== scene.narration ? { narration } : {}),
                 },
               )
             }
@@ -811,7 +844,7 @@ function SceneInspector({ project, scene, index, onPatch, onMove, onDuplicate, o
             </Button>
           </div>
           {scene.voice && (scene.voice.durationMs ?? 0) > scene.durationMs - 200 && <p className="text-[12px] text-ink-3">{t.videoEditor.voiceTooLong}</p>}
-          <VoiceRecorder open={recorderOpen} onOpenChange={setRecorderOpen} script={scene.lines ? scene.lines.map((l) => `${speakerName(l.speaker)}: ${l.text}`).join('\n') : scene.narration} language={project.language} sending={voiceSending} onUse={(audio, name) => onOwnVoice(audio, name, () => setRecorderOpen(false))} />
+          <VoiceRecorder open={recorderOpen} onOpenChange={setRecorderOpen} script={scene.lines ? scene.lines.map((l) => `${speakerName(l.speaker)}: ${l.text}`).join('\n') : scene.chant ? scene.chant.lines.map((l) => `${t.videoEditor.chantParts[l.by]}: ${l.text}`).join('\n') : scene.narration} language={project.language} sending={voiceSending} onUse={(audio, name) => onOwnVoice(audio, name, () => setRecorderOpen(false))} />
         </div>
       )}
     </div>
@@ -1178,7 +1211,7 @@ export default function VideoEditor() {
   const patchProject = useMutation({ mutationFn: (body: { title?: string; settings?: Partial<VideoSettings> }) => api<VideoProjectDto>(`/video/projects/${id}`, { method: 'PATCH', body }), onSuccess: apply, onError });
   const reorder = useMutation({ mutationFn: (sceneIds: string[]) => api<VideoProjectDto>(`/video/projects/${id}/scenes/reorder`, { method: 'POST', body: { sceneIds } }), onSuccess: apply, onError });
   const moment = useMutation({
-    mutationFn: ({ m, talk }: { m: AnimatedScene; talk: boolean }) => api<VideoProjectDto>(`/video/projects/${id}/moments`, { method: 'POST', body: { moment: m, talk, afterSceneId: q.data?.scenes[selected]?.id ?? null } }),
+    mutationFn: ({ m, as }: { m: AnimatedScene; as: string }) => api<VideoProjectDto>(`/video/projects/${id}/moments`, { method: 'POST', body: { moment: m, talk: as === 'talk', chant: as === 'chant', afterSceneId: q.data?.scenes[selected]?.id ?? null } }),
     onSuccess: (p) => {
       apply(p);
       setMomentOpen(false);
@@ -1193,7 +1226,7 @@ export default function VideoEditor() {
   const regen = useMutation({ mutationFn: ({ sceneId, what }: { sceneId: string; what: 'image' | 'voice' | 'clip' }) => api<JobDto>(`/video/projects/${id}/scenes/${sceneId}/regenerate`, { method: 'POST', body: { what }, idempotencyKey: newKey() }), onSuccess: (j) => { setJobId(j.id); me.refetch(); refreshEstimate(); }, onError });
   // Redraw: the scene becomes the animation that shows it (free, drawn by the engine).
   const animate = useMutation({
-    mutationFn: async ({ sceneId, choice, unsaved }: { sceneId: string; choice: AnimateSceneInput; unsaved: Pick<UpdateSceneInput, 'visualPrompt' | 'caption' | 'narration' | 'lines'> }) => {
+    mutationFn: async ({ sceneId, choice, unsaved }: { sceneId: string; choice: AnimateSceneInput; unsaved: Pick<UpdateSceneInput, 'visualPrompt' | 'caption' | 'narration' | 'lines' | 'chant'> }) => {
       // Words typed but not yet saved go first, so the animation reads what is on screen.
       if (Object.keys(unsaved).length) await api<VideoProjectDto>(`/video/projects/${id}/scenes/${sceneId}`, { method: 'PATCH', body: unsaved });
       return api<VideoProjectDto>(`/video/projects/${id}/scenes/${sceneId}/animate`, { method: 'POST', body: choice });
@@ -1367,6 +1400,7 @@ export default function VideoEditor() {
           [
             { id: 'on-pitch', title: t.videoEditor.onPitch, hint: t.videoEditor.onPitchHint, items: PITCH_MOMENTS.map((m) => ({ m: m as AnimatedScene, name: t.videoEditor.moments[m], blurb: t.videoEditor.momentBlurbs[m] })) },
             { id: 'talk', title: t.videoEditor.theyTalk, hint: t.videoEditor.theyTalkHint, items: TALK_SCENES.map((m) => ({ m: m as AnimatedScene, name: t.videoEditor.talkScenes[m], blurb: t.videoEditor.talkSceneBlurbs[m] })) },
+            { id: 'chant', title: t.videoEditor.theyChant, hint: t.videoEditor.theyChantHint, items: CHANT_SCENES.map((m) => ({ m: m as AnimatedScene, name: t.videoEditor.chantScenes[m], blurb: t.videoEditor.chantSceneBlurbs[m] })) },
             { id: 'off-pitch', title: t.videoEditor.offPitch, hint: t.videoEditor.offPitchHint, items: FAN_SCENES.map((m) => ({ m: m as AnimatedScene, name: t.videoEditor.fanScenes[m], blurb: t.videoEditor.fanSceneBlurbs[m] })) },
           ] as const
         ).map((group) => (
@@ -1381,7 +1415,7 @@ export default function VideoEditor() {
                   key={m}
                   type="button"
                   disabled={moment.isPending}
-                  onClick={() => moment.mutate({ m, talk: group.id === 'talk' })}
+                  onClick={() => moment.mutate({ m, as: group.id })}
                   className="rounded-2xl border border-line bg-white p-4 text-left transition hover:border-ink hover:bg-chalk disabled:opacity-60"
                 >
                   <span className="block text-[15px] font-bold text-ink">{name}</span>

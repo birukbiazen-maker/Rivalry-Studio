@@ -68,10 +68,10 @@ export class VideoController {
     return this.video.reorder(user.id, id, body.sceneIds);
   }
 
-  /** Adds an animated scene after a scene, or at the end: a pitch moment (three cartoon scenes) a fan scene (one), or (`talk`) a conversation between two fans. */
+  /** Adds an animated scene after a scene, or at the end: a pitch moment (three cartoon scenes) a fan scene (one), a conversation between two fans (`talk`) or a crowd's chant (`chant`). */
   @Post('projects/:id/moments')
   addMoment(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body(zod(addMomentSchema)) body: z.infer<typeof addMomentSchema>) {
-    return this.video.addMoment(user.id, id, body.moment, body.afterSceneId, body.talk);
+    return this.video.addMoment(user.id, id, body.moment, body.afterSceneId, body.talk, body.chant);
   }
 
   /** Turns a scene into the animation that shows it (or the one named): drawn here, free. */

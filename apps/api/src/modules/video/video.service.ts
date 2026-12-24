@@ -5,6 +5,11 @@ import {
   clipSecondsFor,
   isFanScene,
   isTalkScene,
+  type Chant,
+  chantMs,
+  type ChantScene,
+  chantText,
+  isChantScene,
   linesText,
   rivalVoice,
   type SceneLine,
@@ -47,8 +52,9 @@ import { projectInclude, StudioService } from '../studio/studio.service';
 import { cleanVoice } from '../media/voice-intake';
 import { FanInvitesService } from '../fans/fan-invites.service';
 import { fanFor, frameLook } from './frame-look';
-import { animatedBeats, beatDurationMs, momentPosterPng, talkPosterPng } from './moments';
-import { animateSceneInPlace, linesOf } from './animate';
+import { animatedBeats, beatDurationMs, momentPosterPng, scenePosterPng } from './moments';
+import { animateSceneInPlace, chantOf, linesOf } from './animate';
+import { CHANTS_EACH, chantFor } from './chants';
 import { conversationFor, CONVERSATIONS_EACH } from './conversations';
 import { speechOf } from '../render/dialogue';
 import { lengthForTalk, lengthForVoice } from './scene-length';
@@ -125,6 +131,7 @@ export class VideoService {
           voice: await this.media.ref(s.voice),
           clip: s.clip && !s.clip.deletedAt ? await this.media.ref(s.clip) : null,
           lines: linesOf(s),
+          chant: chantOf(s),
           speech: voiceSpeechSchema.nullable().catch(null).parse(s.voice?.speech ?? null),
         })),
       ),
@@ -273,23 +280,34 @@ export class VideoService {
     await this.assertEditable(projectId);
     const scene = await this.prisma.contentScene.findUnique({ where: { id: sceneId }, include: { voice: { select: { source: true } } } });
     if (!scene || scene.projectId !== projectId) throw notFound('That scene');
-    const text = [input.lines?.map((l) => l.text).join('\n'), input.narration, input.caption, input.visualPrompt].filter(Boolean).join('\n');
+    const text = [input.lines?.map((l) => l.text).join('\n'), input.chant?.lines.map((l) => l.text).join('\n'), input.narration, input.caption, input.visualPrompt].filter(Boolean).join('\n');
     if (text) await this.moderation.assertAllowed(text, { surface: 'post' });
     if (input.imageAssetId) {
       const asset = await this.media.usable(input.imageAssetId, userId);
       if (asset.kind !== 'IMAGE') throw badRequest('Scene backgrounds must be images.');
     }
-    const { camera, lines: newLines, ...fields } = input;
-    // A conversation is what the scene says: the narration follows it. A narration written over a conversation replaces it.
+    const { camera, lines: newLines, chant: newChant, ...fields } = input;
+    if (newLines && newChant) throw badRequest('A scene has a conversation or a chant, not both.');
+    // A conversation, or a chant, is what the scene says: the narration follows it. A narration written over one replaces it, and one replaces the other.
     const before = linesOf(scene);
-    const lines = newLines !== undefined ? newLines : input.narration !== undefined && input.narration !== scene.narration ? null : before;
+    const beforeChant = chantOf(scene);
+    const rewritten = input.narration !== undefined && input.narration !== scene.narration;
+    const lines = newLines !== undefined ? newLines : rewritten || newChant ? null : before;
+    const chant = newChant !== undefined ? newChant : rewritten || newLines ? null : beforeChant;
     if (lines) fields.narration = linesText(lines);
+    else if (chant) fields.narration = chantText(chant);
+    // A chant keeps to its drum: the scene is as long as it takes, unless the creator set a length.
+    if (chant && newChant !== undefined && fields.durationMs === undefined) {
+      const needed = chantMs(chant);
+      fields.durationMs = beforeChant && scene.durationMs === chantMs(beforeChant) ? needed : Math.max(scene.durationMs, needed);
+    }
     // New words (or someone else saying them) make a generated voice-over stale; the fan's own recording stays (they said it).
-    const spoken = (l: SceneLine[] | null, narration: string) => (l ? JSON.stringify(l.map((x) => [x.speaker, x.text])) : narration);
-    const staleVoice = spoken(lines, fields.narration ?? scene.narration) !== spoken(before, scene.narration) && scene.voice?.source !== 'UPLOAD';
+    const spoken = (l: SceneLine[] | null, c: Chant | null, narration: string) => (l ? JSON.stringify(l.map((x) => [x.speaker, x.text])) : c ? JSON.stringify([c.pace, c.times, ...c.lines.map((x) => [x.by, x.text])]) : narration);
+    const staleVoice = spoken(lines, chant, fields.narration ?? scene.narration) !== spoken(before, beforeChant, scene.narration) && scene.voice?.source !== 'UPLOAD';
     const sim = sceneSimulationSchema.nullable().catch(null).parse(scene.simulation ?? null);
-    // The scene's still shows whether the two are talking.
-    const poster = sim && isTalkScene(sim.moment) && !!lines !== !!before && !input.imageAssetId ? await this.talkPoster(p, sim.moment, lines) : null;
+    // The scene's still shows whether the two are talking, or the crowd is chanting.
+    const acts = (l: unknown, c: unknown) => !!sim && ((!!l && isTalkScene(sim.moment)) || (!!c && isChantScene(sim.moment)));
+    const poster = sim && acts(lines, chant) !== acts(before, beforeChant) && !input.imageAssetId ? await this.saidPoster(p, sim, { lines, chant }) : null;
     if (camera && !sim) throw badRequest('Only animated scenes have a camera.');
     await this.prisma.contentScene.update({
       where: { id: sceneId },
@@ -298,6 +316,7 @@ export class VideoService {
         ...(camera && sim && !input.imageAssetId ? { simulation: { ...sim, camera } } : {}),
         ...(staleVoice ? { voiceAssetId: null } : {}),
         ...(newLines !== undefined || !lines !== !before ? { lines: lines ?? Prisma.DbNull } : {}),
+        ...(newChant !== undefined || !chant !== !beforeChant ? { chant: chant ?? Prisma.DbNull } : {}),
         ...(poster ? { imageAssetId: poster.id } : {}),
         // A fan's own picture replaces an animation or an AI clip: the scene becomes a picture scene.
         ...(input.imageAssetId ? { simulation: Prisma.DbNull, clipAssetId: null } : {}),
@@ -307,14 +326,14 @@ export class VideoService {
     return this.dto(userId, projectId);
   }
 
-  /** The still of a talking place: the two in conversation, or the fan scene itself. */
-  private async talkPoster(p: Awaited<ReturnType<StudioService['owned']>>, place: TalkScene, lines: SceneLine[] | null) {
+  /** The still of an animated scene with what is said in it: two in conversation, a crowd chanting, or the scene itself. */
+  private async saidPoster(p: Awaited<ReturnType<StudioService['owned']>>, sim: { moment: AnimatedScene; beat: 0 | 1 | 2 }, said: { lines: SceneLine[] | null; chant: Chant | null }) {
     const settings = videoSettingsSchema.parse(p.settings ?? defaultVideoSettings(p.language));
     const { width, height } = dimensionsFor(settings.aspectRatio as AspectRatio, 1080);
     const brand = lookBrand(p.club, p.rivalClub, p.language === 'am' ? 'am' : 'en');
     const look = await frameLook({ prisma: this.prisma, media: this.media }, p, settings);
-    const body = lines ? talkPosterPng(place, lines, width, height, brand, p.id, settings, look) : momentPosterPng(place, 0, width, height, brand, p.id, look);
-    return this.media.put({ ownerId: p.ownerId, kind: 'IMAGE', source: 'GENERATED', body, mime: 'image/png', width, height, provider: 'moment-illustrator', prompt: animatedBeats(place)[0]!.visualPrompt });
+    const body = scenePosterPng(sim, said, width, height, brand, p.id, settings, look);
+    return this.media.put({ ownerId: p.ownerId, kind: 'IMAGE', source: 'GENERATED', body, mime: 'image/png', width, height, provider: 'moment-illustrator', prompt: animatedBeats(sim.moment)[sim.beat]!.visualPrompt });
   }
 
   private async touch(projectId: string) {
@@ -363,9 +382,10 @@ export class VideoService {
    * reaction) or a fan scene off the pitch (one), drawn with original cartoon people
    * in the video's club and rival colours, each picture badged SIMULATION. Drawn
    * here, free: no AI service is involved. With `talk`, the fan and a rival have a
-   * conversation there (one of ours, to edit), in place of the narrator.
+   * conversation there (one of ours, to edit), in place of the narrator; with `chant`,
+   * the crowd shouts one of our chants.
    */
-  async addMoment(userId: string, projectId: string, moment: AnimatedScene, afterSceneId: string | null, talk = false) {
+  async addMoment(userId: string, projectId: string, moment: AnimatedScene, afterSceneId: string | null, talk = false, chant = false) {
     const p = await this.ownedVideo(userId, projectId);
     await this.assertEditable(projectId);
     const scenes = await this.prisma.contentScene.findMany({ where: { projectId }, orderBy: { order: 'asc' } });
@@ -377,7 +397,9 @@ export class VideoService {
     if (afterSceneId && idx < 0) throw notFound('That scene');
     const lang = p.language === 'am' ? 'am' : 'en';
     if (talk && !isTalkScene(moment)) throw badRequest('Those scenes have nobody to talk to. Pick a place where two fans meet.');
-    if (talk && isTalkScene(moment)) return this.addConversation(userId, p, moment, scenes, idx, lang);
+    if (talk && isTalkScene(moment)) return this.addSaid(userId, p, moment, scenes, idx, lang);
+    if (chant && !isChantScene(moment)) throw badRequest('There is no crowd to chant there. Pick the stand or the street.');
+    if (chant && isChantScene(moment)) return this.addSaid(userId, p, moment, scenes, idx, lang);
     const settings = videoSettingsSchema.parse(p.settings ?? defaultVideoSettings(p.language));
     const { width, height } = dimensionsFor(settings.aspectRatio as AspectRatio, 1080);
     const brand = lookBrand(p.club, p.rivalClub, lang);
@@ -411,34 +433,38 @@ export class VideoService {
     return this.dto(userId, projectId);
   }
 
-  /** Adds a conversation in `place` after scene `idx`; each one added starts with different words. */
-  private async addConversation(userId: string, p: Awaited<ReturnType<StudioService['owned']>>, place: TalkScene, scenes: ContentScene[], idx: number, lang: 'en' | 'am') {
+  /** Adds a conversation, or a chant, in `place` after scene `idx`; each one added starts with different words. */
+  private async addSaid(userId: string, p: Awaited<ReturnType<StudioService['owned']>>, place: TalkScene | ChantScene, scenes: ContentScene[], idx: number, lang: 'en' | 'am') {
     const name = (c: { name: string; nameAm: string | null } | null) => (c ? (lang === 'am' ? (c.nameAm ?? c.name) : c.name) : null);
     const clubs = { club: name(p.club), rival: name(p.rivalClub) };
     const used = new Set(scenes.map((s) => s.narration));
-    const options = Array.from({ length: CONVERSATIONS_EACH }, (_, i) => conversationFor(place, lang, clubs, i));
-    const said = options.find((o) => !used.has(linesText(o.lines))) ?? options[0]!;
-    const poster = await this.talkPoster(p, place, said.lines);
+    const options = isTalkScene(place)
+      ? Array.from({ length: CONVERSATIONS_EACH }, (_, i) => conversationFor(place, lang, clubs, i)).map((c) => ({ caption: c.caption, narration: linesText(c.lines), durationMs: talkMs(c.lines), lines: c.lines, chant: null }))
+      : Array.from({ length: CHANTS_EACH }, (_, i) => chantFor(lang, clubs, i)).map((c) => ({ caption: c.caption, narration: chantText(c.chant), durationMs: chantMs(c.chant), lines: null, chant: c.chant }));
+    const said = options.find((o) => !used.has(o.narration)) ?? options[0]!;
+    const sim = { moment: place, beat: 0 as const };
+    const poster = await this.saidPoster(p, sim, said);
     await this.prisma.$transaction(async (tx) => {
       for (const s of [...scenes.slice(idx + 1)].reverse()) await tx.contentScene.update({ where: { id: s.id }, data: { order: s.order + 1 } });
       await tx.contentScene.create({
         data: {
           projectId: p.id,
           order: idx + 1,
-          durationMs: talkMs(said.lines),
-          narration: linesText(said.lines),
+          durationMs: said.durationMs,
+          narration: said.narration,
           caption: said.caption,
           visualPrompt: animatedBeats(place)[0]!.visualPrompt,
           motion: 'still',
           transition: 'fade',
           imageAssetId: poster.id,
-          simulation: { moment: place, beat: 0 },
-          lines: said.lines,
+          simulation: sim,
+          ...(said.lines ? { lines: said.lines } : {}),
+          ...(said.chant ? { chant: said.chant } : {}),
         },
       });
     });
     await this.touch(p.id);
-    await this.audit.log({ actorId: userId, action: 'video.conversation_added', targetType: 'project', targetId: p.id, metadata: { place } });
+    await this.audit.log({ actorId: userId, action: said.chant ? 'video.chant_added' : 'video.conversation_added', targetType: 'project', targetId: p.id, metadata: { place } });
     return this.dto(userId, p.id);
   }
 
@@ -474,7 +500,7 @@ export class VideoService {
     if (!audio?.length) throw new AppError(400, 'voice_missing', 'Record your voice or choose a recording first.');
     const { wav, durationMs } = await cleanVoice(audio);
     const asset = await this.media.put({ ownerId: userId, kind: 'AUDIO', source: 'UPLOAD', body: wav, mime: 'audio/wav', durationMs, provider: 'own-voice', prompt: 'The fan confirmed this is their own voice.', speech: await speechOf(wav) });
-    const length = await (linesOf(scene) ? lengthForTalk : lengthForVoice)(this.prisma, p, scene, durationMs);
+    const length = await (linesOf(scene) || chantOf(scene) ? lengthForTalk : lengthForVoice)(this.prisma, p, scene, durationMs);
     await this.prisma.contentScene.update({ where: { id: sceneId }, data: { voiceAssetId: asset.id, durationMs: length } });
     await this.touch(projectId);
     await this.audit.log({ actorId: userId, action: 'video.own_voice', targetType: 'project', targetId: projectId, metadata: { sceneId, durationMs, ownVoiceConfirmed: true } });
@@ -501,8 +527,8 @@ export class VideoService {
     if (!src) throw notFound('That scene');
     await this.prisma.$transaction(async (tx) => {
       for (const s of scenes.filter((x) => x.order > src.order)) await tx.contentScene.update({ where: { id: s.id }, data: { order: s.order + 1 } });
-      const { id: _id, createdAt: _c, updatedAt: _u, simulation, lines, ...rest } = src;
-      await tx.contentScene.create({ data: { ...rest, order: src.order + 1, ...(simulation ? { simulation: simulation as Prisma.InputJsonValue } : {}), ...(lines ? { lines: lines as Prisma.InputJsonValue } : {}) } });
+      const { id: _id, createdAt: _c, updatedAt: _u, simulation, lines, chant, ...rest } = src;
+      await tx.contentScene.create({ data: { ...rest, order: src.order + 1, ...(simulation ? { simulation: simulation as Prisma.InputJsonValue } : {}), ...(lines ? { lines: lines as Prisma.InputJsonValue } : {}), ...(chant ? { chant: chant as Prisma.InputJsonValue } : {}) } });
     });
     return this.dto(userId, projectId);
   }

@@ -5,10 +5,11 @@
  * there is nothing to license; the editor preview and the renderer use the same
  * code, so what the fan hears in the preview is what the video plays.
  */
+import type { ChantTrack } from './chant';
 import { MOMENT_SCENES } from './moment-scripts';
 import { simActorAt, type BallKey, type SimPose, type SimScene } from './sim';
 
-export const SOUND_KINDS = ['kick', 'thud', 'trap', 'net', 'whistle', 'roar', 'groan', 'boing', 'murmur', 'pop', 'drum', 'honk', 'cheer', 'splash'] as const;
+export const SOUND_KINDS = ['kick', 'thud', 'trap', 'net', 'whistle', 'roar', 'groan', 'boing', 'murmur', 'pop', 'drum', 'honk', 'cheer', 'splash', 'clap'] as const;
 export type SoundKind = (typeof SOUND_KINDS)[number];
 
 export interface SoundCue {
@@ -19,6 +20,8 @@ export interface SoundCue {
   gain: number;
   /** For sustained sounds (the crowd murmur): how long, in seconds. */
   dur?: number;
+  /** The beat of a chant: it stays as loud as it is while the crowd shouts over it (other sounds make way for voices). */
+  beat?: boolean;
 }
 
 export const SOUND_RATE = 44100;
@@ -70,6 +73,19 @@ function ballCues(scene: SimScene, keys: BallKey[], length: number): SoundCue[] 
   return cues;
 }
 
+/** What a chant sounds like besides its voices: the drum on every beat, the claps, and the cheer at the end. */
+export function chantCues(track: ChantTrack, length: number): SoundCue[] {
+  const cues: SoundCue[] = [];
+  if (track.drum) {
+    track.beats.forEach((t, i) => cues.push({ t, kind: 'drum', gain: i % 2 === 0 ? 0.9 : 0.65, beat: true }));
+    track.claps.forEach((t) => cues.push({ t, kind: 'clap', gain: 1, beat: true }));
+    // One more hit to finish on.
+    cues.push({ t: track.end, kind: 'drum', gain: 1, beat: true });
+  }
+  cues.push({ t: track.end + 0.05, kind: 'roar', gain: 0.9 }, { t: track.end + 0.05, kind: 'cheer', gain: 0.8 });
+  return cues.filter((c) => c.t >= 0 && c.t < length);
+}
+
 /**
  * Every sound an animated scene makes, in time order. `length` is the scene's
  * length in seconds (the crowd murmurs under all of it).
@@ -111,8 +127,10 @@ export function simSoundCues(scene: SimScene, length: number): SoundCue[] {
       if (TV_HEARD.has(c.kind)) cues.push({ ...c, t: c.t + tv.at, gain: c.gain * 0.35 });
     }
   }
+  if (scene.chant) cues.push(...chantCues(scene.chant, length));
   let lastCheer = -1;
-  for (const a of scene.actors) {
+  // (In a chant, everyone's sounds are the chant's.)
+  for (const a of scene.chant ? [] : scene.actors) {
     if (!a.outfit || a.outfit === 'kit') continue;
     a.keys.forEach((k, i) => {
       const before = a.keys[i - 1]?.pose;
@@ -164,12 +182,36 @@ function bandpass() {
   };
 }
 
-const DURATION: Record<Exclude<SoundKind, 'murmur'>, number> = { kick: 0.3, thud: 0.22, trap: 0.15, net: 0.7, whistle: 0.8, roar: 2.8, groan: 1.6, boing: 0.7, pop: 0.09, drum: 0.4, honk: 0.3, cheer: 1.4, splash: 0.35 };
+const DURATION: Record<Exclude<SoundKind, 'murmur'>, number> = { kick: 0.3, thud: 0.22, trap: 0.15, net: 0.7, whistle: 0.8, roar: 2.8, groan: 1.6, boing: 0.7, pop: 0.09, drum: 0.4, honk: 0.3, cheer: 1.4, splash: 0.35, clap: 0.3 };
+
+/** A stand clapping together: many pairs of hands, each a short crack at its own pitch, a few hundredths of a second apart. */
+function crowdClap(out: Float32Array, rate: number) {
+  const pick = noise(0xc1a9);
+  const hands = 26;
+  for (let h = 0; h < hands; h++) {
+    const rnd = noise(0x1000 + h * 977);
+    const palm = bandpass();
+    const crack = bandpass();
+    // Most land on the beat; a few are late, as in any stand.
+    const at = Math.round((0.004 + 0.034 * Math.abs(pick()) ** 1.6) * rate);
+    const pitch = 1150 + 750 * pick();
+    const level = 0.55 + 0.45 * Math.abs(pick());
+    for (let i = at; i < out.length; i++) {
+      const t = (i - at) / rate;
+      const n = rnd();
+      const env = Math.min(1, t / 0.0008) * (Math.exp(-t * 95) + 0.1 * Math.exp(-t * 17));
+      out[i]! += level * (1.5 * palm(n, pitch, 1.1, rate) + 0.55 * crack(n, pitch * 2.6, 1.4, rate)) * env * 0.5;
+    }
+  }
+  for (let i = 0; i < out.length; i++) out[i] = Math.tanh(out[i]! * 1.1) * 0.9;
+  return out;
+}
 
 /** Synthesises one sound as mono samples in -1..1. `dur` sets the murmur's length. */
 export function synthSound(kind: SoundKind, rate = SOUND_RATE, dur = 3): Float32Array {
   const len = Math.round((kind === 'murmur' ? dur : DURATION[kind]) * rate);
   const out = new Float32Array(len);
+  if (kind === 'clap') return crowdClap(out, rate);
   const rnd = noise(0x5eed + SOUND_KINDS.indexOf(kind) * 7919);
   const bp1 = bandpass();
   const bp2 = bandpass();
@@ -265,7 +307,7 @@ export function synthSound(kind: SoundKind, rate = SOUND_RATE, dur = 3): Float32
 }
 
 /** How loud each kind sits in the mix, before the cue's own gain. */
-export const SOUND_LEVEL: Record<SoundKind, number> = { kick: 0.9, thud: 0.8, trap: 0.6, net: 0.7, whistle: 0.55, roar: 0.55, groan: 0.5, boing: 0.45, murmur: 0.18, pop: 0.35, drum: 0.85, honk: 0.75, cheer: 0.6, splash: 0.6 };
+export const SOUND_LEVEL: Record<SoundKind, number> = { kick: 0.9, thud: 0.8, trap: 0.6, net: 0.7, whistle: 0.55, roar: 0.55, groan: 0.5, boing: 0.45, murmur: 0.18, pop: 0.35, drum: 0.85, honk: 0.75, cheer: 0.6, splash: 0.6, clap: 1 };
 
 /**
  * Mixes cues placed on a timeline (seconds from the video's start) into one mono

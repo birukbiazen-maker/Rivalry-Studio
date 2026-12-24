@@ -1,4 +1,6 @@
-import { type AnimatedScene, type FanScene, isFanScene, isTalkScene } from './constants';
+import type { ChantTrack } from './chant';
+import { chantScene } from './chant-scripts';
+import { type AnimatedScene, type FanScene, isChantScene, isFanScene, isTalkScene } from './constants';
 import { MOMENT_BEAT_MS, MOMENT_SCENES } from './moment-scripts';
 import type { SimScene } from './sim';
 import type { TalkTrack } from './talk';
@@ -118,11 +120,13 @@ export interface SimPart {
  * its beat, then the moment's following beats (the strike after the set-up, the reaction
  * after the strike) while at least a second is left and the next scene isn't already
  * showing them. A fan scene plays once; its people's cycles and the camera keep moving.
- * With a conversation (`talk`) in one of the talking places, the two fans act that out.
+ * With a conversation (`talk`) in one of the talking places, the two fans act that out;
+ * with a chant (`chant`) in the stand or the street, the crowd does.
  */
-export function simPlaylist(sim: { moment: AnimatedScene; beat: 0 | 1 | 2 }, durationMs: number, next?: { moment: AnimatedScene; beat: 0 | 1 | 2 } | null, talk?: TalkTrack | null): SimPart[] {
+export function simPlaylist(sim: { moment: AnimatedScene; beat: 0 | 1 | 2 }, durationMs: number, next?: { moment: AnimatedScene; beat: 0 | 1 | 2 } | null, talk?: TalkTrack | null, chant?: ChantTrack | null): SimPart[] {
   const total = durationMs / 1000;
   if (talk?.lines.length && isTalkScene(sim.moment)) return [{ scene: talkScene(sim.moment, talk, total), beat: 0, start: 0, end: total }];
+  if (chant && isChantScene(sim.moment)) return [{ scene: chantScene(sim.moment, chant, total), beat: 0, start: 0, end: total }];
   const parts: SimPart[] = [];
   let t = 0;
   let beat = sim.beat;

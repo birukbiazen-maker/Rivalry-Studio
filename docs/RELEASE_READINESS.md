@@ -15,14 +15,14 @@ _Assessment date: 2026-12-21 · Scope: full platform (API, worker, web, data, in
 | B5 | Email | Resend adapter untested; **sign-up now requires a confirmed email**, so if mail doesn't arrive nobody can join | External | Configure a verified sending domain + key; test delivery to Gmail, Yahoo and Ethiopian providers (ethionet.et), including spam placement; verify confirmation, already-registered, password-reset and notification emails |
 | B6 | Storage | Only tested on local disk and the moto S3 emulator | External | Verify on the production bucket (R2/S3), including presigned playback of MP4 with Range requests |
 | ~~B7~~ | Containers/CI | **Cleared 2026-12-22:** CI builds both images, migrates and seeds inside the API image, boots the compose stack and smoke-tests it, and runs Playwright against the full stack — all green | Ops | Make `test`, `e2e` and `docker` required checks on `main` |
-| B9 | Amharic interface | All 1,776 Amharic interface strings were written by the development team | Product | Export with `pnpm -F @sceneai/web i18n:export`, have 2–3 native speakers review (docs/LOCALIZATION.md), apply fixes |
+| B9 | Amharic interface | All 1,802 Amharic interface strings were written by the development team | Product | Export with `pnpm -F @sceneai/web i18n:export`, have 2–3 native speakers review (docs/LOCALIZATION.md), apply fixes |
 | B8 | Legal | Privacy notice, community rules and terms of service are product drafts | Legal | Counsel review per launch market (operating entity, governing law, minimum age, refunds); decide whether Amharic versions are needed (shown in English with a notice today) |
 
 ## High priority (fix early in beta)
 
 | # | Area | Issue | Status |
 |---|---|---|---|
-| H1 | Voices | espeak-ng voices are robotic | Configure Azure Speech (`am-ET` neural voices); adapter ready. Fans can also record their own voice per scene (any language) |
+| H1 | Voices | espeak-ng voices are robotic | Configure Azure Speech (`am-ET` neural voices); adapter ready. Fans can also record their own voice per scene (any language). Fan chants are built from the same voices: listen to them in both languages once Azure is on |
 | H2 | Images | Procedural illustrator lacks variety | Configure OpenAI Images; adapter ready with guardrailed prompts |
 | H3 | Moderation | Model classifier not live; rules cover clear cases only | Enable `AI_MODERATION_PROVIDER=model` (uses whichever text provider is configured); check it on Amharic slurs and threats; staff the moderation queue |
 | ~~H4~~ | CSP | **Done 2026-12-22:** per-request nonce with `'strict-dynamic'` (`apps/web/src/proxy.ts`); no inline-script allowance; injected HTML and un-nonced scripts are refused (Playwright, dev and production builds). Styles keep `'unsafe-inline'` for React style attributes. Pages now render per request | Keep the CSP tests in CI |

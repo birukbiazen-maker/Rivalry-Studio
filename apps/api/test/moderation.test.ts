@@ -10,11 +10,13 @@ describe('moderation rules', () => {
       'Your defence is a minibus: get in, there is space!',
       'የቡና የዋንጫ ካቢኔ ውስጥ ሸረሪት ቤት ሠርቷል።',
       'We will destroy you 4-0 on Saturday',
+      'That goal killed the game',
+      'Shoot from there, keeper!',
     ])
       expect(blocked(t)).toBe(false);
   });
   it('blocks threats in English and Amharic, including obfuscation', () => {
-    for (const t of ['I will kill you after the match', 'i w1ll k1ll you', 'እገድልሃለሁ', 'burn your house down']) expect(blocked(t)).toBe(true);
+    for (const t of ['I will kill you after the match', 'i w1ll k1ll you', 'እገድልሃለሁ', 'burn your house down', 'Kill the referee', 'kill their players!']) expect(blocked(t)).toBe(true);
   });
   it('blocks slurs and ethnic hate', () => {
     for (const t of ['shanqilla fans', 'go back to africa', 'all oromos are']) expect(blocked(t)).toBe(true);

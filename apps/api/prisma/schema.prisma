@@ -682,6 +682,8 @@ model ContentScene {
   simulation   Json?
   /// A conversation: [{ speaker: 'hero' | 'villain', text }]. Null: one narrator reads `narration`.
   lines        Json?
+  /// A fan chant: { lines: [{ by: 'leader' | 'crowd', text }], pace, times }. Never together with `lines`.
+  chant        Json?
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 

@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
-import { type AiIdea, type AiStoryboard, type ContentType, type FanScene, type HumorStyle, isTalkScene, type Language, linesText, PITCH_MOMENTS, type PitchMoment, TALK_SCENES, talkMs, type TalkScene, type VideoFormat } from '@sceneai/shared';
+import { type AiIdea, type AiStoryboard, CHANT_SCENES, type ChantScene, chantText, type ContentType, type FanScene, type HumorStyle, isTalkScene, type Language, linesText, PITCH_MOMENTS, type PitchMoment, TALK_SCENES, talkMs, type TalkScene, TRANSITION_MS, type VideoFormat } from '@sceneai/shared';
+import { chantFor } from '../../video/chants';
 import { type Conversation, conversationFor, CONVERSATIONS_EACH } from '../../video/conversations';
 import { FAN_SCENE_TEXT, MOMENT_BEATS, momentFromText } from '../../video/moments';
 import type { StructuredRequest, StructuredResult, TextProvider } from '../types';
@@ -245,6 +246,15 @@ function buildStoryboard(input: StoryboardInput): AiStoryboard {
   const places = pick(rand, TALK_SCENES.filter((p) => p !== ending), TALK_SCENES.length - 1);
   const start = Math.floor(rand() * CONVERSATIONS_EACH);
   const names = { club: input.club ? nameOf(input.club, lang) : null, rival: input.rival ? nameOf(input.rival, lang) : null };
+  // A fan chant video ends in the stand or the street, with a chant (from 45 seconds, another before the action).
+  const sung = new Map<number, ReturnType<typeof chantFor> & { place: ChantScene }>();
+  if (input.format === 'fan_chant') {
+    const most = input.durationSec > 15 ? Infinity : input.durationSec * 1000 - 5300 - TRANSITION_MS;
+    const spots = input.durationSec >= 45 ? [last, 1] : [last];
+    spots.forEach((i, k) => sung.set(i, { place: CHANT_SCENES[(start + k) % CHANT_SCENES.length]!, ...chantFor(lang, names, start + k, most) }));
+    // The other scenes are narrated: a chant and a conversation would crowd each other out of a short video.
+    at.length = 0;
+  }
   const chats = new Map<number, { place: TalkScene } & Conversation>();
   // What each may take: the video, less the action and a few seconds for every narrated scene.
   const room = (input.durationSec * 1000 - 5300 - (chosen.length - 1 - at.length) * 3500) / Math.max(1, at.length);
@@ -259,17 +269,19 @@ function buildStoryboard(input: StoryboardInput): AiStoryboard {
     logline: input.idea.slice(0, 240),
     scenes: chosen.map((b, i) => {
       const chat = chats.get(i);
+      const song = sung.get(i);
       const authored = i === action ? strike : i === reactionAt ? reaction! : null;
       return {
-        narration: chat ? linesText(chat.lines) : authored ? authored.narration[lang] : sub(b.narration),
-        caption: (chat ? chat.caption : authored ? authored.caption[lang] : sub(b.caption)).slice(0, 160),
-        visualPrompt: chat ? FAN_SCENE_TEXT[chat.place].visualPrompt : authored ? authored.visualPrompt : `${sub(b.visual)}. Original flat illustration, bold shapes, no real logos or real people.`,
+        narration: song ? chantText(song.chant) : chat ? linesText(chat.lines) : authored ? authored.narration[lang] : sub(b.narration),
+        caption: (song ? song.caption : chat ? chat.caption : authored ? authored.caption[lang] : sub(b.caption)).slice(0, 160),
+        visualPrompt: song ? FAN_SCENE_TEXT[song.place].visualPrompt : chat ? FAN_SCENE_TEXT[chat.place].visualPrompt : authored ? authored.visualPrompt : `${sub(b.visual)}. Original flat illustration, bold shapes, no real logos or real people.`,
         durationSec: Math.min(15, Math.max(2, per)),
         motion: motions[i % motions.length]!,
         transition: i === 0 ? ('fade' as const) : transitions[i % transitions.length]!,
         pitchMoment: i === action ? moment : null,
-        fanScene: chat ? chat.place : i === reactionAt ? fans : null,
+        fanScene: song ? song.place : chat ? chat.place : i === reactionAt ? fans : null,
         lines: chat ? chat.lines : null,
+        chant: song ? { lines: song.chant.lines, pace: song.chant.pace } : null,
       };
     }),
     factRefs: [],
