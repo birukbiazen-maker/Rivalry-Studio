@@ -52,6 +52,11 @@ const schema = z
     S3_ACCESS_KEY_ID: optional,
     S3_SECRET_ACCESS_KEY: optional,
     S3_FORCE_PATH_STYLE: bool,
+    /** A second, private bucket (same storage account) for copies of the nightly database dumps. */
+    BACKUP_S3_BUCKET: optional,
+    /** Where the dumps are written, and for how many days the bucket keeps them. */
+    BACKUP_DIR: z.string().default('/backups'),
+    BACKUP_KEEP_DAYS: z.coerce.number().int().min(1).max(3650).default(30),
 
     /**
      * anthropic: Claude. openai: OpenAI Chat Completions. openai-compatible: any
@@ -184,6 +189,7 @@ const schema = z
     req(env.FOOTBALL_PROVIDER === 'api-football' && !env.API_FOOTBALL_KEY, 'API_FOOTBALL_KEY', 'required when FOOTBALL_PROVIDER=api-football');
     req(env.FOOTBALL_PROVIDER === 'football-data' && !env.FOOTBALL_DATA_KEY, 'FOOTBALL_DATA_KEY', 'required when FOOTBALL_PROVIDER=football-data');
     req(env.STORAGE_DRIVER === 's3' && !env.S3_BUCKET, 'S3_BUCKET', 'required when STORAGE_DRIVER=s3');
+    req(!!env.BACKUP_S3_BUCKET && env.BACKUP_S3_BUCKET === env.S3_BUCKET, 'BACKUP_S3_BUCKET', 'must be a different bucket from S3_BUCKET: backups hold every account');
     req(!!env.WEB_PUSH_PUBLIC_KEY !== !!env.WEB_PUSH_PRIVATE_KEY, 'WEB_PUSH_PRIVATE_KEY', 'set both WEB_PUSH_PUBLIC_KEY and WEB_PUSH_PRIVATE_KEY, or neither');
     req(!!env.WEB_PUSH_PUBLIC_KEY && !/^(mailto:|https:\/\/)/.test(env.WEB_PUSH_SUBJECT ?? ''), 'WEB_PUSH_SUBJECT', 'required with Web Push keys: mailto:you@example.com or an https:// URL');
     req(env.MAIL_PROVIDER === 'resend' && !env.RESEND_API_KEY, 'RESEND_API_KEY', 'required when MAIL_PROVIDER=resend');

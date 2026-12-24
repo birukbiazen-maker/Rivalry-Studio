@@ -6,6 +6,8 @@ _Assessment date: 2026-12-21 · Scope: full platform (API, worker, web, data, in
 
 ## Release blockers (must clear before public launch)
 
+Once the keys are in, `./sceneai check` ([GOING_ONLINE.md](GOING_ONLINE.md)) asks each provider in B1, B3, B4, B5 and B6 one small real question and says what is wrong. It proves that a key works, not the whole flow in the table. The kit itself has only been rehearsed with stand-ins, never on a rented server with a real domain.
+
 | # | Area | Issue | Type | Action |
 |---|---|---|---|---|
 | B1 | AI text | No text provider has been called live (Claude, OpenAI or an OpenAI-compatible endpoint such as NVIDIA); production refuses the dev provider | External (credentials) | Configure one provider (`AI_TEXT_PROVIDER` = `anthropic`, `openai` or `openai-compatible`) and smoke-test ideas and storyboards in both languages; compare Amharic quality across candidate models before choosing |

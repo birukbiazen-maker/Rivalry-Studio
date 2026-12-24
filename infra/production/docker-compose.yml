@@ -1,0 +1,171 @@
+# SceneAi on one server, open to the public over HTTPS. Don't run this by hand: `./sceneai start`
+# in the repository root builds it, checks the settings and waits until the site answers.
+# Guide: docs/GOING_ONLINE.md. For trying SceneAi on your own computer, use the
+# docker-compose.yml in the repository root instead.
+#
+# Only the front door (ports 80 and 443) is reachable from outside. The database, Redis, the API
+# and the web app have no published ports.
+name: ${SCENEAI_PROJECT:-sceneai-production}
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: 20m, max-file: "5" }
+
+# What the API, the worker and the one-off jobs share. Everything in the settings file reaches
+# them; what is set here wins.
+x-app: &app
+  image: sceneai-api:${SCENEAI_TAG:-current}
+  pull_policy: never
+  env_file: ["${SCENEAI_SETTINGS:-../../.env.production}"]
+  environment: &app-env
+    NODE_ENV: production
+    APP_URL: https://${SCENEAI_DOMAIN:?run ./sceneai setup first}
+    API_PORT: "4000"
+    COOKIE_SECURE: "true"
+    DATABASE_URL: postgresql://sceneai:${POSTGRES_PASSWORD:?run ./sceneai setup first}@postgres:5432/${SCENEAI_DB:-sceneai}
+    REDIS_URL: redis://redis:6379
+    STORAGE_DRIVER: s3
+    WORKER_METRICS_PORT: "9464"
+    FONTS_DIR: /assets/fonts
+    BACKUP_DIR: /backups
+  restart: unless-stopped
+  init: true
+  logging: *logging
+
+services:
+  # HTTPS certificates are requested and renewed by Caddy itself.
+  proxy:
+    image: caddy:2.11-alpine
+    environment:
+      SCENEAI_DOMAIN: ${SCENEAI_DOMAIN}
+      SCENEAI_CONTACT_EMAIL: ${SCENEAI_CONTACT_EMAIL:?run ./sceneai setup first}
+    ports: ["80:80", "443:443", "443:443/udp"]
+    volumes:
+      # Folders, not single files: a file replaced by an update would stay the old one in here.
+      - ./caddy:/etc/caddy:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on: [api, web]
+    restart: unless-stopped
+    logging: *logging
+
+  web:
+    build:
+      context: ../..
+      dockerfile: infra/docker/web.Dockerfile
+      args: { API_URL: "http://api:4000" }
+      labels: { app: sceneai }
+    image: sceneai-web:${SCENEAI_TAG:-current}
+    environment:
+      API_URL: http://api:4000
+      APP_URL: https://${SCENEAI_DOMAIN}
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/manifest.webmanifest').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 15s
+      timeout: 10s
+      retries: 4
+      start_period: 30s
+    restart: unless-stopped
+    init: true
+    logging: *logging
+
+  api:
+    <<: *app
+    build: { context: ../.., dockerfile: infra/docker/api.Dockerfile, labels: { app: sceneai } }
+    depends_on:
+      redis: { condition: service_healthy }
+      setup: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/api/health/ready').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 15s
+      timeout: 10s
+      retries: 4
+      start_period: 60s
+
+  # Makes the videos. It yields the processor to the site, and if memory runs out it is the one
+  # stopped (and restarted; the video is retried), never the database.
+  worker:
+    <<: *app
+    command: ["node", "--enable-source-maps", "dist/worker.js"]
+    depends_on:
+      redis: { condition: service_healthy }
+      setup: { condition: service_completed_successfully }
+    cpu_shares: 512
+    oom_score_adj: 500
+    # Time to finish the videos in hand when it is updated.
+    stop_grace_period: 3m
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:9464/metrics', { headers: { authorization: 'Bearer ' + process.env.METRICS_TOKEN } }).then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 30s
+      timeout: 10s
+      retries: 4
+      start_period: 90s
+
+  # Runs before the API and worker on every start: database changes, then clubs, plans and prices.
+  # Never the demo accounts.
+  setup:
+    <<: *app
+    command: ["sh", "-c", "node_modules/.bin/prisma migrate deploy && node dist/seed/seed.js"]
+    restart: "no"
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: sceneai
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: sceneai
+    volumes: ["database:/var/lib/postgresql/data"]
+    shm_size: 256m
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U sceneai"], interval: 5s, retries: 20 }
+    stop_grace_period: 1m
+    restart: unless-stopped
+    logging: *logging
+
+  # Waiting jobs survive a restart; the queue library needs noeviction.
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    volumes: ["queue:/data"]
+    healthcheck: { test: ["CMD", "redis-cli", "ping"], interval: 5s, retries: 20 }
+    restart: unless-stopped
+    logging: *logging
+
+  # A checked copy of the database every night, kept here for two weeks.
+  backup:
+    image: postgres:16-alpine
+    command: ["bash", "/production/nightly-backup.sh"]
+    environment:
+      DATABASE_URL: postgresql://sceneai:${POSTGRES_PASSWORD}@postgres:5432/${SCENEAI_DB:-sceneai}
+      BACKUP_HOUR_UTC: ${BACKUP_HOUR_UTC:-1}
+    volumes:
+      - backups:/backups
+      - .:/production:ro
+      - ../backup:/scripts:ro
+    depends_on:
+      postgres: { condition: service_healthy }
+      setup: { condition: service_completed_successfully }
+    # Unhealthy when the newest backup is over 26 hours old (`./sceneai status` says so).
+    healthcheck:
+      test: ["CMD-SHELL", "find /backups -name 'sceneai-*.dump' -mmin -1560 | grep -q ."]
+      interval: 1m
+      start_period: 5m
+    init: true
+    restart: unless-stopped
+    logging: *logging
+
+  # Copies them to a second bucket (BACKUP_S3_BUCKET), so losing the server doesn't lose the site.
+  backup-copies:
+    <<: *app
+    command: ["node", "dist/scripts/backup-copies.js", "watch"]
+    volumes: ["backups:/backups"]
+    depends_on: [backup]
+
+volumes:
+  database:
+  queue:
+  backups:
+  caddy-data:
+  caddy-config:

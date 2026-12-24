@@ -8,7 +8,8 @@ set -euo pipefail
 : "${TARGET_DATABASE_URL:?set TARGET_DATABASE_URL to an empty database}"
 dump="${1:?usage: restore-db.sh <file.dump>}"
 url="${TARGET_DATABASE_URL%%\?*}"
-if [ -f "$dump.sha256" ]; then (cd "$(dirname "$dump")" && sha256sum --check --quiet "$(basename "$dump").sha256"); fi
+# -c, not --check: the database's own (Alpine) image only knows the short form.
+if [ -f "$dump.sha256" ]; then (cd "$(dirname "$dump")" && sha256sum -c "$(basename "$dump").sha256" > /dev/null); fi
 tables=$(psql "$url" -Atc "select count(*) from information_schema.tables where table_schema = 'public'")
 if [ "$tables" != "0" ]; then
   echo "refusing: target database already has $tables tables (restore into an empty database)" >&2

@@ -1,0 +1,18 @@
+# On top of the production stack for rehearsal.sh: stand-ins for file storage and the AI service,
+# and every other outside service blocked, so a rehearsal never calls anyone.
+x-blocked: &blocked
+  extra_hosts:
+    - api.resend.com:127.0.0.1
+    - v3.football.api-sports.io:127.0.0.1
+    - api.football-data.org:127.0.0.1
+services:
+  s3:
+    image: motoserver/moto:5.2.7
+    ports: ["127.0.0.1:${REHEARSAL_S3_PORT:-9595}:5000"]
+  ai:
+    image: node:22-bookworm-slim
+    command: ["node", "/stand-in-ai.mjs"]
+    volumes: ["./test/stand-in-ai.mjs:/stand-in-ai.mjs:ro"]
+    init: true
+  api: *blocked
+  worker: *blocked

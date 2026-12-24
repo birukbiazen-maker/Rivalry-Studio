@@ -21,6 +21,7 @@ packages/shared Zod contracts & DTOs, meme compositor, crest generator, pricing,
 assets/fonts    OFL fonts (Archivo, Anton, Archivo Black, Noto Sans Ethiopic) used by web, meme and video renderers
 docs/           Architecture, PRD, schema, API, AI, design system, setup, testing, monitoring, localization, progress, release readiness
 infra/docker    Container images; docker-compose.yml at the root
+infra/production  The stack behind ./sceneai: HTTPS front door, nightly backups, rehearsal
 ```
 
 ## Quick start with Docker (one command)
@@ -30,6 +31,14 @@ docker compose up -d --build
 ```
 
 Builds and starts the database, Redis, storage, API, worker and web app, migrates and seeds the demo content. Open http://localhost:3000 and sign in as `admin@sceneai.local` / `SceneAi-demo-2026`. If another project already uses a port, set `SCENEAI_DB_PORT`, `SCENEAI_S3_PORT` and the like in `.env` (see [docs/ENVIRONMENT_SETUP.md](docs/ENVIRONMENT_SETUP.md#docker)).
+
+## Going online
+
+`./sceneai` puts SceneAi on your own server with your own domain: it asks for the keys, gets the HTTPS certificate, runs the database migrations, tests every key, backs up every night and updates to new versions. Step by step, for people who don't run servers: [docs/GOING_ONLINE.md](docs/GOING_ONLINE.md).
+
+```bash
+./sceneai setup
+```
 
 ## Quick start without Docker (local, no external credentials)
 

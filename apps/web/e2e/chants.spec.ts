@@ -39,12 +39,24 @@ test('fan chants: added, written, shouted by a crowd and lighting up in the prev
   await page.getByLabel('On-screen caption').click();
   await expect.poll(async () => (await scenes())[1]!.chant!.lines).toEqual([{ by: 'leader', text: 'Who brought the drum?' }, { by: 'crowd', text: 'We did! We did!' }]);
   const once = (await scenes())[1]!.durationMs;
+  // Two changes right after each other, on a slow connection: the first one's late answer must not undo the second on screen.
+  let answered = false;
+  await page.route(`**/api/video/projects/${id}/scenes/*`, async (route) => {
+    const chant = route.request().postDataJSON()?.chant;
+    if (chant?.pace !== 'fast' || chant.times !== 1) return route.continue();
+    const response = await route.fetch();
+    await new Promise((r) => setTimeout(r, 1_000));
+    await route.fulfill({ response });
+    answered = true;
+  });
   await page.getByLabel('Drum', { exact: true }).selectOption({ label: 'Fast' });
   await page.getByLabel('Repeat').selectOption({ label: 'Twice' });
   await expect.poll(async () => (await scenes())[1]!.chant!.times).toBe(2);
   const twice = (await scenes())[1]!;
   expect(twice).toMatchObject({ narration: 'Who brought the drum? We did! We did!', chant: { pace: 'fast' } });
   expect(twice.durationMs).toBeGreaterThan(once);
+  await expect.poll(() => answered).toBe(true);
+  await page.waitForTimeout(300); // time to show it, if it is going to
   await expect(page.getByText(/^Takes .*with the drum’s start and the cheer\.$/)).toBeVisible();
   await expect(page.getByText('Not shown: the chant’s words light up here.')).toBeVisible();
 

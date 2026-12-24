@@ -1,0 +1,634 @@
+#!/usr/bin/env bash
+# Puts SceneAi online on this server and looks after it.
+#   ./sceneai setup     answer a few questions (domain, keys)
+#   ./sceneai start     build it, start it, and wait until the site answers over HTTPS
+#   ./sceneai help      everything else
+# Step-by-step guide: docs/GOING_ONLINE.md
+set -euo pipefail
+cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"
+
+# Holds every key and password. Only this user can read it, and git ignores it.
+export SCENEAI_SETTINGS=${SCENEAI_SETTINGS:-$PWD/.env.production}
+readonly STACK=infra/production/docker-compose.yml
+
+say() { printf '%s\n' "$*"; }
+step() { printf '\n== %s\n' "$*"; }
+warn() { printf 'Note: %s\n' "$*" >&2; }
+die() { printf '\nStopped: %s\n' "$*" >&2; exit 1; }
+
+# ---------------------------------------------------------------- settings
+
+# The value of one setting; empty when it isn't set. The file is read, never run.
+setting() {
+  local line
+  [ -f "$SCENEAI_SETTINGS" ] || return 0
+  line=$(grep -m1 "^$1=" "$SCENEAI_SETTINGS" || true)
+  line=${line#*=}
+  case $line in \'*\' | \"*\") line=${line:1:${#line}-2} ;; esac
+  printf '%s' "$line"
+}
+
+# save NAME VALUE: replaces or adds one line; an empty value removes it.
+save() {
+  case $2 in *\'* | *$'\n'*) die "$1 can't contain a ' or a line break." ;; esac
+  (
+    umask 077
+    touch "$SCENEAI_SETTINGS"
+    NAME=$1 VALUE=$2 awk '
+      BEGIN { name = ENVIRON["NAME"] "="; line = name "\047" ENVIRON["VALUE"] "\047"; if (ENVIRON["VALUE"] == "") done = 1 }
+      index($0, name) == 1 { if (!done) print line; done = 1; next }
+      { print }
+      END { if (!done) print line }' "$SCENEAI_SETTINGS" > "$SCENEAI_SETTINGS.new"
+    mv "$SCENEAI_SETTINGS.new" "$SCENEAI_SETTINGS"
+  )
+}
+
+random() { head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n'; }
+keep_or_make() { [ -n "$(setting "$1")" ] || save "$1" "$(random)"; }
+
+answer=
+read_answer() { # [-s]
+  IFS= read -r "$@" answer || die "the answers ended early. Run ./sceneai setup again: what you already answered is kept."
+  answer=$(printf '%s' "$answer" | tr -d '\r' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')
+}
+
+# ask NAME "Question" [suggestion]: Enter keeps what is there.
+ask() {
+  local known
+  known=$(setting "$1")
+  known=${known:-${3:-}}
+  printf '%s%s: ' "$2" "${known:+ [$known]}"
+  read_answer
+  answer=${answer:-$known}
+}
+
+# ask_key NAME "Question": not shown while typing, nor afterwards.
+ask_key() {
+  local known
+  known=$(setting "$1")
+  printf '%s%s: ' "$2" "${known:+ [Enter keeps the one you have]}"
+  read_answer -s
+  printf '\n'
+  answer=${answer:-$known}
+}
+
+need_key() {
+  while :; do
+    ask_key "$@"
+    [ -z "$answer" ] || break
+    say "  This one is needed."
+  done
+  save "$1" "$answer"
+}
+
+# choose "Question" CURRENT "value|What it is"...: sets answer to the value.
+choose() {
+  local question=$1 current=$2 option i=0 default=1
+  shift 2
+  say "$question"
+  for option in "$@"; do
+    i=$((i + 1))
+    say "  $i) ${option#*|}"
+    [ "${option%%|*}" != "$current" ] || default=$i
+  done
+  while :; do
+    printf 'Number [%s]: ' "$default"
+    read_answer
+    answer=${answer:-$default}
+    if [[ $answer =~ ^[0-9]+$ ]] && ((answer >= 1 && answer <= $#)); then break; fi
+    say "  Type a number from 1 to $#."
+  done
+  option=${!answer}
+  answer=${option%%|*}
+}
+
+# ------------------------------------------------------------------ docker
+
+need_docker() {
+  command -v docker > /dev/null || die "Docker is not installed. See step 3 of docs/GOING_ONLINE.md."
+  docker info > /dev/null 2>&1 || die "Docker is not running, or this user may not use it. Try: sudo ./sceneai ${1:-}"
+  docker compose version > /dev/null 2>&1 || die "The Docker Compose plugin is missing. See step 3 of docs/GOING_ONLINE.md."
+  command -v curl > /dev/null || die "curl is not installed. On Ubuntu: sudo apt-get install -y curl"
+}
+
+need_settings() {
+  if [ -e "$SCENEAI_SETTINGS" ] && [ ! -r "$SCENEAI_SETTINGS" ]; then die "this user may not read $SCENEAI_SETTINGS. Use the user who ran setup, or sudo."; fi
+  [ -n "$(setting SCENEAI_DOMAIN)" ] || die "there are no settings yet. Run ./sceneai setup first."
+}
+
+# SCENEAI_EXTRA_STACK: another compose file on top (rehearsals and CI).
+compose() { docker compose --env-file "$SCENEAI_SETTINGS" -f "$STACK" ${SCENEAI_EXTRA_STACK:+-f "$SCENEAI_EXTRA_STACK"} "$@"; }
+
+running() { [ -n "$(compose ps -q --status running "$1" 2> /dev/null)" ]; }
+need_running() { running "$1" || die "SceneAi is not running. Start it with ./sceneai start."; }
+
+# An address on this computer only: Caddy then signs its own certificate, for rehearsals.
+rehearsal() { case $(setting SCENEAI_DOMAIN) in *.localhost) return 0 ;; *) return 1 ;; esac; }
+
+build() {
+  if [ "$(setting SCENEAI_TAG)" = previous ]; then
+    warn "staying on the previous version since ./sceneai rollback. ./sceneai update goes forward again."
+  elif [ -z "${SCENEAI_SKIP_BUILD:-}" ]; then
+    step "Building SceneAi (5 to 15 minutes the first time)"
+    compose build || die "the build failed; the reason is above. Whatever was running still is."
+  fi
+}
+
+# Runs one of the API's own commands with the settings as they are now, whether or not the site is up.
+api_command() { compose run --rm --no-deps -T api node "$@"; }
+
+need_image() { docker image inspect "sceneai-api:$(tag)" > /dev/null 2>&1 || build; }
+tag() { local t; t=$(setting SCENEAI_TAG); printf '%s' "${t:-current}"; }
+
+check_domain() {
+  local domain addresses v6 port
+  domain=$(setting SCENEAI_DOMAIN)
+  if ! rehearsal; then
+    addresses=$(getent ahostsv4 "$domain" | awk '{print $1}' | sort -u | tr '\n' ' ' || true)
+    [ -n "$addresses" ] || die "$domain does not lead anywhere yet. At your domain's DNS settings, add an A record with this server's address, wait a few minutes, and run this again."
+    say "$domain leads to: $addresses(this must be this server's public address)"
+    v6=$(getent ahostsv6 "$domain" | awk '$1 !~ /^::ffff:/ {print $1}' | sort -u | head -1 || true)
+    [ -z "$v6" ] || warn "$domain also has an IPv6 (AAAA) record. Remove it: visitors using it would all look like one person to the sign-in limits."
+  fi
+  if ! running proxy; then
+    for port in 80 443; do
+      if (exec 3<> "/dev/tcp/127.0.0.1/$port") 2> /dev/null; then
+        die "another program on this server already uses port $port. SceneAi needs 80 and 443: stop that program first (often apache2 or nginx)."
+      fi
+    done
+  fi
+}
+
+wait_healthy() { # service seconds
+  local id state end=$((SECONDS + $2))
+  while ((SECONDS < end)); do
+    id=$(compose ps -aq "$1" | head -1)
+    state=$(docker inspect -f '{{.State.Health.Status}}' "$id" 2> /dev/null || true)
+    [ "$state" != healthy ] || return 0
+    sleep 2
+  done
+  return 1
+}
+
+# Asks for the site through its own front door, certificate included.
+site() {
+  local domain
+  domain=$(setting SCENEAI_DOMAIN)
+  if rehearsal; then set -- --insecure "$@"; fi
+  curl -sS --max-time 15 --resolve "$domain:443:127.0.0.1" "${@:1:$#-1}" "https://$domain${!#}"
+}
+
+bring_up() {
+  local domain end error
+  domain=$(setting SCENEAI_DOMAIN)
+  step "Starting"
+  if ! compose up -d --no-build --remove-orphans; then
+    say ""
+    compose logs --no-color --no-log-prefix --tail 25 setup || true
+    die "it did not start; the reason is above. If you changed a setting, ./sceneai set NAME corrects it."
+  fi
+  # A changed front door is taken over without closing it.
+  if running proxy; then compose exec -T proxy caddy reload --config /etc/caddy/Caddyfile > /dev/null 2>&1 || true; fi
+  local service
+  for service in api web worker; do
+    if ! wait_healthy "$service" 180; then
+      compose logs --no-color --no-log-prefix --tail 25 "$service" || true
+      die "the $service part did not become ready; its last messages are above."
+    fi
+    say "  $service: ready"
+  done
+  step "Waiting for https://$domain"
+  end=$((SECONDS + ${SCENEAI_HTTPS_WAIT:-120}))
+  until error=$(site --fail -o /dev/null /api/health/ready 2>&1 && site --fail -o /dev/null / 2>&1); do
+    if ((SECONDS >= end)); then
+      say "$error"
+      compose logs --no-color --no-log-prefix --tail 200 proxy | grep -o '"level":"error".*' | tail -2 | cut -c1-600 || true
+      die "SceneAi runs, but https://$domain does not answer yet. Check that the domain's A record is this server's address, and that the server's firewall lets in ports 80 and 443 (also in your hosting company's control panel). Then run ./sceneai start again."
+    fi
+    sleep 3
+  done
+  say "  it answers, with a valid certificate"
+}
+
+# ---------------------------------------------------------------- commands
+
+cmd_setup() {
+  local domain memory cpus renders
+  need_docker setup
+  local data=${SCENEAI_PROJECT:-sceneai-production}_database
+  if [ -z "$(setting POSTGRES_PASSWORD)" ] && docker volume inspect "$data" > /dev/null 2>&1 &&
+    docker run --rm -v "$data:/data:ro" postgres:16-alpine test -e /data/PG_VERSION; then
+    die "this server already has a SceneAi database, but $SCENEAI_SETTINGS (with its password) is gone. Put your saved copy of that file back."
+  fi
+  say "This writes your settings to $SCENEAI_SETTINGS."
+  say "Press Enter to keep an answer in [brackets]. Keys are not shown while you paste them."
+
+  step "Your site"
+  while :; do
+    ask SCENEAI_DOMAIN "Address of the site, without https:// (for example sceneai.et)"
+    domain=$(printf '%s' "$answer" | tr '[:upper:]' '[:lower:]' | sed -E 's#^https?://##; s#/.*$##')
+    [[ ! $domain =~ ^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9]$ ]] || break
+    say "  That is not a domain name."
+  done
+  save SCENEAI_DOMAIN "$domain"
+  while :; do
+    ask SCENEAI_CONTACT_EMAIL "Your email address (certificate notices and the test email go here)"
+    [[ ! $answer =~ ^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$ ]] || break
+    say "  That is not an email address."
+  done
+  save SCENEAI_CONTACT_EMAIL "$answer"
+  save WEB_PUSH_SUBJECT "mailto:$answer"
+
+  step "AI text (writes the scripts and jokes)"
+  choose "Which service?" "$(setting AI_TEXT_PROVIDER)" "anthropic|Claude (console.anthropic.com)" "openai|OpenAI (platform.openai.com)" "openai-compatible|Another service with the same API as OpenAI (NVIDIA, Together, your own...)"
+  save AI_TEXT_PROVIDER "$answer"
+  case $answer in
+    anthropic)
+      need_key ANTHROPIC_API_KEY "Claude API key"
+      # A model name left over from another service would not exist here.
+      case $(setting AI_TEXT_MODEL) in claude-* | "") ;; *) save AI_TEXT_MODEL "" ;; esac
+      ;;
+    openai)
+      need_key OPENAI_API_KEY "OpenAI API key"
+      ask AI_TEXT_MODEL "Model name"
+      save AI_TEXT_MODEL "$answer"
+      ;;
+    openai-compatible)
+      ask AI_TEXT_BASE_URL "The service's address, ending in /v1"
+      save AI_TEXT_BASE_URL "$answer"
+      ask_key AI_TEXT_API_KEY "API key"
+      save AI_TEXT_API_KEY "$answer"
+      ask AI_TEXT_MODEL "Model name"
+      save AI_TEXT_MODEL "$answer"
+      ;;
+  esac
+  # Posts and comments are then also read by the AI, not only by the word rules.
+  [ -n "$(setting AI_MODERATION_PROVIDER)" ] || save AI_MODERATION_PROVIDER model
+
+  step "Football data (real fixtures and tables)"
+  choose "Which service?" "$(setting FOOTBALL_PROVIDER)" "api-football|API-Football (api-football.com): Ethiopian and English Premier League" "football-data|football-data.org: English Premier League only"
+  save FOOTBALL_PROVIDER "$answer"
+  if [ "$answer" = api-football ]; then need_key API_FOOTBALL_KEY "API-Football key"; else need_key FOOTBALL_DATA_KEY "football-data.org key"; fi
+
+  step "Email (sign-up links), with Resend (resend.com)"
+  save MAIL_PROVIDER resend
+  need_key RESEND_API_KEY "Resend API key"
+  ask MAIL_FROM "Send from (the domain must be verified at Resend)" "SceneAi <no-reply@${domain#www.}>"
+  save MAIL_FROM "$answer"
+
+  step "File storage (videos and pictures)"
+  local kind=r2
+  if [ -n "$(setting S3_BUCKET)" ]; then
+    case $(setting S3_ENDPOINT) in "") kind=aws ;; *r2.cloudflarestorage.com*) kind=r2 ;; *) kind=other ;; esac
+  fi
+  choose "Which service?" "$kind" "r2|Cloudflare R2" "aws|Amazon S3" "other|Another S3-compatible service"
+  kind=$answer
+  if [ "$kind" = aws ]; then
+    save S3_ENDPOINT ""
+    ask S3_REGION "Region (for example eu-west-1)"
+    save S3_REGION "$answer"
+    save S3_FORCE_PATH_STYLE false
+  else
+    ask S3_ENDPOINT "Its S3 address (https://...)"
+    # Cloudflare's page shows it with the bucket's name behind it.
+    save S3_ENDPOINT "$(printf '%s' "$answer" | sed -E 's#^(https?://[^/]+).*#\1#')"
+    if [ "$kind" = r2 ]; then answer=auto; else ask S3_REGION "Region (auto if it has none)" auto; fi
+    save S3_REGION "$answer"
+    save S3_FORCE_PATH_STYLE true
+  fi
+  ask S3_BUCKET "Bucket for videos and pictures"
+  save S3_BUCKET "$answer"
+  need_key S3_ACCESS_KEY_ID "Access key ID"
+  need_key S3_SECRET_ACCESS_KEY "Secret access key"
+  while :; do
+    ask BACKUP_S3_BUCKET "A second, separate bucket for nightly copies of the database (Enter: keep them on this server only)"
+    if [ -z "$answer" ] || [ "$answer" != "$(setting S3_BUCKET)" ]; then break; fi
+    say "  It must be a different bucket: backups hold every account."
+  done
+  save BACKUP_S3_BUCKET "$answer"
+
+  step "Pictures and voices (you can change these later)"
+  choose "Who draws the pictures?" "$(setting AI_IMAGE_PROVIDER)" "dev|The built-in illustrator: simple drawings, free" "openai|OpenAI: richer pictures, a few US cents each"
+  save AI_IMAGE_PROVIDER "$answer"
+  if [ "$answer" = openai ]; then need_key OPENAI_API_KEY "OpenAI API key"; fi
+  choose "Who speaks the voice-over?" "$(setting AI_SPEECH_PROVIDER)" "espeak|The built-in robot voice, free" "azure|Azure Speech: natural voices in Amharic and English"
+  save AI_SPEECH_PROVIDER "$answer"
+  if [ "$answer" = azure ]; then
+    need_key AZURE_SPEECH_KEY "Azure Speech key"
+    ask AZURE_SPEECH_REGION "Azure region (for example westeurope)"
+    save AZURE_SPEECH_REGION "$answer"
+  fi
+
+  # Made here once and never shown. Changing them later would sign everyone out, or lock the database.
+  local name
+  for name in POSTGRES_PASSWORD JWT_ACCESS_SECRET JWT_REFRESH_SECRET MEDIA_SIGNING_SECRET METRICS_TOKEN GRAFANA_ADMIN_PASSWORD; do keep_or_make "$name"; done
+
+  # One video at a time per two processors, and about 1 GB of memory each beyond the first 3 GB.
+  cpus=$(nproc)
+  memory=$(awk '/^MemTotal/ {printf "%d", $2 / 1000000 + 0.5}' /proc/meminfo)
+  renders=$((cpus / 2 < memory - 3 ? cpus / 2 : memory - 3))
+  ((renders >= 1)) || renders=1
+  ((renders <= 16)) || renders=16
+  [ -n "$(setting RENDER_CONCURRENCY)" ] || save RENDER_CONCURRENCY "$renders"
+  ((memory >= 4)) || warn "this server has ${memory} GB of memory. 8 GB is recommended; under 4 GB the build may fail."
+
+  step "Saved"
+  say "Keep a copy of $SCENEAI_SETTINGS somewhere safe, away from this server (a password manager):"
+  say "with it, moving to a new server takes minutes; without it, every key has to be collected again."
+  say ""
+  say "Payments (Chapa, Stripe) are off for now; docs/GOING_ONLINE.md shows how to add them."
+  say "Next: ./sceneai start"
+}
+
+cmd_start() {
+  need_docker start
+  need_settings
+  step "Checking the domain"
+  check_domain
+  build
+  if [ -z "$(setting WEB_PUSH_PRIVATE_KEY)" ]; then
+    # Notification keys come as a pair, so they are made by the app itself.
+    local pair
+    pair=$(api_command -e "const k = require('web-push').generateVAPIDKeys(); console.log(k.publicKey + ' ' + k.privateKey)")
+    save WEB_PUSH_PUBLIC_KEY "${pair% *}"
+    save WEB_PUSH_PRIVATE_KEY "${pair#* }"
+  fi
+  step "Checking the settings"
+  api_command dist/scripts/check-services.js --settings-only || die "some settings are missing or wrong (listed above). Correct one with ./sceneai set NAME, or run ./sceneai setup again."
+  bring_up
+  if [ "$(tag)" = current ]; then save SCENEAI_UPDATING ""; fi
+  step "SceneAi is online: https://$(setting SCENEAI_DOMAIN)"
+  say "Next:"
+  say "  ./sceneai check             tests every key with a small real request"
+  say "  ./sceneai admin YOUR-EMAIL  makes you the admin, once you have signed up on the site"
+}
+
+cmd_check() {
+  need_docker check
+  need_settings
+  need_image
+  api_command dist/scripts/check-services.js "$@"
+}
+
+cmd_admin() {
+  need_docker admin
+  need_settings
+  need_running api
+  [ -n "${1:-}" ] || die "which account? For example: ./sceneai admin you@example.com"
+  compose exec -T api node dist/scripts/make-admin.js "$1"
+}
+
+cmd_status() {
+  need_docker status
+  need_settings
+  local service state health newest
+  say "https://$(setting SCENEAI_DOMAIN)   version $(git log -1 --format='%h from %cs' 2> /dev/null || echo unknown)$([ "$(tag)" = current ] || echo ' (running the previous one)')"
+  if site --fail -o /dev/null /api/health/ready 2> /dev/null; then say "The site answers."; else say "The site does NOT answer."; fi
+  say ""
+  while IFS='|' read -r service state health; do
+    [ -n "$service" ] || continue
+    case $service in setup | storage-setup) [ "$state" != exited ] || continue ;; esac
+    printf '  %-14s %s\n' "$service" "$state${health:+, $health}"
+  done < <(compose ps -a --format '{{.Service}}|{{.State}}|{{.Health}}')
+  if running backup; then
+    newest=$(compose exec -T backup sh -c "ls -1 /backups | grep '\.dump$' | tail -1" || true)
+    say ""
+    say "Newest backup: ${newest:-none yet}"
+  fi
+  say "Free disk space: $(df -h --output=avail . | tail -1 | tr -d ' ')"
+}
+
+cmd_logs() {
+  need_docker logs
+  need_settings
+  compose logs --no-color --tail 200 "$@"
+}
+
+cmd_stop() {
+  need_docker stop
+  need_settings
+  compose stop
+  say "Stopped. Nothing was deleted; ./sceneai start brings it back."
+}
+
+cmd_set() {
+  local name=${1:-}
+  [[ $name =~ ^[A-Z][A-Z0-9_]+$ ]] || die "which setting? For example: ./sceneai set CHAPA_SECRET_KEY"
+  case $name in
+    NODE_ENV | APP_URL | API_PORT | API_URL | COOKIE_SECURE | DATABASE_URL | REDIS_URL | STORAGE_DRIVER | WORKER_METRICS_PORT | FONTS_DIR | BACKUP_DIR)
+      die "$name is always right on a server: infra/production/docker-compose.yml sets it." ;;
+  esac
+  # A misspelt name would be saved and silently do nothing.
+  grep -qE "^#? ?$name=" .env.example infra/production/settings.txt || die "there is no setting called $name. They are all listed in .env.example."
+  if [ $# -ge 2 ]; then
+    answer=$2
+  elif [[ $name =~ KEY|SECRET|TOKEN|PASSWORD ]]; then
+    ask_key "$name" "$name"
+  else
+    ask "$name" "$name"
+  fi
+  save "$name" "$answer"
+  say "Saved. ./sceneai start puts it to use."
+}
+
+make_backup() {
+  local file
+  file=$(compose exec -T backup bash /scripts/backup-db.sh /backups | tail -1)
+  [ -n "$file" ] || return 1
+  say "Saved ${file##*/}"
+  if [ -n "$(setting BACKUP_S3_BUCKET)" ]; then compose exec -T backup-copies node dist/scripts/backup-copies.js once || warn "the copy to the backup bucket failed; it is tried again every ten minutes."; fi
+}
+
+cmd_backup() {
+  need_docker backup
+  need_settings
+  need_running backup
+  case ${1:-} in
+    "") make_backup || die "the backup failed; the reason is above." ;;
+    --then-stop)
+      # For moving away: nothing can change any more after this backup.
+      compose stop api worker
+      if ! make_backup; then
+        compose start api worker
+        die "the backup failed; the reason is above. The site is running again."
+      fi
+      cmd_stop
+      ;;
+    *) die "unknown option $1. ./sceneai help lists the commands." ;;
+  esac
+}
+
+cmd_backups() {
+  need_docker backups
+  need_settings
+  need_image
+  compose run --rm --no-deps -T backup-copies node dist/scripts/backup-copies.js list
+}
+
+is_backup_name() { [[ $1 =~ ^sceneai-[0-9]{8}T[0-9]{6}Z\.dump$ ]]; }
+
+cmd_save_backup() {
+  need_docker save-backup
+  need_settings
+  need_running backup
+  is_backup_name "${1:-}" || die "which backup? ./sceneai backups lists them."
+  (
+    umask 077
+    compose exec -T backup cat "/backups/$1" > "$1"
+    compose exec -T backup cat "/backups/$1.sha256" > "$1.sha256"
+  )
+  sha256sum --check --quiet "$1.sha256" || die "the copy is damaged. Try again."
+  say "Saved as $PWD/$1. It holds every account: keep it private."
+}
+
+cmd_restore() {
+  local from=${1:-} name old new
+  need_docker restore
+  need_settings
+  need_running postgres
+  need_running backup
+  name=${from##*/}
+  is_backup_name "$name" || die "which backup? ./sceneai backups lists them. A file from another server works too: ./sceneai restore path/to/sceneai-....dump"
+  say "This puts the site back to how it was at the time of $name."
+  say "What happened since then disappears from the site. The database of today is kept beside it."
+  printf 'Type restore to go on: '
+  read_answer
+  [ "$answer" = restore ] || die "nothing was changed."
+
+  if [ "$from" != "$name" ] || [ -f "$from" ]; then
+    [ -f "$from" ] || die "there is no file $from."
+    compose cp "$from" "backup:/backups/$name"
+    [ ! -f "$from.sha256" ] || compose cp "$from.sha256" "backup:/backups/$name.sha256"
+  elif ! compose exec -T backup test -f "/backups/$name"; then
+    say "Fetching it from the backup bucket"
+    compose run --rm --no-deps -T --user 0 backup-copies node dist/scripts/backup-copies.js get "$name" || die "it is not on this server, nor in the backup bucket. Nothing was changed."
+  fi
+
+  old=$(setting SCENEAI_DB)
+  old=${old:-sceneai}
+  new=sceneai_$(date -u +%Y%m%d_%H%M%S)
+  step "Pausing the site and saving today's database"
+  compose stop api worker
+  make_backup || warn "today's database could not be saved to a file, but it stays on the server as '$old'."
+  step "Restoring into a new database"
+  compose exec -T postgres createdb -U sceneai "$new"
+  # shellcheck disable=SC2016 # expanded inside the container, where the password is
+  if ! compose exec -T backup bash -c 'TARGET_DATABASE_URL="${DATABASE_URL%/*}/$1" bash /scripts/restore-db.sh "/backups/$2"' _ "$new" "$name"; then
+    compose exec -T postgres dropdb -U sceneai --if-exists "$new" || true
+    compose start api worker
+    wait_healthy api 180 || die "the backup could not be restored, and the site did not come back by itself. Run ./sceneai start."
+    die "the backup could not be restored; the reason is above. The site is running again as it was."
+  fi
+  save SCENEAI_DB "$new"
+  bring_up
+  step "Done: the site is back to $name"
+  say "The database from before is kept as '$old'. To return to it: ./sceneai set SCENEAI_DB $old && ./sceneai start"
+}
+
+cmd_update() {
+  local before branch image
+  need_docker update
+  need_settings
+  need_running api
+  [ -z "$(git status --porcelain --untracked-files=no)" ] || die "files of SceneAi were changed on this server, and an update would overwrite them. 'git status' lists them."
+  before=$(git rev-parse HEAD)
+  branch=$(git symbolic-ref --short HEAD 2> /dev/null) || die "this copy is not on a branch. Run: git checkout main"
+  step "Fetching the newest version"
+  git fetch origin "$branch"
+  git merge-base --is-ancestor HEAD FETCH_HEAD || die "this copy has changes of its own that are not in the newest version."
+  # An update that stopped halfway (SCENEAI_UPDATING) goes on, though its files are already here.
+  if [ "$(git rev-parse FETCH_HEAD)" = "$before" ] && [ "$(tag)" = current ] && [ -z "$(setting SCENEAI_UPDATING)" ]; then
+    say "This is already the newest version."
+    return
+  fi
+  git --no-pager log --oneline -20 "$before..FETCH_HEAD"
+  step "Backing up first"
+  make_backup || die "the backup failed, so nothing was updated. The reason is above."
+  # What runs now stays available for ./sceneai rollback. Not after an update that stopped halfway:
+  # by then 'current' may be half of the new version.
+  if [ "$(tag)" = current ] && [ -z "$(setting SCENEAI_UPDATING)" ]; then
+    for image in sceneai-api sceneai-web; do docker tag "$image:current" "$image:previous"; done
+  fi
+  save SCENEAI_UPDATING yes
+  git merge --ff-only FETCH_HEAD > /dev/null
+  # From here the new version of this script takes over.
+  exec ./sceneai finish-update
+}
+
+cmd_finish_update() {
+  need_docker update
+  need_settings
+  save SCENEAI_TAG ""
+  build
+  api_command dist/scripts/check-services.js --settings-only || die "the new version needs a setting that is missing (listed above). The site still runs the old version. Add it with ./sceneai set NAME, then ./sceneai start."
+  (bring_up) || die "the new version did not start properly. Go back to the one before with: ./sceneai rollback"
+  save SCENEAI_UPDATING ""
+  compose restart backup > /dev/null 2>&1 || warn "the nightly backup did not restart; ./sceneai status shows it."
+  # Only SceneAi's own leftovers from earlier builds.
+  docker image prune -f --filter label=app=sceneai > /dev/null || true
+  step "Updated: https://$(setting SCENEAI_DOMAIN)"
+}
+
+cmd_rollback() {
+  need_docker rollback
+  need_settings
+  docker image inspect sceneai-api:previous sceneai-web:previous > /dev/null 2>&1 || die "there is no earlier version on this server."
+  save SCENEAI_TAG previous
+  bring_up
+  step "Running the previous version again. ./sceneai update goes forward when there is a newer one."
+}
+
+cmd_monitoring() {
+  need_docker monitoring
+  need_settings
+  need_running api
+  docker compose --env-file "$SCENEAI_SETTINGS" -f infra/monitoring/docker-compose.yml -f infra/production/monitoring.yml up -d
+  say ""
+  say "The dashboard is only reachable through this server. On your own computer, run:"
+  say "  ssh -L 3001:127.0.0.1:3001 YOUR-USER@$(setting SCENEAI_DOMAIN)"
+  say "and open http://localhost:3001. User: admin. Password: GRAFANA_ADMIN_PASSWORD in $SCENEAI_SETTINGS."
+}
+
+cmd_help() {
+  cat << 'HELP'
+./sceneai COMMAND
+
+  setup                 answer a few questions; run it again to change an answer
+  start                 start everything, or put changed settings to use
+  check                 test every key with a small real request
+                        (check mail text: only those; check --paid: also make one picture)
+  admin EMAIL           make an account the admin
+  status                what is running, and the newest backup
+  logs [api|worker|...] the last messages of one part
+  stop                  stop the site; nothing is deleted
+
+  update                back up, fetch the newest version, build it, switch over
+  rollback              go back to the version before the last update
+
+  backup                save the database now (it also happens every night)
+                        (backup --then-stop: for moving to another server)
+  backups               list the backups
+  save-backup NAME      copy one here, to download
+  restore NAME          put the site back to a backup
+
+  set NAME              change one setting (see .env.example for all of them)
+  monitoring            start the dashboard and alerts (about 0.5 GB of memory)
+
+Guide: docs/GOING_ONLINE.md
+HELP
+}
+
+main() {
+  local command=${1:-help}
+  [ $# -eq 0 ] || shift
+  case $command in
+    setup | start | check | admin | status | logs | stop | set | backup | backups | restore | update | rollback | monitoring | help) "cmd_$command" "$@" ;;
+    save-backup) cmd_save_backup "$@" ;;
+    finish-update) cmd_finish_update "$@" ;;
+    -h | --help) cmd_help ;;
+    *) cmd_help >&2; die "there is no command '$command'." ;;
+  esac
+}
+
+# On one line, so bash has read the whole file before an update replaces it.
+main "$@"; exit

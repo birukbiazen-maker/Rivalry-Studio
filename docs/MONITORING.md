@@ -57,6 +57,8 @@ Without a receiver, firing alerts are only visible in Alertmanager, Prometheus a
 
 ## On a server
 
+With `./sceneai`: `./sceneai monitoring` does all of this and prints how to open the dashboard through SSH. Otherwise:
+
 Run the same compose file where Prometheus can reach the API and worker by name, with `PROMETHEUS_CONFIG=prometheus.yml` (targets `api:4000` and `worker:9464`; add one worker target per replica), `METRICS_TOKEN` set (required in production), and Grafana behind your normal sign-in or VPN rather than on a public port. Keep at least 15 days of history (the default here). For video workers, scale on the **Longest wait in queue** signal (`queue_oldest_waiting_seconds{queue="render"}`), about one concurrent 60 s render per two CPU cores (docs/RENDER_CAPACITY.md).
 
 ## Metrics reference

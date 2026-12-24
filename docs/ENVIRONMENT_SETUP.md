@@ -30,7 +30,7 @@ All configuration is environment-based and validated at boot (`apps/api/src/conf
 | `AI_TEXT_BASE_URL`, `AI_TEXT_API_KEY` | URL ending in `/v1`; key | required for `openai-compatible` (key optional for keyless self-hosted servers). `openai` uses `OPENAI_API_KEY` |
 | `AI_TEXT_JSON_MODE` | `json_schema` \| `json_object` \| `prompt` | match what the endpoint supports; replies are always validated |
 | `AI_TEXT_PRICE_INPUT_PER_MTOK`, `AI_TEXT_PRICE_OUTPUT_PER_MTOK` | USD per million tokens | set for `openai` / `openai-compatible` so AI spend is tracked |
-| `AI_IMAGE_PROVIDER` | `openai` \| `openai-compatible` \| `dev` | `openai` (+ `OPENAI_API_KEY`; OpenAI requires organisation verification first), or `openai-compatible` for any service with OpenAI's Images API (+ `AI_IMAGE_BASE_URL`, `AI_IMAGE_MODEL`, usually `AI_IMAGE_API_KEY`). Optional: `AI_IMAGE_PRICE_PER_IMAGE` (USD) for spend tracking, `AI_IMAGE_RESPONSE_FORMAT` (e.g. `b64_json`) if the service needs it. `dev` picks from a small set of built-in drawings by words in the description, so Redraw changes little |
+| `AI_IMAGE_PROVIDER` | `openai` \| `openai-compatible` \| `dev` | `openai` (+ `OPENAI_API_KEY`; OpenAI requires organisation verification first), or `openai-compatible` for any service with OpenAI's Images API (+ `AI_IMAGE_BASE_URL`, `AI_IMAGE_MODEL`, usually `AI_IMAGE_API_KEY`). Optional: `AI_IMAGE_PRICE_PER_IMAGE` (USD) for spend tracking, `AI_IMAGE_RESPONSE_FORMAT` (e.g. `b64_json`) if the service needs it. `dev` (allowed in production) picks from a small set of simple built-in drawings by words in the description, so Redraw changes little |
 | `AI_VIDEO_PROVIDER` | `openai` \| `none` \| `dev` | `openai` (+ `OPENAI_API_KEY`) to offer AI video clips per scene (credits per second, `scene_clip_second` in Admin), or `none` to hide them; `dev` (a labelled test pattern) is refused. Optional: `AI_VIDEO_MODEL` (`sora-2`, `sora-2-pro`), `AI_VIDEO_PRICE_PER_SECOND` (USD, for spend tracking; 0.10 when blank), `AI_VIDEO_PORTRAIT_SIZE` (`720x1280`; `1024x1792` with sora-2-pro), `AI_VIDEO_START_FROM_PICTURE=false` if the service declines cartoon faces as a first frame |
 | `AI_VOICE_PROVIDER` | `azure` \| `none` \| `dev` | `azure` to let creators save their own voice (Settings → My voice), with `AZURE_SPEECH_KEY` and `AZURE_SPEECH_REGION`: the resource must be paid (S0), in a personal voice region (`westeurope`, `eastus`, `westus2`, `southeastasia`, `eastasia`) and approved by Microsoft first ([aka.ms/customneural](https://aka.ms/customneural)). `none` hides it; `dev` is refused. `AI_VOICE_COMPANY` is named in the consent sentence creators read aloud and must be the resource's owner. Optional: `AI_VOICE_MODEL`, `AI_VOICE_PRICE_PER_MCHAR` (USD, for spend tracking). **Before switching away from `azure`, let the worker finish deleting removed voices** (it logs any it can no longer reach) |
 | `AI_SPEECH_PROVIDER` | `azure` \| `espeak` | `azure` recommended (+ `AZURE_SPEECH_KEY`, `AZURE_SPEECH_REGION`) for natural am-ET voices |
@@ -147,6 +147,15 @@ Demo accounts brought along this way are switched to the current sign-in (`admin
 
 The S3 emulator is in memory: media is lost when its container is recreated. Point the `S3_*` settings at a real bucket to keep it. Rebuild after pulling changes with the same `docker compose up -d --build`. CI runs exactly this command on moved ports on every push, checks the demo data is there and that a second start is safe.
 
-## Production checklist (summary)
+## Production
 
-Run `prisma migrate deploy` as a release step, run at least one `worker` alongside the API, put the web app and API behind one origin (or keep the Next.js `/api` rewrite), configure every provider above, set `COOKIE_SECURE=true`, and point the payment providers’ webhooks at `https://<host>/api/billing/webhooks/{chapa|stripe}`. See RELEASE_READINESS.md for blockers.
+For one server, use `./sceneai` ([GOING_ONLINE.md](GOING_ONLINE.md)): it does everything below and `./sceneai check` tests each provider. For another platform (managed containers, several servers):
+
+- Run `prisma migrate deploy`, then `node dist/seed/seed.js` (clubs, plans and prices, no demo accounts), as a release step.
+- Run at least one `worker` alongside the API.
+- Put a proxy in front that serves the web app and the API from one origin, `/api/*` preferably straight to the API (it saves the web app the work). The proxy must set `X-Forwarded-For` itself: the API takes the last address in it as the visitor's, and its limits on sign-ins and free videos depend on it. Never open the web app directly to the internet: visitors could then claim any address.
+- Configure every provider above, `COOKIE_SECURE=true`, and `METRICS_TOKEN`; don't let `/api/metrics` be reached from outside.
+- Point the payment providers' webhooks at `https://<host>/api/billing/webhooks/{chapa|stripe}`.
+- Test the keys with `node dist/scripts/check-services.js --mail-to you@example.com`, and make the first admin with `node dist/scripts/make-admin.js you@example.com`.
+
+See RELEASE_READINESS.md for blockers.

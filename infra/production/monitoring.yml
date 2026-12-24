@@ -1,0 +1,10 @@
+# Puts infra/monitoring next to the production stack (`./sceneai monitoring`), so Prometheus can
+# reach the API and worker by name. Its screens stay on the server: see docs/GOING_ONLINE.md.
+services:
+  prometheus:
+    environment: { PROMETHEUS_CONFIG: prometheus.yml }
+    networks: [default, production]
+networks:
+  production:
+    external: true
+    name: ${SCENEAI_PROJECT:-sceneai-production}_default
