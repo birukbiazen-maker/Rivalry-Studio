@@ -18,7 +18,7 @@ export interface SimClipJob {
   seed: string;
   outPath: string;
   fps?: number;
-  /** The fan's choices: their player's number and celebration, and the camera. */
+  /** The creator's choices: their fan, their player's number and celebration, the banner, and the camera. */
   options?: SimFrameOptions;
 }
 

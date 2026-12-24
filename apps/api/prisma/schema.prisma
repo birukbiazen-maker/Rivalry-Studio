@@ -133,6 +133,8 @@ model UserPreference {
   humorStyles        String[] @default([])
   defaultIntensity   Int      @default(2)
   contentPreferences String[] @default([])
+  /// My fan: the cartoon supporter they designed (choices only, see myFanSchema); null until then. Only its owner sees the design.
+  fan                Json?
   notifications      Json     @default("{}")
   profileVisibility  String   @default("public")
   showClubOnProfile  Boolean  @default(true)

@@ -51,7 +51,7 @@ _Last updated: 2026-12-22_
 | Render capacity | Measured | `render-bench` script; results and sizing in docs/RENDER_CAPACITY.md |
 | Web capacity | Measured | `pnpm -F @sceneai/api load:web` against a production build; results in docs/SCALING.md |
 | Scaling plan | Written | every part's limit, signals, a sizing worksheet and launch / derby-day examples: docs/SCALING.md |
-| Accessibility (WCAG 2.1 AA, automated) | Implemented & tested | axe on 26 screens plus dialogs, desktop and mobile, in CI; manual screen-reader pass not done |
+| Accessibility (WCAG 2.1 AA, automated) | Implemented & tested | axe on 27 screens plus dialogs, desktop and mobile, in CI; manual screen-reader pass not done |
 | Backups and restore | Scripts, runbook and drill tested | `infra/backup/`; drill verifies row counts, migrations, ledger trigger and constraints, runs in CI; scheduling and PITR are deployment tasks |
 | Content Security Policy | Implemented & tested | nonce + `'strict-dynamic'` per request; 5 Playwright checks on dev and production builds |
 | Docker images & compose | Implemented & tested in CI | the `docker` job builds both images, migrates and seeds inside the API image, boots the stack (Postgres, Redis, moto S3, API, worker, web) and smoke-tests API readiness, the web→API rewrite, FFmpeg/libass, espeak-ng and worker start. Not tested on a production host |
@@ -63,6 +63,22 @@ Landing · Sign-up/Login (+ forgot/reset) · Onboarding · Home feed · Explore 
 ## Changes on 2026-12-22
 
 Built email verification, notification emails (outbox) and a draft terms page; added Playwright and Docker jobs to CI. Fixed while doing so: the API image could not write its storage/music cache as the `node` user; the web image ran pnpm through corepack at container start (network download); the Prisma CLI was a dev dependency, so `migrate deploy` in the image would have fetched an unpinned version; development logs were pretty-printed even into files (now JSON when not a terminal); Docker Compose ignored most provider settings. The first CI runs then caught three more, all fixed: `next build` refused the job-level `NODE_ENV=development`; `minio/minio` is no longer on Docker Hub (replaced by moto plus an `ensure-bucket` script); and the API image's build and runtime stages detected different OpenSSL versions, so `prisma migrate deploy` tried to download an engine at runtime.
+
+## My fan: star in your own videos (2026-12-24)
+
+Everyone can now design their own cartoon fan once (**My fan**, `/studio/fan`), and that fan plays the lead on their side in every animated scene: the scorer, the keeper, the one at the coffee table, on the minibus, at the pundit desk, and the one who does the talking.
+
+- **Choices:** 8 skin tones, 9 hairstyles (shuruba and locs among them) in 6 colours, beard, glasses, headwear (cap, beanie, kufi, headscarf, netela), top (club shirt, hoodie, jacket, Habesha cotton), bottoms, a club scarf and a voice. A preview moves while you choose, in the street and on the pitch; Surprise me picks one.
+- **Everywhere at once:** the design is saved once and read live, so changing it changes every video's preview and next render. Finished videos stay as they are. Each video can switch the fan off (Video settings → My fan).
+- **On the pitch** they wear the club's kit; a headscarf stays on, with long sleeves and leggings. Club colours always come from the video's club.
+- **Voice:** new videos start with the fan's voice: a man's, a woman's, or the creator's own saved one.
+- **Profile picture:** one tap draws the fan's portrait in the club's colours.
+- **Where it is offered:** the Create menu, the new-video steps (what was typed is kept while designing), Video settings and Settings.
+- Free, with no new service or key. The editor's timeline now draws animated scenes live, so it follows the fan, the shirt number and the celebration at once.
+
+**Limits:** AI pictures and AI video clips are drawn by an outside service and don't show the fan. The fan is a cartoon made from fixed choices: no photo of anyone goes in.
+
+**To check:** the Amharic names of hairstyles and clothes need a native speaker's eye.
 
 ## Talking characters (2026-12-23)
 

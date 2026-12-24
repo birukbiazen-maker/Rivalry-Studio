@@ -1,4 +1,4 @@
-import { type AnimatedScene, braidsFor, FAN_SCENE_MS, type FanScene, isFanScene, type LookBrand, mouthAt, type PitchMoment, type SceneLine, type SimFrameOptions, simFrameSvg, simSceneMs, simSceneOf, type TalkScene, talkScene, talkTrack } from '@sceneai/shared';
+import { type AnimatedScene, braidsFor, FAN_SCENE_MS, type FanScene, isFanScene, type LookBrand, mouthAt, type PitchMoment, posterT, type SceneLine, type SimFrameOptions, simFrameSvg, simSceneMs, simSceneOf, type TalkScene, talkScene, talkTrack } from '@sceneai/shared';
 import { svgToPng } from '../media/raster';
 
 /**
@@ -92,13 +92,9 @@ export const FAN_SCENE_TEXT: Record<FanScene, MomentBeat> = {
 /** The scenes an animated scene adds: a pitch moment's three beats, or a fan scene's one. */
 export const animatedBeats = (moment: AnimatedScene): MomentBeat[] => (isFanScene(moment) ? [FAN_SCENE_TEXT[moment]] : MOMENT_BEATS[moment]);
 
-/** When in each beat its poster (the scene's still picture) is taken; fan scenes at their peak. */
-const POSTER_T: [number, number, number] = [1.8, 0.95, 1.4];
-const FAN_POSTER_T = 2.2;
-
 /** The poster frame of one animated scene, as an SVG of W×H. `seed` keeps the same cast across a video. */
 export function momentSvg(moment: AnimatedScene, beat: 0 | 1 | 2, W: number, H: number, brand: LookBrand, seed: string, options?: SimFrameOptions): string {
-  return simFrameSvg(simSceneOf({ moment, beat }), isFanScene(moment) ? FAN_POSTER_T : POSTER_T[beat], W, H, brand, seed, options);
+  return simFrameSvg(simSceneOf({ moment, beat }), posterT({ moment, beat }), W, H, brand, seed, options);
 }
 
 /** Each scene's length comes from its animation. */

@@ -17,3 +17,4 @@ export * from './my-voice';
 export * from './links';
 export * from './talk';
 export * from './talk-scripts';
+export * from './fan-look';

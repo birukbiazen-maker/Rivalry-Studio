@@ -30,6 +30,8 @@ import {
   clipSecondsFor,
   simPartAt,
   simPlaylist,
+  simSceneOf,
+  posterT,
   type AnimatedScene,
   type AnimateSceneInput,
   isFanScene,
@@ -73,6 +75,7 @@ import {
   Flag,
   ImageUp,
   Mic,
+  UserRoundPen,
   Music,
   Pause,
   Play,
@@ -92,6 +95,8 @@ import { Field, Input, Select, Slider, Switch, Textarea } from '@/components/ui/
 import { Dialog } from '@/components/ui/overlay';
 import { Badge, Card, ProgressBar, Skeleton } from '@/components/ui/primitives';
 import { ErrorState } from '@/components/ui/states';
+import { withNext } from '@/lib/next-path';
+import { clubColour, FanCard, FanPortrait, fillBox } from '@/components/my-fan';
 import { useMyVoice } from '@/components/my-voice';
 import { errorMessage, useToast } from '@/components/ui/toast';
 import { api, ApiError, newKey, upload } from '@/lib/api';
@@ -208,6 +213,9 @@ function talkOf(project: VideoProjectDto, scene: SceneView): TalkTrack | null {
   return talkTrack({ lines: scene.lines, durationMs: scene.durationMs, voiceMs: s.voiceEnabled ? (scene.voice?.durationMs ?? null) : null, speech: scene.speech, bubbles: s.speechBubbles, braids: braidsFor(s, project.language) });
 }
 
+/** The fan's banner as the engine takes it. */
+const bannerOf = ({ banner }: VideoProjectDto) => (banner ? { href: banner.url, aspect: banner.width && banner.height ? banner.width / banner.height : null } : null);
+
 /**
  * An animated scene (a pitch moment or a fan scene), drawn live by the same engine,
  * colours and cast as the renderer, so what plays here is what the video shows.
@@ -220,8 +228,8 @@ function SimPlayer({ project, scene, talk, t, W, H, badgeBottom = 0 }: { project
   const parts = useMemo(() => simPlaylist(sim, scene.durationMs, next, talk), [sim, scene.durationMs, next, talk]);
   const svg = useMemo(
     () =>
-      simFrameSvg(simPartAt(parts, t).scene, simPartAt(parts, t).t, W, H, brand, project.id, { heroNumber: project.settings.heroNumber, celebration: project.settings.celebration, camera: sim.camera, badgeBottom, banner: project.banner ? { href: project.banner.url, aspect: project.banner.width && project.banner.height ? project.banner.width / project.banner.height : null } : null }).replace(/^<svg ([^>]*?)width="[\d.]+" height="[\d.]+"/, '<svg $1width="100%" height="100%" preserveAspectRatio="xMidYMid slice"'),
-    [parts, sim.camera, t, W, H, badgeBottom, brand, project.id, project.settings.heroNumber, project.settings.celebration, project.banner?.url],
+      fillBox(simFrameSvg(simPartAt(parts, t).scene, simPartAt(parts, t).t, W, H, brand, project.id, { heroNumber: project.settings.heroNumber, celebration: project.settings.celebration, fan: project.fan, camera: sim.camera, badgeBottom, banner: bannerOf(project) })),
+    [parts, sim.camera, t, W, H, badgeBottom, brand, project.id, project.settings.heroNumber, project.settings.celebration, project.fan, project.banner?.url],
   );
   return <div role="img" aria-label={scene.visualPrompt} className="size-full" dangerouslySetInnerHTML={{ __html: svg }} />;
 }
@@ -471,6 +479,18 @@ function Animatic({ project, selected, onSelect }: { project: VideoProjectDto; s
 
 /* -------------------------------------------------------------- timeline */
 
+/** An animated scene's still in the timeline, drawn live too: it follows the fan, the number and the celebration at once. */
+function SimThumb({ project, scene }: { project: VideoProjectDto; scene: SceneView }) {
+  const { club, rivalClub, language, settings, fan } = project;
+  const { moment, beat, camera } = scene.simulation!;
+  const svg = useMemo(() => {
+    const [W, H] = FRAME_PX[settings.aspectRatio as keyof typeof FRAME_PX] ?? FRAME_PX['9:16'];
+    return fillBox(simFrameSvg(simSceneOf({ moment, beat }), posterT({ moment, beat }), W, H, lookBrand(club, rivalClub, language === 'am' ? 'am' : 'en'), project.id, { badge: false, heroNumber: settings.heroNumber, celebration: settings.celebration, camera, fan, banner: bannerOf(project) }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [club, rivalClub, language, project.id, settings.aspectRatio, settings.heroNumber, settings.celebration, fan, project.banner?.url, moment, beat, camera]);
+  return <div aria-hidden="true" data-testid="scene-thumb" className="size-full" dangerouslySetInnerHTML={{ __html: svg }} />;
+}
+
 function Timeline({ project, selected, onSelect, onReorder, onAdd, onMoment, busy }: { project: VideoProjectDto; selected: number; onSelect: (i: number) => void; onReorder: (ids: string[]) => void; onAdd: () => void; onMoment: () => void; busy: boolean }) {
   const t = useT();
   const [dragId, setDragId] = useState<string | null>(null);
@@ -505,7 +525,9 @@ function Timeline({ project, selected, onSelect, onReorder, onAdd, onMoment, bus
           >
             <button type="button" onClick={() => onSelect(i)} aria-current={selected === i ? 'step' : undefined} className={cn('block w-full overflow-hidden rounded-xl text-left ring-2 transition', selected === i ? 'ring-ink' : 'ring-transparent hover:ring-line-2')}>
               <div className="relative h-20 bg-pitch">
-                {s.image ? (
+                {s.simulation && !s.clip ? (
+                  <SimThumb project={project} scene={s} />
+                ) : s.image ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={s.image.url} alt="" className="size-full object-cover" />
                 ) : (
@@ -980,6 +1002,7 @@ function ProjectSettings({ project, onChange, premiumVoices, canRemoveWatermark 
         </div>
         <Switch label={t.videoEditor.watermark} description={canRemoveWatermark ? undefined : t.videoEditor.creatorRemoves} checked={s.watermark || !canRemoveWatermark} disabled={!canRemoveWatermark} onCheckedChange={(v) => onChange({ watermark: v })} />
       </section>
+      <FanSettings project={project} onChange={onChange} />
       <PlayerSettings s={s} onChange={onChange} />
       <BannerSettings project={project} onChange={onChange} />
     </div>
@@ -1025,6 +1048,34 @@ function BannerSettings({ project, onChange }: { project: VideoProjectDto; onCha
         )}
       </div>
       <p className="text-[12px] text-ink-3">{t.videoEditor.bannerRights}</p>
+    </section>
+  );
+}
+
+/** The creator's own fan: whether they star in this video, and the way to change (or design) them. */
+function FanSettings({ project, onChange }: { project: VideoProjectDto; onChange: (s: Partial<VideoSettings>) => void }) {
+  const t = useT().myFan;
+  const me = useMe().data;
+  if (!me) return null;
+  const next = `/studio/video/${project.id}`;
+  return (
+    <section className="space-y-3 border-t border-line pt-4">
+      <h3 className="flex items-center gap-2 text-[14px] font-bold text-ink">
+        <UserRoundPen className="size-4" aria-hidden /> {t.title}
+      </h3>
+      {me.fan ? (
+        <div className="flex items-center gap-3">
+          <FanPortrait fan={me.fan} club={clubColour(project.club ?? me.favoriteClub)} className="size-14 rounded-xl" />
+          <div className="min-w-0 flex-1">
+            <Switch label={t.switch} description={t.switchHint} checked={project.settings.myFan} onCheckedChange={(v) => onChange({ myFan: v })} />
+            <Link href={withNext('/studio/fan', next)} className="text-[13px] font-semibold text-ink underline">
+              {t.change}
+            </Link>
+          </div>
+        </div>
+      ) : (
+        <FanCard me={me} club={project.club} next={next} />
+      )}
     </section>
   );
 }

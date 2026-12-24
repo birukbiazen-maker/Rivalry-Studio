@@ -19,6 +19,7 @@ import type { SoundKind } from './sound';
 import { colourDistance, LOOK_COLOURS, type LookBrand } from './look';
 import { blinkSvg, bubbleSvg, type Expression, expressionAt, mouthSvg } from './sim-talk';
 import { lineAt, type TalkTrack } from './talk';
+import { BASE_LAYER, BOTTOM_COLOURS, fanHeadSvg, fanHeadTop, fanTop, type MyFan, neckScarfSvg, SKIN_TONES, skirtSvg } from './fan-look';
 
 const { ink: INK, lime: LIME, varOrange: VAR_ORANGE } = LOOK_COLOURS;
 const KEEPER = '#FF8A00';
@@ -381,37 +382,47 @@ function props(st: ActorState, club: string, T: number) {
 /**
  * One cartoon figure: an original generic person, never anyone real. Players wear the
  * kit; fans their club's shirt and jeans; pundits a suit and a tie in their club's colour.
+ * With `mine`, the person is the creator's own fan: their face and hair everywhere, their
+ * clothes off the pitch.
  */
-function drawPlayer(st: ActorState, kit: Kit, skin: string, card = false, outfit: SimActor['outfit'] = 'kit', club = kit.shirt, T = 0, seat?: SimActor['seat'], ex?: Expression, braids = false) {
+function drawPlayer(st: ActorState, kit: Kit, tone: string, card = false, outfit: SimActor['outfit'] = 'kit', club = kit.shirt, T = 0, seat?: SimActor['seat'], ex?: Expression, braids = false, mine: MyFan | null = null) {
   const p = st.pose;
   const [armB, armF] = p.arms;
   const [legB, legF] = p.legs;
+  const skin = mine ? SKIN_TONES[mine.skin] : tone;
   const hand = kit.gloves ? '#FFFFFF' : skin;
   const kitted = outfit === 'kit';
-  const legColour = kitted ? skin : outfit === 'suit' ? SUIT : DENIM;
-  const shirt = outfit === 'suit' ? SUIT : kit.shirt;
-  const waist = kitted ? kit.shorts : legColour;
+  const worn = mine && outfit === 'fan' ? fanTop(mine, kit.shirt, kit.trim) : null;
+  // A fan in a headscarf plays in long sleeves and leggings under the kit.
+  const covered = kitted && mine?.headwear === 'headscarf';
+  const legColour = covered ? BASE_LAYER : kitted ? skin : outfit === 'suit' ? SUIT : worn ? BOTTOM_COLOURS[mine!.bottoms] : DENIM;
+  const shirt = outfit === 'suit' ? SUIT : (worn?.body ?? kit.shirt);
+  const waist = kitted ? kit.shorts : (worn?.waist ?? legColour);
+  const sleeve = outfit === 'suit' ? SUIT : covered ? BASE_LAYER : (worn?.sleeves ?? skin);
   const sock = (l: [Pt, Pt]) => `<polyline points="${l[0][0].toFixed(1)},${l[0][1].toFixed(1)} ${l[1][0].toFixed(1)},${l[1][1].toFixed(1)}" stroke="${kit.shorts}" stroke-width="15" stroke-linecap="round" fill="none"/>`;
-  const legs = `${limb([-10, -62], legB!, legColour, kitted ? 15 : 18, INK, 9)}${limb([10, -62], legF!, legColour, kitted ? 15 : 18, INK, 9)}${kitted ? `${sock(legB!)}${sock(legF!)}` : ''}`;
+  const legs = `${limb([-10, -62], legB!, legColour, kitted ? 15 : 18, INK, 9)}${limb([10, -62], legF!, legColour, kitted ? 15 : 18, INK, 9)}${kitted ? `${sock(legB!)}${sock(legF!)}` : ''}${worn && mine!.bottoms === 'skirt' ? skirtSvg([legB!, legF!], BOTTOM_COLOURS.skirt) : ''}`;
   const chest =
     outfit === 'suit'
       ? `<path d="M-10 -150 L0 -132 L10 -150 Z" fill="#FFFFFF" stroke="${INK}" stroke-width="3"/><path d="M-6 -136 L6 -136 L9 -96 L0 -86 L-9 -96 Z" fill="${club}" stroke="${INK}" stroke-width="3" stroke-linejoin="round"/>`
       : kitted && kit.number
         ? `<text x="0" y="-102" text-anchor="middle" font-family="Archivo Black" font-size="26" fill="${kit.trim}"${st.flip ? ' transform="scale(-1 1)"' : ''}>${kit.number}</text>`
+        : worn
+          ? `${worn.chest}${mine!.scarf ? neckScarfSvg(club, kit.trim) : ''}`
         : outfit === 'fan'
           ? `<path d="M-20 -120 L20 -120" stroke="${kit.trim}" stroke-width="6" stroke-linecap="round"/>`
           : '';
   // A stool under the hips, its feet on the floor (the body is lowered by the pose's dy).
   const stool = seat && st.poseName.startsWith('sit') ? `<rect x="-30" y="-62" width="64" height="12" rx="5" fill="#B5793F" stroke="${INK}" stroke-width="4"/><path d="M-22 -50 L-26 ${-p.dy} M26 -50 L30 ${-p.dy}" stroke="#7A4E2D" stroke-width="8" stroke-linecap="round"/>` : '';
-  const armBack = limb([-18, -140], armB!, outfit === 'suit' ? SUIT : skin, 13, hand, kit.gloves ? 10 : 7);
-  const armFront = limb([18, -140], armF!, outfit === 'suit' ? SUIT : skin, 13, hand, kit.gloves ? 10 : 7);
+  const armBack = limb([-18, -140], armB!, sleeve, 13, hand, kit.gloves ? 10 : 7);
+  const armFront = limb([18, -140], armF!, sleeve, 13, hand, kit.gloves ? 10 : 7);
   // A drummer's drum sits between the body and both arms, so every strike lands visibly on the head.
   const drumming = st.poseName === 'drum';
   // Braids: down behind the head to the shoulders, and combed back in rows on top.
   const plait = (x: number, dx: number) => `<path d="M${x} -190 q${dx} 26 ${dx * 0.7} 58" fill="none" stroke="${INK}" stroke-width="13" stroke-linecap="round"/><path d="M${x} -186 q${dx} 26 ${dx * 0.7} 52" fill="none" stroke="#5A4636" stroke-width="4" stroke-dasharray="3 7" stroke-linecap="round"/>`;
-  const head = `${braids ? `${plait(-24, -9)}${plait(-15, -8)}${plait(24, 9)}` : ''}<circle cx="0" cy="-178" r="27" fill="${skin}" stroke="${INK}" stroke-width="4.5"/>
+  const generic = () => `${braids ? `${plait(-24, -9)}${plait(-15, -8)}${plait(24, 9)}` : ''}<circle cx="0" cy="-178" r="27" fill="${skin}" stroke="${INK}" stroke-width="4.5"/>
 <path d="M-26 -186 Q-22 -210 2 -208 Q26 -208 26 -186 Q12 -198 -4 -196 Q-18 -196 -26 -186 Z" fill="${INK}"/>${braids ? `<path d="M-16 -204 Q-12 -198 -13 -194 M-5 -207 Q-2 -202 -3 -197 M7 -207 Q9 -202 9 -197 M17 -202 Q18 -198 18 -193" fill="none" stroke="#5A4636" stroke-width="3" stroke-linecap="round"/>` : ''}
 ${face(st.face, skin, ex)}`;
+  const head = mine ? fanHeadSvg(mine, face(st.face, skin, ex), club, kit.trim, kitted) : generic();
   const body = `${stool}${legs}
 ${drumming ? '' : armBack}
 <path d="M-24 -150 L24 -150 L20 -80 L-20 -80 Z" fill="${shirt}" stroke="${INK}" stroke-width="4.5" stroke-linejoin="round"/>
@@ -580,6 +591,8 @@ export interface SimFrameOptions {
    * height), hung where a banner would be. Given its shape, the whole picture shows.
    */
   banner?: string | { href: string; aspect: number | null } | null;
+  /** The creator's own fan, who plays the lead on their side (`starOf`) in place of a made-up person. */
+  fan?: MyFan | null;
 }
 
 const CELEBRATION_POSE: Record<Exclude<Celebration, 'auto'>, SimPose> = { arms_up: 'celebrate', knee_slide: 'kneeSlide', airplane: 'airplane', shush: 'shush', dance: 'dance' };
@@ -632,6 +645,30 @@ function spray(t: number, x: number, y: number, dir: number, colour: string, see
     const size = 6 + (r % 7);
     return py > y + 260 ? '' : `<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="${size}" fill="${colour}" stroke="${INK}" stroke-width="2"/>`;
   }).join('');
+}
+
+/** The creator's fan as a passenger: their happy face in the window, their sleeve on the arm out of it. */
+const riderOf = (fan: MyFan, club: string) => {
+  const { trim } = kitFor(club, 0);
+  return { skin: SKIN_TONES[fan.skin], sleeve: fanTop(fan, club, trim).sleeves ?? undefined, head: fanHeadSvg(fan, face('happy', SKIN_TONES[fan.skin]), club, trim) };
+};
+
+/** What the My fan page plays: the fan alone in the street, waving hello, then dancing and celebrating, again and again. */
+const FAN_STAGE: SimScene = {
+  setting: 'street',
+  actors: [{ role: 'hero', cast: 0, outfit: 'fan', keys: [{ t: 0, x: 500, y: 930, s: 2, pose: 'stand', face: 'happy' }, { t: 1.8, x: 500, y: 930, s: 2, pose: 'stand', face: 'smug' }, { t: 2.1, x: 500, y: 930, s: 2, pose: 'point', face: 'happy' }, { t: 3.4, x: 500, y: 930, s: 2, pose: 'dance', face: 'happy' }, { t: 5.4, x: 500, y: 930, s: 2, pose: 'celebrate', face: 'happy' }, { t: 7, x: 500, y: 930, s: 2, pose: 'celebrate', face: 'happy' }, { t: 7.4, x: 500, y: 930, s: 2, pose: 'stand', face: 'happy' }] }],
+  camera: [{ t: 0, zoom: 1.38, cx: 500, cy: 640 }],
+};
+/** How long the fan's little show is, in seconds, before it starts again. */
+export const FAN_STAGE_S = 7.6;
+/** The fan's little show at `T` seconds, in a club's colours. */
+export const fanStageSvg = (fan: MyFan, T: number, W: number, H: number, brand: LookBrand) => simFrameSvg(FAN_STAGE, ((T % FAN_STAGE_S) + FAN_STAGE_S) % FAN_STAGE_S, W, H, brand, 'my-fan', { badge: false, fan });
+
+/** The fan's portrait, head and shoulders on their club's colour: a profile picture. */
+export function fanPortraitSvg(fan: MyFan, size: number, club: string): string {
+  const kit = kitFor(club, 0);
+  const st: ActorState = { x: 500, y: 1900, s: 7.6, flip: false, face: 'happy', pose: POSES.stand, poseName: 'stand' };
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 1000 1000"><rect width="1000" height="1000" fill="${LOOK_COLOURS.chalk}"/><path d="M0 1000 L0 620 L1000 260 L1000 1000 Z" fill="${club}"/><path d="M0 620 L1000 260" stroke="${INK}" stroke-width="14"/>${drawPlayer(st, kit, SKIN_TONES[fan.skin], false, 'fan', club, 0, undefined, undefined, false, fan)}</svg>`;
 }
 
 /** Draws a simulated scene at time T (seconds) as an SVG of W×H. `seed` keeps the same cast across scenes. */
@@ -736,7 +773,8 @@ export function simFrameSvg(authored: SimScene, T: number, W: number, H: number,
     const st = actorAt(a, T, phases[i]!);
     const club = a.role === 'villain' || a.role === 'villainKeeper' ? brand.away : brand.home;
     const ex = talk && a.speaker ? expressionAt(talk, a.speaker, st.face, T) : undefined;
-    return { y: st.y, svg: drawPlayer(st, kitOf(a, i), skin(a.cast), st.poseName === 'cardUp', a.outfit, club, T, a.seat, ex, a.braids) };
+    const mine = i === star && (a.role === 'hero' || a.role === 'heroKeeper') ? (opts.fan ?? null) : null;
+    return { y: st.y, svg: drawPlayer(st, kitOf(a, i), skin(a.cast), st.poseName === 'cardUp', a.outfit, club, T, a.seat, ex, a.braids, mine) };
   });
   if (setting === 'studio') items.push({ y: 1010, svg: studioDesk(brand.home, brand.away) });
   if (setting === 'terrace') items.push({ y: 760, svg: terraceRail(view) });
@@ -758,7 +796,7 @@ export function simFrameSvg(authored: SimScene, T: number, W: number, H: number,
       x = b.x;
     }
     if (T <= keys[0]!.t) x = keys[0]!.x;
-    items.push({ y: v.y, svg: minibus(x, v.y, v.s ?? 1, travelled / 44, v.riders.map((c) => skin(c)), brand.home, T, banner, bannerAspect) });
+    items.push({ y: v.y, svg: minibus(x, v.y, v.s ?? 1, travelled / 44, v.riders.map((c) => (c === 0 && opts.fan ? riderOf(opts.fan, brand.home) : { skin: skin(c) })), brand.home, T, banner, bannerAspect) });
   }
   if (scene.flag) {
     const [fx, fy] = scene.flag;
@@ -824,8 +862,8 @@ export function simFrameSvg(authored: SimScene, T: number, W: number, H: number,
     if (!line || who < 0) return '';
     const st = actorAt(scene.actors[who]!, T, phases[who]!);
     const px = ox + k * (500 + z * (st.x - cx));
-    const top = oy + k * (500 + z * (st.y + (st.pose.dy - 214) * st.s - cy));
     const mine = line.speaker === 'hero';
+    const top = oy + k * (500 + z * (st.y + (st.pose.dy - (mine && opts.fan ? fanHeadTop(opts.fan) : 214)) * st.s - cy));
     const colour = mine ? brand.home : brand.away;
     const label = mine ? brand.homeLabel : brand.awayLabel;
     return bubbleSvg(talk, T, { W, H, k, head: { x: px, top } }, label ? { label, colour, ink: luminance(colour) > 0.36 ? INK : '#FFFFFF' } : null);

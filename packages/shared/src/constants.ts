@@ -170,12 +170,16 @@ export const VOICE_IDS = Object.keys(VOICES) as VoiceId[];
 export const MY_VOICE = 'my_voice';
 /** The rival's voice when none is chosen: the language's other built-in voice, so two people are heard. */
 export const AUTO_VOICE = 'auto';
+/** A language's built-in voice, man's or woman's, that every plan has. */
+export const freeVoice = (language: string, gender: 'male' | 'female'): VoiceId => {
+  const free = VOICE_IDS.filter((v) => VOICES[v].language === language && !VOICES[v].premium);
+  return free.find((v) => VOICES[v].gender === gender) ?? free[0] ?? 'commentator_en';
+};
 /** The voice the rival speaks with: the one chosen, or a built-in one that sounds unlike the fan's. */
 export function rivalVoice(settings: { voiceId: string; rivalVoiceId: string }, language: string): VoiceId {
   if (settings.rivalVoiceId !== AUTO_VOICE && settings.rivalVoiceId in VOICES) return settings.rivalVoiceId as VoiceId;
   const mine = VOICES[settings.voiceId as VoiceId]?.gender ?? 'female';
-  const free = VOICE_IDS.filter((v) => VOICES[v].language === language && !VOICES[v].premium);
-  return free.find((v) => VOICES[v].gender !== mine) ?? free[0] ?? 'commentator_en';
+  return freeVoice(language, mine === 'male' ? 'female' : 'male');
 }
 
 /** Original, procedurally synthesised music beds (no licensing exposure). */

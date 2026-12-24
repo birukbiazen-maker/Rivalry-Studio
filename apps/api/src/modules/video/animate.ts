@@ -3,6 +3,7 @@ import type { PrismaService } from '../../common/prisma.service';
 import type { ContentScene } from '../../generated/prisma/client';
 import type { MediaService } from '../media/media.service';
 import { animatedBeats, animationFromText, beatDurationMs, momentPosterPng, talkPosterPng } from './moments';
+import { frameLook } from './frame-look';
 import { lengthFor } from './scene-length';
 
 type Project = { id: string; ownerId: string | null; language: string; durationSec: number | null; club: Parameters<typeof lookBrand>[0]; rivalClub: Parameters<typeof lookBrand>[1] };
@@ -36,7 +37,7 @@ export async function animateSceneInPlace(
   const lang = project.language === 'am' ? 'am' : 'en';
   const { width, height } = dimensionsFor(settings.aspectRatio as AspectRatio, 1080);
   const brand = lookBrand(project.club, project.rivalClub, lang);
-  const look = { heroNumber: settings.heroNumber, celebration: settings.celebration, banner: await deps.media.bannerForFrames(settings.bannerAssetId) };
+  const look = await frameLook(deps, project.ownerId, settings);
   const png = lines && isTalkScene(picked.moment) ? talkPosterPng(picked.moment, lines, width, height, brand, project.id, settings, look) : momentPosterPng(picked.moment, picked.beat, width, height, brand, project.id, look);
   const poster = await deps.media.put({ ownerId: project.ownerId, kind: 'IMAGE', source: 'GENERATED', body: png, mime: 'image/png', width, height, provider: 'moment-illustrator', prompt: animatedBeats(picked.moment)[picked.beat]!.visualPrompt });
   const camera = sims[scenes.findIndex((s) => s.id === scene.id)]?.camera ?? 'match';

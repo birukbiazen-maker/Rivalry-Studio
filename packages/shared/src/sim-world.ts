@@ -250,21 +250,22 @@ export const tvFrame = (x: number, y: number, w: number, h: number, wall: boolea
 
 /**
  * An Addis-style blue-and-white minibus taxi at (x, y), scale s, wheels turned by
- * `roll` (radians), with `riders` fans in the windows waving scarves in `colour`.
+ * `roll` (radians), with `riders` fans in the windows waving scarves in `colour` (one may bring
+ * their own `head`, drawn in a figure's units, and `sleeve`).
  */
-export function minibus(x: number, y: number, s: number, roll: number, riders: string[], colour: string, T: number, banner: string | null = null, aspect: number | null = null) {
+export function minibus(x: number, y: number, s: number, roll: number, riders: { skin: string; sleeve?: string; head?: string }[], colour: string, T: number, banner: string | null = null, aspect: number | null = null) {
   const side = fitBanner({ x: -145, y: -150, w: 310, h: 80 }, aspect, 'middle');
   const wheel = (cx: number) =>
     `<g transform="translate(${cx} 0) rotate(${f((roll * 180) / Math.PI)})"><circle r="44" fill="${INK}"/><circle r="22" fill="#C9CED6" stroke="${INK}" stroke-width="4"/>${[0, 60, 120].map((a) => `<line x1="0" y1="-20" x2="0" y2="20" stroke="${INK}" stroke-width="5" transform="rotate(${a})"/>`).join('')}</g>`;
   const windows = riders
-    .map((skinColour, i) => {
+    .map(({ skin: skinColour, sleeve, head }, i) => {
       const wx = -250 + i * 150;
       const wave = 14 * Math.sin(T * 7 + i * 1.7);
       return `<rect x="${wx}" y="-250" width="120" height="90" rx="12" fill="#BFE6F7" stroke="${INK}" stroke-width="6"/>
-<circle cx="${wx + 48}" cy="-200" r="27" fill="${skinColour}" stroke="${INK}" stroke-width="5"/><path d="M${wx + 22} -208 Q${wx + 26} -232 ${wx + 48} -230 Q${wx + 70} -232 ${wx + 74} -208 Q${wx + 62} -220 ${wx + 48} -219 Q${wx + 34} -220 ${wx + 22} -208 Z" fill="${INK}"/>
+${head ? `<g transform="translate(${wx + 48} -22)">${head}</g>` : `<circle cx="${wx + 48}" cy="-200" r="27" fill="${skinColour}" stroke="${INK}" stroke-width="5"/><path d="M${wx + 22} -208 Q${wx + 26} -232 ${wx + 48} -230 Q${wx + 70} -232 ${wx + 74} -208 Q${wx + 62} -220 ${wx + 48} -219 Q${wx + 34} -220 ${wx + 22} -208 Z" fill="${INK}"/>
 <circle cx="${wx + 39}" cy="-204" r="6" fill="#FFFFFF" stroke="${INK}" stroke-width="2.5"/><circle cx="${wx + 57}" cy="-204" r="6" fill="#FFFFFF" stroke="${INK}" stroke-width="2.5"/><circle cx="${wx + 40}" cy="-203" r="2.8" fill="${INK}"/><circle cx="${wx + 58}" cy="-203" r="2.8" fill="${INK}"/>
-<path d="M${wx + 36} -190 Q${wx + 48} -176 ${wx + 60} -190 Z" fill="#FFFFFF" stroke="${INK}" stroke-width="3.5" stroke-linejoin="round"/>
-<path d="M${wx + 104} -178 l18 ${f(-82 - wave)}" stroke="${INK}" stroke-width="22" stroke-linecap="round"/><path d="M${wx + 104} -178 l18 ${f(-82 - wave)}" stroke="${skinColour}" stroke-width="14" stroke-linecap="round"/>
+<path d="M${wx + 36} -190 Q${wx + 48} -176 ${wx + 60} -190 Z" fill="#FFFFFF" stroke="${INK}" stroke-width="3.5" stroke-linejoin="round"/>`}
+<path d="M${wx + 104} -178 l18 ${f(-82 - wave)}" stroke="${INK}" stroke-width="22" stroke-linecap="round"/><path d="M${wx + 104} -178 l18 ${f(-82 - wave)}" stroke="${sleeve ?? skinColour}" stroke-width="14" stroke-linecap="round"/>
 <path d="M${wx + 122} ${f(-260 - wave)} q40 ${f(-10 + wave)} 70 ${f(10 + wave)}" fill="none" stroke="${INK}" stroke-width="28" stroke-linecap="round"/><path d="M${wx + 122} ${f(-260 - wave)} q40 ${f(-10 + wave)} 70 ${f(10 + wave)}" fill="none" stroke="${colour}" stroke-width="20" stroke-linecap="round"/><path d="M${wx + 122} ${f(-260 - wave)} q40 ${f(-10 + wave)} 70 ${f(10 + wave)}" fill="none" stroke="#FFFFFF" stroke-width="6" stroke-dasharray="14 14"/>`;
     })
     .join('');

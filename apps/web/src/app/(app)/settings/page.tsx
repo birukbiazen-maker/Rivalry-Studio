@@ -10,6 +10,7 @@ import { ClubCrest, ClubPicker } from '@/components/club';
 import { Button } from '@/components/ui/button';
 import { Field, Input, Segmented, Select, Switch, Textarea } from '@/components/ui/form';
 import { EmailSettings } from '@/components/email-change';
+import { FanCard } from '@/components/my-fan';
 import { MyVoiceSettings, useMyVoice } from '@/components/my-voice';
 import { PushSettings } from '@/components/push-settings';
 import { disablePush } from '@/lib/push';
@@ -265,6 +266,10 @@ export default function SettingsPage() {
           <Link href="/privacy" className="font-semibold text-ink underline">{t.settings.privacyNotice}</Link> {t.settings.and}{' '}
           <Link href="/community-rules" className="font-semibold text-ink underline">{t.settings.rules}</Link>.
         </p>
+      </Section>
+
+      <Section id="my-fan" title={t.myFan.title} description={t.myFan.settingsDescription}>
+        <FanCard me={u} />
       </Section>
 
       {/* A saved voice can always be deleted, even where saving new ones is switched off. */}
