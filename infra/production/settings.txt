@@ -1,0 +1,17 @@
+# Settings only the production kit uses, next to those in .env.example. `./sceneai setup` writes
+# most of them to .env.production; `./sceneai set NAME` changes one.
+
+# The site's address, without https://, and where certificate notices and the test email go.
+SCENEAI_DOMAIN=
+SCENEAI_CONTACT_EMAIL=
+# Made by setup. Never change it once the site has started: the database keeps the first one.
+POSTGRES_PASSWORD=
+# The database in use. `./sceneai restore` creates a new one and changes this.
+SCENEAI_DB=sceneai
+# `previous` after `./sceneai rollback`.
+SCENEAI_TAG=current
+# A second, private bucket for nightly copies of the database, and for how many days it keeps them.
+BACKUP_S3_BUCKET=
+BACKUP_KEEP_DAYS=30
+# The hour of the nightly backup, in UTC (1 = 4 in the morning in Addis Ababa).
+BACKUP_HOUR_UTC=1

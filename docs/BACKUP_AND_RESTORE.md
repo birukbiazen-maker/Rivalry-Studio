@@ -18,6 +18,10 @@
 
 Targets for a small launch: **RPO** ≤ 1 hour with PITR (≤ 24 hours from dumps alone); **RTO** ≤ 2 hours.
 
+## On a server run with `./sceneai`
+
+This is done for you: a checked dump every night at 01:00 UTC (`backup` container, kept two weeks on the server), copied to the bucket named in `BACKUP_S3_BUCKET` (kept `BACKUP_KEEP_DAYS`, default 30, and never fewer than seven). `./sceneai backups` lists them and `./sceneai restore NAME` restores one into a new database and switches to it; see [GOING_ONLINE.md](GOING_ONLINE.md#backups). There is no point-in-time recovery: up to a day can be lost. Move to a managed database when that is too much.
+
 ## Scripts (`infra/backup/`)
 
 All three use the standard PostgreSQL client tools (`pg_dump`, `pg_restore`, `psql`) of the **same major version as the server** (16). A newer `pg_dump` (17+) writes settings such as `transaction_timeout` that a 16 server rejects on restore; running the scripts inside the database's own container (as CI does) avoids the mismatch.

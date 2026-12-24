@@ -5,3 +5,7 @@
 **/test-results
 .git
 .env
+.env.*
+backups
+**/*.dump
+dump.rdb

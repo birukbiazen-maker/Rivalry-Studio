@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: 2026-12-22_
+_Last updated: 2026-12-24_
 
 ## Status legend
 **Implemented & tested** — built and covered by automated tests that ran and passed. **Implemented, not integration-tested** — real adapter written against the vendor's documented API but never called live (no credentials here). **Development stand-in** — offline substitute used without credentials, flagged in the UI and refused in production. **Pending** — not built.
@@ -27,6 +27,7 @@ _Last updated: 2026-12-22_
 | Video: storyboard, scene editor, assets, voice, music, captions, FFmpeg render, SSE progress, cancel, refunds, render screen | Implemented & tested | real MP4s rendered in tests and E2E |
 | Azure Speech adapter (am-ET voices) | Implemented, not integration-tested | |
 | espeak-ng voices | Development stand-in | robotic but real audio in both languages |
+| Going online on one server (`./sceneai`: setup, HTTPS, migrations, service checks, first admin, nightly backups with an off-server copy, restore, update, rollback) | Implemented & tested | Rehearsed end to end in Docker with stand-ins for storage and AI; **not run on a rented server, with a real domain, or against real providers** |
 | Generative video clips | Pending (by design) | adapter interface only |
 | Feed ranking, posts, comments, reactions, shares, follows, search, communities | Implemented & tested | stored hot score (database trigger, indexed); per-fan candidates from follows, communities, clubs and rivals; saved order for stable paging across processes (docs/API_CAPACITY.md) |
 | Reports, auto-hide, moderation queue, suspension | Implemented & tested | |
@@ -56,6 +57,17 @@ _Last updated: 2026-12-22_
 | Content Security Policy | Implemented & tested | nonce + `'strict-dynamic'` per request; 5 Playwright checks on dev and production builds |
 | Docker images & compose | Implemented & tested in CI | the `docker` job builds both images, migrates and seeds inside the API image, boots the stack (Postgres, Redis, moto S3, API, worker, web) and smoke-tests API readiness, the web→API rewrite, FFmpeg/libass, espeak-ng and worker start. Not tested on a production host |
 | CI pipeline | Implemented | GitHub Actions: `test` (typecheck, unit + integration tests on Postgres/Redis, web build), `e2e` (Playwright against API, worker and a production web build) and `docker` (image builds + compose smoke test) |
+
+## Going-online kit (2026-12-24)
+
+`./sceneai` and `infra/production/` put SceneAi on one server ([GOING_ONLINE.md](GOING_ONLINE.md)). Found and fixed on the way:
+
+- `restore-db.sh` could not check a dump's checksum inside the database's own (Alpine) container, so restoring there always failed.
+- With the web app itself open to the internet (as in the local stack), the API sees one address for everyone, or whatever address a visitor claims, so the limits on sign-ins and free videos don't hold. The front door sets the real address.
+- A new site had no way to get its first admin (`make-admin.js`).
+- Resend's explanation of a refused email was thrown away; it is now logged.
+- `.env.example` said the built-in illustrator is refused in production; it is allowed.
+- `backup-db.sh` left its half-written file behind when it failed, which would fill a full disk further.
 
 ## Screens (20 required)
 Landing · Sign-up/Login (+ forgot/reset) · Onboarding · Home feed · Explore · Communities · Community detail · Battles · Battle detail · Profile · SceneAi Studio · Meme editor · Video wizard · Video editor · Render progress · My creations · Plan & credits · Notifications · Settings · Admin — **all implemented and wired to the API**, plus public post page, community rules, privacy, 404 and error pages.

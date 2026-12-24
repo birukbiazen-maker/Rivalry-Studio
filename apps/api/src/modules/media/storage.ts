@@ -62,6 +62,7 @@ export class LocalStorage implements StorageDriver {
 /** Works with AWS S3, Cloudflare R2 and other S3-compatible stores. Tested against moto (unit test and the CI compose stack). */
 export class S3Storage implements StorageDriver {
   readonly name = 's3' as const;
+  constructor(private readonly bucket = env.S3_BUCKET!) {}
   private readonly client = S3Storage.makeClient(env.S3_ENDPOINT);
   /** Presigning needs the hostname the browser will use, which can differ inside Docker. */
   private readonly signer = env.S3_PUBLIC_ENDPOINT ? S3Storage.makeClient(env.S3_PUBLIC_ENDPOINT) : this.client;
@@ -71,10 +72,12 @@ export class S3Storage implements StorageDriver {
       region: env.S3_REGION,
       endpoint,
       forcePathStyle: env.S3_FORCE_PATH_STYLE,
+      // The SDK adds its own checksums by default; stores that only follow the S3 basics refuse them.
+      requestChecksumCalculation: 'WHEN_REQUIRED',
+      responseChecksumValidation: 'WHEN_REQUIRED',
       credentials: env.S3_ACCESS_KEY_ID && env.S3_SECRET_ACCESS_KEY ? { accessKeyId: env.S3_ACCESS_KEY_ID, secretAccessKey: env.S3_SECRET_ACCESS_KEY } : undefined,
     });
   }
-  private readonly bucket = env.S3_BUCKET!;
 
   async put(key: string, body: Buffer, contentType: string) {
     await this.client.send(new PutObjectCommand({ Bucket: this.bucket, Key: safeKey(key), Body: body, ContentType: contentType }));
