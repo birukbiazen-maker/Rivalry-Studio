@@ -105,6 +105,8 @@ export interface FixtureDto {
   awayName: string;
   homeScore: number | null;
   awayScore: number | null;
+  /** The result was decided without the match being played out (a walkover, points awarded). */
+  awarded: boolean;
   venue: string | null;
   source: DataSource;
 }

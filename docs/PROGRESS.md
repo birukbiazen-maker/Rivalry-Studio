@@ -34,6 +34,7 @@ _Last updated: 2026-12-24_
 | Model-based moderation (Claude) | Implemented, not integration-tested | rules layer always on and tested |
 | Battles, predictions, voting, finalisation, points, badges, leaderboards | Implemented & tested | |
 | Notifications (in-app) | Implemented & tested | |
+| Match reminders and full-time messages, with a video idea for the result | Implemented & tested | with sample matches; real ones need the football data key |
 | Notification emails | Implemented & tested | Transactional outbox on `notifications`, drained by the worker every minute with up to 5 attempts. Receipts and moderation notices go to every verified address; renders and battle results only when the user opts in; social activity stays in-app. Delivery via Resend **not integration-tested** |
 | Push notifications | Implemented & tested | Web Push (VAPID, no vendor account): service worker, per-device opt-in in Settings, push outbox drained by the worker every 10 s, subscriptions limited to real push services (SSRF guard), dead ones pruned. Tested: real encrypted/signed delivery to a local push endpoint (decrypted in tests), the full Settings → follow → worker → push-service chain in Chromium, and the service worker displaying a pushed notification. **Not tested through Google/Mozilla/Apple push services** (needs a real device) |
 | Terms of service | Draft | `/terms`, linked from sign-up, landing and Settings; needs counsel review like the privacy notice |
@@ -57,6 +58,18 @@ _Last updated: 2026-12-24_
 | Content Security Policy | Implemented & tested | nonce + `'strict-dynamic'` per request; 5 Playwright checks on dev and production builds |
 | Docker images & compose | Implemented & tested in CI | the `docker` job builds both images, migrates and seeds inside the API image, boots the stack (Postgres, Redis, moto S3, API, worker, web) and smoke-tests API readiness, the web→API rewrite, FFmpeg/libass, espeak-ng and worker start. Not tested on a production host |
 | CI pipeline | Implemented | GitHub Actions: `test` (typecheck, unit + integration tests on Postgres/Redis, web build), `e2e` (Playwright against API, worker and a production web build) and `docker` (image builds + compose smoke test) |
+
+## Final whistle (2026-12-24)
+
+Fans hear about their own club's matches: a reminder in the hour before kick-off and the score at full time, in their language, in the app and (if they turned it on) on their phone. One tap opens a video about that match with both clubs, the real score and an idea that fits: a roast after a win, excuses after a defeat, an argument over coffee after a draw. The home page leads with the result for a day.
+
+- **Nothing is made up.** The score comes from the football data only. A script about a match opens with its real score; one that names another score (not in the match data, nor in the fan's own words) is sent back once and then refused, with the credits returned. The same check covers memes and captions about a match.
+- **Quiet when it should be.** No message for postponed, cancelled or awarded matches, for a match whose data is more than 45 minutes old (reminders), or for a result more than six hours after kick-off. One switch in Settings covers both messages.
+- **Nobody hears it twice.** Messages go out 500 fans at a time; a run that breaks off is repeated and skips whoever was told. A match moved to another day gets a new reminder, one put back an hour doesn't.
+- **Soon after the whistle.** While a league is playing its scores are fetched every two minutes (before: every ten). Phone notifications go out ten at a time.
+- The switch "Match reminders" in Settings had been there from the start, but nothing ever sent one. It is now called "Matches" and does what it says.
+- Found by the accessibility check on the way: the play button of a video in the feed showed its length but didn't tell screen readers. Fixed.
+- Checked with the running worker on sample matches: reminder, final score, home page and video, on a phone in both languages. **Not yet tried with a real football data service** (needs the owner's key).
 
 ## Alerts by email (2026-12-24)
 

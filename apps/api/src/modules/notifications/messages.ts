@@ -1,4 +1,4 @@
-import { badgeText } from '@sceneai/shared';
+import { badgeText, type MatchOutcome } from '@sceneai/shared';
 
 /**
  * Notification texts in both interface languages. A notification is written in
@@ -17,9 +17,39 @@ export type NotificationMessage =
   | { key: 'render_failed' }
   | { key: 'render_ready'; title: string }
   | { key: 'payment_received'; description: string }
-  | { key: 'challenge_result'; challenge: string; rank: number | null; points: number };
+  | { key: 'challenge_result'; challenge: string; rank: number | null; points: number }
+  | ({ key: 'match_soon'; kickoffAt: Date } & MatchSides)
+  /** For a fan of one of the two clubs: how it went for theirs, and whether the other one is a rival they named. */
+  | ({ key: 'match_over'; homeScore: number; awayScore: number; outcome: MatchOutcome; rival: boolean } & MatchSides);
+
+interface MatchSides {
+  home: { name: string; nameAm: string | null };
+  away: { name: string; nameAm: string | null };
+  /** Made-up matches (development only) say so. */
+  sample: boolean;
+}
 
 export type Lang = 'en' | 'am';
+
+/** The clubs as fans say them, and the kick-off as they read it. */
+const club = (c: MatchSides['home'], lang: Lang) => (lang === 'am' && c.nameAm ? c.nameAm : c.name);
+const clock = (d: Date) => d.toLocaleTimeString('en-GB', { timeZone: 'Africa/Addis_Ababa', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+const sampleNote = (sample: boolean, lang: Lang) => (sample ? (lang === 'am' ? ' (የናሙና መረጃ)' : ' (sample data)') : '');
+
+const AT_FULL_TIME: Record<MatchOutcome, Record<Lang, { any: string; rival: string }>> = {
+  won: {
+    en: { any: 'Your club won! Make your victory video while it’s still fresh.', rival: 'You beat your rival! Make them a video they won’t forget.' },
+    am: { any: 'ክለብዎ አሸነፈ! ደስታው ሳይበርድ የድል ቪዲዮዎን ይስሩ።', rival: 'ተቀናቃኝዎን አሸነፉ! የማይረሱት ቪዲዮ ይስሩላቸው።' },
+  },
+  lost: {
+    en: { any: 'Not your day. Get your excuse in first, with a funny video.', rival: 'Your rival is already laughing. Get your excuse in first, with a funny video.' },
+    am: { any: 'ዛሬ ቀኑ የእናንተ አልነበረም። ሰበብዎን በአስቂኝ ቪዲዮ ቀድመው ያቅርቡ።', rival: 'ተቀናቃኝዎ መሳቅ ጀምሯል። ሰበብዎን በአስቂኝ ቪዲዮ ቀድመው ያቅርቡ።' },
+  },
+  drawn: {
+    en: { any: 'All square. Make a video about who should have won.', rival: 'All square with your rival. Make a video about who should have won.' },
+    am: { any: 'ጨዋታው በአቻ ውጤት ተጠናቋል። ማን ማሸነፍ እንደነበረበት በቪዲዮ ያሳዩ።', rival: 'ከተቀናቃኝዎ ጋር አቻ ወጥታችኋል። ማን ማሸነፍ እንደነበረበት በቪዲዮ ያሳዩ።' },
+  },
+};
 
 export function renderNotification(m: NotificationMessage, lang: Lang): { title: string; body: string } {
   const am = lang === 'am';
@@ -70,6 +100,17 @@ export function renderNotification(m: NotificationMessage, lang: Lang): { title:
               : 'Battle results are in',
         body: m.challenge,
       };
+    case 'match_soon': {
+      const [home, away, time] = [club(m.home, lang), club(m.away, lang), clock(m.kickoffAt)];
+      return {
+        title: am ? `${home} ከ${away}፦ በ${time} ይጀምራል` : `${home} v ${away}: kick-off at ${time}`,
+        body: (am ? 'በአዲስ አበባ ሰዓት። ከፊሽካው በፊት ቀልድዎን ያዘጋጁ።' : 'Addis Ababa time. Get your banter ready before the whistle.') + sampleNote(m.sample, lang),
+      };
+    }
+    case 'match_over': {
+      const score = `${club(m.home, lang)} ${m.homeScore}–${m.awayScore} ${club(m.away, lang)}`;
+      return { title: am ? `ጨዋታው አልቋል፦ ${score}` : `Full time: ${score}`, body: AT_FULL_TIME[m.outcome][lang][m.rival ? 'rival' : 'any'] + sampleNote(m.sample, lang) };
+    }
   }
 }
 

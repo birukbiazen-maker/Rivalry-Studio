@@ -1,6 +1,6 @@
 import { CHANT_SCENES, CONTENT_TYPE_META, FAN_SCENES, type FanScene, HUMOR_STYLE_META, INTENSITY_META, type ContentType, type HumorStyle, type Language, MAX_CHANT_LINES, MAX_LINES, PITCH_MOMENTS, type PitchMoment, TALK_SCENES, VIDEO_FORMAT_META, type VideoFormat } from '@sceneai/shared';
 import type { DevClub } from '../ai/text/dev.provider';
-import type { ContextFact } from '../football/football.service';
+import type { ContextFact, PlayedMatch } from '../football/football.service';
 
 /**
  * Prompt builders for each specialised capability. The system prompts are
@@ -83,6 +83,22 @@ function factsBlock(facts: ContextFact[]) {
   return `FACTS (verified, with sources — the ONLY facts you may state; cite ids in factRefs):\n${facts.map((f) => `- ${f.id}: ${f.text} [source: ${f.source}, retrieved ${f.retrievedAt ?? 'unknown'}]`).join('\n')}`;
 }
 
+const HOW_IT_WENT = {
+  won: "The fan's club WON. Celebrate it and tease the rival.",
+  lost: "The fan's club LOST. The joke is the fan's own: absurd excuses, brave faces, blaming the grass. Never pretend they won.",
+  drawn: 'It was a DRAW. The joke is that both sides are sure they deserved to win.',
+};
+
+/** A video about a match that has just been played starts from its real score. */
+function playedBlock(m: PlayedMatch, lang: Language) {
+  const score = lang === 'am' ? `${m.homeScore} ለ ${m.awayScore}` : `${m.homeScore}–${m.awayScore}`;
+  return [
+    `THE MATCH IS OVER (${m.factId} is its final score). ${m.outcome ? HOW_IT_WENT[m.outcome] : ''}`.trim(),
+    `Scene 1 states the real final score in its narration and caption (cite ${m.factId}); narration says it the way a commentator would (e.g. "${score}"). Never name any other score, and never say who scored, when or how: none of that is in the facts.`,
+    "The animated football action is the fan's daydream or retelling, played for laughs, and must read that way: it never claims to show what happened in this match.",
+  ].join('\n');
+}
+
 export function ideasPrompt(p: {
   club: DevClub;
   rival: DevClub;
@@ -120,6 +136,7 @@ export function storyboardPrompt(p: {
   club: DevClub | null;
   rival: DevClub | null;
   facts: ContextFact[];
+  played: PlayedMatch | null;
 }) {
   return [
     `Video format: ${VIDEO_FORMAT_META[p.format].label} — ${VIDEO_FORMAT_META[p.format].blurb}.`,
@@ -130,6 +147,7 @@ export function storyboardPrompt(p: {
     p.rival ? clubLine('Rival', p.rival, p.language) : '',
     `The fan's idea (creative brief, not facts): """${p.idea}"""`,
     factsBlock(p.facts),
+    p.played ? playedBlock(p.played, p.language) : '',
     'Return title, logline, scenes[] (narration, caption, visualPrompt, durationSec, motion, transition, pitchMoment, fanScene, lines, chant) and factRefs.',
   ]
     .filter(Boolean)

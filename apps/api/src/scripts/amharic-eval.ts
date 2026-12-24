@@ -119,7 +119,7 @@ async function run() {
           maxTokens: 6000,
           effort: 'medium',
         });
-        const outcome = await validateIdeas(res.data.ideas, { language: 'am', factIds: new Set(c.facts.map((f) => f.id)), moderation });
+        const outcome = await validateIdeas(res.data.ideas, { language: 'am', facts: c.facts, brief: null, moderation });
         const reasons = new Map(outcome.rejected.map((r) => [r.item, r.reason]));
         results.push({
           ...base,

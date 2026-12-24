@@ -11,6 +11,8 @@ const MAX_SUBSCRIPTION_FAILURES = 5;
 const STUCK_MS = 5 * 60_000;
 /** Older than this, a notification isn't worth a buzz any more. */
 const STALE_MS = 6 * 3600_000;
+/** Notifications sent at the same time. */
+const PARALLEL = 10;
 
 /**
  * Push services browsers actually use. Subscription endpoints are URLs chosen
@@ -93,7 +95,7 @@ export class PushService {
     return { ok: true as const };
   }
 
-  async drain(limit = 100): Promise<{ sent: number; failed: number }> {
+  async drain(limit = 500): Promise<{ sent: number; failed: number }> {
     if (!PushService.enabled()) return { sent: 0, failed: 0 };
     const now = Date.now();
     await this.prisma.notification.updateMany({ where: { pushStatus: 'SENDING', pushedAt: { lt: new Date(now - STUCK_MS) } }, data: { pushStatus: 'PENDING' } });
@@ -101,38 +103,50 @@ export class PushService {
     const due = await this.prisma.notification.findMany({ where: { pushStatus: 'PENDING' }, orderBy: { createdAt: 'asc' }, take: limit, select: { id: true } });
     let sent = 0;
     let failed = 0;
-    for (const { id } of due) {
-      const claimed = await this.prisma.notification.updateMany({ where: { id, pushStatus: 'PENDING' }, data: { pushStatus: 'SENDING', pushedAt: new Date(), pushAttempts: { increment: 1 } } });
-      if (claimed.count !== 1) continue;
-      const n = await this.prisma.notification.findUniqueOrThrow({ where: { id } });
-      const subs = await this.prisma.pushSubscription.findMany({ where: { userId: n.userId } });
-      const payload = JSON.stringify({ id: n.id, title: n.title.slice(0, 120), body: n.body.slice(0, 300), url: n.href ?? '/notifications', tag: n.type });
-      let delivered = 0;
-      let transient = 0;
-      for (const sub of subs) {
-        try {
-          await deliver({ endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } }, payload);
-          delivered++;
-          await this.prisma.pushSubscription.update({ where: { id: sub.id }, data: { failures: 0, lastSuccessAt: new Date() } });
-        } catch (err) {
-          const status = err instanceof PushDeliveryError ? err.status : 0;
-          if (status === 404 || status === 410) {
-            // The browser unsubscribed or the subscription expired.
-            await this.prisma.pushSubscription.deleteMany({ where: { id: sub.id } });
-          } else {
-            transient++;
-            const updated = await this.prisma.pushSubscription.update({ where: { id: sub.id }, data: { failures: { increment: 1 } } });
-            if (updated.failures >= MAX_SUBSCRIPTION_FAILURES) await this.prisma.pushSubscription.deleteMany({ where: { id: sub.id } });
-            logger.warn({ status, notificationId: id, err: (err as Error).message }, 'push delivery failed');
-          }
+    // Several at a time: at full time thousands of phones are waiting for the same news.
+    await Promise.all(
+      Array.from({ length: PARALLEL }, async () => {
+        for (let next = due.shift(); next; next = due.shift()) {
+          const status = await this.send(next.id);
+          if (status === 'SENT') sent++;
+          else if (status === 'FAILED') failed++;
+        }
+      }),
+    );
+    return { sent, failed };
+  }
+
+  /** Sends one notification to every device of its reader; null when another worker has it. */
+  private async send(id: string): Promise<'SENT' | 'PENDING' | 'FAILED' | null> {
+    const claimed = await this.prisma.notification.updateMany({ where: { id, pushStatus: 'PENDING' }, data: { pushStatus: 'SENDING', pushedAt: new Date(), pushAttempts: { increment: 1 } } });
+    if (claimed.count !== 1) return null;
+    const n = await this.prisma.notification.findUniqueOrThrow({ where: { id } });
+    const subs = await this.prisma.pushSubscription.findMany({ where: { userId: n.userId } });
+    const payload = JSON.stringify({ id: n.id, title: n.title.slice(0, 120), body: n.body.slice(0, 300), url: n.href ?? '/notifications', tag: n.type });
+    let delivered = 0;
+    let transient = 0;
+    for (const sub of subs) {
+      try {
+        await deliver({ endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } }, payload);
+        delivered++;
+        await this.prisma.pushSubscription.updateMany({ where: { id: sub.id }, data: { failures: 0, lastSuccessAt: new Date() } });
+      } catch (err) {
+        const status = err instanceof PushDeliveryError ? err.status : 0;
+        if (status === 404 || status === 410) {
+          // The browser unsubscribed or the subscription expired.
+          await this.prisma.pushSubscription.deleteMany({ where: { id: sub.id } });
+        } else {
+          transient++;
+          // (Another notification for the same device, sent at the same time, may have removed it.)
+          await this.prisma.pushSubscription.updateMany({ where: { id: sub.id }, data: { failures: { increment: 1 } } });
+          await this.prisma.pushSubscription.deleteMany({ where: { id: sub.id, failures: { gte: MAX_SUBSCRIPTION_FAILURES } } });
+          logger.warn({ status, notificationId: id, err: (err as Error).message }, 'push delivery failed');
         }
       }
-      const status = delivered ? 'SENT' : transient && n.pushAttempts < MAX_ATTEMPTS ? 'PENDING' : 'FAILED';
-      await this.prisma.notification.update({ where: { id }, data: { pushStatus: status, pushedAt: new Date() } });
-      if (delivered) sent++;
-      else if (status === 'FAILED') failed++;
-      metrics.inc('push_notifications_total', { result: status.toLowerCase() });
     }
-    return { sent, failed };
+    const status = delivered ? 'SENT' : transient && n.pushAttempts < MAX_ATTEMPTS ? 'PENDING' : 'FAILED';
+    await this.prisma.notification.update({ where: { id }, data: { pushStatus: status, pushedAt: new Date() } });
+    metrics.inc('push_notifications_total', { result: status.toLowerCase() });
+    return status;
   }
 }

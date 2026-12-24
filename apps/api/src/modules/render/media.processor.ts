@@ -47,12 +47,13 @@ import { chantVoice, chantWordsToSay, CROWD_VOICES } from './chant-voice';
 import { joinLines, voiceSamples } from './dialogue';
 import { CreditsService } from '../billing/credits.service';
 import { PlansService } from '../billing/plans.service';
-import type { ContextFact } from '../football/football.service';
+import type { ContextFact, PlayedMatch } from '../football/football.service';
 import { JobsService } from '../jobs/jobs.service';
 import { MediaService } from '../media/media.service';
 import { ModerationService } from '../moderation/moderation.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { STORYBOARD_SYSTEM, storyboardPrompt } from '../studio/prompts';
+import { inventedScores } from '../studio/validation';
 import { devClub } from '../studio/studio.service';
 import { frameLook } from '../video/frame-look';
 import { animatedBeats, makeRoomForMoments, scenePosterPng, sceneNeeds } from '../video/moments';
@@ -372,7 +373,7 @@ export class MediaProcessor {
   }
 
   private async storyboard(job: GenerationJob) {
-    const input = job.input as unknown as CreateVideoProjectInput & { facts: ContextFact[] };
+    const input = job.input as unknown as CreateVideoProjectInput & { facts: ContextFact[]; played?: PlayedMatch | null };
     const project = await this.prisma.contentProject.findUniqueOrThrow({ where: { id: job.projectId! }, include: { club: true, rivalClub: true } });
     const sceneCount = sceneCountFor(input.durationSec, input.format);
     const factIds = new Set(input.facts.map((f) => f.id));
@@ -390,6 +391,7 @@ export class MediaProcessor {
         club: project.club ? devClub(project.club) : null,
         rival: project.rivalClub ? devClub(project.rivalClub) : null,
         facts: input.facts.map((f) => ({ id: f.id, text: f.text })),
+        played: input.played ?? null,
         sceneCount,
         variation: Date.now() + pass,
       };
@@ -418,9 +420,10 @@ export class MediaProcessor {
       const allText = res.data.scenes.map((s) => `${s.narration}\n${s.caption}`).join('\n');
       const badRefs = res.data.factRefs.some((r) => !factIds.has(r));
       const wrongLang = input.language === 'am' ? ethiopicRatio(allText) < 0.55 : ethiopicRatio(allText) > 0.3;
+      const invented = inventedScores(`${res.data.title}\n${res.data.logline}\n${allText}`, input.facts, input.idea);
       const mod = await this.moderation.check(`${res.data.title}\n${allText}`, { surface: 'generation_output' });
-      if (!badRefs && !wrongLang && mod.action === 'allow') board = res.data;
-      else logger.info({ badRefs, wrongLang, mod: mod.reason }, 'storyboard rejected by validation');
+      if (!badRefs && !wrongLang && !invented.length && mod.action === 'allow') board = res.data;
+      else logger.info({ badRefs, wrongLang, invented, mod: mod.reason }, 'storyboard rejected by validation');
     }
     if (!board) throw new ProviderError('storyboard rejected', info.name, false, "We couldn't write a script that passes our quality and community checks. Try rephrasing your idea.");
     await this.checkCancelled(job.id).catch(async (e) => {

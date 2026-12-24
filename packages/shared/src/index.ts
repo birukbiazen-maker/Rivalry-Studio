@@ -6,6 +6,7 @@ export * from './crest';
 export * from './meme';
 export * from './video';
 export * from './dto';
+export * from './match';
 export * from './badges';
 export * from './look';
 export * from './sim';

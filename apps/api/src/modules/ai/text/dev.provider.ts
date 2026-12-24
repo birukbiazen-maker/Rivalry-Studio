@@ -3,6 +3,7 @@ import { type AiIdea, type AiStoryboard, CHANT_SCENES, type ChantScene, chantTex
 import { chantFor } from '../../video/chants';
 import { type Conversation, conversationFor, CONVERSATIONS_EACH } from '../../video/conversations';
 import { FAN_SCENE_TEXT, MOMENT_BEATS, momentFromText } from '../../video/moments';
+import type { PlayedMatch } from '../../football/football.service';
 import type { StructuredRequest, StructuredResult, TextProvider } from '../types';
 
 /**
@@ -45,6 +46,8 @@ export interface StoryboardInput {
   club: DevClub | null;
   rival: DevClub | null;
   facts: { id: string; text: string }[];
+  /** The match it is about, if that is over. */
+  played: PlayedMatch | null;
   sceneCount: number;
   variation: number;
 }
@@ -197,6 +200,26 @@ const SCENE_BEATS: Record<'en' | 'am', { narration: string; caption: string; vis
   ],
 };
 
+const EXCUSES = /^(EXCUSES, VOL|የሰበብ)/;
+
+/** How a video about a finished match opens: the real score, then how our fans take it. */
+const AFTER_THE_MATCH: Record<NonNullable<PlayedMatch['outcome']> | 'watched', { en: string; am: string; visual: string }> = {
+  won: { en: 'Nobody here is sleeping tonight.', am: 'ዛሬ ማታ እንቅልፍ የለም!', visual: 'Fans in {clubColors} shirts celebrating under stadium floodlights, scarves in the air' },
+  lost: { en: 'Calm down. We have an explanation.', am: 'ተረጋጉ፣ ምክንያት አለን።', visual: 'Fans in {clubColors} shirts staring at an empty pitch, one already unrolling a long list of excuses' },
+  drawn: { en: 'And both sides are sure they won.', am: 'ሁለቱም ወገኖች ግን አሸናፊው እኛ ነን ይላሉ።', visual: 'Fans of both clubs pointing at the same empty trophy stand under floodlights' },
+  watched: { en: 'And the whole café has an opinion.', am: 'ካፌው በሙሉ አስተያየት አለው።', visual: 'A café crowd in front of a television, everybody talking at once' },
+};
+
+function finalScore(m: PlayedMatch, lang: Language) {
+  const [home, away] = lang === 'am' ? [m.home.nameAm ?? m.home.name, m.away.nameAm ?? m.away.name] : [m.home.name, m.away.name];
+  const after = AFTER_THE_MATCH[m.outcome ?? 'watched'];
+  return {
+    narration: lang === 'am' ? `ጨዋታው አልቋል! ${home} ከ${away}፣ ${m.homeScore} ለ ${m.awayScore}። ${after.am}` : `Full time! ${home} ${m.homeScore}, ${away} ${m.awayScore}. ${after.en}`,
+    caption: `${home} ${m.homeScore}–${m.awayScore} ${away}`,
+    visual: after.visual,
+  };
+}
+
 /** The fans' reaction that suits each moment: a goal sends the street out, a rival blunder sets the room off. */
 const REACTION: Record<PitchMoment, FanScene[]> = {
   penalty_miss: ['sofa_scream', 'pundit_desk'],
@@ -222,7 +245,8 @@ function buildStoryboard(input: StoryboardInput): AiStoryboard {
   const lang = input.language;
   const club = input.club ?? { name: lang === 'am' ? 'የኛ ቡድን' : 'Our club', nameAm: 'የኛ ቡድን', shortName: 'US', nickname: null, nicknameAm: null, stadium: null };
   const rival = input.rival ?? { name: lang === 'am' ? 'ተቀናቃኙ' : 'The Rivals', nameAm: 'ተቀናቃኙ', shortName: 'THEM', nickname: null, nicknameAm: null, stadium: null };
-  const beats = SCENE_BEATS[lang];
+  // After the match the first scene is its score, and only a winner may laugh at the rival's excuses.
+  const beats = input.played ? [finalScore(input.played, lang), ...SCENE_BEATS[lang].slice(1).filter((b) => !b.caption.match(EXCUSES) || input.played!.outcome === 'won')] : SCENE_BEATS[lang];
   const rand = seeded(`${input.idea}|${input.variation}|${input.format}`);
   const middle = pick(rand, beats.slice(1, -1), Math.max(0, input.sceneCount - 2)).sort((a, b) => beats.indexOf(a) - beats.indexOf(b));
   const chosen = [beats[0]!, ...middle, beats[beats.length - 1]!].slice(0, input.sceneCount);
@@ -284,7 +308,7 @@ function buildStoryboard(input: StoryboardInput): AiStoryboard {
         chant: song ? { lines: song.chant.lines, pace: song.chant.pace } : null,
       };
     }),
-    factRefs: [],
+    factRefs: input.played ? [input.played.factId] : [],
   };
 }
 

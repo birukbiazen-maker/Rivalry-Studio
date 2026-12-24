@@ -1,8 +1,8 @@
 'use client';
 
-import type { ChallengeDto, FixturesResponse, LeaderboardRowDto, Paginated, PostDto } from '@sceneai/shared';
+import { type ChallengeDto, type FixturesResponse, type LeaderboardRowDto, matchResult, type Paginated, type PostDto } from '@sceneai/shared';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
-import { ArrowRight, Sparkles, Trophy } from 'lucide-react';
+import { ArrowRight, Clapperboard, Sparkles, Trophy } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
 import { ChallengeCard } from '@/components/challenge-card';
@@ -18,6 +18,7 @@ import { api } from '@/lib/api';
 import { fixtureSides, leagueName, serverText } from '@/i18n/data';
 import { useFormat, useT } from '@/i18n/provider';
 import { useMe } from '@/lib/hooks';
+import { heroMatch, sideOf } from '@/lib/matchday';
 
 type Tab = 'for_you' | 'following' | 'latest';
 
@@ -31,8 +32,12 @@ function MatchdayHero() {
     queryFn: () => api<FixturesResponse>(`/football/fixtures?window=upcoming&limit=3${club ? `&clubId=${club.id}` : ''}`),
     enabled: !!me.data,
   });
-  const next = q.data?.fixtures[0];
-  if (q.isLoading) return <Skeleton className="h-44 rounded-[28px]" />;
+  // The match their club has just played, for a day.
+  const recent = useQuery({ queryKey: ['fixtures', 'last', club?.id], queryFn: () => api<FixturesResponse>(`/football/fixtures?window=recent&limit=1&clubId=${club!.id}`), enabled: !!club });
+  if (q.isLoading || recent.isLoading) return <Skeleton className="h-44 rounded-[28px]" />;
+  const next = heroMatch(q.data?.fixtures[0], recent.data?.fixtures[0]);
+  const side = next ? sideOf(next, club?.id) : null;
+  const over = next && side ? matchResult(next, side) : null;
   const opponent = next ? (next.homeClub?.id === club?.id ? next.awayClub : next.homeClub) : null;
   const sides = next ? fixtureSides(next, fmt.locale) : null;
   return (
@@ -41,12 +46,13 @@ function MatchdayHero() {
       {club && <div className="absolute -right-10 -top-16 size-64 rounded-full opacity-30 blur-2xl" style={{ background: club.primaryColor }} aria-hidden />}
       <div className="relative flex flex-col gap-5 p-6 sm:flex-row sm:items-center sm:p-7">
         <div className="flex-1">
-          <div className="eyebrow text-lime">{next ? (next.status === 'LIVE' ? t.home.liveNow : t.home.nextUp(fmt.countdown(next.kickoffAt))) : t.home.matchday}</div>
+          <div className="eyebrow text-lime">{over ? t.home.fullTime : next ? (next.status !== 'SCHEDULED' ? t.home.liveNow : t.home.nextUp(fmt.countdown(next.kickoffAt))) : t.home.matchday}</div>
           {next ? (
             <>
               <h1 className="display mt-2 text-[34px] sm:text-[44px]">
-                {sides!.home} <span className="text-lime">v</span> {sides!.away}
+                {sides!.home} <span className="whitespace-nowrap text-lime">{over ? `${next.homeScore}–${next.awayScore}` : 'v'}</span> {sides!.away}
               </h1>
+              {over && <p className="mt-1.5 text-[15px] font-semibold text-chalk">{t.home.result[over.outcome]}</p>}
               <p className="mt-1 text-[14px] text-chalk/70">
                 {leagueName(next.leagueName, fmt.locale)} · {fmt.kickoff(next.kickoffAt, { withDay: true })} {t.home.addisTime}{next.source.isSample ? ` · ${t.home.sampleData}` : ''}
               </p>
@@ -69,12 +75,19 @@ function MatchdayHero() {
         </div>
       </div>
       <div className="relative flex flex-wrap gap-2 border-t border-white/10 px-6 py-4 sm:px-7">
-        <ButtonLink href={next ? `/studio?fixture=${next.id}` : '/studio'} variant="accent" size="sm" icon={<Sparkles className="size-4" />}>
+        {over && (
+          <ButtonLink href={`/studio/video/new?fixture=${next!.id}`} variant="accent" size="sm" icon={<Clapperboard className="size-4" />}>
+            {t.home.makeVideo}
+          </ButtonLink>
+        )}
+        <ButtonLink href={next ? `/studio?fixture=${next.id}` : '/studio'} variant={over ? 'inverse' : 'accent'} size="sm" icon={<Sparkles className="size-4" />}>
           {next ? t.home.writeBanter : t.home.openStudio}
         </ButtonLink>
-        <ButtonLink href="/studio/video/new" variant="inverse" size="sm">
-          {t.home.promoVideo}
-        </ButtonLink>
+        {!over && (
+          <ButtonLink href={`/studio/video/new${next ? `?fixture=${next.id}` : ''}`} variant="inverse" size="sm">
+            {t.home.promoVideo}
+          </ButtonLink>
+        )}
       </div>
     </div>
   );

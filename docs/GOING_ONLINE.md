@@ -13,7 +13,7 @@ One script, `./sceneai`, does the work: it asks for your domain and keys, builds
 | **A server** | Runs everything. Ubuntu 24.04, 4 processors, 8 GB memory, 80 GB disk, a public IPv4 address | Any hosting company |
 | **A domain** | The address of the site, for example `sceneai.et` | Any domain seller |
 | **AI text** | Writes the scripts and jokes, reads posts for abuse | [Claude](https://console.anthropic.com), [OpenAI](https://platform.openai.com), or a service with the same API as OpenAI |
-| **Football data** | Real fixtures and tables; the site refuses to run on made-up ones | [API-Football](https://www.api-football.com) covers the Ethiopian and English Premier Leagues. SceneAi asks it about 580 times a day and its free plan allows 100, so take a paid plan. [football-data.org](https://www.football-data.org) has a free plan, but only the English league |
+| **Football data** | Real fixtures and tables; the site refuses to run on made-up ones | [API-Football](https://www.api-football.com) covers the Ethiopian and English Premier Leagues. SceneAi asks it about 580 times a day, and up to about 1,200 on a full match day (every two minutes while a league is playing). Its free plan allows 100, so take a paid plan. [football-data.org](https://www.football-data.org) has a free plan, but only the English league |
 | **Email** | Sign-up links. Without it nobody can join | [Resend](https://resend.com): add your domain there and create the DNS records it shows |
 | **File storage** | Videos and pictures | [Cloudflare R2](https://www.cloudflare.com/developer-platform/products/r2/), Amazon S3, or another S3-compatible service. Create **two private buckets**: one for media, one for backups |
 
