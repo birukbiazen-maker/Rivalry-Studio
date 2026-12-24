@@ -32,6 +32,7 @@ export function defaultVideoSettings(language: Language, aspectRatio: AspectRati
     screenText: 'full',
     rivalVoiceId: 'auto',
     speechBubbles: true,
+    myFan: true,
   };
 }
 

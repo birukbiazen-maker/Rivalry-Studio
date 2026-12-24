@@ -14,6 +14,7 @@ import { JobsService } from '../jobs/jobs.service';
 import { MediaService } from '../media/media.service';
 import { lookBrand } from './look';
 import { linesOf } from '../video/animate';
+import { frameLook } from '../video/frame-look';
 import { prepareScenes } from './prepare';
 import { NotificationsService } from '../notifications/notifications.service';
 import { AssetGenerator } from './media.processor';
@@ -166,8 +167,7 @@ export class RenderProcessor {
       height,
       dir: path.join(workDir, 'in'),
       seed: project.id,
-      player: { heroNumber: settings.heroNumber, celebration: settings.celebration },
-      banner: await this.media.bannerForFrames(settings.bannerAssetId),
+      look: await frameLook({ prisma: this.prisma, media: this.media }, project.ownerId, settings),
       soundEffects: settings.soundEffects,
       screenText: settings.screenText,
       beforeAnimate: async (i) => {

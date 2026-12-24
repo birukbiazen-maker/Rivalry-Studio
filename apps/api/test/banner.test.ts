@@ -98,7 +98,7 @@ describe('the fan’s banner', () => {
       const sub = path.join(dir, name);
       await mkdir(sub);
       const scenes = [{ imagePath: '', voicePath: null, voiceDurationMs: null, durationMs: 2000, motion: 'still', transition: 'fade', caption: '' }];
-      const { soundTrack } = await prepareScenes({ scenes, sims: [{ moment: 'street_party', beat: 0, camera: 'match' }], matchday: false, brand, width: 270, height: 480, dir: sub, seed: 'b', banner: withBanner ? { href: banner, aspect: 640 / 360 } : null });
+      const { soundTrack } = await prepareScenes({ scenes, sims: [{ moment: 'street_party', beat: 0, camera: 'match' }], matchday: false, brand, width: 270, height: 480, dir: sub, seed: 'b', look: { banner: withBanner ? { href: banner, aspect: 640 / 360 } : null } });
       const out = path.join(sub, 'out.mp4');
       const settings = { ...defaultVideoSettings('en'), look: 'classic' as const, musicTrack: 'none', voiceEnabled: false, captionsEnabled: false, watermark: false };
       await (await render({ scenes, settings, width: 270, height: 480, musicPath: null, soundTrack, workDir: sub, outPath: out, watermark: false }, () => undefined)).done;

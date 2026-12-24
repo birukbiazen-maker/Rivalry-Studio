@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
+  freeVoice,
   type AnimatedScene,
   clipSecondsFor,
   isFanScene,
@@ -44,6 +45,7 @@ import { MediaService } from '../media/media.service';
 import { ModerationService } from '../moderation/moderation.service';
 import { projectInclude, StudioService } from '../studio/studio.service';
 import { cleanVoice } from '../media/voice-intake';
+import { fanFor, frameLook } from './frame-look';
 import { animatedBeats, beatDurationMs, momentPosterPng, talkPosterPng } from './moments';
 import { animateSceneInPlace, linesOf } from './animate';
 import { conversationFor, CONVERSATIONS_EACH } from './conversations';
@@ -92,14 +94,16 @@ export class VideoService {
       this.prisma.renderJob.findFirst({ where: { projectId: p.id }, orderBy: { createdAt: 'desc' }, include: { output: true } }),
       this.plans.cost('scene_clip_second'),
     ]);
+    const settings = videoSettingsSchema.parse(p.settings ?? defaultVideoSettings(p.language));
     return {
       ...base,
       format: (p.videoFormat ?? 'football_comedy') as VideoProjectDto['format'],
       durationSec: p.durationSec ?? 30,
       idea: p.idea ?? '',
       logline: p.logline,
-      settings: videoSettingsSchema.parse(p.settings ?? defaultVideoSettings(p.language)),
-      banner: await this.bannerRef(videoSettingsSchema.parse(p.settings ?? defaultVideoSettings(p.language)).bannerAssetId),
+      settings,
+      banner: await this.bannerRef(settings.bannerAssetId),
+      fan: await fanFor(this.prisma, p.ownerId, settings),
       scenes: await Promise.all(
         scenes.map(async (s) => ({
           id: s.id,
@@ -141,7 +145,7 @@ export class VideoService {
     if (clubIds.length && (await this.prisma.club.count({ where: { id: { in: clubIds } } })) !== clubIds.length) throw badRequest('Unknown club.');
     const facts = input.fixtureId ? await this.football.contextFacts(input.fixtureId) : [];
     const cost = await this.plans.cost('video_storyboard');
-    const settings: VideoSettings = { ...defaultVideoSettings(input.language, input.aspectRatio as '9:16' | '1:1' | '16:9'), watermark: !limits.watermarkRemoval };
+    const settings: VideoSettings = { ...defaultVideoSettings(input.language, input.aspectRatio as '9:16' | '1:1' | '16:9'), watermark: !limits.watermarkRemoval, ...(await this.fanVoice(userId, input.language)) };
 
     const { project, job } = await this.prisma.$transaction(async (tx) => {
       const project = await tx.contentProject.create({
@@ -181,6 +185,15 @@ export class VideoService {
     await this.jobs.enqueueMedia(job.id);
     await this.audit.log({ actorId: userId, action: 'video.created', targetType: 'project', targetId: project.id, metadata: { durationSec: input.durationSec, language: input.language } });
     return { project: await this.dto(userId, project.id), job: jobDto(job) };
+  }
+
+  /** The voice a new video starts with: the one the creator chose for their fan, if they designed one. */
+  private async fanVoice(userId: string, language: string): Promise<{ voiceId?: string }> {
+    const fan = await fanFor(this.prisma, userId, { myFan: true });
+    if (!fan) return {};
+    if (fan.voice !== 'mine') return { voiceId: freeVoice(language, fan.voice) };
+    // Their own saved voice, while it is there.
+    return this.voices.assertUsable(userId, MY_VOICE).then(() => ({ voiceId: MY_VOICE }), () => ({}));
   }
 
   /** Rewrites the script and storyboard for an existing project (replaces scenes). */
@@ -296,7 +309,7 @@ export class VideoService {
     const settings = videoSettingsSchema.parse(p.settings ?? defaultVideoSettings(p.language));
     const { width, height } = dimensionsFor(settings.aspectRatio as AspectRatio, 1080);
     const brand = lookBrand(p.club, p.rivalClub, p.language === 'am' ? 'am' : 'en');
-    const look = { heroNumber: settings.heroNumber, celebration: settings.celebration, banner: await this.media.bannerForFrames(settings.bannerAssetId) };
+    const look = await frameLook({ prisma: this.prisma, media: this.media }, p.ownerId, settings);
     const body = lines ? talkPosterPng(place, lines, width, height, brand, p.id, settings, look) : momentPosterPng(place, 0, width, height, brand, p.id, look);
     return this.media.put({ ownerId: p.ownerId, kind: 'IMAGE', source: 'GENERATED', body, mime: 'image/png', width, height, provider: 'moment-illustrator', prompt: animatedBeats(place)[0]!.visualPrompt });
   }
@@ -365,9 +378,10 @@ export class VideoService {
     const settings = videoSettingsSchema.parse(p.settings ?? defaultVideoSettings(p.language));
     const { width, height } = dimensionsFor(settings.aspectRatio as AspectRatio, 1080);
     const brand = lookBrand(p.club, p.rivalClub, lang);
+    const look = await frameLook({ prisma: this.prisma, media: this.media }, p.ownerId, settings);
     const images: MediaAsset[] = [];
     for (const [b, beat] of beats.entries()) {
-      const png = momentPosterPng(moment, b as 0 | 1 | 2, width, height, brand, projectId, { heroNumber: settings.heroNumber, celebration: settings.celebration, banner: await this.media.bannerForFrames(settings.bannerAssetId) });
+      const png = momentPosterPng(moment, b as 0 | 1 | 2, width, height, brand, projectId, look);
       images.push(await this.media.put({ ownerId: userId, kind: 'IMAGE', source: 'GENERATED', body: png, mime: 'image/png', width, height, provider: 'moment-illustrator', prompt: beat.visualPrompt }));
     }
     await this.prisma.$transaction(async (tx) => {

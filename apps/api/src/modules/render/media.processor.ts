@@ -47,6 +47,7 @@ import { ModerationService } from '../moderation/moderation.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { STORYBOARD_SYSTEM, storyboardPrompt } from '../studio/prompts';
 import { devClub } from '../studio/studio.service';
+import { frameLook } from '../video/frame-look';
 import { animatedBeats, makeRoomForMoments, momentPosterPng, sceneNeeds, talkPosterPng } from '../video/moments';
 import { animateSceneInPlace, linesOf } from '../video/animate';
 import { VoiceProfilesService } from '../voice/voice-profiles.service';
@@ -386,8 +387,7 @@ export class MediaProcessor {
     const settings = videoSettingsSchema.parse(project.settings ?? defaultVideoSettings(project.language));
     const { width, height } = dimensionsFor(settings.aspectRatio as AspectRatio, 1080);
     const brand = lookBrand(project.club, project.rivalClub, project.language === 'am' ? 'am' : 'en');
-    const banner = await this.media.bannerForFrames(settings.bannerAssetId);
-    const look = { heroNumber: settings.heroNumber, celebration: settings.celebration, banner };
+    const look = await frameLook({ prisma: this.prisma, media: this.media }, project.ownerId, settings);
     const posters = await Promise.all(
       moments.map((m, i) =>
         m ? this.media.put({ ownerId: job.userId, kind: 'IMAGE', source: 'GENERATED', body: lines[i] && isTalkScene(m) ? talkPosterPng(m, lines[i]!, width, height, brand, project.id, settings, look) : momentPosterPng(m, beatOf(m), width, height, brand, project.id, look), mime: 'image/png', width, height, provider: 'moment-illustrator', prompt: animatedBeats(m)[beatOf(m)]!.visualPrompt }) : null,

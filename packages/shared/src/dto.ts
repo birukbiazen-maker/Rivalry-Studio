@@ -3,6 +3,7 @@
  * typed against the same contract the API serialises.
  */
 import type { ChallengeType, ContentType, HumorStyle, Language, ReactionKind, Role, VideoFormat } from './constants';
+import type { MyFan } from './fan-look';
 import type { MemeSpec, Scene, VideoSettings, VoiceSpeech } from './schemas';
 
 export type ISODate = string;
@@ -57,6 +58,8 @@ export interface MeDto extends UserSummaryDto {
   humorStyles: HumorStyle[];
   defaultIntensity: 1 | 2 | 3;
   contentPreferences: string[];
+  /** Their own cartoon fan, once designed (My fan). Only in `me`: no one else is sent the design. */
+  fan: MyFan | null;
   notifications: Record<string, boolean>;
   profileVisibility: 'public' | 'followers';
   showClubOnProfile: boolean;
@@ -164,6 +167,8 @@ export interface VideoProjectDto extends ProjectDto {
   settings: VideoSettings;
   /** The fan's banner picture (settings.bannerAssetId), for the editor's preview. */
   banner: MediaRef | null;
+  /** The creator's own fan as designed now, when this video stars them (settings.myFan). */
+  fan: MyFan | null;
   /** `clip`: the scene's AI video clip, when it has one (its `image` is then the clip's poster frame). `speech`: how its voice-over sounds over time, for the mouths. */
   scenes: (Scene & { image: MediaRef | null; voice: MediaRef | null; clip: MediaRef | null; speech: VoiceSpeech | null })[];
   /** Whether AI video clips can be made here, and at what price; `development` = a stand-in, not a real AI service. */

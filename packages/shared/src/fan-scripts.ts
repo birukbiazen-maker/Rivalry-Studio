@@ -96,6 +96,10 @@ export function simSceneOf(sim: { moment: AnimatedScene; beat: 0 | 1 | 2 }): Sim
   return isFanScene(sim.moment) ? FAN_SCENE_SCRIPTS[sim.moment] : MOMENT_SCENES[sim.moment][sim.beat];
 }
 
+/** When in each beat its still picture is taken (seconds): posters and the editor's timeline. Fan scenes at their peak. */
+const POSTER_T: [number, number, number] = [1.8, 0.95, 1.4];
+export const posterT = (sim: { moment: AnimatedScene; beat: 0 | 1 | 2 }): number => (isFanScene(sim.moment) ? 2.2 : POSTER_T[sim.beat]);
+
 /** How long an animated scene runs, in milliseconds. */
 export function simSceneMs(sim: { moment: AnimatedScene; beat: 0 | 1 | 2 }): number {
   return isFanScene(sim.moment) ? FAN_SCENE_MS : MOMENT_BEAT_MS[sim.beat];

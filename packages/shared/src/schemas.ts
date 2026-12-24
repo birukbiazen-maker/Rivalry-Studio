@@ -305,6 +305,8 @@ const videoSettingsFields = {
   rivalVoiceId: z.enum([AUTO_VOICE, ...VOICE_IDS] as [string, ...string[]]),
   /** Speech bubbles beside whoever speaks, in place of the scene's caption. */
   speechBubbles: z.boolean(),
+  /** The creator's own fan (My fan) plays the lead on their side, once they have designed one. */
+  myFan: z.boolean(),
 };
 
 /** A video's full settings. Settings added later have defaults, so videos saved before them still load. */
@@ -320,6 +322,7 @@ export const videoSettingsSchema = z.object({
   screenText: videoSettingsFields.screenText.default('full'),
   rivalVoiceId: videoSettingsFields.rivalVoiceId.default(AUTO_VOICE),
   speechBubbles: videoSettingsFields.speechBubbles.default(true),
+  myFan: videoSettingsFields.myFan.default(true),
 });
 /**
  * An edit: only the settings sent, and no defaults. (A `.partial()` of the full schema

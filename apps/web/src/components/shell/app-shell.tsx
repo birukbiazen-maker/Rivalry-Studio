@@ -1,7 +1,7 @@
 'use client';
 
 import type { MeDto } from '@sceneai/shared';
-import { Bell, Clapperboard, Coins, Compass, FolderOpen, Home, ImagePlus, type LucideIcon, Plus, Settings, Shield, Sparkles, Swords, Users, CreditCard } from 'lucide-react';
+import { Bell, Clapperboard, Coins, Compass, FolderOpen, Home, ImagePlus, type LucideIcon, Plus, Settings, Shield, Sparkles, Swords, Users, CreditCard, UserRoundPen } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { type ReactNode, useEffect, useState } from 'react';
@@ -37,6 +37,7 @@ const CREATE_OPTIONS = [
   { href: '/studio', title: 'createBanterTitle', body: 'createBanterBody', icon: Sparkles, tone: 'bg-lime text-ink' },
   { href: '/studio/meme', title: 'createMemeTitle', body: 'createMemeBody', icon: ImagePlus, tone: 'bg-flare text-white' },
   { href: '/studio/video/new', title: 'createVideoTitle', body: 'createVideoBody', icon: Clapperboard, tone: 'bg-pitch text-chalk' },
+  { href: '/studio/fan', title: 'createFanTitle', body: 'createFanBody', icon: UserRoundPen, tone: 'bg-ink text-lime' },
 ] as const;
 
 function active(pathname: string, item: NavItem) {

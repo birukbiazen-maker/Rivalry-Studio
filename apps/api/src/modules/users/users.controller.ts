@@ -1,6 +1,8 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query, Res } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Put, Query, Res } from '@nestjs/common';
 import {
   deleteAccountSchema,
+  type MyFan,
+  myFanSchema,
   onboardingSchema,
   type OnboardingInput,
   updatePreferencesSchema,
@@ -37,6 +39,25 @@ export class UsersController {
   @Patch('me/preferences')
   updatePreferences(@CurrentUser() user: AuthUser, @Body(zod(updatePreferencesSchema)) body: UpdatePreferencesInput) {
     return this.users.updatePreferences(user.id, body);
+  }
+
+  /** The signed-in person's own cartoon fan. There is no route to anyone else's design. */
+  @RateLimit({ key: 'my-fan', limit: 120, windowSec: 3600 })
+  @Put('me/fan')
+  saveFan(@CurrentUser() user: AuthUser, @Body(zod(myFanSchema)) body: MyFan) {
+    return this.users.saveFan(user.id, body);
+  }
+
+  @Delete('me/fan')
+  removeFan(@CurrentUser() user: AuthUser) {
+    return this.users.removeFan(user.id);
+  }
+
+  @RateLimit({ key: 'my-fan-photo', limit: 30, windowSec: 3600 })
+  @HttpCode(200)
+  @Post('me/fan/photo')
+  fanAsPhoto(@CurrentUser() user: AuthUser) {
+    return this.users.fanAsPhoto(user.id);
   }
 
   @RateLimit({ key: 'export', limit: 3, windowSec: 3600 })

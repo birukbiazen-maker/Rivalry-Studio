@@ -1,15 +1,16 @@
 import { Injectable } from '@nestjs/common';
-import type { MeDto, OnboardingInput, ProfileDto, UpdatePreferencesInput, UpdateProfileInput, UserSummaryDto } from '@sceneai/shared';
+import { fanPortraitSvg, lookBrand, type MeDto, MY_VOICE, type MyFan, type OnboardingInput, parseFan, type ProfileDto, type UpdatePreferencesInput, type UpdateProfileInput, type UserSummaryDto } from '@sceneai/shared';
 import { AuditService } from '../../common/audit.service';
 import { AppError, badRequest, conflict, notFound } from '../../common/errors';
 import { PrismaService } from '../../common/prisma.service';
-import type { Language } from '../../generated/prisma/client';
+import { type Language, Prisma } from '../../generated/prisma/client';
 import { verifyPassword } from '../auth/password';
 import { CreditsService } from '../billing/credits.service';
 import { PlansService } from '../billing/plans.service';
 import { clubDto, clubInclude } from '../football/club.mapper';
 import { GamificationService } from '../gamification/gamification.service';
 import { MediaService } from '../media/media.service';
+import { svgToPng } from '../media/raster';
 import { ModerationService } from '../moderation/moderation.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { VoiceProfilesService } from '../voice/voice-profiles.service';
@@ -58,6 +59,7 @@ export class UsersService {
       humorStyles: (pref?.humorStyles ?? []) as MeDto['humorStyles'],
       defaultIntensity: (pref?.defaultIntensity ?? 2) as 1 | 2 | 3,
       contentPreferences: pref?.contentPreferences ?? [],
+      fan: parseFan(pref?.fan),
       notifications: (pref?.notifications ?? {}) as Record<string, boolean>,
       profileVisibility: (pref?.profileVisibility ?? 'public') as 'public' | 'followers',
       showClubOnProfile: pref?.showClubOnProfile ?? true,
@@ -148,6 +150,29 @@ export class UsersService {
         await tx.userRivalClub.createMany({ data: input.rivalClubIds.map((clubId) => ({ userId, clubId })) });
       }
     });
+    return this.me(userId);
+  }
+
+  /** Saves the person's own fan. Every animated video of theirs stars them from then on (unless a video says otherwise). */
+  async saveFan(userId: string, fan: MyFan) {
+    if (fan.voice === 'mine') await this.voices.assertUsable(userId, MY_VOICE);
+    await this.prisma.userPreference.upsert({ where: { userId }, create: { userId, fan }, update: { fan } });
+    return this.me(userId);
+  }
+
+  async removeFan(userId: string) {
+    await this.prisma.userPreference.updateMany({ where: { userId }, data: { fan: Prisma.DbNull } });
+    return this.me(userId);
+  }
+
+  /** Makes a portrait of the saved fan, in their club's colours, the profile picture. */
+  async fanAsPhoto(userId: string) {
+    const pref = await this.prisma.userPreference.findUnique({ where: { userId }, include: { favoriteClub: true } });
+    const fan = parseFan(pref?.fan);
+    if (!fan) throw badRequest('Save your fan first.');
+    const png = svgToPng(fanPortraitSvg(fan, 512, lookBrand(pref!.favoriteClub, null, 'en').home));
+    const asset = await this.media.ingestImageUpload(userId, png, { maxEdge: 512, square: true });
+    await this.prisma.user.update({ where: { id: userId }, data: { avatarAssetId: asset.id } });
     return this.me(userId);
   }
 
@@ -283,6 +308,8 @@ export class UsersService {
       await tx.communityMember.deleteMany({ where: { userId } });
       await tx.notification.deleteMany({ where: { userId } });
       await tx.userRivalClub.deleteMany({ where: { userId } });
+      // Their fan is drawn after them: it goes too.
+      await tx.userPreference.updateMany({ where: { userId }, data: { fan: Prisma.DbNull } });
       // Pending email changes hold an address; verification and reset tokens are useless now.
       await tx.emailChange.deleteMany({ where: { userId } });
       await tx.pushSubscription.deleteMany({ where: { userId } });

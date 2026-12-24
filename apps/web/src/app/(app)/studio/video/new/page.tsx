@@ -30,6 +30,7 @@ import { api, ApiError, newKey } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { useClubs, useMe } from '@/lib/hooks';
 import { useReply } from '@/lib/use-reply';
+import { FanCard } from '@/components/my-fan';
 import { ReplyingTo } from '@/components/replying-to';
 import { useJob } from '@/lib/use-job';
 import { useFormat, useT } from '@/i18n/provider';
@@ -38,6 +39,8 @@ import { dict } from '@/i18n/dict';
 import { clubName, serverText } from '@/i18n/data';
 
 const STEPS = ['idea', 'settings', 'review'] as const;
+/** What was filled in, kept (in this tab) while the creator goes off to design their fan. */
+const DRAFT = 'sceneai:new-video';
 
 export default function NewVideoPage() {
   return (
@@ -45,6 +48,25 @@ export default function NewVideoPage() {
       <NewVideo />
     </Suspense>
   );
+}
+
+interface Draft { idea: string; format: VideoFormat; fixtureId: string | null; durationSec: 15 | 30 | 45 | 60; language: 'en' | 'am'; aspect: AspectRatio; humor: HumorStyle; clubId: string; rivalId: string }
+/** The kept draft, once: only for whoever wrote it, and only for a while. */
+function takeDraft(by: string): Draft | null {
+  try {
+    const v = JSON.parse(sessionStorage.getItem(DRAFT) ?? 'null') as (Draft & { by: string; at: number }) | null;
+    sessionStorage.removeItem(DRAFT);
+    return v && v.by === by && Date.now() - v.at < 30 * 60_000 ? v : null;
+  } catch {
+    return null; // no storage (private mode)
+  }
+}
+function keepDraft(by: string, d: Draft) {
+  try {
+    sessionStorage.setItem(DRAFT, JSON.stringify({ ...d, by, at: Date.now() }));
+  } catch {
+    // no storage: the form starts over
+  }
 }
 
 function NewVideo() {
@@ -70,16 +92,34 @@ function NewVideo() {
   const [jobId, setJobId] = useState<string | null>(null);
   const [projectId, setProjectId] = useState<string | null>(null);
 
+  const replyTo = useSearchParams().get('reply');
+  const answered = useRef(false);
+  const started = useRef(false);
   useEffect(() => {
-    if (!me.data) return;
+    if (!me.data || started.current) return;
+    started.current = true;
+    const draft = takeDraft(me.data.id);
+    if (draft) {
+      answered.current = true; // an answer to a post keeps what they made of it
+      setStep(1);
+      setIdea(draft.idea);
+      setFormat(draft.format);
+      setFixtureId(draft.fixtureId);
+      setDuration(draft.durationSec);
+      setLanguage(draft.language);
+      setAspect(draft.aspect);
+      setHumor(draft.humor);
+      setClubId(draft.clubId);
+      setRivalId(draft.rivalId);
+      return;
+    }
     setLanguage(me.data.language);
     setClubId((v) => v || me.data.favoriteClub?.id || '');
     setRivalId((v) => v || me.data.rivalClubs[0]?.id || '');
   }, [me.data]);
 
   // Answering a shared post: its rivalry from the other side, and an idea to start from.
-  const reply = useReply(useSearchParams().get('reply'), me.data);
-  const answered = useRef(false);
+  const reply = useReply(replyTo, me.data);
   useEffect(() => {
     if (!reply || !me.data || answered.current) return;
     answered.current = true;
@@ -293,6 +333,7 @@ function NewVideo() {
                 ))}
               </div>
             </div>
+            {me.data && <FanCard me={me.data} club={club} next={`/studio/video/new${replyTo ? `?reply=${encodeURIComponent(replyTo)}` : ''}`} onLeave={() => keepDraft(me.data.id, { idea, format, fixtureId, durationSec, language, aspect, humor, clubId, rivalId })} />}
           </Card>
         </div>
       )}
