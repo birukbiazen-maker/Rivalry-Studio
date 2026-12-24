@@ -1,9 +1,19 @@
 # Puts infra/monitoring next to the production stack (`./sceneai monitoring`), so Prometheus can
-# reach the API and worker by name. Its screens stay on the server: see docs/GOING_ONLINE.md.
+# reach the API and worker by name, and sends the alerts to the owner by email. Its screens stay
+# on the server: see docs/GOING_ONLINE.md.
 services:
   prometheus:
     environment: { PROMETHEUS_CONFIG: prometheus.yml }
     networks: [default, production]
+  alertmanager:
+    entrypoint: ["/bin/sh", "/production/alertmanager.sh"]
+    command: ["--config.file=/tmp/alertmanager.yml", "--storage.path=/alertmanager"]
+    environment:
+      RESEND_API_KEY: ${RESEND_API_KEY:?run ./sceneai setup first}
+      MAIL_FROM: ${MAIL_FROM:?run ./sceneai setup first}
+      SCENEAI_CONTACT_EMAIL: ${SCENEAI_CONTACT_EMAIL:?run ./sceneai setup first}
+      SCENEAI_DOMAIN: ${SCENEAI_DOMAIN:?run ./sceneai setup first}
+    volumes: ["../production:/production:ro"]
 networks:
   production:
     external: true

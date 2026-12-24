@@ -87,6 +87,8 @@ services:
   worker:
     <<: *app
     command: ["node", "--enable-source-maps", "dist/worker.js"]
+    # To tell the monitoring how old the newest backup is.
+    volumes: ["backups:/backups:ro"]
     depends_on:
       redis: { condition: service_healthy }
       setup: { condition: service_completed_successfully }

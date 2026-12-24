@@ -11,6 +11,8 @@ import type { PrismaService } from '../src/common/prisma.service';
 import { env, envSchema } from '../src/config/env';
 import { S3Storage } from '../src/modules/media/storage';
 import { BackupCopies, localCopies } from '../src/ops/backup-copies';
+import { metrics } from '../src/common/observability';
+import { ServerMetrics } from '../src/ops/server-metrics';
 import { makeAdmin } from '../src/ops/first-admin';
 import { checkServices, hideSecrets, type CheckName } from '../src/ops/service-checks';
 import { agent, bootApp, fan, PASSWORD, shutdown } from './helpers';
@@ -256,6 +258,38 @@ describe('backup copies', () => {
     expect(objects.has('copies/database/readme.txt')).toBe(true);
     expect(await c.list()).toHaveLength(7);
     expect(await c.prune(30, Date.parse('2026-10-20T00:00:00Z'))).toEqual([]);
+  });
+
+  it('tells the monitoring how old the newest one is, here and in the bucket', async () => {
+    const age = (place: string) => Number(new RegExp(`^backup_age_seconds\\{place="${place}"\\} (\\S+)$`, 'm').exec(metrics.render())?.[1]);
+    const at = (iso: string) => Date.parse(iso);
+    const started = at('2026-12-24T00:00:00Z');
+
+    // Nowhere to look: nothing to warn about.
+    await new ServerMetrics('/no/such/folder', null, started).collect();
+    expect([age('server'), age('bucket')]).toEqual([NaN, NaN]);
+    expect(Number(/^disk_free_ratio (\S+)$/m.exec(metrics.render())?.[1])).toBeGreaterThan(0);
+
+    // None made yet: counted from the start, so that "never" is noticed too.
+    const dir = await folder();
+    const list = vi.fn(async () => [] as Awaited<ReturnType<BackupCopies['list']>>);
+    const server = new ServerMetrics(dir, { list }, started);
+    await server.collect(started + 60_000);
+    expect([age('server'), age('bucket')]).toEqual([60, 60]);
+
+    await dump(dir, 'sceneai-20261224T010000Z.dump');
+    list.mockResolvedValue([{ name: 'sceneai-20261224T010000Z.dump', bytes: 1, takenAt: new Date('2026-12-24T01:00:00Z') }]);
+    await server.collect(at('2026-12-24T01:30:00Z')); // looks in the bucket meanwhile
+    await server.collect(at('2026-12-24T02:00:00Z'));
+    expect([age('server'), age('bucket')]).toEqual([3600, 3600]);
+
+    // The bucket can't be read any more: what was seen last grows older, and it isn't asked all the time.
+    list.mockRejectedValue(new Error('AccessDenied'));
+    const asked = list.mock.calls.length;
+    await server.collect(at('2026-12-25T03:00:00Z'));
+    await server.collect(at('2026-12-25T03:00:30Z'));
+    expect(age('bucket')).toBe(26 * 3600 + 30);
+    expect(list.mock.calls.length).toBe(asked + 1);
   });
 
   it('refuses to share the media bucket', () => {

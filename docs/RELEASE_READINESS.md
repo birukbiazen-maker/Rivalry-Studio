@@ -30,7 +30,7 @@ Once the keys are in, `./sceneai check` ([GOING_ONLINE.md](GOING_ONLINE.md)) ask
 | ~~H4~~ | CSP | **Done 2026-12-22:** per-request nonce with `'strict-dynamic'` (`apps/web/src/proxy.ts`); no inline-script allowance; injected HTML and un-nonced scripts are refused (Playwright, dev and production builds). Styles keep `'unsafe-inline'` for React style attributes. Pages now render per request | Keep the CSP tests in CI |
 | H5 | Email verification | Implemented and tested with the log mailer | Verify delivery once B5 is configured |
 | ~~H6~~ | Render capacity | **Done 2026-12-22, re-measured with animated scenes:** a 60 s 1080p video with 40 % animation costs about 95 CPU-s (70 FFmpeg, 23 drawing) and ~1 GB per render running at once; about 50 CPU-s without animation (docs/RENDER_CAPACITY.md). Concurrency = vCPUs/2; scale on `queue_oldest_waiting_seconds`; sizing for every part in docs/SCALING.md | Re-run `render-bench` on the production machine type and wire the autoscaler to the queue-age metric |
-| H7 | Observability | **Monitoring stack done 2026-12-22:** latency and process metrics, 13 tested alert rules, one-command Prometheus + Alertmanager + Grafana with the SceneAi dashboard (docs/MONITORING.md); alert delivery to Alertmanager verified. Still open: no alert receiver configured, OTel and Sentry never pointed at real backends | Add an email/Telegram/Slack receiver in `infra/monitoring/alertmanager.yml`; run the stack on the server with `PROMETHEUS_CONFIG=prometheus.yml`; set `OTEL_EXPORTER_OTLP_ENDPOINT` and `SENTRY_DSN` |
+| H7 | Observability | **Monitoring stack done 2026-12-22:** latency and process metrics, 13 tested alert rules, one-command Prometheus + Alertmanager + Grafana with the SceneAi dashboard (docs/MONITORING.md); alert delivery to Alertmanager verified. **2026-12-24:** `./sceneai monitoring` emails alerts to the owner (tested with a stand-in mail server, never through Resend itself), and disk space and backup age are watched too (15 rules). Still open: OTel and Sentry never pointed at real backends | Run `./sceneai monitoring` on the server and check that the test alert arrives; set `OTEL_EXPORTER_OTLP_ENDPOINT` and `SENTRY_DSN` |
 
 ## Medium
 
@@ -62,4 +62,4 @@ Once the keys are in, `./sceneai check` ([GOING_ONLINE.md](GOING_ONLINE.md)) ask
 
 ## Test evidence
 
-Automated: 133 API tests (real Postgres/Redis/FFmpeg), 16 web unit tests, 7 shared unit tests, 33 Playwright journeys on dev and production builds, 13 alert-rule unit tests, the backup restore drill — all passing; details in TESTING.md. Production web build succeeds.
+Automated: 287 API tests (real Postgres/Redis/FFmpeg), 16 web unit tests, 199 shared unit tests, 58 Playwright journeys on dev and production builds, 12 alert-rule unit tests, the backup restore drill, the going-online rehearsal — all passing; details in TESTING.md. Production web build succeeds.

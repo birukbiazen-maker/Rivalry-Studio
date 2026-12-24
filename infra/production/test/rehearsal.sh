@@ -14,6 +14,8 @@ port=${REHEARSAL_S3_PORT:-9595}
 export SCENEAI_PROJECT=sceneai-rehearsal SCENEAI_EXTRA_STACK=infra/production/test/stand-ins.yml
 export SCENEAI_SETTINGS=$work/settings
 stack() { (cd "$site" && docker compose --env-file "$SCENEAI_SETTINGS" -f infra/production/docker-compose.yml -f "$SCENEAI_EXTRA_STACK" "$@"); }
+export SCENEAI_EXTRA_MONITORING=infra/production/test/monitoring.yml REHEARSAL_CERTIFICATE=$work/certificate
+monitoring() { (cd "$site" && docker compose -p "$SCENEAI_PROJECT-monitoring" --env-file "$SCENEAI_SETTINGS" -f infra/monitoring/docker-compose.yml -f infra/production/monitoring.yml -f "$SCENEAI_EXTRA_MONITORING" "$@"); }
 
 finish() {
   local code=$?
@@ -22,7 +24,7 @@ finish() {
     stack ps -a 2> /dev/null || true
     stack logs --no-color --tail 40 api worker setup proxy backup backup-copies 2> /dev/null | cut -c1-400 || true
   fi
-  if [ -n "${REHEARSAL_MONITORING:-}" ]; then (cd "$site" && docker compose -f infra/monitoring/docker-compose.yml -f infra/production/monitoring.yml down -v > /dev/null 2>&1) || true; fi
+  if [ -n "${REHEARSAL_MONITORING:-}" ]; then monitoring down -v > /dev/null 2>&1 || true; fi
   stack down -v --remove-orphans > /dev/null 2>&1 || true
   rm -rf "$work"
   exit $code
@@ -209,24 +211,48 @@ has "status shows it" "$out" "running the previous one"
 is "accounts survived all of it" "$(api "$jar" GET /me | jq -r .username)" the_owner
 
 if [ -n "${REHEARSAL_MONITORING:-}" ]; then
-  part "Monitoring"
+  part "Monitoring and alerts by email"
+  mkdir "$REHEARSAL_CERTIFICATE"
+  openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=smtp.resend.com -addext subjectAltName=DNS:smtp.resend.com \
+    -keyout "$REHEARSAL_CERTIFICATE/key.pem" -out "$REHEARSAL_CERTIFICATE/cert.pem" 2> /dev/null
+  chmod -R a+rX "$work/certificate"
+  chmod a+x "$work"
+  has "status says that nobody is told yet" "$(sceneai status)" "Alerts by email: off"
+  sceneai set RESEND_API_KEY <<< a-wrong-key > /dev/null
+  if out=$(sceneai monitoring 2>&1); then bad "a refused test alert went unnoticed"; fi
+  has "a wrong key is noticed" "$out" "could not be sent.*535 API key is invalid"
+  sceneai set RESEND_API_KEY <<< rehearsal-mail-key > /dev/null
   sceneai monitoring
+  mails=$(monitoring logs --no-color --no-log-prefix mail)
+  has "the test alert arrives" "$mails" "^Subject: \[$domain\] Test: alerts reach you here"
+  has "at the owner's address" "$mails" "^To: $(sed -n "s/^SCENEAI_CONTACT_EMAIL='\(.*\)'/\1/p" "$SCENEAI_SETTINGS")"
+  is "and only that one" "$(grep -c '^Subject:' <<< "$mails")" 1
   for _ in $(seq 1 60); do
     up=$(curl -s 'http://127.0.0.1:9090/api/v1/query?query=up' | jq -r '[.data.result[] | select(.value[1] == "1") | .metric.job] | unique | join(" ")' || true)
     if [[ $up == *api*worker* ]]; then break; fi
     sleep 1
   done
   has "it sees the API and the worker" "$up" "api.*worker"
+  ask() { curl -s --get http://127.0.0.1:9090/api/v1/query --data-urlencode "query=$1" | jq -r '.data.result[0].value[1] // "nothing"'; }
+  is "it knows of the backups here and in the bucket" "$(ask 'count(backup_age_seconds < 3600)')" 2
+  is "and of the disk" "$(ask 'count(disk_free_ratio > 0)')" 1
+  is "alerts are passed on" "$(curl -s http://127.0.0.1:9090/api/v1/alertmanagers | jq '.data.activeAlertmanagers | length')" 1
+  has "status says who is told" "$(sceneai status)" "Alerts by email: to "
 fi
 
 part "Stop and start again"
 before=$(sceneai backups | grep -c "this server")
 sceneai backup --then-stop
 if web -o /dev/null "https://$domain/" 2> /dev/null; then bad "still answering after stop"; fi
+if [ -n "${REHEARSAL_MONITORING:-}" ]; then is "the alerts stop with it" "$(monitoring ps -q --status running)" ""; fi
 if out=$(SCENEAI_SETTINGS=$work/lost sceneai setup < /dev/null 2>&1); then bad "setup started over beside a database"; fi
 has "without its settings file, the database is not replaced" "$out" "already has a SceneAi database"
 sceneai start > /dev/null
 is "back, with everything in place" "$(api "$jar" GET /me | jq -r .displayName)" "The Owner"
+if [ -n "${REHEARSAL_MONITORING:-}" ]; then
+  is "and so are the alerts" "$(monitoring ps -q --status running alertmanager prometheus grafana | wc -l)" 3
+  is "starting again is no reason for an email" "$(monitoring logs --no-color --no-log-prefix mail | grep -c '^Subject:' || true)" 0
+fi
 # The stand-in storage has lost its buckets by now, as if the account were gone.
 is "a last backup was made before stopping, and is listed without the bucket" "$(sceneai backups | grep -c "this server")" "$((before + 1))"
 

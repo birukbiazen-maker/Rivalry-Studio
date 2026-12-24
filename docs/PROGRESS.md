@@ -58,6 +58,10 @@ _Last updated: 2026-12-24_
 | Docker images & compose | Implemented & tested in CI | the `docker` job builds both images, migrates and seeds inside the API image, boots the stack (Postgres, Redis, moto S3, API, worker, web) and smoke-tests API readiness, the web→API rewrite, FFmpeg/libass, espeak-ng and worker start. Not tested on a production host |
 | CI pipeline | Implemented | GitHub Actions: `test` (typecheck, unit + integration tests on Postgres/Redis, web build), `e2e` (Playwright against API, worker and a production web build) and `docker` (image builds + compose smoke test) |
 
+## Alerts by email (2026-12-24)
+
+`./sceneai monitoring` now tells the owner: every alert goes to the address given at setup, through Resend with the site's own key, and a test alert shows at once whether that works. Two new rules watch what fails silently on a single server: a full disk (`disk_free_ratio`) and missed backups, on the server or in the backup bucket (`backup_age_seconds`). Restarts and updates by `./sceneai` don't cause emails. Tested with a stand-in mail server that requires encryption and the right key; **never sent through Resend itself**.
+
 ## Going-online kit (2026-12-24)
 
 `./sceneai` and `infra/production/` put SceneAi on one server ([GOING_ONLINE.md](GOING_ONLINE.md)). Found and fixed on the way:
@@ -316,5 +320,5 @@ H4, H6 and H7 from RELEASE_READINESS.md. Found and fixed on the way: job, render
 ## Next priorities
 1. Owner: provision credentials and run live checks for an AI text provider, API-Football, Chapa, Resend and S3/R2 (then Azure Speech and OpenAI Images).
 2. Owner: native-speaker review of the Amharic comedy (evaluation kit) and the Amharic interface (`pnpm -F @sceneai/web i18n:export`); legal review.
-3. Owner: add an alert receiver in `infra/monitoring/alertmanager.yml`.
+3. Owner: on the server, run `./sceneai monitoring` and check that the test alert arrives.
 4. Engineering: render-worker autoscaling once hosting is chosen; OTel/Sentry backends; a load test against the production hosting once chosen.

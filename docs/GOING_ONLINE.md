@@ -116,7 +116,13 @@ Reload the site: **Admin** is in the menu. There you change prices and credits, 
 ./sceneai set GUEST_VIDEOS_PER_DAY
 ```
 
-- Use a free uptime service (for example UptimeRobot) to watch `https://YOUR-DOMAIN/api/health/ready`, so you hear it first when the site is down.
+- Turn on alerts. SceneAi then emails you when something is wrong (videos failing, the disk filling up, a missed backup, too much spent on AI) and again when it is solved. It starts by sending you a test:
+
+```bash
+./sceneai monitoring
+```
+
+- A server that is off can't send email. Use a free uptime service (for example UptimeRobot) to watch `https://YOUR-DOMAIN/api/health/ready` as well.
 
 ## Taking payments
 
@@ -145,7 +151,7 @@ Start with the test keys and buy a plan yourself. `./sceneai check` says whether
 | `./sceneai status` | What is running, the newest backup, free disk space |
 | `./sceneai logs worker` | The last messages of one part (`api`, `worker`, `web`, `proxy`, `backup`) |
 | `./sceneai stop` | Stops the site. Nothing is deleted; `start` brings it back |
-| `./sceneai monitoring` | Starts the dashboard and alert rules ([more](MONITORING.md)); prints how to open it |
+| `./sceneai monitoring` | Turns on alerts by email and a dashboard ([more](MONITORING.md)), and prints how to open it; `monitoring off` stops both |
 
 After the server restarts, the site comes back by itself.
 
@@ -155,7 +161,7 @@ After the server restarts, the site comes back by itself.
 ./sceneai update
 ```
 
-It backs up, fetches the newest version, builds it while the old one keeps running, and switches over. Visitors wait a few seconds at most. If the backup or the build fails, the old version simply stays; run `update` again once the cause is fixed. If the new version misbehaves:
+It backs up, fetches the newest version, builds it while the old one keeps running, and switches over. Nobody sees an error; a visitor at that moment waits a few seconds. If the backup or the build fails, the old version simply stays; run `update` again once the cause is fixed. If the new version misbehaves:
 
 ```bash
 ./sceneai rollback
@@ -193,6 +199,7 @@ What happened after that backup is lost, at most a day. If you are moving by cho
 | The build stops without a clear reason | Usually too little memory: 8 GB is recommended |
 | Sign-up emails don't arrive | `./sceneai check mail`, then the spam folder, then resend.com/emails |
 | Videos stay at "waiting" | `./sceneai status` (is the worker healthy?), then `./sceneai logs worker` |
+| The test alert can't be sent | The message says why. `./sceneai check mail` tests the same key; if only the alert fails, the hosting company may block port 2587 |
 | The disk fills up | `docker builder prune` removes leftovers of old builds. It also clears those of other projects on the same server |
 
 ## How it is put together
@@ -202,6 +209,7 @@ visitors ─ 80/443 ─► proxy (Caddy, HTTPS) ─ /api/* ─► api ─► pos
                                           └ the rest ─► web
                                              worker ─► postgres, redis, AI services, storage
                                              backup ─► nightly copy ─► backup-copies ─► backup bucket
+                                             monitoring (if turned on) ─► alerts by email
 ```
 
 - Only the proxy can be reached from outside. The database password and the sign-in secrets are made on the server by `setup` and never shown.
@@ -211,6 +219,6 @@ visitors ─ 80/443 ─► proxy (Caddy, HTTPS) ─ /api/* ─► api ─► pos
 
 ## What has been tested
 
-`infra/production/test/rehearsal.sh` runs the real script on every change (the `docker` check on GitHub): setup with typing mistakes, start, HTTPS, a visitor's video made and played, the first admin, a backup restored from the second bucket, a damaged backup refused, an update and a rollback with someone visiting all the time, stop and start. Storage and the AI are stand-ins there, and the certificate is self-made.
+`infra/production/test/rehearsal.sh` runs the real script on every change (the `docker` check on GitHub): setup with typing mistakes, start, HTTPS, a visitor's video made and played, the first admin, a backup restored from the second bucket, a damaged backup refused, an update and a rollback with someone visiting all the time, a test alert by email, stop and start. Storage, the AI and the mail server are stand-ins there, and the certificate is self-made.
 
 Not tested: Let's Encrypt with a real domain, R2 or Amazon S3 themselves, any real key, and a rented server.

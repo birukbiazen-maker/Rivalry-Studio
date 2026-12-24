@@ -29,12 +29,13 @@ The ports are bound to your computer only. Stop with `docker compose -f infra/mo
 | Money and messages | Payments, payment webhooks (errors, bad signatures), notification emails, push notifications |
 | Football data | Time since each fixtures/table update, update results |
 | Processes | Memory, CPU, event-loop lag and uptime of each API and worker process |
+| Server | Free disk space, age of the newest database backup (here and in the bucket) |
 
 Every panel has a short explanation behind its ⓘ. Panels for things that haven't happened yet say "None in this period" (for example payments before providers are configured).
 
 ## Alerts
 
-13 rules in `infra/monitoring/alerts.yml`, each unit-tested in `alerts.test.yml` (both run in CI). **page** = act now; **ticket** = next working day.
+15 rules in `infra/monitoring/alerts.yml`, each unit-tested in `alerts.test.yml` (both run in CI). **page** = act now; **ticket** = next working day.
 
 | Alert | Fires when | Severity |
 |---|---|---|
@@ -48,16 +49,20 @@ Every panel has a short explanation behind its ⓘ. Panels for things that haven
 | AiDailySpendHigh | estimated AI spend over $50 in 24 h | ticket |
 | FootballDataStale | no successful fixtures/table update for 3 h | ticket |
 | NotificationEmailsFailing | an email failed after all retries | ticket |
+| DiskAlmostFull | under 10% of the server's disk is free for 10 min | page |
+| BackupTooOld | the newest database backup, on the server or in the backup bucket, is over 26 h old | ticket |
 
 Thresholds are starting points; adjust them in `alerts.yml` once real traffic exists.
 
 ### Getting told
 
-Without a receiver, firing alerts are only visible in Alertmanager, Prometheus and the dashboard. To be notified, uncomment one of the examples in `infra/monitoring/alertmanager.yml` — email (any SMTP server), Telegram or Slack — put the secret (SMTP password, bot token or webhook URL) in a file next to it rather than in the YAML, mount that file in `docker-compose.yml`, and restart: `docker compose -f infra/monitoring/docker-compose.yml restart alertmanager`. Check the file with `amtool check-config alertmanager.yml`.
+**On a server run with `./sceneai`:** `./sceneai monitoring` emails every alert to the address given at setup, through Resend with the site's own key (`infra/production/alertmanager.sh`): at once, again every 2 hours (page) or every day (ticket) while it lasts, and once more when it is solved. It sends a test first and says so if Resend refuses it. Restarts, updates and `./sceneai stop` don't cause emails.
+
+**Elsewhere:** Without a receiver, firing alerts are only visible in Alertmanager, Prometheus and the dashboard. To be notified, uncomment one of the examples in `infra/monitoring/alertmanager.yml` — email (any SMTP server), Telegram or Slack — put the secret (SMTP password, bot token or webhook URL) in a file next to it rather than in the YAML, mount that file in `docker-compose.yml`, and restart: `docker compose -f infra/monitoring/docker-compose.yml restart alertmanager`. Check the file with `amtool check-config alertmanager.yml`.
 
 ## On a server
 
-With `./sceneai`: `./sceneai monitoring` does all of this and prints how to open the dashboard through SSH. Otherwise:
+With `./sceneai`: `./sceneai monitoring` does all of this, sends the alerts by email, and prints how to open the dashboard through SSH. Otherwise:
 
 Run the same compose file where Prometheus can reach the API and worker by name, with `PROMETHEUS_CONFIG=prometheus.yml` (targets `api:4000` and `worker:9464`; add one worker target per replica), `METRICS_TOKEN` set (required in production), and Grafana behind your normal sign-in or VPN rather than on a public port. Keep at least 15 days of history (the default here). For video workers, scale on the **Longest wait in queue** signal (`queue_oldest_waiting_seconds{queue="render"}`), about one concurrent 60 s render per two CPU cores (docs/RENDER_CAPACITY.md).
 
@@ -72,5 +77,6 @@ From the API at `/api/metrics` and the worker at `:9464/metrics` (Prometheus tex
 - Money and messages: `payments_succeeded_total{provider,product}`, `payment_webhooks_total{provider,result}`, `notification_emails_total{result}`, `push_notifications_total{result}`.
 - Football: `football_sync_total{provider,result}`, `football_sync_last_success_age_seconds{provider,resource}`.
 - Process: `process_resident_memory_bytes`, `nodejs_heap_used_bytes`, `nodejs_heap_total_bytes`, `process_cpu_seconds_total`, `process_uptime_seconds`, `nodejs_eventloop_lag_p99_seconds`, `nodejs_eventloop_lag_mean_seconds`.
+- Server (worker only): `disk_free_ratio`; `backup_age_seconds{place}`, `place` = `server` (when `BACKUP_DIR` exists) or `bucket` (when `BACKUP_S3_BUCKET` is set; looked up every 10 minutes).
 
 Counters start when the first event happens, so a fresh process shows fewer series. `apps/api/test/monitoring.test.ts` fails if the dashboard or an alert uses a metric the code doesn't produce.
