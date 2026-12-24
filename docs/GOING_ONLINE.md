@@ -195,7 +195,7 @@ What happened after that backup is lost, at most a day. If you are moving by cho
 |---|---|
 | `... does not lead anywhere yet` | The A record (step 2) is missing, or minutes old. Wait and run `start` again |
 | `SceneAi runs, but https://... does not answer yet` | The A record leads to another server, or ports 80 and 443 are closed in the hosting company's firewall. Certificates are limited to a few failed tries an hour: fix the cause before trying again |
-| `another program on this server already uses port 80` | Often a web server that came with it: `systemctl disable --now apache2` (or `nginx`) |
+| `another program on this server already uses port 80` (or 443) | Often a web server that came with it: `systemctl disable --now apache2` (or `nginx`) |
 | The build stops without a clear reason | Usually too little memory: 8 GB is recommended |
 | Sign-up emails don't arrive | `./sceneai check mail`, then the spam folder, then resend.com/emails |
 | Videos stay at "waiting" | `./sceneai status` (is the worker healthy?), then `./sceneai logs worker` |

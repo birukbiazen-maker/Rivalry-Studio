@@ -302,6 +302,12 @@ Sign-up no longer reveals whether an email is registered (previously 409 `email_
 
 H4, H6 and H7 from RELEASE_READINESS.md. Found and fixed on the way: job, render, AI and football-sync counters were recorded in the worker process but only the API served metrics, so alerts on them could never fire (the worker now serves its own `/metrics`); the 24 h AI cost query had no supporting index on `generation_jobs.createdAt`; Zod's JIT probe would have reported a CSP `eval` violation on every page (Zod now runs jitless in the browser); a Playwright test had the base URL hardcoded.
 
+## A port that is taken during the start (2026-12-24)
+- Found by the `docker` check on main after the alerts were merged: Docker could not open port 443 because something on GitHub's machine held it for a moment. The same commit passed on a second run; which program it was is not known, because the log did not say.
+- `./sceneai start` now looks for programs on every address of the server (before: only 127.0.0.1), names the one that uses the port, and tries again for about 30 seconds.
+- Found while testing that: after such a failure Docker later starts the front door without its ports, so a second `./sceneai start` said "ready" while nobody could reach the site. The front door is now made anew in that case. Its certificates are kept.
+- The rehearsal takes the port on purpose, before and during the start. By hand: with the port taken all the time, the start gives up after about a minute and says why; the next start works.
+
 ## Audit log (2026-12-21 milestone)
 
 **Design quality gate** — reviewed every screen at 1440×900 and 390×844. Fixed: landing hero overflow on desktop and mobile (grid `min-w-0`), headline highlight spanning wrapped lines, live-preview badge covering meme text, responsive utility conflicts leaking desktop buttons onto phones (added `tailwind-merge` to `cn()`), animatic preview collapsing to zero height, cramped fixture cards in the right rail (short codes + icon sample marker), ragged creations grid (uniform thumbnails), half-empty community page (About + rules rail), crushed editor titles on mobile, meme watermark overflow and collision with the headline template, small video captions.
