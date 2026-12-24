@@ -155,8 +155,21 @@ api_command() { compose run --rm --no-deps -T api node "$@"; }
 need_image() { docker image inspect "sceneai-api:$(tag)" > /dev/null 2>&1 || build; }
 tag() { local t; t=$(setting SCENEAI_TAG); printf '%s' "${t:-current}"; }
 
+# Who uses a port of this server, on any of its addresses; empty when it is free.
+port_user() {
+  local found name
+  if command -v ss > /dev/null; then
+    found=$(ss -Htlnp "sport = :$1" 2> /dev/null || true)
+    [ -n "$found" ] || return 0
+    name=$(sed -n 's/.*users:(("\([^"]*\)".*/\1/p' <<< "$found" | sed -n 1p)
+    printf 'another program%s' "${name:+ ($name)}"
+  elif (exec 3<> "/dev/tcp/127.0.0.1/$1") 2> /dev/null; then
+    printf 'another program'
+  fi
+}
+
 check_domain() {
-  local domain addresses v6 port
+  local domain addresses v6 port user
   domain=$(setting SCENEAI_DOMAIN)
   if ! rehearsal; then
     addresses=$(getent ahostsv4 "$domain" | awk '{print $1}' | sort -u | tr '\n' ' ' || true)
@@ -167,9 +180,8 @@ check_domain() {
   fi
   if ! running proxy; then
     for port in 80 443; do
-      if (exec 3<> "/dev/tcp/127.0.0.1/$port") 2> /dev/null; then
-        die "another program on this server already uses port $port. SceneAi needs 80 and 443: stop that program first (often apache2 or nginx)."
-      fi
+      user=$(port_user "$port")
+      [ -z "$user" ] || die "$user on this server already uses port $port. SceneAi needs 80 and 443: stop that program first (often apache2 or nginx)."
     done
   fi
 }
@@ -193,12 +205,47 @@ site() {
   curl -sS --max-time 15 --resolve "$domain:443:127.0.0.1" "${@:1:$#-1}" "https://$domain${!#}"
 }
 
+port_taken() {
+  case $(docker inspect -f '{{.State.Error}}' "$(compose ps -aq proxy | sed -n 1p)" 2> /dev/null) in
+    *"address already in use"* | *"port is already allocated"*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+# After a failure to open its ports, Docker later starts the same front door without any, and nobody
+# can reach the site. So it is made anew; its certificates are kept outside it.
+start_all() {
+  local id
+  id=$(compose ps -aq proxy | sed -n 1p)
+  if [ -n "$id" ] && { port_taken || { running proxy && [ -z "$(docker port "$id" 443/tcp 2> /dev/null)" ]; }; }; then
+    compose rm -sf proxy > /dev/null 2>&1 || true
+  fi
+  compose up -d --no-build --remove-orphans
+}
+
+# Docker gives up at once when a port is taken, even if it is free again a second later.
+bring_up_again() {
+  local port user
+  for _ in 1 2 3 4 5 6; do
+    port_taken || return 1
+    for port in 80 443; do
+      user=$(port_user "$port")
+      [ -z "$user" ] || warn "$user uses port $port at the moment."
+    done
+    warn "a port that SceneAi needs was taken. Trying again in 5 seconds."
+    sleep 5
+    if start_all; then return 0; fi
+  done
+  return 1
+}
+
 bring_up() {
   local domain end error
   domain=$(setting SCENEAI_DOMAIN)
   step "Starting"
   expect_a_pause
-  if ! compose up -d --no-build --remove-orphans; then
+  if ! start_all && ! bring_up_again; then
+    if port_taken; then die "another program on this server uses port 80 or 443, which SceneAi needs. Stop that program (often apache2 or nginx), then run ./sceneai start."; fi
     say ""
     compose logs --no-color --no-log-prefix --tail 25 setup || true
     die "it did not start; the reason is above. If you changed a setting, ./sceneai set NAME corrects it."

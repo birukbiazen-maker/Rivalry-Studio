@@ -17,6 +17,10 @@ stack() { (cd "$site" && docker compose --env-file "$SCENEAI_SETTINGS" -f infra/
 export SCENEAI_EXTRA_MONITORING=infra/production/test/monitoring.yml REHEARSAL_CERTIFICATE=$work/certificate
 monitoring() { (cd "$site" && docker compose -p "$SCENEAI_PROJECT-monitoring" --env-file "$SCENEAI_SETTINGS" -f infra/monitoring/docker-compose.yml -f infra/production/monitoring.yml -f "$SCENEAI_EXTRA_MONITORING" "$@"); }
 
+# Another program on port 443, on an address of its own: a visit to 127.0.0.1 doesn't find it.
+take_port() { docker run -d --name "$SCENEAI_PROJECT-other-program" --network host node:22-bookworm-slim node -e "require('net').createServer().listen(443, '127.0.0.2')" > /dev/null; }
+free_port() { docker rm -f "$SCENEAI_PROJECT-other-program" > /dev/null 2>&1 || true; }
+
 finish() {
   local code=$?
   if [ $code -ne 0 ]; then
@@ -25,6 +29,7 @@ finish() {
     stack logs --no-color --tail 40 api worker setup proxy backup backup-copies 2> /dev/null | cut -c1-400 || true
   fi
   if [ -n "${REHEARSAL_MONITORING:-}" ]; then monitoring down -v > /dev/null 2>&1 || true; fi
+  free_port
   stack down -v --remove-orphans > /dev/null 2>&1 || true
   rm -rf "$work"
   exit $code
@@ -97,7 +102,23 @@ if out=$(sceneai start 2>&1); then bad "it started without an email key"; fi
 has "a missing setting is named before anything starts" "$out" "RESEND_API_KEY: required"
 is "and nothing was started" "$(stack ps -q api | wc -l | tr -d ' ')" 0
 sceneai set RESEND_API_KEY <<< rehearsal-mail-key > /dev/null
-sceneai start
+if command -v ss > /dev/null; then
+  take_port
+  for _ in $(seq 1 20); do [ -z "$(ss -Htln 'sport = :443')" ] || break; sleep 0.5; done
+  if out=$(sceneai start 2>&1); then bad "it started while another program used port 443"; fi
+  has "a port in use is named before anything starts" "$out" "already uses port 443"
+  free_port
+fi
+# The port is taken once more, after that check, until the start has noticed.
+(
+  for _ in $(seq 1 600); do [ -z "$(stack ps -aq proxy)" ] || break; sleep 0.2; done
+  take_port
+  for _ in $(seq 1 120); do ! grep -q "Trying again" "$work/start" || break; sleep 0.5; done
+  free_port
+) &
+sceneai start 2>&1 | tee "$work/start"
+wait $!
+has "a port that is taken for a moment doesn't stop the start" "$(cat "$work/start")" "a port that SceneAi needs was taken"
 
 part "The front door"
 head=$(web -I "https://$domain/")
