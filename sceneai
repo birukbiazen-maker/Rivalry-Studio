@@ -120,6 +120,21 @@ need_settings() {
 compose() { docker compose --env-file "$SCENEAI_SETTINGS" -f "$STACK" ${SCENEAI_EXTRA_STACK:+-f "$SCENEAI_EXTRA_STACK"} "$@"; }
 
 running() { [ -n "$(compose ps -q --status running "$1" 2> /dev/null)" ]; }
+
+# The dashboard and the alerts by email are a stack of their own, once ./sceneai monitoring was run.
+monitoring_stack() {
+  docker compose -p "${SCENEAI_PROJECT:-sceneai-production}-monitoring" --env-file "$SCENEAI_SETTINGS" -f infra/monitoring/docker-compose.yml \
+    -f infra/production/monitoring.yml ${SCENEAI_EXTRA_MONITORING:+-f "$SCENEAI_EXTRA_MONITORING"} "$@"
+}
+monitored() { [ -n "$(monitoring_stack ps -aq 2> /dev/null)" ]; }
+# The API and worker are about to be away for a moment, which is no reason for an email.
+expect_a_pause() {
+  if monitored; then monitoring_stack exec -T alertmanager amtool --alertmanager.url=http://127.0.0.1:9093 silence add alertname=SceneAiTargetDown --duration=15m --author=sceneai --comment='./sceneai is restarting them' > /dev/null 2>&1 || true; fi
+}
+# Takes over new rules and settings.
+refresh_monitoring() {
+  if monitored; then monitoring_stack up -d --force-recreate > /dev/null 2>&1 || warn "the dashboard and alerts did not restart. Run ./sceneai monitoring."; fi
+}
 need_running() { running "$1" || die "SceneAi is not running. Start it with ./sceneai start."; }
 
 # An address on this computer only: Caddy then signs its own certificate, for rehearsals.
@@ -182,6 +197,7 @@ bring_up() {
   local domain end error
   domain=$(setting SCENEAI_DOMAIN)
   step "Starting"
+  expect_a_pause
   if ! compose up -d --no-build --remove-orphans; then
     say ""
     compose logs --no-color --no-log-prefix --tail 25 setup || true
@@ -208,6 +224,7 @@ bring_up() {
     sleep 3
   done
   say "  it answers, with a valid certificate"
+  refresh_monitoring
 }
 
 # ---------------------------------------------------------------- commands
@@ -395,6 +412,11 @@ cmd_status() {
     say ""
     say "Newest backup: ${newest:-none yet}"
   fi
+  if [ -n "$(monitoring_stack ps -q --status running alertmanager 2> /dev/null)" ]; then
+    say "Alerts by email: to $(setting SCENEAI_CONTACT_EMAIL)"
+  else
+    say "Alerts by email: off (./sceneai monitoring turns them on)"
+  fi
   say "Free disk space: $(df -h --output=avail . | tail -1 | tr -d ' ')"
 }
 
@@ -407,6 +429,8 @@ cmd_logs() {
 cmd_stop() {
   need_docker stop
   need_settings
+  # First, or it would report the site as down.
+  if monitored; then monitoring_stack stop; fi
   compose stop
   say "Stopped. Nothing was deleted; ./sceneai start brings it back."
 }
@@ -508,6 +532,7 @@ cmd_restore() {
   old=${old:-sceneai}
   new=sceneai_$(date -u +%Y%m%d_%H%M%S)
   step "Pausing the site and saving today's database"
+  expect_a_pause
   compose stop api worker
   make_backup || warn "today's database could not be saved to a file, but it stays on the server as '$old'."
   step "Restoring into a new database"
@@ -578,15 +603,52 @@ cmd_rollback() {
   step "Running the previous version again. ./sceneai update goes forward when there is a newer one."
 }
 
+# How many alert emails were tried, and how many of them failed, since the monitoring started.
+alert_emails() {
+  curl -sS --max-time 5 http://127.0.0.1:9093/metrics 2> /dev/null | awk '
+    /^alertmanager_notification_requests_total\{.*"email"/ { tried += $NF }
+    /^alertmanager_notification_requests_failed_total\{.*"email"/ { failed += $NF }
+    END { print tried + 0, failed + 0 }'
+}
+
+send_test_alert() {
+  local to tried=0 failed=0 error
+  to=$(setting SCENEAI_CONTACT_EMAIL)
+  step "Sending a test alert to $to"
+  curl -sS --fail -o /dev/null --retry 30 --retry-delay 1 --retry-all-errors http://127.0.0.1:9093/-/ready 2> /dev/null || die "the part that sends alerts did not start: docker logs ${SCENEAI_PROJECT:-sceneai-production}-monitoring-alertmanager-1"
+  monitoring_stack exec -T alertmanager amtool --alertmanager.url=http://127.0.0.1:9093 alert add alertname=Test \
+    --annotation=summary='Test: alerts reach you here' \
+    --annotation=description='You asked for alerts from your SceneAi server. From now on you get an email like this one when something is wrong, and another when it is solved.'
+  for _ in $(seq 1 30); do
+    read -r tried failed < <(alert_emails)
+    [ "$tried" = 0 ] || break
+    sleep 1
+  done
+  if [ "$tried" = 0 ] || [ "$failed" != 0 ]; then
+    error=$(monitoring_stack logs --no-color --no-log-prefix alertmanager | grep -o 'err=".*' | tail -1 | cut -c1-400 || true)
+    die "the test alert could not be sent to $to. ${error:-Resend did not answer.} Check RESEND_API_KEY and MAIL_FROM with ./sceneai check mail, then run this again. (The dashboard runs.)"
+  fi
+  say "Sent. If it is not there in a few minutes, look in the spam folder."
+}
+
 cmd_monitoring() {
   need_docker monitoring
   need_settings
+  case ${1:-} in
+    "") ;;
+    off)
+      monitoring_stack down
+      say "Off: no alerts are sent any more. ./sceneai monitoring turns it on again."
+      return ;;
+    *) die "unknown option $1. ./sceneai help lists the commands." ;;
+  esac
   need_running api
-  docker compose --env-file "$SCENEAI_SETTINGS" -f infra/monitoring/docker-compose.yml -f infra/production/monitoring.yml up -d
+  monitoring_stack up -d --force-recreate
   say ""
   say "The dashboard is only reachable through this server. On your own computer, run:"
   say "  ssh -L 3001:127.0.0.1:3001 YOUR-USER@$(setting SCENEAI_DOMAIN)"
   say "and open http://localhost:3001. User: admin. Password: GRAFANA_ADMIN_PASSWORD in $SCENEAI_SETTINGS."
+  send_test_alert
 }
 
 cmd_help() {
@@ -612,7 +674,8 @@ cmd_help() {
   restore NAME          put the site back to a backup
 
   set NAME              change one setting (see .env.example for all of them)
-  monitoring            start the dashboard and alerts (about 0.5 GB of memory)
+  monitoring            email you when something is wrong, and start the dashboard
+                        (monitoring off: stop both)
 
 Guide: docs/GOING_ONLINE.md
 HELP

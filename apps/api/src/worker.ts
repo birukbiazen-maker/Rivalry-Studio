@@ -18,6 +18,7 @@ async function main() {
   const { MaintenanceProcessor } = await import('./modules/render/maintenance.processor');
   const { getQueues, QUEUE, closeQueues, collectQueueMetrics } = await import('./modules/jobs/queues');
   const { metrics, metricsAuthorized } = await import('./common/observability');
+  const { serverMetrics } = await import('./ops/server-metrics');
   const { createServer } = await import('node:http');
   const { musicFile } = await import('./modules/render/music');
 
@@ -65,6 +66,7 @@ async function main() {
   await q.maintenance.upsertJobScheduler('send-push', { every: 10_000 }, { name: 'send-push' });
   if (takes.has('maintenance')) await q.maintenance.add('football-sync', {}, { jobId: `football-sync-boot-${Date.now()}` });
   // Job, render and AI counters live in this process; serve them for Prometheus.
+  const server = serverMetrics();
   const metricsServer = createServer((req, res) => {
     void (async () => {
       if (req.method !== 'GET' || req.url?.split('?')[0] !== '/metrics' || !metricsAuthorized(req.headers.authorization, env.METRICS_TOKEN)) {
@@ -72,7 +74,7 @@ async function main() {
         return;
       }
       try {
-        await collectQueueMetrics();
+        await Promise.all([collectQueueMetrics(), server.collect()]);
         res.writeHead(200, { 'Content-Type': 'text/plain; version=0.0.4' }).end(metrics.render());
       } catch (err) {
         logger.warn({ err }, 'metrics collection failed');
