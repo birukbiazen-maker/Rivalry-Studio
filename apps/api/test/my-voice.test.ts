@@ -132,6 +132,11 @@ describe('my voice', () => {
     expect(speak.mock.calls.length).toBeGreaterThan(0);
     expect(new Set(speak.mock.calls.map((c) => c[0].externalId))).toEqual(new Set([mine.externalVoiceId]));
     const scenes = await prisma.contentScene.findMany({ where: { projectId: id }, include: { voice: true } });
+    // In the conversation, only the fan's own lines are in the saved voice; the rival has another.
+    const talk = scenes.map((s) => s.lines as { speaker: string; text: string }[] | null).find((l) => l)!;
+    const mineSaid = speak.mock.calls.map((c) => c[0].text);
+    for (const l of talk) expect(mineSaid.includes(l.text), l.text).toBe(l.speaker === 'hero');
+    expect(scenes.find((s) => s.lines)!.voice!.prompt).toMatch(/^my_voice\|/); // the video says AI VOICE
     expect(scenes.every((s) => s.voice?.provider === 'dev-voice-stand-in')).toBe(true);
     // Deleting the voice stops new voice-overs in it; the ones already made stay in the video.
     await f.a.delete('/api/me/voice').expect(200);

@@ -44,7 +44,7 @@ export function VoiceRecorder({ open, onOpenChange, script, language, sending, o
       <div className="space-y-4">
         <div className="rounded-2xl bg-chalk p-4">
           <p className="text-[12px] font-bold uppercase tracking-wide text-ink-3">{t.readThis}</p>
-          <p lang={language} className={cn('mt-1 text-[18px] font-semibold leading-snug text-ink', language === 'am' && 'am')}>
+          <p lang={language} className={cn('mt-1 whitespace-pre-line text-[18px] font-semibold leading-snug text-ink', language === 'am' && 'am')}>
             {script.trim() || t.noScript}
           </p>
         </div>

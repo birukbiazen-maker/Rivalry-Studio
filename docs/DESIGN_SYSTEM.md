@@ -100,6 +100,18 @@ Six animated scenes away from the pitch (`fan-scripts.ts`, sets in `sim-world.ts
 - **The fan's banner:** one picture per video (Video settings → Your banner), hung in every animated scene where a real banner would be, and never on a person: a cloth over the front of our stand (every pitch moment), a poster under the café TV and above the sofa, the studio's side screen, a banner held up by the terrace crowd, the minibus's side panel, a banner strung across the street. The frame takes the picture's shape inside each spot, so the whole banner shows (words and all); the studio screen letterboxes it. It is drawn behind every person, and not on the TV inside a scene.
 - **Rendering note:** nothing fades with an `opacity` attribute (resvg panics on some faded layers at the frame's edge); shapes use `fill-opacity`/`stroke-opacity`, effects shrink out, and the frame's overflow is painted over rather than clipped. A test keeps it that way.
 
+
+## Conversations: fans who talk
+
+Four places have a talking version (`talk-scripts.ts`, drawn by `sim-talk.ts`, timed by `talk.ts`): the coffee house, the sofa, the pundit desk, and inside the minibus. Two people, your fan and a rival, facing each other.
+
+- **Mouths follow the sound.** The voice-over's loudness (25 steps a second) opens the mouth; a pause shuts it. The same timing drives the render and the preview, including the render's speed-up of a long voice-over.
+- **The listener acts too:** blinks and nods, laughs at a good one, shakes their head at a bad one. In the coffee house the rival spits his coffee when your fan has the last word.
+- **Camera:** close on whoever speaks, then back to both for the last reaction.
+- **Speech bubble** in place of the caption: white, ink outline, the speaker's club code on its corner in the club's colour, words appearing as they are said. It sits above the speaker's head, whole inside the frame in every shape, at one text size per line. Off in Video settings, which brings the caption back.
+- **Looks follow the voice:** a character with a woman's voice has braids.
+- The honesty badge stays, and nothing covers it.
+
 ## Sound: the action you can hear
 
 Animated scenes sound like football, from `packages/shared/src/sound.ts`. Nothing is sampled: every sound is synthesised from noise and tones, so there is nothing to license, and the preview and the render use the same code.

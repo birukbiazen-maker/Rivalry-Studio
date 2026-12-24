@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { MediaRef } from '@sceneai/shared';
+import type { MediaRef, VoiceSpeech } from '@sceneai/shared';
 import { createHash, randomUUID } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
 import sharp from 'sharp';
@@ -23,6 +23,8 @@ export interface PutInput {
   provider?: string | null;
   prompt?: string | null;
   isPublic?: boolean;
+  /** A voice-over's sound over time, for the characters' mouths. */
+  speech?: VoiceSpeech;
 }
 
 @Injectable()
@@ -52,6 +54,7 @@ export class MediaService {
         provider: input.provider ?? null,
         prompt: input.prompt?.slice(0, 1000) ?? null,
         isPublic: input.isPublic ?? false,
+        ...(input.speech ? { speech: input.speech } : {}),
       },
     });
   }

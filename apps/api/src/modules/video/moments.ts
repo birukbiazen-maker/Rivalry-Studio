@@ -1,4 +1,4 @@
-import { type AnimatedScene, FAN_SCENE_MS, type FanScene, isFanScene, type LookBrand, type PitchMoment, type SimFrameOptions, simFrameSvg, simSceneMs, simSceneOf } from '@sceneai/shared';
+import { type AnimatedScene, braidsFor, FAN_SCENE_MS, type FanScene, isFanScene, type LookBrand, mouthAt, type PitchMoment, type SceneLine, type SimFrameOptions, simFrameSvg, simSceneMs, simSceneOf, type TalkScene, talkScene, talkTrack } from '@sceneai/shared';
 import { svgToPng } from '../media/raster';
 
 /**
@@ -108,18 +108,41 @@ export const beatDurationMs = (moment: AnimatedScene, beat: 0 | 1 | 2) => simSce
 export const momentPosterPng = (moment: AnimatedScene, beat: 0 | 1 | 2, W: number, H: number, brand: LookBrand, seed: string, options?: SimFrameOptions) =>
   svgToPng(momentSvg(moment, beat, W, H, brand, seed, options));
 
+/** The poster of a conversation: the first speaker mid-word, in the scene's place. No bubble, so new words need no new picture. */
+export function talkPosterPng(place: TalkScene, lines: SceneLine[], W: number, H: number, brand: LookBrand, seed: string, voices: { voiceId: string; rivalVoiceId: string }, options?: SimFrameOptions) {
+  const track = talkTrack({ lines, durationMs: 8000, bubbles: false, braids: braidsFor(voices, brand.language) });
+  const first = track.lines[0]!;
+  // The widest-open mouth of the first line's middle, once the camera is there.
+  const ts = Array.from({ length: 12 }, (_, i) => Math.min(first.to - 0.05, Math.max(0.5, first.from + (first.to - first.from) * (0.4 + i * 0.03))));
+  const t = ts.reduce((best, x) => (mouthAt(track, x) > mouthAt(track, best) ? x : best));
+  return svgToPng(simFrameSvg(talkScene(place, track, 8), t, W, H, brand, seed, options));
+}
+
 /**
- * Gives each animated scene at least its beat's length, taking the time from the
- * longest picture scenes so the video's total length (and the plan's limit) holds.
+ * The least each scene needs: an animation its length (`acts`), a conversation the time to
+ * say it (`talks`). When the conversations together don't fit the video, each gives up the
+ * same share (at most 30%: its voice-over is then sped up a little, as any long one is).
+ */
+export function sceneNeeds(acts: (number | null)[], talks: (number | null)[], totalMs: number): (number | null)[] {
+  const wanted = talks.reduce<number>((a, t) => a + (t ?? 0), 0);
+  const others = acts.reduce<number>((a, act, i) => a + (talks[i] ? 0 : (act ?? 2500)), 0);
+  const share = Math.min(1, Math.max(0.7, (totalMs - others) / Math.max(1, wanted)));
+  return acts.map((act, i) => (talks[i] ? Math.max(act ?? 0, Math.floor(talks[i]! * share)) : act));
+}
+
+/**
+ * Gives each scene at least what it needs, taking the time from the longest scenes with
+ * some to spare so the video's total length (and the plan's limit) holds.
  */
 export function makeRoomForMoments(durations: number[], needs: (number | null)[], floorMs = 1500): number[] {
   const out = [...durations];
   needs.forEach((need, i) => {
     let short = need === null ? 0 : need - out[i]!;
     while (short > 0) {
-      const donor = out.reduce((best, d, j) => (needs[j] === null && d > floorMs && (best < 0 || d > out[best]!) ? j : best), -1);
+      const donor = out.reduce((best, d, j) => (d > (needs[j] ?? floorMs) && (best < 0 || d > out[best]!) ? j : best), -1);
       if (donor < 0) break; // nothing left to take from: the scene runs a little long
-      const take = Math.min(short, out[donor]! - floorMs);
+      // A little from the longest at a time, so the pictures stay about as long as each other.
+      const take = Math.min(short, 100, out[donor]! - (needs[donor] ?? floorMs));
       out[donor] = out[donor]! - take;
       out[i] = out[i]! + take;
       short -= take;

@@ -68,6 +68,7 @@ export const SERVER_TEXT_AM: Record<string, string> = {
   'The voice service could not use your recording. Record again somewhere quiet, in your natural voice.': 'የድምፅ አገልግሎቱ ቅጂዎን መጠቀም አልቻለም። ጸጥ ባለ ቦታ በተፈጥሯዊ ድምፅዎ እንደገና ይቅዱ።',
   'The voice service is busy. Please try again in a few minutes.': 'የድምፅ አገልግሎቱ ሥራ በዝቶበታል። እባክዎ ከጥቂት ደቂቃዎች በኋላ ይሞክሩ።',
   'Making your voice was interrupted. Please record it again.': 'ድምፅዎን መሥራቱ ተቋርጧል። እባክዎ እንደገና ይቅዱ።',
+  "We couldn't make this scene's voices. Please try again.": 'የዚህን ትዕይንት ድምፆች መሥራት አልቻልንም። እባክዎ እንደገና ይሞክሩ።',
   'We could not make your voice. Please record it again.': 'ድምፅዎን መሥራት አልቻልንም። እባክዎ እንደገና ይቅዱ።',
   'Your recording is missing. Please record it again.': 'ቅጂዎ ጠፍቷል። እባክዎ እንደገና ይቅዱ።',
   'Filming this scene with AI…': 'ይህን ትዕይንት በAI እየቀረጽን ነው…',

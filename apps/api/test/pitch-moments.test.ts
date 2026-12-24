@@ -13,7 +13,7 @@ import { MediaProcessor } from '../src/modules/render/media.processor';
 import { RenderProcessor } from '../src/modules/render/render.processor';
 import { prepareScenes } from '../src/modules/render/prepare';
 import { layout, render } from '../src/modules/render/renderer';
-import { animationFromText, FAN_SCENE_TEXT, makeRoomForMoments, MOMENT_BEATS, momentFromText, momentSvg } from '../src/modules/video/moments';
+import { animationFromText, FAN_SCENE_TEXT, makeRoomForMoments, MOMENT_BEATS, momentFromText, momentSvg, sceneNeeds } from '../src/modules/video/moments';
 import { WorkerModule } from '../src/worker.module';
 import { bootApp, clubId, fan, grant, shutdown } from './helpers';
 
@@ -77,7 +77,8 @@ describe('pitch moments', () => {
     const id = await video(f.a, 'am');
     const res = await f.a.post(`/api/video/projects/${id}/moments`, { moment: 'keeper_save', afterSceneId: null }).expect(201);
     expect(res.body.scenes.slice(-3).map((s: { caption: string }) => s.caption)).toEqual(MOMENT_BEATS.keeper_save.map((b) => b.caption.am));
-    await f.a.post(`/api/video/projects/${id}/moments`, { moment: 'tackle', afterSceneId: null }).expect(201); // 10 scenes
+    await f.a.post(`/api/video/projects/${id}/moments`, { moment: 'tackle', afterSceneId: null }).expect(201);
+    await f.a.post(`/api/video/projects/${id}/moments`, { moment: 'street_party', afterSceneId: null }).expect(201); // 10 scenes
     const over = await f.a.post(`/api/video/projects/${id}/moments`, { moment: 'screamer', afterSceneId: null }).expect(400);
     expect(over.body.message).toMatch(/up to 12/);
     await f.a.post(`/api/video/projects/${id}/moments`, { moment: 'not_a_moment', afterSceneId: null }).expect(400);
@@ -310,7 +311,20 @@ describe('pitch moments', () => {
     const out = makeRoomForMoments([2000, 2000, 5000, 2000], [null, 2600, null, null]);
     expect(out).toEqual([2000, 2600, 4400, 2000]);
     expect(out.reduce((a, b) => a + b)).toBe(11000);
+    // Several long pictures share it: none is squeezed to a glimpse.
+    expect(makeRoomForMoments([5000, 5000, 5000, 5000], [null, null, null, 8000])).toEqual([4000, 4000, 4000, 8000]);
+    // An animation longer than it needs gives too.
+    expect(makeRoomForMoments([7000, 7000], [5000, 8000])).toEqual([6000, 8000]);
     expect(makeRoomForMoments([1500, 1500], [2600, null])).toEqual([2600, 1500]); // nothing to take: runs long rather than cut the action
+  });
+
+  it('fits long conversations into the video together, each giving up the same share', () => {
+    // Room for all: as long as they need.
+    expect(sceneNeeds([null, 5300, 3400], [null, null, 8000], 30_000)).toEqual([null, 5300, 8000]);
+    // 30 s: the action's 5 s leaves 25 for 30 s of talk.
+    expect(sceneNeeds([3400, 5000, 3400, 3400], [10_000, null, 10_000, 10_000], 30_000)).toEqual([8333, 5000, 8333, 8333]);
+    // Never so short that the words can't be followed.
+    expect(sceneNeeds([3400, 3400], [20_000, 20_000], 15_000)).toEqual([14_000, 14_000]);
   });
 
   it('guesses the moment an idea is about (offline templates)', () => {

@@ -3,7 +3,7 @@
  * typed against the same contract the API serialises.
  */
 import type { ChallengeType, ContentType, HumorStyle, Language, ReactionKind, Role, VideoFormat } from './constants';
-import type { MemeSpec, Scene, VideoSettings } from './schemas';
+import type { MemeSpec, Scene, VideoSettings, VoiceSpeech } from './schemas';
 
 export type ISODate = string;
 
@@ -164,8 +164,8 @@ export interface VideoProjectDto extends ProjectDto {
   settings: VideoSettings;
   /** The fan's banner picture (settings.bannerAssetId), for the editor's preview. */
   banner: MediaRef | null;
-  /** `clip`: the scene's AI video clip, when it has one (its `image` is then the clip's poster frame). */
-  scenes: (Scene & { image: MediaRef | null; voice: MediaRef | null; clip: MediaRef | null })[];
+  /** `clip`: the scene's AI video clip, when it has one (its `image` is then the clip's poster frame). `speech`: how its voice-over sounds over time, for the mouths. */
+  scenes: (Scene & { image: MediaRef | null; voice: MediaRef | null; clip: MediaRef | null; speech: VoiceSpeech | null })[];
   /** Whether AI video clips can be made here, and at what price; `development` = a stand-in, not a real AI service. */
   aiClips: { available: boolean; development: boolean; creditsPerSecond: number };
   activeJob: JobDto | null;

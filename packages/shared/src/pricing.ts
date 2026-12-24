@@ -4,6 +4,8 @@
  * used by the marketing page when the API is unreachable.
  */
 
+import type { VideoFormat } from './constants';
+
 export const PLAN_CODES = ['free', 'creator', 'creator_pro', 'community'] as const;
 export type PlanCode = (typeof PLAN_CODES)[number];
 
@@ -161,7 +163,16 @@ export function formatMoney(cents: number, currency: 'ETB' | 'USD'): string {
   return value.toLocaleString('en-US', { style: 'currency', currency: 'USD' });
 }
 
-/** Estimate credits a full video build will cost, shown before the user commits. */
+/**
+ * How many scenes a script gets: few enough that a conversation (6–9 seconds) has time to
+ * land. 15 seconds: an opening, the action, and the two fans talking about it. A character
+ * episode is mostly conversations, which take longer than a narrated scene.
+ */
+export function sceneCountFor(durationSec: number, format?: VideoFormat): number {
+  if (format === 'character_episode') return durationSec <= 15 ? 3 : durationSec <= 30 ? 4 : durationSec <= 45 ? 6 : 8;
+  return durationSec <= 15 ? 3 : durationSec <= 30 ? 5 : durationSec <= 45 ? 7 : 10;
+}
+
 /**
  * What a video costs from start to finish. Scenes are animated from their words for free
  * unless the fan chooses AI pictures (`pictures`), which cost per scene.

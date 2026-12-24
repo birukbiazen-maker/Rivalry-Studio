@@ -48,9 +48,9 @@ describe('video studio', () => {
     const id = await storyboard(f.a, 'en');
     const p = await f.a.get(`/api/video/projects/${id}`);
     expect(p.body.status).toBe('READY');
-    expect(p.body.scenes).toHaveLength(4);
+    expect(p.body.scenes).toHaveLength(3); // an opening, the action, and the two fans talking about it
     const total = p.body.scenes.reduce((s: number, x: { durationMs: number }) => s + x.durationMs, 0);
-    expect(Math.abs(total - 15000 - 3 * 400)).toBeLessThan(500);
+    expect(Math.abs(total - 15000 - 2 * 400)).toBeLessThan(500);
     expect((await f.a.get('/api/me')).body.credits).toBe(before - 2);
   });
 
@@ -73,8 +73,8 @@ describe('video studio', () => {
     const re = await f.a.post(`/api/video/projects/${id}/scenes/reorder`, { sceneIds: reversed });
     expect(re.body.scenes.map((s: { id: string }) => s.id)).toEqual(reversed);
     const added = await f.a.post(`/api/video/projects/${id}/scenes`, { afterSceneId: reversed[0] });
-    expect(added.body.scenes).toHaveLength(5);
-    for (const s of added.body.scenes.slice(0, 3)) await f.a.delete(`/api/video/projects/${id}/scenes/${s.id}`).expect(200);
+    expect(added.body.scenes).toHaveLength(4);
+    for (const s of added.body.scenes.slice(0, 2)) await f.a.delete(`/api/video/projects/${id}/scenes/${s.id}`).expect(200);
     const last = (await f.a.get(`/api/video/projects/${id}`)).body.scenes;
     expect(last).toHaveLength(2);
     expect((await f.a.delete(`/api/video/projects/${id}/scenes/${last[0].id}`)).status).toBe(400);
@@ -85,8 +85,8 @@ describe('video studio', () => {
     await grant(prisma, f.id, 50);
     const id = await storyboard(f.a, 'am');
     const est = (await f.a.get(`/api/video/projects/${id}/estimate`)).body;
-    // Four scenes: the one on the pitch and the fans' reaction at the end are animated (their
-    // posters are drawn for free), so two pictures to make.
+    // Three scenes: the one on the pitch and the fans' reaction at the end are animated (their
+    // posters are drawn for free), so one picture to make.
     const board = (await f.a.get(`/api/video/projects/${id}`)).body.scenes as { simulation: { moment: string; beat: number } | null; image: unknown; durationMs: number }[];
     expect(board.filter((s) => s.simulation)).toHaveLength(2);
     expect(board.find((s) => s.simulation)).toMatchObject({ simulation: { beat: 1 }, image: expect.anything() });
@@ -94,7 +94,7 @@ describe('video studio', () => {
     expect(board.at(-1)).toMatchObject({ simulation: { moment: expect.stringMatching(/^(buna_watch|sofa_scream|pundit_desk|terrace_drums|minibus_ride|street_party)$/), beat: 0 }, image: expect.anything() });
     expect(board.at(-1)!.durationMs).toBeGreaterThanOrEqual(3400);
     expect(board[0]!.simulation).toBeNull();
-    expect(est.missingImages).toBe(2);
+    expect(est.missingImages).toBe(1);
     const before = (await f.a.get('/api/me')).body.credits;
     const r = await f.a.post(`/api/video/projects/${id}/render`).set('Idempotency-Key', `render-${id}`);
     expect(r.status).toBe(201);

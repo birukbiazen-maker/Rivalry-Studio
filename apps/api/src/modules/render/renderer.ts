@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import type { VideoSettings } from '@sceneai/shared';
+import type { SceneLine, Speaker, VideoSettings, VoiceSpeech } from '@sceneai/shared';
 import { env, paths } from '../../config/env';
 import { type CaptionCue, buildAss } from './ass';
 import { STICKER_MOTION_EXPR, stickerTilt } from '@sceneai/shared';
@@ -26,6 +26,8 @@ export interface RenderScene {
   motion: string;
   transition: string;
   caption: string;
+  /** A conversation: who says what, and how the voice-over sounds over time (the mouths follow it). */
+  talk?: { lines: SceneLine[]; speech: VoiceSpeech | null; bubbles: boolean; braids: Speaker[] } | null;
 }
 
 export interface RenderPlan {
@@ -60,6 +62,20 @@ export function layout(scenes: Pick<RenderScene, 'durationMs' | 'transition'>[])
     length = start + s.durationMs;
   });
   return { entries: out, totalMs: length };
+}
+
+/**
+ * Where a scene's voice-over plays: from `startMs` on the video's clock (`inSceneMs` on the
+ * scene's own), at most `maxMs` long, `tempo` times its recorded speed. Each line is kept
+ * inside its scene: long ones are sped up (max 1.5x), then cut with a fade.
+ */
+export function voicePlacement(entries: ReturnType<typeof layout>['entries'], i: number, voiceDurationMs: number | null) {
+  const e = entries[i]!;
+  const inSceneMs = i === 0 ? 150 : e.transitionMs;
+  const startMs = e.startMs + inSceneMs;
+  const maxMs = Math.max(800, e.endMs - startMs - 200);
+  const tempo = voiceDurationMs && voiceDurationMs > maxMs ? Math.min(1.5, voiceDurationMs / maxMs) : 1;
+  return { startMs, inSceneMs, maxMs, tempo };
 }
 
 function motionFilter(motion: string, frames: number, w: number, h: number, z = 1.18) {
@@ -116,11 +132,8 @@ export function buildFfmpegArgs(plan: RenderPlan, assPath: string) {
     scenes.forEach((sc, i) => {
       if (sc.voicePath) {
         args.push('-i', sc.voicePath);
-        const startMs = entries[i]!.startMs + (i === 0 ? 150 : entries[i]!.transitionMs);
-        // Keep each line inside its scene: speed up long lines (max 1.5x), then trim with a fade.
-        const available = Math.max(800, entries[i]!.endMs - startMs - 200);
-        const tempo = sc.voiceDurationMs && sc.voiceDurationMs > available ? Math.min(1.5, sc.voiceDurationMs / available) : 1;
-        voiceInputs.push({ idx: inputIdx++, startMs, tempo, maxMs: available });
+        const { startMs, tempo, maxMs } = voicePlacement(entries, i, sc.voiceDurationMs);
+        voiceInputs.push({ idx: inputIdx++, startMs, tempo, maxMs });
       }
     });
   }
@@ -257,7 +270,7 @@ export async function render(plan: RenderPlan, onProgress: (fraction: number) =>
   const cues = plan.settings.captionsEnabled ? captionCues(plan.scenes) : [];
   const script =
     plan.settings.look === 'matchday' && plan.brand
-      ? buildMatchdayAss(cues, plan.settings, plan.width, plan.height, plan.watermark, plan.brand, layout(plan.scenes), !!plan.aiVoice)
+      ? buildMatchdayAss(cues, plan.settings, plan.width, plan.height, plan.watermark, plan.brand, layout(plan.scenes), !!plan.aiVoice, !plan.scenes.at(-1)?.talk)
       : buildAss(cues, plan.settings, plan.width, plan.height, plan.watermark, plan.aiVoice ?? null);
   await writeFile(assPath, script, 'utf8');
   const { args, totalMs } = buildFfmpegArgs(plan, assPath);

@@ -21,7 +21,7 @@ test('my voice: saved once in Settings, heard, used as a video’s narrator with
     data: { idea: 'Our fans sing all the way home after the derby', format: 'derby_roast', durationSec: 15, language: 'en', humorStyle: 'savage_friendly', aspectRatio: '9:16', clubId: null, rivalClubId: null, fixtureId: null },
   });
   const id = (await created.json()).project.id as string;
-  await expect.poll(async () => (await (await page.request.get(`/api/video/projects/${id}`)).json()).scenes.length, { timeout: 60_000 }).toBe(4);
+  await expect.poll(async () => (await (await page.request.get(`/api/video/projects/${id}`)).json()).scenes.length, { timeout: 60_000 }).toBe(3);
 
   // Before it is saved, the editor offers it but sends the creator to Settings.
   await page.goto(`/studio/video/${id}`);

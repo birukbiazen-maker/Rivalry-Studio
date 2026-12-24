@@ -7,7 +7,7 @@ import { LOOK_COLOURS } from './look';
 
 const { ink: INK, lime: LIME } = LOOK_COLOURS;
 
-export type SimSetting = 'stadium' | 'cafe' | 'living' | 'studio' | 'terrace' | 'road' | 'street';
+export type SimSetting = 'stadium' | 'cafe' | 'living' | 'studio' | 'terrace' | 'road' | 'street' | 'bus';
 
 /** Colours filling the frame outside the square stage (a portrait or landscape frame), top and bottom. */
 export const SETTING_FILL: Record<SimSetting, [string, string]> = {
@@ -18,9 +18,10 @@ export const SETTING_FILL: Record<SimSetting, [string, string]> = {
   terrace: ['#20242C', '#3A3F4A'],
   road: ['#8FD3F4', '#5A5F69'],
   street: ['#F4D7A8', '#9AA0A8'],
+  bus: ['#F1F5FA', '#3F4754'],
 };
 /** Where the frame's top colour gives way to the bottom one, in stage units. */
-export const SETTING_HORIZON: Record<SimSetting, number> = { stadium: 330, cafe: 640, living: 640, studio: 780, terrace: 600, road: 700, street: 720 };
+export const SETTING_HORIZON: Record<SimSetting, number> = { stadium: 330, cafe: 640, living: 640, studio: 780, terrace: 600, road: 700, street: 720, bus: 850 };
 
 const f = (n: number) => n.toFixed(1);
 /** A modulo that stays positive (columns left of the stage have negative indices). */
@@ -187,6 +188,42 @@ ${bunting(150, 0)}${bunting(330, 1.5)}
 ${band(v, 720, v.y1, '#9AA0A8')}${band(v, 720, 744, '#C9CED6', ` stroke="${INK}" stroke-width="4"`)}`;
 }
 
+/**
+ * Inside the minibus: the city going by its windows, a rail and a fringe in the clubs'
+ * colours above them, and two seats face to face.
+ */
+function bus(home: string, away: string, T: number, v: View) {
+  // The city, seen through the windows, passing right to left.
+  const passing = (speed: number, base: number, colour: string, seed: number) => {
+    const shift = -((T * speed) % 160);
+    return span(v, 160, -200 + shift)
+      .map((i) => {
+        const n = i + Math.floor((T * speed) / 160);
+        const w = 80 + mod(n * seed, 5) * 16;
+        const h = 60 + mod(n * seed * 7, 6) * 32;
+        return `<rect x="${f(-200 + i * 160 + shift)}" y="${base - h}" width="${w}" height="${h + 10}" fill="${colour}" stroke="${INK}" stroke-width="4"/>`;
+      })
+      .join('');
+  };
+  const windows = span(v, 330, 10);
+  const wall = '#F1F5FA';
+  const fringe = span(v, 40)
+    .map((i) => `<path d="M${i * 40} 236 l40 0 l-20 ${f(34 + 5 * Math.sin(T * 6 + i))} Z" fill="${mod(i, 2) ? home : away}" stroke="${INK}" stroke-width="3.5" stroke-linejoin="round"/>`)
+    .join('');
+  // Two seats face to face: the fan's back on the left, the rival's on the right.
+  const seat = (x: number, dir: 1 | -1) =>
+    `<rect x="${x - dir * 118 - 30}" y="600" width="60" height="270" rx="24" fill="#2F6BD8" stroke="${INK}" stroke-width="7"/><rect x="${x - dir * 118 - 36}" y="590" width="72" height="62" rx="22" fill="#F6F3EC" stroke="${INK}" stroke-width="6"/><rect x="${x - 110}" y="838" width="220" height="52" rx="20" fill="#2F6BD8" stroke="${INK}" stroke-width="7"/><path d="M${x - 80} 890 l0 60 M${x + 80} 890 l0 60" stroke="${INK}" stroke-width="12" stroke-linecap="round"/>`;
+  return `${band(v, v.y0, 600, '#8FD3F4')}
+${passing(90, 560, '#B7C3D6', 3)}${passing(260, 600, '#8C9AB3', 7)}
+${band(v, v.y0, 250, wall)}${band(v, 560, 850, wall)}
+${windows.map((i) => `<rect x="${10 + i * 330 - 24}" y="240" width="48" height="330" fill="${wall}"/><rect x="${10 + i * 330 + 24}" y="250" width="282" height="310" rx="26" fill="none" stroke="${INK}" stroke-width="8"/><path d="M${10 + i * 330 + 60} 300 l70 -30 M${10 + i * 330 + 60} 350 l130 -56" stroke="#FFFFFF" stroke-opacity="0.6" stroke-width="10" stroke-linecap="round"/>`).join('')}
+${band(v, 700, 740, '#2F6BD8', ` stroke="${INK}" stroke-width="5"`)}
+${band(v, v.y0, 40, '#DCE5EF')}${band(v, 34, 46, '#C9CED6')}${span(v, 330, 175).map((i) => `<rect x="${175 + i * 330 - 70}" y="-120" width="140" height="46" rx="23" fill="#FFF4C2" stroke="${INK}" stroke-width="5"/><path d="M${175 + i * 330} 46 l0 70" stroke="${INK}" stroke-width="7"/><circle cx="${f(175 + i * 330 + 4 * Math.sin(T * 5 + i))}" cy="138" r="22" fill="none" stroke="${INK}" stroke-width="8"/>`).join('')}
+${fringe}${band(v, 222, 240, '#C9CED6', ` stroke="${INK}" stroke-width="4"`)}
+${band(v, 850, v.y1, '#3F4754')}${band(v, 850, 862, '#C9CED6')}
+${seat(300, 1)}${seat(700, -1)}`;
+}
+
 /** The background for a setting (the stadium is drawn by the engine itself). */
 export function settingSvg(setting: Exclude<SimSetting, 'stadium'>, home: string, away: string, T: number, v: View = STAGE_VIEW) {
   switch (setting) {
@@ -202,6 +239,8 @@ export function settingSvg(setting: Exclude<SimSetting, 'stadium'>, home: string
       return road(T, v);
     case 'street':
       return street(home, T, v);
+    case 'bus':
+      return bus(home, away, T, v);
   }
 }
 
@@ -261,6 +300,7 @@ export const BANNER_SPOTS: Record<Exclude<SimSetting, 'road'>, { x: number; y: n
   studio: { x: 104, y: 244, w: 168, h: 124, style: 'screen' },
   terrace: { x: 150, y: 395, w: 410, h: 160, style: 'cloth' },
   street: { x: 300, y: 196, w: 400, h: 120, style: 'cloth' },
+  bus: { x: 390, y: 60, w: 220, h: 140, style: 'poster' },
 };
 
 /**

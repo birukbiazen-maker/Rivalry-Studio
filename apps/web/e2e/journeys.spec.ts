@@ -111,7 +111,7 @@ test.describe('core journeys', () => {
     await page.getByRole('button', { name: /Write my script/ }).click();
 
     await expect(page).toHaveURL(/\/studio\/video\/[a-z0-9]+$/, { timeout: 60_000 });
-    await expect(page.getByText(/Timeline · 4 scenes/)).toBeVisible();
+    await expect(page.getByText(/Timeline · 3 scenes/)).toBeVisible();
     // Edit a caption and confirm it persists.
     await page.getByLabel('On-screen caption').fill('BUNA FIRST, PANIC LATER');
     await page.getByLabel('On-screen caption').blur();
@@ -180,7 +180,7 @@ test.describe('core journeys', () => {
     await page.getByRole('button', { name: 'Continue' }).click();
     await page.getByRole('button', { name: /Write my script/ }).click();
     await expect(page).toHaveURL(/\/studio\/video\/[a-z0-9]+$/, { timeout: 60_000 });
-    await expect(page.getByText(/Timeline · 4 scenes/)).toBeVisible();
+    await expect(page.getByText(/Timeline · 3 scenes/)).toBeVisible();
 
     // The writer put one scene on the pitch and the last one with the fans: both animated, not pictures.
     const animated = page.getByRole('list', { name: 'Scenes' }).getByRole('button', { name: /Animated/ });
@@ -255,7 +255,7 @@ test.describe('core journeys', () => {
     await page.getByRole('button', { name: 'Continue' }).click();
     await page.getByRole('button', { name: /Write my script/ }).click();
     await expect(page).toHaveURL(/\/studio\/video\/[a-z0-9]+$/, { timeout: 60_000 });
-    await expect(page.getByText(/Timeline · 4 scenes/)).toBeVisible();
+    await expect(page.getByText(/Timeline · 3 scenes/)).toBeVisible();
 
     await page.getByRole('button', { name: 'Animated scene' }).click();
     const dialog = page.getByRole('dialog', { name: 'Add an animated scene' });
@@ -267,7 +267,7 @@ test.describe('core journeys', () => {
     await testInfo.attach('picker', { path: await dialog.screenshot({ path: testInfo.outputPath('picker.png') }).then(() => testInfo.outputPath('picker.png')), contentType: 'image/png' });
     await onPitch.getByRole('button', { name: /Penalty miss/ }).click();
     await expect(page.getByText('Animated scene added').first()).toBeVisible();
-    await expect(page.getByText(/Timeline · 7 scenes/)).toBeVisible();
+    await expect(page.getByText(/Timeline · 6 scenes/)).toBeVisible();
     // The new scene after scene 1 is selected: its caption and its drawn picture.
     await expect(page.getByLabel('On-screen caption')).toHaveValue('Penalty. Big moment.');
     await expect(page.getByRole('button', { name: /^Redraw/ })).toBeVisible();
@@ -276,7 +276,7 @@ test.describe('core journeys', () => {
     // Off the pitch: one scene, after the selected one, playing in the preview.
     await page.getByRole('button', { name: 'Animated scene' }).click();
     await page.getByRole('dialog', { name: 'Add an animated scene' }).getByRole('region', { name: 'Off the pitch' }).getByRole('button', { name: /Street party/ }).click();
-    await expect(page.getByText(/Timeline · 8 scenes/)).toBeVisible();
+    await expect(page.getByText(/Timeline · 7 scenes/)).toBeVisible();
     await expect(page.getByLabel('On-screen caption')).toHaveValue('The whole street is out.');
     await expect(page.locator('[role="img"] svg')).toContainText('SIMULATION');
     await audit(page, 'fan scene');
@@ -409,10 +409,10 @@ test.describe('core journeys', () => {
 
     // One click animates every scene still without a picture.
     const timeline = page.getByRole('list', { name: 'Scenes' });
-    await expect(timeline.getByRole('button', { name: /^\d+ / })).toHaveCount(4);
-    await expect(timeline.getByRole('button', { name: /Animated/ })).not.toHaveCount(4); // some are pictures still to make
+    await expect(timeline.getByRole('button', { name: /^\d+ / })).toHaveCount(3);
+    await expect(timeline.getByRole('button', { name: /Animated/ })).not.toHaveCount(3); // some are pictures still to make
     await page.getByRole('button', { name: /^Visuals & voice/ }).click();
-    await expect(timeline.getByRole('button', { name: /Animated/ })).toHaveCount(4, { timeout: 90_000 });
+    await expect(timeline.getByRole('button', { name: /Animated/ })).toHaveCount(3, { timeout: 90_000 });
   });
 
   test('video editor: an AI video clip of a scene, priced and confirmed, plays in the preview (development stand-in)', async ({ page }) => {
@@ -430,7 +430,7 @@ test.describe('core journeys', () => {
     // A 3.5 s first scene: a 4-second clip (a free fan's credits cover one).
     // The script is written in the background: wait for its scenes.
     const scenes = async () => ((await (await page.request.get(`/api/video/projects/${id}`)).json()).scenes ?? []) as { id: string }[];
-    await expect.poll(async () => (await scenes()).length, { timeout: 60_000 }).toBe(4);
+    await expect.poll(async () => (await scenes()).length, { timeout: 60_000 }).toBe(3);
     const sceneId = (await scenes())[0]!.id;
     expect((await page.request.patch(`/api/video/projects/${id}/scenes/${sceneId}`, { data: { durationMs: 3500 }, headers: { 'X-Requested-With': 'sceneai' } })).ok()).toBe(true);
     await page.reload();
