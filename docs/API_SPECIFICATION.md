@@ -58,6 +58,8 @@ Telegram messages are sent by the worker from the notification outbox: the same 
 | GET | `/me/fan/parts` | friends' videos the person's fan plays the rival in: `FanPartDto[]` (`token`, `title`, `from`, `rivalClub`, `since`, `postId`) |
 | POST | `/video/projects/:id/friend` | the video's invitation link for a friend's fan, made if there is none → `VideoFriendDto`; 409 `friend_in_video` when someone already plays; 40 an hour |
 | DELETE | `/video/projects/:id/friend` | withdraws the invitation or takes the friend out → `{ ok }` |
+| PUT | `/video/projects/:id/scripts/:jobId/rating` | what the fan thinks of the script the AI wrote: `{ liked, reasons? }`, reasons from `not_funny`, `unnatural`, `off_idea`, `wrong_facts`, `too_long`, `hurtful` (dropped when liked) → `ProjectScriptDto`. `jobId` is the project's `script.jobId`; 404 for a script that isn't this video's or isn't written |
+| DELETE | `/video/projects/:id/scripts/:jobId/rating` | takes it back → `ProjectScriptDto` |
 | GET | `/fan-invites/:token` | public. The invitation → `FanInviteDto`: who asks, the clubs, their fan, the video's words, `you: owner\|friend\|guest`. 410 `invite_closed` when withdrawn, run out (14 days), left, or accepted by someone else |
 | POST | `/fan-invites/:token/accept` | the signed-in person's fan plays the rival → `FanInviteDto`; the first to say yes takes it; 409 `fan_needed` without a saved fan, 400 for one's own; 40 an hour |
 | POST | `/fan-invites/:token/leave` | the friend takes their fan out → `{ ok }`; 404 for anyone else |
@@ -142,6 +144,8 @@ Fans are told about their club's matches by the worker (`match` notifications, s
 
 ## Admin — `/admin` (MODERATOR+; some ADMIN-only)
 `GET /stats`, `GET /reports?status=`, `POST /reports/:id/resolve` `{ action: dismiss|remove_content|suspend_user }`, `GET /users`, `PATCH /users/:id` (admin), `POST /credits` (admin), `GET /pricing`, `PATCH /plans/:code`, `PATCH /costs/:action`, `GET /jobs`, `GET /payments`, `POST /payments/:id/refund`, `GET /audit`.
+
+**Script check — `/admin/script-check`** (admin): `GET /` → `ScriptCheckOverviewDto` (runs, comparisons, advice, what fans say), `GET /cases` (the 60 requests with every run's score), `GET /cases/:id` (one request with every run's script), `DELETE /runs/:id`. Runs are started on the server with `./sceneai script-check` ([SCRIPT_CHECK.md](SCRIPT_CHECK.md)).
 
 ## Health
 `GET /health` (liveness), `GET /health/ready` (DB, Redis, queue depth; 503 when degraded), `GET /metrics` (Prometheus text with `# TYPE` lines; `Authorization: Bearer $METRICS_TOKEN` when configured, 404 otherwise). The worker serves the same format at `GET :WORKER_METRICS_PORT/metrics` for job, render and AI counters.

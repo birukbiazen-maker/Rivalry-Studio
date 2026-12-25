@@ -30,6 +30,9 @@ import {
   type Scene,
   totalDurationMs,
   type UpdateSceneInput,
+  type ProjectScriptDto,
+  type RateScriptInput,
+  type ScriptRatingReason,
   type VideoProjectDto,
   type VideoSettings,
   videoSettingsSchema,
@@ -98,12 +101,13 @@ export class VideoService {
 
   async dto(userId: string, id: string): Promise<VideoProjectDto> {
     const p = await this.ownedVideo(userId, id);
-    const [base, scenes, activeJob, latestRender, clipCost] = await Promise.all([
+    const [base, scenes, activeJob, latestRender, clipCost, writer] = await Promise.all([
       this.studio.projectDto(p),
       this.scenes(p.id),
       this.prisma.generationJob.findFirst({ where: { projectId: p.id, status: { in: ACTIVE } }, orderBy: { createdAt: 'desc' } }),
       this.prisma.renderJob.findFirst({ where: { projectId: p.id }, orderBy: { createdAt: 'desc' }, include: { output: true } }),
       this.plans.cost('scene_clip_second'),
+      this.prisma.generationJob.findFirst({ where: { projectId: p.id, type: 'STORYBOARD', status: 'SUCCEEDED' }, orderBy: { createdAt: 'desc' }, select: { id: true, scriptRating: true } }),
     ]);
     const settings = videoSettingsSchema.parse(p.settings ?? defaultVideoSettings(p.language));
     return {
@@ -141,6 +145,7 @@ export class VideoService {
       aiClips: { available: this.clips.available, development: this.clips.available && this.clips.info.isDevelopment, creditsPerSecond: clipCost },
       activeJob: activeJob ? jobDto(activeJob) : null,
       latestRender: latestRender ? await this.jobs.renderDto(latestRender) : null,
+      script: writer ? { jobId: writer.id, rating: writer.scriptRating ? { liked: writer.scriptRating.liked, reasons: writer.scriptRating.reasons as ScriptRatingReason[] } : null } : null,
     };
   }
 
@@ -233,6 +238,19 @@ export class VideoService {
     if (fan.voice !== 'mine') return { voiceId: freeVoice(language, fan.voice) };
     // Their own saved voice, while it is there.
     return this.voices.assertUsable(userId, MY_VOICE).then(() => ({ voiceId: MY_VOICE }), () => ({}));
+  }
+
+  /**
+   * What the fan thinks of a script the AI wrote for this video (null takes it back). Kept with
+   * the job that wrote it, so a rewrite is rated on its own, and the models can be compared.
+   */
+  async rateScript(userId: string, projectId: string, jobId: string, rating: RateScriptInput | null): Promise<ProjectScriptDto> {
+    await this.ownedVideo(userId, projectId);
+    const job = await this.prisma.generationJob.findFirst({ where: { id: jobId, projectId, type: 'STORYBOARD', status: 'SUCCEEDED' }, select: { id: true } });
+    if (!job) throw notFound('That script');
+    if (rating) await this.prisma.scriptRating.upsert({ where: { jobId }, create: { jobId, ...rating }, update: rating });
+    else await this.prisma.scriptRating.deleteMany({ where: { jobId } });
+    return { jobId, rating };
   }
 
   /** Rewrites the script and storyboard for an existing project (replaces scenes). */

@@ -108,6 +108,8 @@ export function spreadLines(texts: string[], length: number, loudness = '', rate
 
 /** A comfortable talking pace, in characters a second (used while there is no voice yet). An Ethiopic letter is a whole syllable. */
 const pace = (text: string) => (containsEthiopic(text) ? 9.5 : 13);
+/** About how long a text takes to say, in milliseconds. */
+export const speechMs = (text: string) => Math.round((Array.from(text.trim()).length / pace(text)) * 1000);
 
 /** How long a conversation needs, in milliseconds: its words at a talking pace, the pauses, and the last laugh. */
 export const talkMs = (lines: Pick<SceneLine, 'text'>[]) =>

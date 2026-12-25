@@ -108,6 +108,12 @@ Sign up on your site like any fan, with your email address, and open the link in
 
 Reload the site: **Admin** is in the menu. There you change prices and credits, handle reports, and make others moderators or admins.
 
+Now find out how good your AI's scripts are. It writes 60 test scripts, and a second AI scores them; the results are in **Admin → Scripts**. This uses your AI key and stops at about $10. Add `--limit 10` for a cheaper first look. [SCRIPT_CHECK.md](SCRIPT_CHECK.md) explains the page and how to compare models.
+
+```bash
+./sceneai script-check
+```
+
 ## 8. Before you tell people
 
 - Make a video on your phone, in Amharic, without signing in; then sign up from it, publish it, and open its link on another phone.

@@ -38,6 +38,7 @@ _Last updated: 2026-12-25_
 | Match reminders and full-time messages, with a video idea for the result | Implemented & tested | with sample matches; real ones need the football data key |
 | Friend replies: answers linked to what they answer, videos made for a friend, the back-and-forth played as one | Implemented & tested | the comeback script with the dev text provider only |
 | Prediction leagues: guessing with friends, tables, reminders, the week's result, a video for whoever came last | Implemented & tested | with sample matches; real ones need the football data key; the script with the dev text provider only |
+| Script check: 60 test requests in both languages, measured and scored by a second AI, models compared in Admin; fans rate their scripts | Implemented & tested | with stand-in writers and judges only; **no real model has been scored**. The Amharic requests need a native speaker |
 | Notification emails | Implemented & tested | Transactional outbox on `notifications`, drained by the worker every minute with up to 5 attempts. Receipts and moderation notices go to every verified address; renders and battle results only when the user opts in; social activity stays in-app. Delivery via Resend **not integration-tested** |
 | Push notifications | Implemented & tested | Web Push (VAPID, no vendor account): service worker, per-device opt-in in Settings, push outbox drained by the worker every 10 s, subscriptions limited to real push services (SSRF guard), dead ones pruned. Tested: real encrypted/signed delivery to a local push endpoint (decrypted in tests), the full Settings → follow → worker → push-service chain in Chromium, and the service worker displaying a pushed notification. **Not tested through Google/Mozilla/Apple push services** (needs a real device) |
 | Terms of service | Draft | `/terms`, linked from sign-up, landing and Settings; needs counsel review like the privacy notice |
@@ -61,6 +62,19 @@ _Last updated: 2026-12-25_
 | Content Security Policy | Implemented & tested | nonce + `'strict-dynamic'` per request; 5 Playwright checks on dev and production builds |
 | Docker images & compose | Implemented & tested in CI | the `docker` job builds both images, migrates and seeds inside the API image, boots the stack (Postgres, Redis, moto S3, API, worker, web) and smoke-tests API readiness, the web→API rewrite, FFmpeg/libass, espeak-ng and worker start. Not tested on a production host |
 | CI pipeline | Implemented | GitHub Actions: `test` (typecheck, unit + integration tests on Postgres/Redis, web build), `e2e` (Playwright against API, worker and a production web build) and `docker` (image builds + compose smoke test) |
+
+## Script check (2026-12-25)
+
+Which AI writes the best scripts for the money? Until now only a person reading many scripts could tell. The guide is [SCRIPT_CHECK.md](SCRIPT_CHECK.md).
+
+- **`./sceneai script-check`** has the AI write 60 scripts, 30 in each language, the way fans get theirs. The program measures them (too many words for the time, wrong length, no action, the result missing…), and a second AI scores how funny, natural, true to the idea and well built they are, and whether they are disrespectful or make up facts.
+- **The judge is tested first,** with a good script and five spoiled ones in each language. If it misses the insult, or two of the others, its scores in that language don't count.
+- **Admin → Scripts** names the model to use, compares the runs, says what keeps a model from being ready for fans, and shows the scripts side by side. A difference that could be luck is called too close to call, and then the clearly cheaper model wins.
+- **It can't run up a bill:** it stops at $10 or whatever `--max-usd` says, stops when the AI service keeps failing, and can't be started from the page. A run that was cut short is never called ready.
+- **Fans rate their own script** in the video editor, in both languages, and without an account too. Admin sees counts only. Ratings are in the data export and go with the account.
+- The app and the check now share one script writer, so the check can't drift away from what fans get.
+- Found by the check itself: the development stand-in sometimes opened a match-result video with a conversation and left the score out. Fixed.
+- Checked with stand-in models that differ in quality and price, with judges that are right, partly wrong and useless, and in the browser on a phone and a desktop. **Not yet tried** with a real AI, which needs the text key.
 
 ## Prediction league (2026-12-25)
 

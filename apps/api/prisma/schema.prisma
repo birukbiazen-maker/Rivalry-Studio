@@ -827,6 +827,7 @@ model GenerationJob {
   user    User            @relation(fields: [userId], references: [id])
   project ContentProject? @relation(fields: [projectId], references: [id], onDelete: Cascade)
   scene   ContentScene?   @relation(fields: [sceneId], references: [id], onDelete: SetNull)
+  scriptRating ScriptRating?
 
   @@unique([userId, idempotencyKey])
   @@index([userId, createdAt])
@@ -834,6 +835,43 @@ model GenerationJob {
   @@index([status, updatedAt])
   @@index([createdAt])
   @@map("generation_jobs")
+}
+
+/// What a fan thought of a script the AI wrote for them (the STORYBOARD job that wrote it).
+model ScriptRating {
+  jobId     String   @id
+  liked     Boolean
+  /// SCRIPT_RATING_REASONS; empty when liked.
+  reasons   String[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  job GenerationJob @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@map("script_ratings")
+}
+
+/// One AI model's scripts for the script check's fixed requests, and what the judge made of them (docs/SCRIPT_CHECK.md).
+model ScriptCheckRun {
+  id                 String   @id @default(cuid())
+  label              String   @unique
+  provider           String
+  model              String
+  isDevelopment      Boolean  @default(false)
+  /// SCRIPT_CASES_VERSION: only runs on the same requests can be compared.
+  casesVersion       Int
+  /// ScriptCheckItem[]
+  items              Json
+  judgeProvider      String?
+  judgeModel         String?
+  judgeIsDevelopment Boolean  @default(false)
+  /// JudgeTrust[]
+  judgeTrust         Json     @default("[]")
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@index([createdAt])
+  @@map("script_check_runs")
 }
 
 model RenderJob {

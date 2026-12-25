@@ -327,6 +327,8 @@ function buildStoryboard(input: StoryboardInput): AiStoryboard {
     if (guessAt > 0) chosen[guessAt] = tease.guess!;
     at.splice(0, at.length, ...at.filter((i) => ![0, guessAt, last].includes(i)));
   }
+  // The score is the news, and an answer is what it is about: neither may be talked away, whatever the format.
+  if ((input.played || input.answering) && at[0] === 0) at.shift();
   const chats = new Map<number, { place: TalkScene } & Conversation>();
   // What each may take: the video, less the action and a few seconds for every narrated scene.
   const room = (input.durationSec * 1000 - 5300 - (chosen.length - 1 - at.length) * 3500) / Math.max(1, at.length);
@@ -367,6 +369,8 @@ export class DevTextProvider implements TextProvider {
     let data: unknown;
     if (req.task === 'ideas') data = buildIdeas(req.input as IdeasInput);
     else if (req.task === 'storyboard') data = buildStoryboard(req.input as StoryboardInput);
+    // Nobody reads anything here: the middle for every script, so no comparison can come out of it.
+    else if (req.task === 'judge') data = { why: 'Stand-in judge for development: no AI read this script.', bestLine: '', problems: [], funny: 3, natural: 3, onBrief: 3, story: 3, respectful: true, madeUpFacts: false };
     else data = { verdict: 'allow', categories: [], rationale: 'development moderation: rules layer only' };
     // Same validation path as real providers.
     const parsed = req.schema.parse(data);

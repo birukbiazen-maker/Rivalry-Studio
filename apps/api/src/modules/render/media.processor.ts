@@ -1,11 +1,9 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
-  aiStoryboardSchema,
   type Chant,
   chantMs,
   chantPlan,
   chantSchema,
-  chantText,
   isChantScene,
   clipSecondsFor,
   ASPECT_RATIOS,
@@ -13,7 +11,6 @@ import {
   type CreateVideoProjectInput,
   defaultVideoSettings,
   dimensionsFor,
-  ethiopicRatio,
   fitDurations,
   type GenerateImageInput,
   lookBrand,
@@ -22,7 +19,6 @@ import {
   type AnimatedScene,
   isFanScene,
   isTalkScene,
-  linesText,
   rivalVoice,
   type SceneLine,
   sceneCountFor,
@@ -39,7 +35,6 @@ import { metrics } from '../../common/observability';
 import { PrismaService } from '../../common/prisma.service';
 import { type Club, type ContentProject, type ContentScene, type GenerationJob, Prisma } from '../../generated/prisma/client';
 import { withRetry } from '../ai/resilience';
-import type { StoryboardInput } from '../ai/text/dev.provider';
 import { IMAGE_PROVIDER, type ImageProvider, ProviderError, SPEECH_PROVIDER, type SpeechProvider, type SpeechResult, TEXT_PROVIDER, type TextProvider, VIDEO_CLIP_PROVIDER, type VideoClipProvider } from '../ai/types';
 import { env } from '../../config/env';
 import { clipPosterPng } from './ai-clip';
@@ -54,8 +49,7 @@ import { JobsService } from '../jobs/jobs.service';
 import { MediaService } from '../media/media.service';
 import { ModerationService } from '../moderation/moderation.service';
 import { NotificationsService } from '../notifications/notifications.service';
-import { STORYBOARD_SYSTEM, storyboardPrompt } from '../studio/prompts';
-import { inventedScores } from '../studio/validation';
+import { writeScript } from '../studio/script-writer';
 import { devClub } from '../studio/studio.service';
 import { frameLook } from '../video/frame-look';
 import { animatedBeats, makeRoomForMoments, scenePosterPng, sceneNeeds } from '../video/moments';
@@ -377,14 +371,11 @@ export class MediaProcessor {
   private async storyboard(job: GenerationJob) {
     const input = job.input as unknown as CreateVideoProjectInput & { facts: ContextFact[]; played?: PlayedMatch | null; answering?: AnsweredPost | null; teased?: TeasedFriend | null };
     const project = await this.prisma.contentProject.findUniqueOrThrow({ where: { id: job.projectId! }, include: { club: true, rivalClub: true } });
-    const sceneCount = sceneCountFor(input.durationSec, input.format);
-    const factIds = new Set(input.facts.map((f) => f.id));
     await this.jobs.updateGeneration(job.id, { stage: 'script', progress: 15, message: 'Writing the script…' });
-    let board: ReturnType<typeof aiStoryboardSchema.parse> | null = null;
-    let usage = { inputTokens: 0, outputTokens: 0, costMicrosUsd: 0 };
-    let info = this.text.info;
-    for (let pass = 0; pass < 2 && !board; pass++) {
-      const devInput: StoryboardInput = {
+    const { board, attempts, info, usage } = await writeScript(
+      this.text,
+      this.moderation,
+      {
         idea: input.idea,
         format: input.format,
         durationSec: input.durationSec,
@@ -392,43 +383,15 @@ export class MediaProcessor {
         humorStyle: input.humorStyle,
         club: project.club ? devClub(project.club) : null,
         rival: project.rivalClub ? devClub(project.rivalClub) : null,
-        facts: input.facts.map((f) => ({ id: f.id, text: f.text })),
+        facts: input.facts,
         played: input.played ?? null,
         answering: input.answering ?? null,
         teased: input.teased ?? null,
-        sceneCount,
-        variation: Date.now() + pass,
-      };
-      const res = await withRetry({ retries: 1, label: 'storyboard' }, () =>
-        this.text.generate({
-          task: 'storyboard',
-          system: STORYBOARD_SYSTEM,
-          prompt: storyboardPrompt({ ...devInput, facts: input.facts }),
-          schema: aiStoryboardSchema,
-          input: devInput,
-          maxTokens: 12000,
-          effort: 'medium',
-          timeoutMs: 120_000,
-        }),
-      );
-      info = res.info;
-      usage = { inputTokens: usage.inputTokens + res.usage.inputTokens, outputTokens: usage.outputTokens + res.usage.outputTokens, costMicrosUsd: usage.costMicrosUsd + res.usage.costMicrosUsd };
-      await this.jobs.updateGeneration(job.id, { stage: 'review', progress: 55 + pass * 15, message: 'Checking jokes against the community rules…' });
-      // A conversation is what the scene says: its narration is the same words, whatever the writer put there.
-      // (So is a chant, and a scene has one or the other.)
-      for (const s of res.data.scenes) {
-        if (s.lines?.length) s.chant = null;
-        if (s.lines?.length) s.narration = linesText(s.lines);
-        else if (s.chant) s.narration = chantText(s.chant);
-      }
-      const allText = res.data.scenes.map((s) => `${s.narration}\n${s.caption}`).join('\n');
-      const badRefs = res.data.factRefs.some((r) => !factIds.has(r));
-      const wrongLang = input.language === 'am' ? ethiopicRatio(allText) < 0.55 : ethiopicRatio(allText) > 0.3;
-      const invented = inventedScores(`${res.data.title}\n${res.data.logline}\n${allText}`, input.facts, input.idea);
-      const mod = await this.moderation.check(`${res.data.title}\n${allText}`, { surface: 'generation_output' });
-      if (!badRefs && !wrongLang && !invented.length && mod.action === 'allow') board = res.data;
-      else logger.info({ badRefs, wrongLang, invented, mod: mod.reason }, 'storyboard rejected by validation');
-    }
+        sceneCount: sceneCountFor(input.durationSec, input.format),
+      },
+      (pass) => this.jobs.updateGeneration(job.id, { stage: 'review', progress: 55 + pass * 15, message: 'Checking jokes against the community rules…' }),
+    );
+    for (const a of attempts) if (a.refused.length) logger.info({ refused: a.refused }, 'storyboard rejected by validation');
     if (!board) throw new ProviderError('storyboard rejected', info.name, false, "We couldn't write a script that passes our quality and community checks. Try rephrasing your idea.");
     await this.checkCancelled(job.id).catch(async (e) => {
       await this.finishCancelled(job, job.creditsCharged);
@@ -469,7 +432,7 @@ export class MediaProcessor {
     await this.prisma.$transaction(async (tx) => {
       await tx.contentScene.deleteMany({ where: { projectId: project.id } });
       await tx.contentScene.createMany({
-        data: board!.scenes.map((s, i) => ({
+        data: board.scenes.map((s, i) => ({
           projectId: project.id,
           order: i,
           durationMs: durations[i]!,
@@ -486,11 +449,11 @@ export class MediaProcessor {
       await tx.contentProject.update({
         where: { id: project.id },
         data: {
-          title: board!.title,
-          logline: board!.logline,
+          title: board.title,
+          logline: board.logline,
           status: 'READY',
-          isFictional: board!.factRefs.length === 0,
-          factSources: input.facts.filter((f) => board!.factRefs.includes(f.id)).map((f) => ({ label: `${f.text} — ${f.source}`, retrievedAt: f.retrievedAt })) as unknown as Prisma.InputJsonValue,
+          isFictional: board.factRefs.length === 0,
+          factSources: input.facts.filter((f) => board.factRefs.includes(f.id)).map((f) => ({ label: `${f.text} — ${f.source}`, retrievedAt: f.retrievedAt })) as unknown as Prisma.InputJsonValue,
         },
       });
     });

@@ -337,9 +337,9 @@ export class FootballService {
     const src = f.isSample ? 'Sample data (development only)' : f.provider;
     const at = f.retrievedAt.toISOString();
     const kickoff = f.kickoffAt.toLocaleString('en-GB', { timeZone: 'Africa/Addis_Ababa', weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-    const facts: ContextFact[] = [{ id: 'F1', text: `${f.homeName} vs ${f.awayName} (${f.league.name}), kick-off ${kickoff} Addis Ababa time${f.venue ? ` at ${f.venue}` : ''}`, source: src, retrievedAt: at }];
+    const facts: ContextFact[] = [{ id: 'F1', text: fixtureFact(f.homeName, f.awayName, f.league.name, kickoff, f.venue), source: src, retrievedAt: at }];
     if (f.status === 'FINISHED' && f.homeScore != null && f.awayScore != null) {
-      facts.push({ id: 'F2', text: `${f.awarded ? 'Result awarded, not played out' : 'Full time'}: ${f.homeName} ${f.homeScore}–${f.awayScore} ${f.awayName}`, source: src, retrievedAt: at });
+      facts.push({ id: 'F2', text: resultFact(f.homeName, f.homeScore, f.awayScore, f.awayName, f.awarded), source: src, retrievedAt: at });
     } else if ((f.status === 'LIVE' || f.status === 'HALFTIME') && f.homeScore != null) {
       facts.push({ id: 'F2', text: `${f.status === 'HALFTIME' ? 'Half time' : `Live, ${f.minute ?? '?'}'`}: ${f.homeName} ${f.homeScore}–${f.awayScore} ${f.awayName}`, source: src, retrievedAt: at });
     }
@@ -363,6 +363,10 @@ export interface PlayedMatch {
   /** The fact (see contextFacts) that states the result. */
   factId: string;
 }
+
+/** How the facts a script may use are worded (also in the script check, so it asks what fans' videos ask). */
+export const fixtureFact = (home: string, away: string, league: string, kickoff: string, venue: string | null) => `${home} vs ${away} (${league}), kick-off ${kickoff} Addis Ababa time${venue ? ` at ${venue}` : ''}`;
+export const resultFact = (home: string, homeScore: number, awayScore: number, away: string, awarded = false) => `${awarded ? 'Result awarded, not played out' : 'Full time'}: ${home} ${homeScore}–${awayScore} ${away}`;
 
 function ordinal(n: number) {
   const s = ['th', 'st', 'nd', 'rd'];

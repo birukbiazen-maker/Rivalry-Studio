@@ -3,7 +3,7 @@ import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod';
 import { env } from '../../../config/env';
 import { metrics } from '../../../common/observability';
 import { Semaphore, withTimeout } from '../resilience';
-import { ProviderError, type StructuredRequest, type StructuredResult, type TextProvider } from '../types';
+import { ProviderError, type ProviderInfo, type StructuredRequest, type StructuredResult, type TextProvider } from '../types';
 
 /** USD per million tokens, by model. Used for cost accounting only. */
 const PRICING: Record<string, { input: number; output: number }> = {
@@ -13,13 +13,18 @@ const PRICING: Record<string, { input: number; output: number }> = {
   'claude-fable-5-2': { input: 8, output: 40 },
 };
 
+const DEFAULT_MODEL = 'claude-opus-5-5';
+
 /**
  * Claude via the official SDK with structured outputs (schema-validated by the
  * SDK) and server-side refusal fallbacks enabled.
  * Status: implemented; requires ANTHROPIC_API_KEY — not exercised in CI.
  */
 export class AnthropicTextProvider implements TextProvider {
-  readonly info = { name: 'anthropic', model: env.AI_TEXT_MODEL ?? 'claude-opus-5-5', isDevelopment: false };
+  readonly info: ProviderInfo;
+  constructor(private readonly opts: { model?: string; price?: { input: number; output: number } } = {}) {
+    this.info = { name: 'anthropic', model: opts.model ?? DEFAULT_MODEL, isDevelopment: false };
+  }
   private readonly client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY, maxRetries: 2 });
   private readonly gate = new Semaphore(8);
 
@@ -50,7 +55,7 @@ export class AnthropicTextProvider implements TextProvider {
             }
             const parsed = response.parsed_output;
             if (!parsed) throw new ProviderError('no parsed output', 'anthropic', true);
-            const price = PRICING[response.model] ?? PRICING[this.info.model] ?? { input: 0, output: 0 };
+            const price = this.opts.price ?? PRICING[response.model] ?? PRICING[this.info.model] ?? { input: 0, output: 0 };
             const inputTokens = (response.usage.input_tokens ?? 0) + (response.usage.cache_read_input_tokens ?? 0) + (response.usage.cache_creation_input_tokens ?? 0);
             const outputTokens = response.usage.output_tokens ?? 0;
             return {

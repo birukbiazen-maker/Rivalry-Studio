@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Headers, Param, Patch, Post, Res, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Headers, Param, Patch, Post, Put, Res, UploadedFile, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import type { Response } from 'express';
 import {
@@ -7,6 +7,8 @@ import {
   addSceneSchema,
   createVideoProjectSchema,
   type CreateVideoProjectInput,
+  rateScriptSchema,
+  type RateScriptInput,
   reorderScenesSchema,
   updateSceneSchema,
   type UpdateSceneInput,
@@ -122,6 +124,18 @@ export class VideoController {
   @Post('projects/:id/storyboard')
   storyboard(@CurrentUser() user: AuthUser, @Param('id') id: string, @Headers('idempotency-key') key?: string) {
     return this.video.regenerateStoryboard(user.id, id, idemKey(key));
+  }
+
+  /** The fan's verdict on a script the AI wrote for this video. */
+  @RateLimit({ key: 'script-rating', limit: 60, windowSec: 600 })
+  @Put('projects/:id/scripts/:jobId/rating')
+  rateScript(@CurrentUser() user: AuthUser, @Param('id') id: string, @Param('jobId') jobId: string, @Body(zod(rateScriptSchema)) body: RateScriptInput) {
+    return this.video.rateScript(user.id, id, jobId, body);
+  }
+
+  @Delete('projects/:id/scripts/:jobId/rating')
+  unrateScript(@CurrentUser() user: AuthUser, @Param('id') id: string, @Param('jobId') jobId: string) {
+    return this.video.rateScript(user.id, id, jobId, null);
   }
 
   @RateLimit({ key: 'video-assets', limit: 20, windowSec: 600 })

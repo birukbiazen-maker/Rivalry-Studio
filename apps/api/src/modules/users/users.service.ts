@@ -283,7 +283,7 @@ export class UsersService {
 
   /** Portable copy of the user's personal data (privacy right of access). */
   async exportData(userId: string) {
-    const [user, posts, comments, projects, ledger, payments, fanParts, madeForMe, guesses, predictionLeagues] = await Promise.all([
+    const [user, posts, comments, projects, ledger, payments, fanParts, madeForMe, guesses, predictionLeagues, scriptRatings] = await Promise.all([
       this.prisma.user.findUniqueOrThrow({ where: { id: userId }, include: { preference: true, rivalClubs: true, telegram: true } }),
       this.prisma.post.findMany({ where: { authorId: userId } }),
       this.prisma.comment.findMany({ where: { authorId: userId } }),
@@ -294,11 +294,12 @@ export class UsersService {
       this.prisma.post.findMany({ where: { forUserId: userId, deletedAt: null }, select: { id: true, createdAt: true, turnPassedAt: true, author: { select: { username: true } } } }),
       this.prisma.prediction.findMany({ where: { userId }, orderBy: { guessedAt: 'asc' }, select: { homeScore: true, awayScore: true, guessedAt: true, fixture: { select: { homeName: true, awayName: true, kickoffAt: true } } } }),
       this.prisma.predictionLeagueMember.findMany({ where: { userId }, select: { joinedAt: true, teasing: true, league: { select: { name: true, ownerId: true } } } }),
+      this.prisma.scriptRating.findMany({ where: { job: { userId } }, select: { liked: true, reasons: true, updatedAt: true, job: { select: { projectId: true } } } }),
     ]);
     const { passwordHash: _omit, ...safeUser } = user;
     await this.audit.log({ actorId: userId, action: 'user.data_exported', targetType: 'user', targetId: userId });
     const voice = await this.prisma.voiceProfile.findUnique({ where: { activeUserId: userId }, select: { status: true, language: true, speakerName: true, companyName: true, consentText: true, createdAt: true } });
-    return { exportedAt: new Date().toISOString(), user: safeUser, savedVoice: voice, posts, comments, projects, creditLedger: ledger, payments, friendsVideosMyFanWasIn: fanParts, postsMadeForMe: madeForMe, guesses, predictionLeagues: predictionLeagues.map(({ league, ...m }) => ({ name: league.name, mine: league.ownerId === userId, ...m })) };
+    return { exportedAt: new Date().toISOString(), user: safeUser, savedVoice: voice, posts, comments, projects, creditLedger: ledger, payments, friendsVideosMyFanWasIn: fanParts, postsMadeForMe: madeForMe, guesses, predictionLeagues: predictionLeagues.map(({ league, ...m }) => ({ name: league.name, mine: league.ownerId === userId, ...m })), scriptRatings: scriptRatings.map(({ job, ...r }) => ({ videoId: job.projectId, ...r })) };
   }
 
   /**
@@ -355,6 +356,7 @@ export class UsersService {
       await this.voices.retire(tx, userId);
       await tx.emailVerification.deleteMany({ where: { userId } });
       await tx.passwordReset.deleteMany({ where: { userId } });
+      await tx.scriptRating.deleteMany({ where: { job: { userId } } });
       await tx.mediaAsset.updateMany({ where: { ownerId: userId }, data: { deletedAt: now } });
       await this.audit.log({ actorId: userId, action: 'user.deleted', targetType: 'user', targetId: userId, metadata: { assets: assets.length } }, tx);
     });

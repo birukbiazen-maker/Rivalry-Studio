@@ -13,7 +13,7 @@ export interface Usage {
   costMicrosUsd: number;
 }
 
-export type TextTask = 'ideas' | 'storyboard' | 'moderation';
+export type TextTask = 'ideas' | 'storyboard' | 'moderation' | 'judge';
 
 export interface StructuredRequest<T> {
   task: TextTask;

@@ -4,6 +4,8 @@ import { AllExceptionsFilter } from './common/http-exception.filter';
 import { RateLimitGuard } from './common/rate-limit';
 import { CoreModule } from './core.module';
 import { AdminController } from './modules/admin/admin.controller';
+import { ScriptCheckController } from './modules/script-check/script-check.controller';
+import { ScriptCheckService } from './modules/script-check/script-check.service';
 import { AdminService } from './modules/admin/admin.service';
 import { AuthController } from './modules/auth/auth.controller';
 import { AuthGuard } from './modules/auth/auth.guard';
@@ -55,6 +57,7 @@ import { VideoService } from './modules/video/video.service';
     NotificationsController, PushController,
     BillingController,
     AdminController,
+    ScriptCheckController,
   ],
   providers: [
     AuthService,
@@ -65,6 +68,7 @@ import { VideoService } from './modules/video/video.service';
     CommunitiesService,
     BillingService,
     AdminService,
+    ScriptCheckService,
     // Order matters: authenticate first, then rate-limit per user.
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_GUARD, useClass: RateLimitGuard },

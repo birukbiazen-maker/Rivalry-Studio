@@ -98,6 +98,7 @@ import {
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { ScriptRating } from '@/components/script-rating';
 import { Button, ButtonLink, IconButton } from '@/components/ui/button';
 import { Field, Input, Select, Slider, Switch, Textarea } from '@/components/ui/form';
 import { Dialog } from '@/components/ui/overlay';
@@ -1387,6 +1388,7 @@ export default function VideoEditor() {
                 {t.videoEditor.summary(formatDuration(estimate.data.durationMs), estimate.data.missingImages, estimate.data.missingVoices, estimate.data.totalCredits, estimate.data.balance)}
               </p>
             )}
+            {project.script && !busy && <ScriptRating projectId={id} script={project.script} />}
           </div>
           <Card className="p-4 sm:p-5">
             <div className="mb-4 flex gap-1 rounded-full bg-ink/[0.06] p-1" role="tablist">

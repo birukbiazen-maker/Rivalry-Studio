@@ -465,6 +465,14 @@ cmd_admin() {
   compose exec -T api node dist/scripts/make-admin.js "$1"
 }
 
+# Runs inside the site's own API, which has the database and the keys.
+cmd_script_check() {
+  need_docker script-check
+  need_settings
+  need_running api
+  compose exec -T api node dist/scripts/script-check.js "$@"
+}
+
 cmd_status() {
   need_docker status
   need_settings
@@ -729,6 +737,8 @@ cmd_help() {
   start                 start everything, or put changed settings to use
   check                 test every key with a small real request
                         (check mail text: only those; check --paid: also make one picture)
+  script-check          an AI writes 60 test scripts and a second one scores them; compare
+                        models in Admin (costs AI money; --limit 10 for a quick look, --help)
   admin EMAIL           make an account the admin
   status                what is running, and the newest backup
   logs [api|worker|...] the last messages of one part
@@ -755,7 +765,7 @@ main() {
   local command=${1:-help}
   [ $# -eq 0 ] || shift
   case $command in
-    setup | start | check | admin | status | logs | stop | set | backup | backups | restore | update | rollback | monitoring | help) "cmd_$command" "$@" ;;
+    setup | start | check | script-check | admin | status | logs | stop | set | backup | backups | restore | update | rollback | monitoring | help) "cmd_${command//-/_}" "$@" ;;
     save-backup) cmd_save_backup "$@" ;;
     finish-update) cmd_finish_update "$@" ;;
     -h | --help) cmd_help ;;

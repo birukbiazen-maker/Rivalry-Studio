@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, CheckCircle2, Coins, Database, RefreshCw, Search, ShieldCheck, XCircle } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
+import { AdminScripts } from '@/components/admin-scripts';
 import { Button } from '@/components/ui/button';
 import { Field, Input, Select } from '@/components/ui/form';
 import { Dialog } from '@/components/ui/overlay';
@@ -460,6 +461,7 @@ export default function AdminPage() {
     { key: 'moderation', label: 'Moderation', show: true },
     { key: 'users', label: 'Users', show: true },
     { key: 'pricing', label: 'Pricing', show: isAdmin },
+    { key: 'scripts', label: 'Scripts', show: isAdmin },
     { key: 'jobs', label: 'Jobs', show: isAdmin },
     { key: 'payments', label: 'Payments', show: isAdmin },
     { key: 'audit', label: 'Audit log', show: isAdmin },
@@ -483,6 +485,7 @@ export default function AdminPage() {
       {tab === 'moderation' && <Moderation />}
       {tab === 'users' && <Users isAdmin={isAdmin} />}
       {tab === 'pricing' && <Pricing />}
+      {tab === 'scripts' && <AdminScripts />}
       {tab === 'jobs' && <Jobs />}
       {tab === 'payments' && <Payments />}
       {tab === 'audit' && <Audit />}
