@@ -8,13 +8,19 @@ import { audit, chooseLanguage, freshFan, signIn, uniq } from './helpers';
 const H = { 'X-Requested-With': 'sceneai' };
 const noSideScroll = async (page: Page, name: string) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `${name}: wider than the phone`).toBeLessThanOrEqual(1);
 
-test('a fan rates the script the AI wrote, and changes their mind', async ({ browser }) => {
-  const page = await (await browser.newContext({ viewport: { width: 360, height: 780 } })).newPage();
+const video = async (page: Page, id: string) => (await (await page.request.get(`/api/video/projects/${id}`)).json()) as VideoProjectDto;
+/** A new fan's video; its script is written a moment later. */
+async function newVideo(page: Page) {
   await freshFan(page, { club: 'arsenal', rival: 'chelsea', language: 'en' });
   const made = await page.request.post('/api/video/projects', { headers: { ...H, 'Idempotency-Key': uniq('rate') }, data: { idea: 'Their trophy cabinet now stores potatoes', format: 'derby_roast', durationSec: 15, language: 'en', humorStyle: 'funny', aspectRatio: '9:16', clubId: null, rivalClubId: null, fixtureId: null } });
   expect(made.status(), await made.text()).toBe(201);
-  const { id } = (await made.json()).project as { id: string };
-  const script = async () => ((await (await page.request.get(`/api/video/projects/${id}`)).json()) as VideoProjectDto).script;
+  return ((await made.json()).project as { id: string }).id;
+}
+
+test('a fan rates the script the AI wrote, and changes their mind', async ({ browser }) => {
+  const page = await (await browser.newContext({ viewport: { width: 360, height: 780 } })).newPage();
+  const id = await newVideo(page);
+  const script = async () => (await video(page, id)).script;
   await page.goto(`/studio/video/${id}`);
 
   const card = page.getByRole('region', { name: 'How is this script?' });
@@ -42,7 +48,13 @@ test('a fan rates the script the AI wrote, and changes their mind', async ({ bro
   await expect.poll(async () => (await script())?.rating).toBeNull();
 });
 
-test('the admin compares script checks and reads the scripts', async ({ page }) => {
+test('the admin compares script checks and reads the scripts', async ({ page, browser }) => {
+  const fan = await (await browser.newContext()).newPage();
+  const id = await newVideo(fan);
+  await expect.poll(async () => (await video(fan, id)).script?.jobId, { timeout: 60_000 }).toBeTruthy();
+  const rated = await fan.request.put(`/api/video/projects/${id}/scripts/${(await video(fan, id)).script!.jobId}/rating`, { headers: H, data: { liked: false, reasons: ['not_funny'] } });
+  expect(rated.status(), await rated.text()).toBe(200);
+
   // The command an owner types on the server, with the stand-in that CI has instead of an AI.
   const label = uniq('check ');
   const { stdout } = await promisify(execFile)('node', ['dist/scripts/script-check.js', '--limit', '10', '--label', label], { cwd: path.resolve(process.cwd(), '../api'), timeout: 60_000 });
@@ -54,7 +66,7 @@ test('the admin compares script checks and reads the scripts', async ({ page }) 
   await page.getByRole('tab', { name: 'Scripts' }).click();
   const row = page.getByRole('region', { name: 'Models compared' }).getByRole('row').filter({ hasText: label });
   await expect(row.getByText('Stand-in, not an AI')).toBeVisible();
-  await expect(page.getByRole('region', { name: 'What fans say' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'What fans say' }).getByRole('row').filter({ hasText: 'English' }).first()).toContainText(/not funny \d/);
   await expect(page.getByRole('list', { name: 'Requests' }).getByRole('listitem')).toHaveCount(60);
   await audit(page, 'comparing script checks');
 
