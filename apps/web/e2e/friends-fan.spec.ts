@@ -4,7 +4,8 @@ import { audit, chooseLanguage, freshFan, lastMailLink, uniq } from './helpers';
 
 const H = { 'X-Requested-With': 'sceneai' };
 const TEAL = '#1F8A8A';
-const has = (page: Page, testId: string, colour: string) => page.getByTestId(testId).first().evaluate((el, c) => el.innerHTML.includes(c), colour);
+/** In any of them: the writer picks the match moment, and one (the VAR check) has nobody from the rival's side in it. */
+const has = (page: Page, testId: string, colour: string) => page.getByTestId(testId).evaluateAll((els, c) => els.some((el) => el.innerHTML.includes(c)), colour);
 const noSideScroll = async (page: Page, width = 360) => expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
 const phone = async (browser: Browser) => {
   const page = await (await browser.newContext({ viewport: { width: 360, height: 780 }, permissions: ['clipboard-read', 'clipboard-write'] })).newPage();
@@ -136,6 +137,7 @@ test('a friend who isn’t on SceneAi yet: invited by link, signs up, designs a 
   await expect(friend.getByText('Your fan is out of the video', { exact: true })).toBeVisible();
   await expect(friend.getByRole('heading', { name: 'In friends’ videos' })).toHaveCount(0);
   await page.reload();
+  await expect(page.getByTestId('scene-thumb').first()).toBeVisible();
   await expect.poll(() => has(page, 'scene-thumb', TEAL)).toBe(false);
   await page.getByRole('tab', { name: 'Video settings' }).click();
   await expect(page.getByRole('button', { name: 'Invite a friend' })).toBeVisible();
