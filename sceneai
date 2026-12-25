@@ -162,14 +162,15 @@ port_user() {
     found=$(ss -Htlnp "sport = :$1" 2> /dev/null || true)
     [ -n "$found" ] || return 0
     name=$(sed -n 's/.*users:(("\([^"]*\)".*/\1/p' <<< "$found" | sed -n 1p)
-    printf 'another program%s' "${name:+ ($name)}"
+    # Without the right to see its name, at least the address it listens on.
+    printf 'another program (%s)' "${name:-on $(awk 'NR == 1 {print $4}' <<< "$found")}"
   elif (exec 3<> "/dev/tcp/127.0.0.1/$1") 2> /dev/null; then
     printf 'another program'
   fi
 }
 
 check_domain() {
-  local domain addresses v6 port user
+  local domain addresses v6 port user tries
   domain=$(setting SCENEAI_DOMAIN)
   if ! rehearsal; then
     addresses=$(getent ahostsv4 "$domain" | awk '{print $1}' | sort -u | tr '\n' ' ' || true)
@@ -181,6 +182,15 @@ check_domain() {
   if ! running proxy; then
     for port in 80 443; do
       user=$(port_user "$port")
+      if [ -n "$user" ]; then
+        # Some programs hold a port for a moment only.
+        say "Port $port is used by $user. Waiting a moment, in case it lets go."
+        for ((tries = 0; tries < 15; tries++)); do
+          sleep 1
+          user=$(port_user "$port")
+          [ -n "$user" ] || break
+        done
+      fi
       [ -z "$user" ] || die "$user on this server already uses port $port. SceneAi needs 80 and 443: stop that program first (often apache2 or nginx)."
     done
   fi
@@ -465,6 +475,14 @@ cmd_admin() {
   compose exec -T api node dist/scripts/make-admin.js "$1"
 }
 
+cmd_second_step_reset() {
+  need_docker second-step-reset
+  need_settings
+  need_running api
+  [ -n "${1:-}" ] || die "whose second step? For example: ./sceneai second-step-reset you@example.com"
+  compose exec -T api node dist/scripts/second-step-reset.js "$1"
+}
+
 # Runs inside the site's own API, which has the database and the keys.
 cmd_script_check() {
   need_docker script-check
@@ -740,6 +758,8 @@ cmd_help() {
   script-check          an AI writes 60 test scripts and a second one scores them; compare
                         models in Admin (costs AI money; --limit 10 for a quick look, --help)
   admin EMAIL           make an account the admin
+  second-step-reset EMAIL
+                        for an admin or moderator who lost their phone and backup codes
   status                what is running, and the newest backup
   logs [api|worker|...] the last messages of one part
   stop                  stop the site; nothing is deleted
@@ -765,7 +785,7 @@ main() {
   local command=${1:-help}
   [ $# -eq 0 ] || shift
   case $command in
-    setup | start | check | script-check | admin | status | logs | stop | set | backup | backups | restore | update | rollback | monitoring | help) "cmd_${command//-/_}" "$@" ;;
+    setup | start | check | script-check | admin | second-step-reset | status | logs | stop | set | backup | backups | restore | update | rollback | monitoring | help) "cmd_${command//-/_}" "$@" ;;
     save-backup) cmd_save_backup "$@" ;;
     finish-update) cmd_finish_update "$@" ;;
     -h | --help) cmd_help ;;

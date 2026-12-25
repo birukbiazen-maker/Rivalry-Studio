@@ -1,6 +1,6 @@
 # Release readiness report
 
-_Assessment date: 2026-12-21 · Scope: full platform (API, worker, web, data, infrastructure)_
+_Assessment date: 2026-12-25 · Scope: full platform (API, worker, web, data, infrastructure)_
 
 **Verdict: ready for a closed beta on development providers; not ready for a public launch** until the external blockers below are cleared. The core product, data integrity, security model and render pipeline are implemented and tested end-to-end; what remains is mostly credentials, live verification against real vendors, and operational setup.
 
@@ -17,7 +17,7 @@ Once the keys are in, `./sceneai check` ([GOING_ONLINE.md](GOING_ONLINE.md)) ask
 | B5 | Email | Resend adapter untested; **sign-up now requires a confirmed email**, so if mail doesn't arrive nobody can join (except with Telegram, where it is set up) | External | Configure a verified sending domain + key; test delivery to Gmail, Yahoo and Ethiopian providers (ethionet.et), including spam placement; verify confirmation, already-registered, password-reset and notification emails |
 | B6 | Storage | Only tested on local disk and the moto S3 emulator | External | Verify on the production bucket (R2/S3), including presigned playback of MP4 with Range requests |
 | ~~B7~~ | Containers/CI | **Cleared 2026-12-22:** CI builds both images, migrates and seeds inside the API image, boots the compose stack and smoke-tests it, and runs Playwright against the full stack — all green | Ops | Make `test`, `e2e` and `docker` required checks on `main` |
-| B9 | Amharic interface | All 2,105 Amharic interface strings were written by the development team | Product | Export with `pnpm -F @sceneai/web i18n:export`, have 2–3 native speakers review (docs/LOCALIZATION.md), apply fixes |
+| B9 | Amharic interface | All 2,115 Amharic interface strings were written by the development team | Product | Export with `pnpm -F @sceneai/web i18n:export`, have 2–3 native speakers review (docs/LOCALIZATION.md), apply fixes |
 | B8 | Legal | Privacy notice, community rules and terms of service are product drafts | Legal | Counsel review per launch market (operating entity, governing law, minimum age, refunds); decide whether Amharic versions are needed (shown in English with a notice today) |
 
 ## High priority (fix early in beta)
@@ -34,6 +34,7 @@ Once the keys are in, `./sceneai check` ([GOING_ONLINE.md](GOING_ONLINE.md)) ask
 
 ## Medium
 
+- Security: have a specialist from outside test the site before it takes real payments ([SECURITY.md](SECURITY.md)). Put protection against floods of visitors in front of the server (for example Cloudflare). Set up the second step with a real phone, and keep the backup codes.
 - Feed ranking: indexed hot score and per-fan candidate sources replace the 400-newest window; scrolling reads a saved order (docs/API_CAPACITY.md). Soak: 300 fans × 3 processes × 30 min, no errors or growth.
 - Run one API process per vCPU; one process is CPU-bound at roughly 300–1,000 req/s depending on the endpoint (docs/API_CAPACITY.md).
 - Push notifications: generate production VAPID keys (`pnpm -F @sceneai/api push:keys`), store them as secrets, and check delivery on real Android, desktop and iPhone (Home Screen) devices.
@@ -49,7 +50,7 @@ Once the keys are in, `./sceneai check` ([GOING_ONLINE.md](GOING_ONLINE.md)) ask
 
 | Area | Findings | Fixed in this pass |
 |---|---|---|
-| Security | argon2id; httpOnly SameSite cookies; refresh rotation with reuse detection; CSRF header; per-route Redis rate limits; role guards; ownership checks on every project, scene, job and asset; signed media URLs; upload decoding/re-encoding with EXIF stripping and pixel limits; helmet; secrets only via env; webhook signatures + dedupe + server-side re-verification + amount check | Access tokens now die with security-revoked sessions; password reset added; metrics protected; CSP added |
+| Security | argon2id; httpOnly SameSite cookies; refresh rotation with reuse detection; CSRF header; per-route Redis rate limits; role guards; ownership checks on every project, scene, job and asset; signed media URLs; upload decoding/re-encoding with EXIF stripping and pixel limits; helmet; secrets only via env; webhook signatures + dedupe + server-side re-verification + amount check | Access tokens now die with security-revoked sessions; password reset added; metrics protected; CSP added. **2026-12-25:** second step for the team; stolen accounts can be taken back; no known weaknesses in packages, checked daily ([SECURITY.md](SECURITY.md)) |
 | Authorization | Ownership and role rules covered by tests (anonymous, cross-user, suspended, admin-only, community roles, plan gates) | Community battles now require the Community plan |
 | Database integrity | Unique constraints for votes, entries, reactions, follows, idempotency; ledger immutability trigger; non-negative CHECKs; ordered battle windows; conditional updates for finalisation, fulfilment and rotation | Ledger refuses cross-account idempotency-key reuse |
 | AI integrations | Adapters behind interfaces; timeouts, retries, concurrency caps, structured outputs, refusal fallbacks, validation, moderation, cost accounting | — (blocked on credentials) |
@@ -65,4 +66,4 @@ Once the keys are in, `./sceneai check` ([GOING_ONLINE.md](GOING_ONLINE.md)) ask
 
 ## Test evidence
 
-Automated: 316 API tests (real Postgres/Redis/FFmpeg), 21 web unit tests, 203 shared unit tests, 64 Playwright journeys on dev and production builds, 12 alert-rule unit tests, the backup restore drill, the going-online rehearsal — all passing; details in TESTING.md. Production web build succeeds.
+Automated: 421 API tests (real Postgres/Redis/FFmpeg), 23 web unit tests, 211 shared unit tests, 77 Playwright journeys on dev and production builds, 12 alert-rule unit tests, the backup restore drill, the going-online rehearsal — all passing; details in TESTING.md. Production web build succeeds.

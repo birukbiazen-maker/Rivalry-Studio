@@ -418,6 +418,17 @@ describe('without an email address or password', () => {
     expect(await viaTelegram(agent(app), f.who)).toBe('/signup/telegram');
   });
 
+  it('confirms in Telegram to set up the second step of someone on the team', async () => {
+    const f = await telegramFan();
+    await prisma.user.update({ where: { id: f.id }, data: { role: 'MODERATOR' } });
+    expect((await f.a.post('/api/auth/second-step/setup', {})).body.code).toBe('confirm_with_telegram');
+    const ask = async () => (await f.a.post('/api/auth/telegram/confirm', { for: 'second-step' }).expect(200)).body.url as string;
+    expect(await visit(f.a, await ask(), person())).toBe('/admin?telegram=other');
+    expect(await visit(f.a, await ask(), f.who)).toBe('/admin?confirmed=second-step');
+    const { key } = (await f.a.post('/api/auth/second-step/setup', {}).expect(200)).body;
+    expect(key).toMatch(/^[A-Z2-7]{32}$/);
+  });
+
   it('needs an address before paying, and cannot turn on emails without one', async () => {
     const f = await telegramFan();
     expect((await f.a.post('/api/billing/checkout', { provider: 'chapa', product: { kind: 'credit_pack', packCode: 'pack_100' } })).body.code).toBe('email_needed');

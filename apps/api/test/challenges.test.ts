@@ -2,7 +2,7 @@ import type { INestApplication } from '@nestjs/common';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { PrismaService } from '../src/common/prisma.service';
 import { ChallengesService } from '../src/modules/challenges/challenges.service';
-import { bootApp, fan, shutdown } from './helpers';
+import { bootApp, fan, onTeam, shutdown } from './helpers';
 
 let app: INestApplication;
 let prisma: PrismaService;
@@ -17,7 +17,7 @@ afterAll(async () => shutdown(app));
 
 async function admin() {
   const f = await fan(app, prisma, { ageHours: 48 });
-  await prisma.user.update({ where: { id: f.id }, data: { role: 'ADMIN' } });
+  await onTeam(prisma, f.id);
   return f;
 }
 

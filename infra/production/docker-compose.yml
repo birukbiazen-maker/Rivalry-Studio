@@ -31,6 +31,9 @@ x-app: &app
   restart: unless-stopped
   init: true
   logging: *logging
+  # Whoever breaks into one of these stays an ordinary user in there.
+  security_opt: &locked ["no-new-privileges:true"]
+  cap_drop: ["ALL"]
 
 services:
   # HTTPS certificates are requested and renewed by Caddy itself.
@@ -68,6 +71,8 @@ services:
     restart: unless-stopped
     init: true
     logging: *logging
+    security_opt: *locked
+    cap_drop: ["ALL"]
 
   api:
     <<: *app

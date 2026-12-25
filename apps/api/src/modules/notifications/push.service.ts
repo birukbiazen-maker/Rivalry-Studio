@@ -50,6 +50,8 @@ async function deliver(subscription: webpush.PushSubscription, payload: string) 
     headers: req.headers as Record<string, string>,
     body: req.body ? new Uint8Array(req.body as Buffer) : undefined,
     signal: AbortSignal.timeout(10_000),
+    // The address was checked; where it might send us on was not.
+    redirect: 'error',
   });
   if (res.status < 200 || res.status >= 300) throw new PushDeliveryError(res.status);
 }

@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { BADGES } from '../gamification/gamification.service';
 import { AuditService } from '../../common/audit.service';
-import { badRequest, conflict, notFound } from '../../common/errors';
+import { badRequest, conflict, forbidden, notFound } from '../../common/errors';
 import { PrismaService } from '../../common/prisma.service';
 import { dayKey } from '../../common/time';
 import type { Prisma, Role } from '../../generated/prisma/client';
@@ -107,12 +107,19 @@ export class AdminService {
       const admins = await this.prisma.user.count({ where: { role: 'ADMIN', deletedAt: null } });
       if (admins <= 1) throw conflict('At least one admin must remain.');
     }
-    await this.prisma.user.update({
-      where: { id: userId },
-      data: { role: input.role, ...(input.suspended === undefined ? {} : { suspendedAt: input.suspended ? new Date() : null }) },
+    await this.prisma.$transaction(async (tx) => {
+      await tx.user.update({
+        where: { id: userId },
+        data: { role: input.role, ...(input.suspended === undefined ? {} : { suspendedAt: input.suspended ? new Date() : null }) },
+      });
+      if (input.suspended) await tx.session.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: new Date() } });
+      // Off the team: no staff tools to open any more. Back on it, they set up a second step anew.
+      if (input.role === 'USER') {
+        await tx.secondStep.deleteMany({ where: { userId } });
+        await tx.session.updateMany({ where: { userId }, data: { secondStepAt: null } });
+      }
+      await this.audit.log({ actorId, action: 'admin.user_updated', targetType: 'user', targetId: userId, metadata: input }, tx);
     });
-    if (input.suspended) await this.prisma.session.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: new Date() } });
-    await this.audit.log({ actorId, action: 'admin.user_updated', targetType: 'user', targetId: userId, metadata: input });
     return { ok: true };
   }
 
@@ -166,10 +173,15 @@ export class AdminService {
     );
   }
 
-  async resolveReport(actorId: string, reportId: string, action: 'dismiss' | 'remove_content' | 'suspend_user', note?: string) {
-    const r = await this.prisma.moderationReport.findUnique({ where: { id: reportId } });
+  async resolveReport(actor: { id: string; role: Role }, reportId: string, action: 'dismiss' | 'remove_content' | 'suspend_user', note?: string) {
+    const r = await this.prisma.moderationReport.findUnique({ where: { id: reportId }, include: { targetUser: { select: { role: true } } } });
     if (!r) throw notFound('That report');
     if (r.status !== 'OPEN') throw conflict('This report has already been handled.');
+    // Nobody judges themselves, except an admin about their own posts (there may be only one);
+    // and a moderator can't put an admin or another moderator out.
+    if (r.targetUserId === actor.id && (action === 'suspend_user' || actor.role !== 'ADMIN')) throw forbidden('This report is about you. Someone else on the team has to handle it.');
+    if (action === 'suspend_user' && r.targetUser && r.targetUser.role !== 'USER' && actor.role !== 'ADMIN') throw forbidden('Only an admin can suspend someone on the team.');
+    const actorId = actor.id;
     await this.prisma.$transaction(async (tx) => {
       const resolution = `${action}${note ? `: ${note}` : ''}`;
       const status = action === 'dismiss' ? 'DISMISSED' : 'ACTIONED';

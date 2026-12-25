@@ -18,7 +18,7 @@ import { judgeItems, sample, writeCases } from '../src/modules/script-check/runn
 import { advise, compare, isFlagged, runDto, type StoredRun, totalsOf } from '../src/modules/script-check/summary';
 import { refusals, writeScript } from '../src/modules/studio/script-writer';
 import { WorkerModule } from '../src/worker.module';
-import { type Agent, agent, bootApp, clubId, fan, shutdown } from './helpers';
+import { type Agent, agent, bootApp, clubId, fan, onTeam, shutdown } from './helpers';
 
 const byId = new Map(SCRIPT_CASES.map((c) => [c.id, c]));
 const find = (id: string) => byId.get(id)!;
@@ -397,9 +397,9 @@ describe('in the app', () => {
   it('shows admins, and nobody else, how the models compare and what fans say', async () => {
     const boss = await fan(app, prisma);
     await boss.a.get('/api/admin/script-check').expect(403);
-    await prisma.user.update({ where: { id: boss.id }, data: { role: 'MODERATOR' } });
+    await onTeam(prisma, boss.id, 'MODERATOR');
     await boss.a.get('/api/admin/script-check').expect(403);
-    await prisma.user.update({ where: { id: boss.id }, data: { role: 'ADMIN' } });
+    await onTeam(prisma, boss.id);
 
     const v = await written(boss.a, 'am');
     await boss.a.put(v.rating, { liked: false, reasons: ['unnatural'] }).expect(200);

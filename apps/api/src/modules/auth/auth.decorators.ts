@@ -5,7 +5,10 @@ import { unauthorized } from '../../common/errors';
 
 export interface AuthUser {
   id: string;
+  /** What they may do now: someone on the team is a USER until this browser has given their second step. */
   role: Role;
+  /** On the team, but without a second step here (lately). */
+  staffLocked: boolean;
   sessionId: string;
   /** A visitor making one video without an account: only reaches routes marked @AllowGuest. */
   guest: boolean;

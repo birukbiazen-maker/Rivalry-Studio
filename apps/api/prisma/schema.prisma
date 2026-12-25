@@ -61,6 +61,7 @@ model User {
   emailChanges  EmailChange[]
   pushSubscriptions PushSubscription[]
   telegram      TelegramAccount?
+  secondStep    SecondStep?
   posts         Post[]
   postsForMe    Post[]          @relation("PostForUser")
   comments      Comment[]
@@ -185,6 +186,8 @@ model Session {
   expiresAt        DateTime
   revokedAt        DateTime?
   replacedById     String?
+  /// When someone on the team last proved themselves with a second step here. Staff tools work for a while after it.
+  secondStepAt     DateTime?
   createdAt        DateTime  @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -192,6 +195,23 @@ model Session {
   @@index([userId])
   @@index([familyId])
   @@map("sessions")
+}
+
+/// The authenticator app of someone on the team: the second step before staff tools open.
+model SecondStep {
+  userId      String   @id
+  /// The app's key, encrypted: a copy of the database alone makes no codes.
+  key         String
+  /// The latest 30-second period a code was accepted for, so each code counts once.
+  lastPeriod  Int
+  /// Hashes of the backup codes not used yet.
+  backupCodes String[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("second_steps")
 }
 
 model PasswordReset {
@@ -214,6 +234,8 @@ model EmailVerification {
   userId    String
   /// The guest who signed up: confirming the address moves their video to the account, on any device.
   guestId   String?
+  /// The names and password (hashed) typed at the sign-up this link was sent for.
+  signUp    Json?
   tokenHash String    @unique
   expiresAt DateTime
   usedAt    DateTime?
@@ -227,13 +249,16 @@ model EmailVerification {
 }
 
 /// A requested change of account email. The new address confirms it; the old
-/// address can cancel it. Only SHA-256 hashes of both tokens are stored.
+/// address can cancel it, or undo it for a while. Only SHA-256 hashes of the tokens are stored.
 model EmailChange {
   id              String    @id @default(cuid())
   userId          String
   newEmail        String
   tokenHash       String    @unique
   cancelTokenHash String    @unique
+  /// Set when confirmed: the address before, and the link sent there to undo it.
+  oldEmail        String?
+  undoTokenHash   String?   @unique
   expiresAt       DateTime
   /// Set when confirmed, cancelled or superseded by a newer request.
   closedAt        DateTime?

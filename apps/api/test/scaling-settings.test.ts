@@ -4,6 +4,20 @@ import { envSchema } from '../src/config/env';
 const base = { DATABASE_URL: 'postgresql://x', JWT_ACCESS_SECRET: 'a'.repeat(32), JWT_REFRESH_SECRET: 'b'.repeat(32), MEDIA_SIGNING_SECRET: 'c'.repeat(32) };
 const parse = (extra: Record<string, string> = {}) => envSchema.safeParse({ ...base, ...extra });
 
+describe('secrets', () => {
+  const live = (extra: Record<string, string>) => {
+    const r = parse({ NODE_ENV: 'production', ...extra });
+    return r.success ? [] : r.error.issues.filter((i) => /SECRET$/.test(String(i.path[0])) && /source code|differ/.test(i.message)).map((i) => i.path[0]);
+  };
+
+  it('of a live site are its own: not the examples in this repository, and not one for everything', () => {
+    expect(live({})).toEqual([]);
+    expect(live({ JWT_ACCESS_SECRET: 'dev-only-access-secret-change-me-0123456789' })).toEqual(['JWT_ACCESS_SECRET']);
+    expect(live({ MEDIA_SIGNING_SECRET: 'ci-only-media-secret-0123456789abcdef0123456789a' })).toEqual(['MEDIA_SIGNING_SECRET']);
+    expect(live({ MEDIA_SIGNING_SECRET: 'a'.repeat(32) })).toEqual(['JWT_ACCESS_SECRET', 'MEDIA_SIGNING_SECRET']);
+  });
+});
+
 describe('scaling settings', () => {
   it('defaults: 2 renders, 4 AI jobs and 20 database connections per process', () => {
     const r = parse();

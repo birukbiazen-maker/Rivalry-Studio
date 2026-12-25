@@ -16,5 +16,5 @@ export async function makeAdmin(prisma: Pick<PrismaClient, 'user' | '$transactio
     await tx.user.update({ where: { id: user.id }, data: { role: 'ADMIN' } });
     await tx.auditLog.create({ data: { actorId: null, action: 'admin.granted_on_server', targetType: 'user', targetId: user.id, metadata: { from: user.role } as Prisma.InputJsonValue } });
   });
-  return { ok: true, message: `@${user.username} is now an admin. Reload the site: Admin is in the menu.` };
+  return { ok: true, message: `@${user.username} is now an admin. Reload the site and open Admin in the menu: it first asks you to set up a second sign-in step with your phone. Do it now, before somebody who knows the password does.` };
 }

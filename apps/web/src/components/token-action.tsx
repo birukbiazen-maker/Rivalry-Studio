@@ -11,19 +11,19 @@ import { useT } from '@/i18n/provider';
  * Runs a one-shot POST with the `token` from the URL (emailed links), once,
  * and renders the result. Used by the email-change confirm and cancel pages.
  */
-export function TokenAction({ endpoint, working, done, failed }: { endpoint: string; working: string; done: ReactNode; failed: (message: string) => ReactNode }) {
+export function TokenAction({ endpoint, working, done, failed }: { endpoint: string; working: string; done: ReactNode | ((result: { undone?: boolean }) => ReactNode); failed: (message: string) => ReactNode }) {
   const token = useSearchParams().get('token') ?? '';
   const qc = useQueryClient();
   const t = useT();
   const started = useRef(false);
-  const [state, setState] = useState<{ status: 'working' | 'done' | 'error'; message?: string }>({ status: token ? 'working' : 'error', message: token ? undefined : t.auth.emailChange.missingToken });
+  const [state, setState] = useState<{ status: 'working' | 'done' | 'error'; message?: string; result?: { undone?: boolean } }>({ status: token ? 'working' : 'error', message: token ? undefined : t.auth.emailChange.missingToken });
 
   useEffect(() => {
     if (!token || started.current) return;
     started.current = true;
-    api(endpoint, { method: 'POST', body: { token }, noRefresh: true })
-      .then(() => {
-        setState({ status: 'done' });
+    api<{ undone?: boolean }>(endpoint, { method: 'POST', body: { token }, noRefresh: true })
+      .then((result) => {
+        setState({ status: 'done', result });
         void qc.invalidateQueries({ queryKey: ['me'] });
       })
       .catch((err: Error) => setState({ status: 'error', message: err.message }));
@@ -35,7 +35,7 @@ export function TokenAction({ endpoint, working, done, failed }: { endpoint: str
       <div className="mt-8">
         <div className="flex items-start gap-2 rounded-xl bg-lime/25 px-4 py-3 text-[15px] text-ink" role="status">
           <CheckCircle2 className="mt-0.5 size-5 shrink-0" />
-          <div>{done}</div>
+          <div>{typeof done === 'function' ? done(state.result ?? {}) : done}</div>
         </div>
       </div>
     );

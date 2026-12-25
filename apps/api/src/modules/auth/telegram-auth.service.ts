@@ -124,6 +124,7 @@ export class TelegramAuthService {
       const reason = err instanceof Problem ? err.reason : 'failed';
       metrics.inc('telegram_sign_ins_total', { result: reason });
       if (reason === 'failed') logger.error({ err }, 'telegram sign-in failed');
+      if (trip?.purpose === 'confirm' && trip.confirm === 'second-step') return { to: back('/admin', { telegram: reason }) };
       if (trip && trip.purpose !== 'login') return { to: back('/settings', { telegram: reason }, trip.purpose === 'connect' ? '#telegram' : trip.confirm === 'email' ? '#email' : '#danger') };
       // Pressing Back after signing in lands here again.
       if (reason === 'expired' && (await this.guests.signedIn(refreshToken))) return { to: '/home' };
@@ -163,6 +164,7 @@ export class TelegramAuthService {
     const account = await this.prisma.telegramAccount.findUnique({ where: { userId: trip.userId } });
     if (account?.telegramId !== person.id) throw new Problem('other');
     await this.reauth.confirmed(trip.userId, familyId);
+    if (trip.confirm === 'second-step') return { to: back('/admin', { confirmed: trip.confirm }) };
     return { to: back('/settings', { confirmed: trip.confirm }, trip.confirm === 'email' ? '#email' : '#danger') };
   }
 

@@ -10,7 +10,7 @@ import { MediaService } from '../src/modules/media/media.service';
 import { MediaProcessor } from '../src/modules/render/media.processor';
 import { RenderProcessor } from '../src/modules/render/render.processor';
 import { WorkerModule } from '../src/worker.module';
-import { type Agent, agent, bootApp, fan, PASSWORD, shutdown } from './helpers';
+import { type Agent, agent, bootApp, fan, onTeam, PASSWORD, shutdown } from './helpers';
 
 let app: INestApplication;
 let worker: INestApplicationContext;
@@ -178,7 +178,7 @@ describe('what a guest can reach', () => {
     // On public pages they are a visitor like any other.
     await a.get('/api/feed').expect(200);
     const admin = await fan(app, prisma);
-    await prisma.user.update({ where: { id: admin.id }, data: { role: 'ADMIN' } });
+    await onTeam(prisma, admin.id);
     expect((await admin.a.get('/api/admin/users?q=guest_').expect(200)).body.items).toEqual([]);
     expect((await admin.a.get('/api/admin/stats').expect(200)).body.users.guests7d).toBeGreaterThan(0);
   });

@@ -11,6 +11,8 @@ import { AuthController } from './modules/auth/auth.controller';
 import { AuthGuard } from './modules/auth/auth.guard';
 import { AuthService } from './modules/auth/auth.service';
 import { ReauthService } from './modules/auth/reauth.service';
+import { SecondStepController } from './modules/auth/second-step.controller';
+import { SecondStepService } from './modules/auth/second-step.service';
 import { TelegramAuthController } from './modules/auth/telegram-auth.controller';
 import { TelegramAuthService } from './modules/auth/telegram-auth.service';
 import { DevTelegramController } from './modules/telegram/dev-telegram.controller';
@@ -41,6 +43,7 @@ import { VideoService } from './modules/video/video.service';
     HealthController,
     MetricsController,
     AuthController,
+    SecondStepController,
     TelegramAuthController,
     ...(env.TELEGRAM_PROVIDER === 'dev' && !isProd ? [DevTelegramController] : []),
     UsersController,
@@ -62,6 +65,7 @@ import { VideoService } from './modules/video/video.service';
   providers: [
     AuthService,
     ReauthService,
+    SecondStepService,
     TelegramAuthService,
     UsersService,
     VideoService,

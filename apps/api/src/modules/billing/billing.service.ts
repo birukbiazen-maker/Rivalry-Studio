@@ -203,6 +203,10 @@ export class BillingService {
     if (verified.amountCents !== null && verified.amountCents < tx.amountCents) {
       throw new PaymentError(`amount mismatch: paid ${verified.amountCents}, expected ${tx.amountCents}`);
     }
+    // 499 birr is not 499 dollars.
+    if (verified.currency !== null && verified.currency.toUpperCase() !== tx.currency) {
+      throw new PaymentError(`currency mismatch: paid in ${verified.currency}, expected ${tx.currency}`);
+    }
     const done = await this.prisma.$transaction(async (db) => {
       const claimed = await db.paymentTransaction.updateMany({
         where: { id: tx.id, status: 'PENDING' },

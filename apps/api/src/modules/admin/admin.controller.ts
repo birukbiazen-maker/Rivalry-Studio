@@ -26,7 +26,7 @@ export class AdminController {
 
   @Post('reports/:id/resolve')
   resolve(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body(zod(adminResolveReportSchema)) body: z.infer<typeof adminResolveReportSchema>) {
-    return this.admin.resolveReport(user.id, id, body.action, body.note);
+    return this.admin.resolveReport(user, id, body.action, body.note);
   }
 
   @Get('users')

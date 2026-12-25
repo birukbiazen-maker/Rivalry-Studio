@@ -343,8 +343,9 @@ describe('the first admin', () => {
     const { email } = await prisma.user.findUniqueOrThrow({ where: { id: f.id } });
     await f.a.get('/api/admin/stats').expect(403);
     expect(await makeAdmin(prisma, ` ${email.toUpperCase()} `)).toMatchObject({ ok: true, message: expect.stringContaining('is now an admin') });
-    // Without signing in again.
-    await f.a.get('/api/admin/stats').expect(200);
+    // Without signing in again: the site asks for a second step, which they set up there.
+    expect((await f.a.get('/api/admin/stats')).body.code).toBe('second_step_needed');
+    expect((await f.a.get('/api/auth/second-step').expect(200)).body).toMatchObject({ on: false, openUntil: null });
     expect(await prisma.auditLog.findFirst({ where: { targetId: f.id, action: 'admin.granted_on_server' } })).toMatchObject({ actorId: null, metadata: { from: 'USER' } });
     expect(await makeAdmin(prisma, email)).toMatchObject({ ok: true, message: expect.stringContaining('already an admin') });
   });

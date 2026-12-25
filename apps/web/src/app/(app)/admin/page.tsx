@@ -1,11 +1,12 @@
 'use client';
 
-import { CREDIT_ACTION_LABELS, type CreditAction, formatMoney, type PlanDto, REPORT_REASON_LABELS, type ReportReason, type UserSummaryDto } from '@sceneai/shared';
+import { CREDIT_ACTION_LABELS, type CreditAction, formatMoney, type MeDto, type PlanDto, REPORT_REASON_LABELS, type ReportReason, type UserSummaryDto } from '@sceneai/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, CheckCircle2, Coins, Database, RefreshCw, Search, ShieldCheck, XCircle } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
 import { AdminScripts } from '@/components/admin-scripts';
+import { SecondStepGate, SecondStepSettings } from '@/components/second-step';
 import { Button } from '@/components/ui/button';
 import { Field, Input, Select } from '@/components/ui/form';
 import { Dialog } from '@/components/ui/overlay';
@@ -453,9 +454,8 @@ function Audit() {
   );
 }
 
-export default function AdminPage() {
-  const me = useMe();
-  const isAdmin = me.data?.role === 'ADMIN';
+function Tools({ me }: { me: MeDto }) {
+  const isAdmin = me.role === 'ADMIN';
   const tabs = [
     { key: 'overview', label: 'Overview', show: true },
     { key: 'moderation', label: 'Moderation', show: true },
@@ -465,15 +465,11 @@ export default function AdminPage() {
     { key: 'jobs', label: 'Jobs', show: isAdmin },
     { key: 'payments', label: 'Payments', show: isAdmin },
     { key: 'audit', label: 'Audit log', show: isAdmin },
+    { key: 'second-step', label: 'Second step', show: true },
   ].filter((t) => t.show);
   const [tab, setTab] = useState('overview');
-  if (me.data && me.data.role === 'USER') return <EmptyState art={<Database className="mx-auto size-14 text-ink-4" />} title="Staff only" body="This area is for SceneAi moderators and admins." />;
   return (
-    <div className="space-y-6">
-      <div>
-        <div className="eyebrow text-pitch">Staff</div>
-        <h1 className="display mt-1 text-[44px] text-ink">Admin</h1>
-      </div>
+    <>
       <div className="no-scrollbar -mx-4 flex gap-1 overflow-x-auto px-4" role="tablist">
         {tabs.map((t) => (
           <button key={t.key} role="tab" aria-selected={tab === t.key} type="button" onClick={() => setTab(t.key)} className={cn('shrink-0 rounded-full px-4 py-2 text-[13.5px] font-bold transition', tab === t.key ? 'bg-ink text-chalk' : 'text-ink-3 hover:bg-ink/5 hover:text-ink')}>
@@ -489,6 +485,24 @@ export default function AdminPage() {
       {tab === 'jobs' && <Jobs />}
       {tab === 'payments' && <Payments />}
       {tab === 'audit' && <Audit />}
+      {tab === 'second-step' && <SecondStepSettings me={me} />}
+    </>
+  );
+}
+
+export default function AdminPage() {
+  const me = useMe().data;
+  if (!me) return <Skeleton className="h-72" />;
+  if (me.role === 'USER') return <EmptyState art={<Database className="mx-auto size-14 text-ink-4" />} title="Staff only" body="This area is for SceneAi moderators and admins." />;
+  return (
+    <div className="space-y-6">
+      <div>
+        <div className="eyebrow text-pitch">Staff</div>
+        <h1 className="display mt-1 text-[44px] text-ink">Admin</h1>
+      </div>
+      <SecondStepGate me={me}>
+        <Tools me={me} />
+      </SecondStepGate>
     </div>
   );
 }

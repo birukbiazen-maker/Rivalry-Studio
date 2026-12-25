@@ -73,6 +73,20 @@ export const registerSchema = z.object({
 });
 export type RegisterInput = z.input<typeof registerSchema>;
 
+/** A code from an authenticator app (six digits) or a backup code (ten letters and digits), typed any way. */
+export const secondStepCode = z
+  .string()
+  .max(40)
+  .transform((v) => v.toLowerCase().replace(/[^a-z0-9]/g, ''))
+  .pipe(z.string().regex(/^(\d{6}|[a-z0-9]{10})$/, 'Enter the six digits your app shows'));
+export const secondStepSchema = z.object({ code: secondStepCode });
+export const secondStepSetupSchema = z.object({
+  /** Not for someone who signs in with Telegram: they confirm there. */
+  password: z.string().max(128).optional(),
+  /** To move to a new phone: a code from the old one, or a backup code. */
+  code: secondStepCode.optional(),
+});
+
 export const loginSchema = z.object({
   email: z.email('Enter a valid email').transform((v) => v.toLowerCase().trim()),
   password: z.string().min(1, 'Enter your password').max(128),
@@ -95,7 +109,7 @@ export const telegramSignUpSchema = z.object({
 export type TelegramSignUpInput = z.input<typeof telegramSignUpSchema>;
 
 /** What someone without a password confirms through Telegram instead. */
-export const TELEGRAM_CONFIRMS = ['email', 'delete'] as const;
+export const TELEGRAM_CONFIRMS = ['email', 'delete', 'second-step'] as const;
 export type TelegramConfirm = (typeof TELEGRAM_CONFIRMS)[number];
 
 /** Why a trip to Telegram ended without what the person wanted; the page they return to explains it. */

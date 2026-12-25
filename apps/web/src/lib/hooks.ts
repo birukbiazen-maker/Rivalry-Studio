@@ -1,7 +1,7 @@
 'use client';
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import type { ClubDto, MeDto } from '@sceneai/shared';
+import type { ClubDto, MeDto, SecondStepDto } from '@sceneai/shared';
 import { api, ApiError } from './api';
 
 export function useMe(opts: { enabled?: boolean } = {}) {
@@ -19,6 +19,20 @@ export const isSignedOut = (error: unknown) => error instanceof ApiError && erro
 
 /** The signed-in fan, if there is one: a guest making a first video without an account is not. */
 export const fanOf = (me: MeDto | undefined) => (me && !me.guest ? me : undefined);
+
+export const SECOND_STEP = ['second-step'];
+/** Only for someone on the team. */
+export function useSecondStep(enabled = true) {
+  return useQuery({ queryKey: SECOND_STEP, queryFn: () => api<SecondStepDto>('/auth/second-step'), enabled, staleTime: 60_000 });
+}
+
+/** Whether staff tools work in this browser: on the team, with a second step given lately (Admin asks for it). */
+export function useStaffOpen(): boolean {
+  const me = useMe();
+  const onTeam = !!me.data && me.data.role !== 'USER';
+  const step = useSecondStep(onTeam);
+  return onTeam && !!step.data?.openUntil;
+}
 
 export function useClubs() {
   return useQuery({ queryKey: ['clubs'], queryFn: () => api<ClubDto[]>('/football/clubs'), staleTime: 3600_000 });

@@ -18,7 +18,7 @@ On Ubuntu/Debian: `apt-get install ffmpeg espeak-ng fonts-noto-core postgresql-1
 
 All configuration is environment-based and validated at boot (`apps/api/src/config/env.ts`). Misconfiguration fails fast with a list of problems. Copy `.env.example` to `.env` and set at least:
 
-- `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `MEDIA_SIGNING_SECRET` — 32+ random characters each (`openssl rand -hex 32`).
+- `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `MEDIA_SIGNING_SECRET` — 32+ random characters each (`openssl rand -hex 32`), all different; production refuses the example values. Staff second steps are encrypted with a key made from `JWT_REFRESH_SECRET`: keep it when you move.
 - `DATABASE_URL`, `REDIS_URL`.
 
 ### Provider switches

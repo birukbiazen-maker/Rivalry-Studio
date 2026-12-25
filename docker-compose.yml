@@ -87,20 +87,21 @@ services:
   postgres:
     image: postgres:16-alpine
     environment: { POSTGRES_USER: sceneai, POSTGRES_PASSWORD: sceneai, POSTGRES_DB: sceneai }
-    ports: ["${SCENEAI_DB_PORT:-5432}:5432"]
+    # This computer only: the password is in this file.
+    ports: ["127.0.0.1:${SCENEAI_DB_PORT:-5432}:5432"]
     volumes: [pgdata:/var/lib/postgresql/data]
     healthcheck: { test: ["CMD-SHELL", "pg_isready -U sceneai"], interval: 5s, retries: 10 }
 
   redis:
     image: redis:7-alpine
-    ports: ["${SCENEAI_REDIS_PORT:-6379}:6379"]
+    ports: ["127.0.0.1:${SCENEAI_REDIS_PORT:-6379}:6379"]
     healthcheck: { test: ["CMD", "redis-cli", "ping"], interval: 5s, retries: 10 }
 
   # Local S3-compatible storage (moto). In-memory: media is lost when this
   # container is recreated. Point S3_* at a real bucket (AWS S3, R2) to keep it.
   s3:
     image: motoserver/moto:5.2.7
-    ports: ["${SCENEAI_S3_PORT:-9000}:5000"]
+    ports: ["127.0.0.1:${SCENEAI_S3_PORT:-9000}:5000"]
 
   storage-setup:
     build: { context: ., dockerfile: infra/docker/api.Dockerfile }
