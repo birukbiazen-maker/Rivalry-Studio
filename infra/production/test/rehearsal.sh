@@ -26,6 +26,8 @@ finish() {
   if [ $code -ne 0 ]; then
     echo "REHEARSAL FAILED"
     stack ps -a 2> /dev/null || true
+    # Which program holds a port can only be seen as root; GitHub's machines allow it.
+    sudo -n ss -Htlnp 'sport = :80 or sport = :443' 2> /dev/null || true
     stack logs --no-color --tail 40 api worker setup proxy backup backup-copies 2> /dev/null | cut -c1-400 || true
   fi
   if [ -n "${REHEARSAL_MONITORING:-}" ]; then monitoring down -v > /dev/null 2>&1 || true; fi
@@ -136,6 +138,10 @@ is "only the front door is open to the outside" "$(stack ps --format '{{.Service
 is "no demo accounts" "$(sql sceneai "select count(*) from users where email like '%@sceneai.local'")" 0
 is "settings arrive unchanged" "$(stack exec -T api printenv MAIL_FROM)" 'Scene$Ai "Et" #1 <no-reply@example.com>'
 
+for piece in api worker web; do
+  is "$piece has no rights on the server and can gain none" "$(stack exec -T "$piece" sh -c "grep -E '^(CapBnd|NoNewPrivs):' /proc/1/status" | tr -d '\t\n')" "CapBnd:0000000000000000NoNewPrivs:1"
+done
+
 part "Service checks"
 out=$(sceneai check text storage backups telegram) || bad "$out"
 has "the AI is checked in Amharic" "$out" "OK +AI text +stand-in answered in English and Amharic"
@@ -189,7 +195,33 @@ has "an unconfirmed address can't become admin" "$out" "has not been confirmed y
 sql sceneai "update users set \"emailVerifiedAt\" = now() where email = 'owner@example.com'" > /dev/null
 sceneai admin owner@example.com
 api "$jar" POST /auth/login '{"email":"owner@example.com","password":"Derby-day-2026"}' > /dev/null
+# Admin opens with a code from a phone as well as the password.
+code() { # KEY [PERIODS AHEAD]: what an authenticator app shows
+  local key mac at
+  key=$(base32 -d <<< "$1" | od -An -v -tx1 | tr -d ' \n')
+  # shellcheck disable=SC2059
+  mac=$(printf "$(printf '%016x' $(($(date +%s) / 30 + ${2:-0})) | sed 's/../\\x&/g')" | openssl dgst -sha1 -mac HMAC -macopt "hexkey:$key" | sed 's/.* //')
+  at=$((0x${mac:39:1} * 2))
+  printf '%06d' $(((0x${mac:at:8} & 0x7fffffff) % 1000000))
+}
+second_step() { # JAR: sets it up; the key is left in $key
+  key=$(api "$1" POST /auth/second-step/setup '{"password":"Derby-day-2026"}' | jq -r .key)
+  api "$1" POST /auth/second-step/confirm "{\"code\":\"$(code "$key")\"}" > /dev/null
+}
+if out=$(api "$jar" GET /admin/stats 2>&1); then bad "a password alone opened Admin"; fi
+has "a password alone doesn't open Admin" "$out" second_step_needed
+second_step "$jar"
 has "the owner can open Admin" "$(api "$jar" GET /admin/stats)" '"providers"'
+phone=$work/phone
+api "$phone" POST /auth/login '{"email":"owner@example.com","password":"Derby-day-2026"}' > /dev/null
+if api "$phone" GET /admin/stats > /dev/null 2>&1; then bad "another browser opened Admin without a code"; fi
+api "$phone" POST /auth/second-step/open "{\"code\":\"$(code "$key" 1)\"}" > /dev/null
+has "in another browser it asks for a code" "$(api "$phone" GET /admin/stats)" '"providers"'
+has "a lost phone is dealt with on the server" "$(sceneai second-step-reset owner@example.com)" "signed out everywhere"
+if api "$jar" GET /me > /dev/null 2>&1; then bad "still signed in after the reset"; fi
+api "$jar" POST /auth/login '{"email":"owner@example.com","password":"Derby-day-2026"}' > /dev/null
+second_step "$jar"
+has "and set up again" "$(api "$jar" GET /admin/stats)" '"providers"'
 
 part "Script check"
 out=$(sceneai script-check --limit 6 --label rehearsal) || bad "$out"

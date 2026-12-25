@@ -1,6 +1,6 @@
 import type { FixturesResponse, PredictionLeagueDto, PredictionsOverviewDto, VideoProjectDto } from '@sceneai/shared';
 import { type Browser, expect, type Page, test } from '@playwright/test';
-import { audit, chooseLanguage, freshFan, signIn, uniq } from './helpers';
+import { audit, chooseLanguage, freshAdmin, freshFan, signIn, uniq } from './helpers';
 
 const H = { 'X-Requested-With': 'sceneai' };
 const PHONE = { width: 360, height: 780 };
@@ -140,7 +140,7 @@ test('whoever came last gets a video about their guess', async ({ browser }) => 
   // Enough credits, however often this has run; and over a thousand, which is shown with a comma.
   const me = await get<{ id: string }>(page, '/me');
   const admin = await phone(browser);
-  await signIn(admin, 'admin@sceneai.local');
+  await freshAdmin(admin);
   const topUp = await admin.request.post('/api/admin/credits', { headers: H, data: { userId: me.id, amount: 1000, reason: 'End-to-end test of the prediction league' } });
   expect(topUp.ok(), await topUp.text()).toBe(true);
 

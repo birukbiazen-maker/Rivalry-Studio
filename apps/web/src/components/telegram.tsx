@@ -1,6 +1,6 @@
 'use client';
 
-import { type MeDto, safeNextPath, TELEGRAM_PROBLEMS, type TelegramConfigDto, type TelegramLinkDto, type TelegramConfirm, type TelegramProblem } from '@sceneai/shared';
+import { type MeDto, safeNextPath, TELEGRAM_CONFIRMS, TELEGRAM_PROBLEMS, type TelegramConfigDto, type TelegramLinkDto, type TelegramConfirm, type TelegramProblem } from '@sceneai/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ExternalLink, Send } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -206,7 +206,7 @@ export function useTelegramReturn(): TelegramReturn {
     const [telegram, confirmed] = [q.get('telegram'), q.get('confirmed')];
     if (!telegram && !confirmed) return;
     window.history.replaceState(window.history.state, '', window.location.pathname + window.location.hash);
-    setResult({ confirmed: confirmed === 'email' || confirmed === 'delete' ? confirmed : null, problem: problemOf(telegram), connected: telegram === 'connected', section: window.location.hash.slice(1) });
+    setResult({ confirmed: (TELEGRAM_CONFIRMS as readonly string[]).includes(confirmed ?? '') ? (confirmed as TelegramConfirm) : null, problem: problemOf(telegram), connected: telegram === 'connected', section: window.location.hash.slice(1) });
   }, []);
   return result;
 }

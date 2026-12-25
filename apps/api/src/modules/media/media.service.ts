@@ -28,6 +28,11 @@ export interface PutInput {
   speech?: VoiceSpeech;
 }
 
+/** A picture whose start is fine and whose rest isn't (cut off, or broken on purpose) fails only when it is decoded. */
+const unreadable = () => {
+  throw badRequest('That file is not a valid image.');
+};
+
 @Injectable()
 export class MediaService {
   readonly storage: StorageDriver = createStorage();
@@ -117,7 +122,7 @@ export class MediaService {
     pipeline = opts.square
       ? pipeline.resize(opts.maxEdge, opts.maxEdge, { fit: 'cover' })
       : pipeline.resize(opts.maxEdge, opts.maxEdge, { fit: 'inside', withoutEnlargement: true });
-    const { data, info } = await pipeline.webp({ quality: 86 }).toBuffer({ resolveWithObject: true });
+    const { data, info } = await pipeline.webp({ quality: 86 }).toBuffer({ resolveWithObject: true }).catch(unreadable);
     return this.put({ ownerId, kind: 'IMAGE', source: 'UPLOAD', body: data, mime: 'image/webp', width: info.width, height: info.height });
   }
 
@@ -136,7 +141,7 @@ export class MediaService {
     if (!meta.format || !['jpeg', 'png', 'webp', 'gif', 'heif', 'avif'].includes(meta.format)) throw badRequest('Upload a JPG, PNG or WebP image.');
     const pipeline = sharp(buffer, { limitInputPixels: 40_000_000 }).rotate().resize(1024, 1024, { fit: 'inside', withoutEnlargement: true });
     const png = !!meta.hasAlpha;
-    const { data, info } = await (png ? pipeline.png({ compressionLevel: 9 }) : pipeline.flatten({ background: '#ffffff' }).jpeg({ quality: 84 })).toBuffer({ resolveWithObject: true });
+    const { data, info } = await (png ? pipeline.png({ compressionLevel: 9 }) : pipeline.flatten({ background: '#ffffff' }).jpeg({ quality: 84 })).toBuffer({ resolveWithObject: true }).catch(unreadable);
     return this.put({ ownerId, kind: 'IMAGE', source: 'UPLOAD', body: data, mime: png ? 'image/png' : 'image/jpeg', width: info.width, height: info.height, provider: 'banner' });
   }
 

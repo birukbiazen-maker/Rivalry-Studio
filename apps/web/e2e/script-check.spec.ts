@@ -3,7 +3,7 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import type { VideoProjectDto } from '@sceneai/shared';
 import { expect, type Page, test } from '@playwright/test';
-import { audit, chooseLanguage, freshFan, signIn, uniq } from './helpers';
+import { audit, chooseLanguage, freshAdmin, freshFan, uniq } from './helpers';
 
 const H = { 'X-Requested-With': 'sceneai' };
 const noSideScroll = async (page: Page, name: string) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `${name}: wider than the phone`).toBeLessThanOrEqual(1);
@@ -61,7 +61,7 @@ test('the admin compares script checks and reads the scripts', async ({ page, br
   expect(stdout).toContain('Its scores in this language say nothing.');
   expect(stdout).toContain('Not ready for fans: these were written by the stand-in');
 
-  await signIn(page, 'admin@sceneai.local');
+  await freshAdmin(page);
   await page.goto('/admin');
   await page.getByRole('tab', { name: 'Scripts' }).click();
   const row = page.getByRole('region', { name: 'Models compared' }).getByRole('row').filter({ hasText: label });

@@ -11,6 +11,8 @@ _Last updated: 2026-12-25_
 |---|---|---|
 | Registration, login, refresh rotation, logout(-all), CSRF, rate limits | Implemented & tested | argon2id; reuse detection; revoked sessions rejected immediately |
 | Joining, signing in and messages with Telegram | Implemented & tested | with a stand-in that signs its answers like Telegram; **never run against Telegram itself** (needs the owner's bot and an https domain) |
+| Second sign-in step for admins and moderators | Implemented & tested | codes checked against the published test values and the QR code with an independent reader; not with each authenticator app on a real phone |
+| Taking back an account that was moved to another email address | Implemented & tested | 7 days, from the old address |
 | Password reset | Implemented & tested | Single-use hashed tokens; email via Resend adapter (**not integration-tested**) or dev log mailer |
 | Email verification | Implemented & tested | **Required before first sign-in.** Sign-up answers the same for new and registered emails and issues no session; the emailed link (single use, 48 h) confirms and signs in; unconfirmed sign-in → "confirm your email" with a public resend that never reveals accounts; owners of registered emails get an "already have an account" notice. Delivery via Resend **not integration-tested** |
 | Email change | Implemented & tested | Password re-check; confirm link to the new address (24 h), cancel link and notices to the old one; confirming revokes every session; enumeration-safe for taken addresses; race-safe if the address is taken meanwhile. Delivery via Resend **not integration-tested** |
@@ -62,6 +64,25 @@ _Last updated: 2026-12-25_
 | Content Security Policy | Implemented & tested | nonce + `'strict-dynamic'` per request; 5 Playwright checks on dev and production builds |
 | Docker images & compose | Implemented & tested in CI | the `docker` job builds both images, migrates and seeds inside the API image, boots the stack (Postgres, Redis, moto S3, API, worker, web) and smoke-tests API readiness, the web→API rewrite, FFmpeg/libass, espeak-ng and worker start. Not tested on a production host |
 | CI pipeline | Implemented | GitHub Actions: `test` (typecheck, unit + integration tests on Postgres/Redis, web build), `e2e` (Playwright against API, worker and a production web build) and `docker` (image builds + compose smoke test) |
+
+## Security hardening (2026-12-25)
+
+What protects the site and what to do when something goes wrong is in [SECURITY.md](SECURITY.md).
+
+- **Second sign-in step for the team.** Admins and moderators need a code from an authenticator app before any staff tool opens, in each browser, every 12 hours. It covers every way of signing in, because one place decides it for the whole app. Ten backup codes for a lost phone; `./sceneai second-step-reset` for an admin who lost both.
+- **Packages.** `pnpm audit` named 12 known weaknesses in packages of other people (2 critical, 2 high, 8 moderate); now none. GitHub checks every day and whenever packages change, and emails when there is a new one.
+- **Found in our own code, and fixed:**
+  - Someone who knew a fan's password could move the account to their own email address for good. The old address can now take it back for 7 days.
+  - Someone who signed up with your address before you did decided the password of the account you then confirmed. Each link now confirms its own sign-up.
+  - After "sign out everywhere" or a password reset, access that had been renewed shortly before went on for up to 15 minutes.
+  - A new password left older reset links and a pending email change working.
+  - A moderator could suspend an admin through a report, and close reports about themselves.
+  - A payment was compared by amount but not by currency.
+  - The live site would have started with the example secrets from this repository.
+  - The app's containers ran with more rights than they need; the development database and storage could be reached from the same network.
+  - A picture that was cut off answered "something went wrong on our side" instead of saying what is wrong.
+- **Two tests that keep watch:** one tries every route that takes an id as a stranger, from the app's own list of routes; the other types markup into every meme, bubble, chant and banner.
+- **`./sceneai start` waits up to 15 seconds** for a port that is taken, before it gives up. The `docker` check on main failed after the script check was merged because something on GitHub's machine held port 443 for a moment.
 
 ## Script check (2026-12-25)
 

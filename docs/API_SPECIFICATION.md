@@ -19,11 +19,21 @@ Request/response shapes are the Zod schemas and DTOs in `packages/shared/src/sch
 | POST | `/verify-email` | Public. `{ token }` → confirms the address **and signs in** (sets cookies; single use, 48 h) |
 | POST | `/email-change` | Signed in. `{ newEmail, password }` (without a password on the account: see **Telegram**) → 202 `{ ok, pendingEmail, expiresAt }`; same answer whether or not the address is free. New address gets a 24 h confirm link (or, if another account uses it, an "in use" notice); old address gets a cancel link. Replaces any earlier pending change. `invalid_password`, `same_email`; 5/h |
 | POST | `/email-change/confirm` | Public. `{ token }` → switches the email, marks it confirmed, revokes every session and signs in here. `invalid_token`; `email_unavailable` (409) if another account took the address meanwhile |
-| POST | `/email-change/cancel` | Public. `{ token }` from the old address → cancels and revokes every session. `already_changed` (409) if it was confirmed first |
+| POST | `/email-change/cancel` | Public. `{ token }` from an email to the old address → `{ ok, undone }`. Still open: cancels it and revokes every session. Confirmed at most 7 days ago (`undone: true`): the old address is back, the password no longer works, every session ends, a Telegram or second step connected since is removed, and a reset link is emailed. Later: `already_changed` (409). `email_unavailable` (409) if another confirmed account has the address by then |
 | POST | `/email-change/withdraw` | Signed in. Withdraws your own pending change |
 | POST | `/verify-email/request` | Public. `{ email }` → always 200; sends a new link only if that address is registered and unconfirmed (3/h per email, 20/h per IP) |
 | POST | `/verify-email/resend` | Signed in; 3 per hour; `already_verified` if confirmed |
-| POST | `/reset` | `{ token, password }` |
+| POST | `/reset` | `{ token, password }`. Signs out everywhere; closes every other reset link and a pending email change |
+
+**Second step — `/auth/second-step`.** For admins and moderators only (`403` for others). Until this browser has given a code, and again 12 hours later, they are treated as a fan everywhere, and staff routes answer 403 `second_step_needed` (see [SECURITY.md](SECURITY.md)).
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/` | → `SecondStepDto` `{ on, since, openUntil, backupCodesLeft }` |
+| POST | `/setup` | `{ password }` (without a password on the account: confirm with Telegram first), and `code` as well when moving to a new phone → `{ key, uri }` for the authenticator app, valid for 15 minutes. 10/h |
+| POST | `/confirm` | `{ code }` from the app → turns it on, opens the staff tools here and answers ten backup codes, shown only this once |
+| POST | `/open` | `{ code }` from the app, or a backup code → opens the staff tools in this browser for 12 hours. `wrong_code`, `code_used`; 8 wrong codes in 15 minutes or 40 a day → 429 |
+| POST | `/backup-codes` | `{ code }` → ten new backup codes; the old ones stop working |
 
 **Guests.** A guest is a `users` row with `guest = true`, no password and no usable email. Every signed-in route refuses them with 403 `signup_required` unless it is marked `@AllowGuest()`: `GET /me`, `/video/*`, `/jobs/*` and `POST /media/upload`. Public routes treat them as signed out. They get one video (a script that failed doesn't count), at most 15 s, with the watermark, and 25 credits once. Downloading, publishing and everything social needs an account. `GET /me` answers `guest: { projectId }`, or `null` for a fan.
 
@@ -143,6 +153,8 @@ Fans are told about their club's matches by the worker (`match` notifications, s
 `GET /plans` (public) · `GET /overview` · `POST /checkout` `checkoutSchema` → `{ checkoutUrl }` (409 `email_needed` without an email address, 403 `email_unverified` until it is confirmed) · `POST /confirm?ref=` (server-to-server verification on return) · `POST /cancel` · `POST /webhooks/chapa|stripe` (signature-verified, deduplicated, re-verified with the provider, idempotent fulfilment).
 
 ## Admin — `/admin` (MODERATOR+; some ADMIN-only)
+Every route needs the second step (403 `second_step_needed`). A moderator can't suspend someone on the team, nor handle a report about themselves (403).
+
 `GET /stats`, `GET /reports?status=`, `POST /reports/:id/resolve` `{ action: dismiss|remove_content|suspend_user }`, `GET /users`, `PATCH /users/:id` (admin), `POST /credits` (admin), `GET /pricing`, `PATCH /plans/:code`, `PATCH /costs/:action`, `GET /jobs`, `GET /payments`, `POST /payments/:id/refund`, `GET /audit`.
 
 **Script check — `/admin/script-check`** (admin): `GET /` → `ScriptCheckOverviewDto` (runs, comparisons, advice, what fans say), `GET /cases` (the 60 requests with every run's score), `GET /cases/:id` (one request with every run's script), `DELETE /runs/:id`. Runs are started on the server with `./sceneai script-check` ([SCRIPT_CHECK.md](SCRIPT_CHECK.md)).

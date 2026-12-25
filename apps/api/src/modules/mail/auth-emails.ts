@@ -57,6 +57,64 @@ export const AUTH_EMAILS = {
           action: 'Open Settings',
         },
 
+  secondStepOn: (lang: Lang, moved: boolean): Email =>
+    lang === 'am'
+      ? {
+          subject: moved ? 'ሁለተኛው የSceneAi መግቢያ ደረጃዎ ወደ አዲስ ስልክ ተዛውሯል' : 'ሁለተኛው የSceneAi መግቢያ ደረጃዎ በርቷል',
+          lines: [
+            moved ? 'ከአሁን በኋላ የቡድኑ መሣሪያዎች የሚከፈቱት በአዲሱ መተግበሪያ ኮድ ብቻ ነው። የድሮው ስልክና የድሮዎቹ የመጠባበቂያ ኮዶች አይሠሩም።' : 'ከአሁን በኋላ የቡድኑ መሣሪያዎች የሚከፈቱት ከስልክዎ መተግበሪያ በሚገኝ ኮድ ብቻ ነው።',
+            'ይህን ያደረጉት እርስዎ ካልሆኑ የይለፍ ቃልዎን ሌላ ሰው ያውቀዋል። ወዲያውኑ ይቀይሩት፣ ከዚያ አገልጋዩን የሚያስተዳድረው ሰው ሁለተኛውን ደረጃዎን እንዲያስጀምር ይጠይቁ።',
+          ],
+          action: 'የይለፍ ቃልዎን ይቀይሩ',
+        }
+      : {
+          subject: moved ? 'Your second SceneAi sign-in step moved to a new phone' : 'Your second SceneAi sign-in step is on',
+          lines: [
+            moved ? 'From now on, staff tools open only with a code from the new app. The old phone and the old backup codes no longer work.' : 'From now on, staff tools open only with a code from the app on your phone.',
+            "If you didn't do this, someone knows your password. Reset it now, then ask whoever runs the server to reset your second step.",
+          ],
+          action: 'Reset my password',
+        },
+
+  backupCodeUsed: (lang: Lang, left: number): Email =>
+    lang === 'am'
+      ? {
+          subject: 'የSceneAi መጠባበቂያ ኮድ ጥቅም ላይ ውሏል',
+          lines: [`ከመጠባበቂያ ኮዶችዎ አንዱ አሁን ጥቅም ላይ ውሏል። የቀሩት፦ ${left}።`, 'ይህ እርስዎ ካልሆኑ የይለፍ ቃልዎን ወዲያውኑ ይቀይሩ፣ ከዚያ አገልጋዩን የሚያስተዳድረው ሰው ሁለተኛውን ደረጃዎን እንዲያስጀምር ይጠይቁ።'],
+          action: 'የይለፍ ቃልዎን ይቀይሩ',
+        }
+      : {
+          subject: 'A SceneAi backup code was used',
+          lines: [`One of your backup codes was just used. Codes left: ${left}.`, "If this wasn't you, reset your password now, then ask whoever runs the server to reset your second step."],
+          action: 'Reset my password',
+        },
+
+  secondStepGuessing: (lang: Lang): Email =>
+    lang === 'am'
+      ? {
+          subject: 'አንድ ሰው የSceneAi ኮድዎን እየገመተ ነው',
+          lines: ['ወደ መለያዎ የገባ ሰው ብዙ የተሳሳቱ ኮዶችን አስገብቷል። የቡድኑ መሣሪያዎች አልተከፈቱም፣ ለጊዜውም ተጨማሪ ኮድ አንቀበልም።', 'ይህ እርስዎ ካልሆኑ የይለፍ ቃልዎን ሌላ ሰው ያውቀዋል። አሁኑኑ ይቀይሩት፤ ይህ ከሁሉም መሣሪያዎች ያስወጣል።'],
+          action: 'የይለፍ ቃልዎን ይቀይሩ',
+        }
+      : {
+          subject: 'Someone is guessing your SceneAi codes',
+          lines: ['Someone signed in to your account entered many wrong codes. Staff tools stayed closed, and we accept no more codes for a while.', "If this wasn't you, someone knows your password. Reset it now: that also signs out every device."],
+          action: 'Reset my password',
+        },
+
+  secondStepReset: (lang: Lang): Email =>
+    lang === 'am'
+      ? {
+          subject: 'ሁለተኛው የSceneAi መግቢያ ደረጃዎ እንደገና ተጀምሯል',
+          lines: ['አገልጋዩን የሚያስተዳድረው ሰው ሁለተኛውን መግቢያ ደረጃዎን አስጀምሮታል፣ ከሁሉም መሣሪያዎችም ወጥተዋል። ይግቡና በስልክዎ እንደገና ያዘጋጁት።', 'ይህን ካልጠየቁ አገልጋዩን የሚያስተዳድረውን ሰው ያነጋግሩ።'],
+          action: 'ወደ SceneAi ይግቡ',
+        }
+      : {
+          subject: 'Your second SceneAi sign-in step was reset',
+          lines: ['Whoever runs the server reset your second sign-in step, and signed you out on every device. Sign in and set it up again with your phone.', "If you didn't ask for this, talk to them."],
+          action: 'Sign in to SceneAi',
+        },
+
   alreadyRegistered: (lang: Lang, username: string): Email =>
     lang === 'am'
       ? {
@@ -123,15 +181,17 @@ export const AUTH_EMAILS = {
           action: 'Confirm new email',
         },
 
-  changed: (lang: Lang, maskedNewEmail: string): Email =>
+  changed: (lang: Lang, maskedNewEmail: string, undoDays: number): Email =>
     lang === 'am'
       ? {
           subject: 'የSceneAi ኢሜይልዎ ተቀይሯል',
-          lines: [`የመለያዎ ኢሜይል አሁን ${maskedNewEmail} ነው፤ ከሁሉም መሣሪያዎችም ወጥተዋል።`, 'ይህ እርስዎ ካልሆኑ ለዚህ ኢሜይል ወዲያውኑ ይመልሱ ወይም ድጋፍ ሰጪዎችን ያግኙ።'],
+          lines: [`የመለያዎ ኢሜይል አሁን ${maskedNewEmail} ነው፤ ከሁሉም መሣሪያዎችም ወጥተዋል።`, `ይህ እርስዎ ካልሆኑ በ${undoDays} ቀናት ውስጥ ለውጡን ይመልሱት። መለያዎ ወደዚህ አድራሻ ይመለሳል፣ ሁሉም ከመለያው ይወጣል፣ አዲስ የይለፍ ቃል የሚመርጡበት ማስፈንጠሪያም እንልክልዎታለን።`],
+          action: 'ለውጡን መልስ',
         }
       : {
           subject: 'Your SceneAi email was changed',
-          lines: [`Your account email is now ${maskedNewEmail}, and every device was signed out.`, "If this wasn't you, reply to this email or contact support straight away."],
+          lines: [`Your account email is now ${maskedNewEmail}, and every device was signed out.`, `If this wasn't you, undo it within ${undoDays} days. Your account comes back to this address, everyone is signed out, and we send you a link to choose a new password.`],
+          action: 'Undo this change',
         },
 };
 

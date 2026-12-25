@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { signIn } from './helpers';
+import { freshAdmin, signIn } from './helpers';
 
 /** Collects CSP violations reported by the browser on this page. */
 async function watchViolations(page: Page) {
@@ -27,7 +27,7 @@ test.describe('content security policy', () => {
 
   test('the signed-in app runs with no CSP violations', async ({ page }) => {
     const violations = await watchViolations(page);
-    await signIn(page, 'admin@sceneai.local');
+    await freshAdmin(page);
     for (const path of ['/home', '/studio', '/studio/meme', '/battles', '/communities', '/billing', '/settings', '/admin']) {
       await page.goto(path);
       await expect(page.locator('main')).toBeVisible();

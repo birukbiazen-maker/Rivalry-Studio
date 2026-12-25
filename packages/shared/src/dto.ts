@@ -86,6 +86,21 @@ export interface MeDto extends UserSummaryDto {
   unreadNotifications: number;
 }
 
+/** The second sign-in step of an admin or moderator. */
+export interface SecondStepDto {
+  on: boolean;
+  since: ISODate | null;
+  /** Staff tools work in this browser until then; null when a code is needed. */
+  openUntil: ISODate | null;
+  backupCodesLeft: number;
+}
+
+/** What an authenticator app needs: scanned (`uri`, as a QR code) or typed (`key`). */
+export interface SecondStepSetupDto {
+  key: string;
+  uri: string;
+}
+
 /** Someone new, back from Telegram, before their account is made. */
 export interface TelegramNewcomerDto {
   displayName: string;

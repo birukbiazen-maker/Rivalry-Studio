@@ -352,6 +352,7 @@ export class UsersService {
       await tx.pushSubscription.deleteMany({ where: { userId } });
       // Their Telegram can be used for a new account; this one is over.
       await tx.telegramAccount.deleteMany({ where: { userId } });
+      await tx.secondStep.deleteMany({ where: { userId } });
       // Their saved voice: out of use now, and deleted from the voice service by the worker.
       await this.voices.retire(tx, userId);
       await tx.emailVerification.deleteMany({ where: { userId } });

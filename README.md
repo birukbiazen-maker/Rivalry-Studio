@@ -74,7 +74,7 @@ pnpm dev:worker
 pnpm dev:web
 ```
 
-Open http://localhost:3000 and sign in as `admin@sceneai.local` / `SceneAi-demo-2026` (development seed only), or create an account.
+Open http://localhost:3000 and sign in as `admin@sceneai.local` / `SceneAi-demo-2026` (development seed only), or create an account. **Admin** asks you to set up a code from an authenticator app first, as on a live site.
 
 Without credentials the app runs on clearly labelled **development providers**: an offline bilingual comedy engine, a procedural illustrator, espeak-ng voices and sample football data. They are refused when `NODE_ENV=production`. Connecting real providers is a configuration change — see [docs/AI_ORCHESTRATION.md](docs/AI_ORCHESTRATION.md).
 
@@ -84,6 +84,6 @@ See [docs/PROGRESS.md](docs/PROGRESS.md) for what is fully implemented, what is 
 
 ## Documents
 
-[Architecture](docs/ARCHITECTURE.md) · [PRD](docs/PRD.md) · [Implementation plan](docs/IMPLEMENTATION_PLAN.md) · [Database schema](docs/DATABASE_SCHEMA.md) · [API](docs/API_SPECIFICATION.md) · [AI orchestration](docs/AI_ORCHESTRATION.md) · [Design system](docs/DESIGN_SYSTEM.md) · [Environment setup](docs/ENVIRONMENT_SETUP.md) · [Testing](docs/TESTING.md) · [Script check](docs/SCRIPT_CHECK.md) · [Monitoring](docs/MONITORING.md) · [Scaling](docs/SCALING.md) · [Localization](docs/LOCALIZATION.md) · [Progress](docs/PROGRESS.md) · [Release readiness](docs/RELEASE_READINESS.md)
+[Architecture](docs/ARCHITECTURE.md) · [PRD](docs/PRD.md) · [Implementation plan](docs/IMPLEMENTATION_PLAN.md) · [Database schema](docs/DATABASE_SCHEMA.md) · [API](docs/API_SPECIFICATION.md) · [AI orchestration](docs/AI_ORCHESTRATION.md) · [Design system](docs/DESIGN_SYSTEM.md) · [Environment setup](docs/ENVIRONMENT_SETUP.md) · [Testing](docs/TESTING.md) · [Script check](docs/SCRIPT_CHECK.md) · [Security](docs/SECURITY.md) · [Monitoring](docs/MONITORING.md) · [Scaling](docs/SCALING.md) · [Localization](docs/LOCALIZATION.md) · [Progress](docs/PROGRESS.md) · [Release readiness](docs/RELEASE_READINESS.md)
 
 > SceneAi is an independent fan platform, not affiliated with the Premier League, the Ethiopian Football Federation or any club. Crests are generated artwork; AI jokes are fiction, not statements of fact.

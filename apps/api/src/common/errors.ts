@@ -15,6 +15,8 @@ export const unauthorized = (message = 'Please sign in to continue.') => new App
 export const forbidden = (message = "You don't have permission to do that.") => new AppError(403, 'forbidden', message);
 /** A guest (see GuestsService) reached for something that needs an account. */
 export const signupRequired = () => new AppError(403, 'signup_required', 'Sign up free to do that. Your video is kept for you.');
+/** Someone on the team, signed in, but without their second step in this browser. */
+export const secondStepNeeded = () => new AppError(403, 'second_step_needed', 'Open Admin and enter the code from your authenticator app first.');
 export const notFound = (what = 'That') => new AppError(404, 'not_found', `${what} could not be found.`);
 export const conflict = (message: string, code = 'conflict') => new AppError(409, code, message);
 export const gone = (message: string) => new AppError(410, 'gone', message);

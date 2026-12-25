@@ -294,6 +294,9 @@ export const COUNTRIES = [
 ] as const;
 
 export const ROLES = ['USER', 'MODERATOR', 'ADMIN'] as const;
+/** How long staff tools stay open in a browser after a second step. */
+export const SECOND_STEP_HOURS = 12;
+export const BACKUP_CODES = 10;
 export type Role = (typeof ROLES)[number];
 
 export const DISCLAIMER =

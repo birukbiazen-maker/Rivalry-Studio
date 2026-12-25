@@ -22,7 +22,7 @@ export class MediaController {
   @AllowGuest()
   @RateLimit({ key: 'upload', limit: 30, windowSec: 3600 })
   @Post('upload')
-  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_UPLOAD, files: 1 } }))
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_UPLOAD, files: 1, fields: 4 } }))
   async upload(@CurrentUser() user: AuthUser, @UploadedFile() file: Express.Multer.File | undefined, @Query('purpose') purpose: string) {
     if (!file) throw badRequest('Choose an image to upload (max 8 MB).');
     await this.guests.assertUpload(user);

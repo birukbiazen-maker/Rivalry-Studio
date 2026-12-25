@@ -106,7 +106,9 @@ Sign up on your site like any fan, with your email address, and open the link in
 ./sceneai admin YOUR-EMAIL
 ```
 
-Reload the site: **Admin** is in the menu. There you change prices and credits, handle reports, and make others moderators or admins.
+Reload the site: **Admin** is in the menu. It asks you to set up a second step first: install an authenticator app on your phone (Google Authenticator or any other), scan the picture, and type the six digits it shows. From then on, Admin asks for new digits every 12 hours, so a stolen password alone never opens it. Keep the ten backup codes on paper; one of them helps if the phone is lost. Moderators and other admins do the same on their own phones.
+
+In Admin you change prices and credits, handle reports, and make others moderators or admins.
 
 Now find out how good your AI's scripts are. It writes 60 test scripts, and a second AI scores them; the results are in **Admin → Scripts**. This uses your AI key and stops at about $10. Add `--limit 10` for a cheaper first look. [SCRIPT_CHECK.md](SCRIPT_CHECK.md) explains the page and how to compare models.
 
@@ -186,6 +188,7 @@ Start with the test keys and buy a plan yourself. `./sceneai check` says whether
 | `./sceneai status` | What is running, the newest backup, free disk space |
 | `./sceneai logs worker` | The last messages of one part (`api`, `worker`, `web`, `proxy`, `backup`) |
 | `./sceneai stop` | Stops the site. Nothing is deleted; `start` brings it back |
+| `./sceneai second-step-reset EMAIL` | An admin lost their phone and the backup codes: they set up the second step anew ([more](SECURITY.md)) |
 | `./sceneai monitoring` | Turns on alerts by email and a dashboard ([more](MONITORING.md)), and prints how to open it; `monitoring off` stops both |
 
 After the server restarts, the site comes back by itself.
@@ -234,6 +237,8 @@ What happened after that backup is lost, at most a day. If you are moving by cho
 | The build stops without a clear reason | Usually too little memory: 8 GB is recommended |
 | Sign-up emails don't arrive | `./sceneai check mail`, then the spam folder, then resend.com/emails |
 | Telegram shows an error instead of asking to sign in | The two addresses in @BotFather's **Allowed URLs** must be exactly those of [Joining with Telegram](#joining-with-telegram) |
+| `another program ... already uses port 443` although nothing should | The message says which address, and the program's name if it can be seen; `sudo ss -tlnp` shows all |
+| Admin says the second step can't be read | `JWT_REFRESH_SECRET` is not the one it was set up with. Put the old one back, or `./sceneai second-step-reset EMAIL` |
 | Videos stay at "waiting" | `./sceneai status` (is the worker healthy?), then `./sceneai logs worker` |
 | The test alert can't be sent | The message says why. `./sceneai check mail` tests the same key; if only the alert fails, the hosting company may block port 2587 |
 | The disk fills up | `docker builder prune` removes leftovers of old builds. It also clears those of other projects on the same server |
@@ -255,6 +260,6 @@ visitors ─ 80/443 ─► proxy (Caddy, HTTPS) ─ /api/* ─► api ─► pos
 
 ## What has been tested
 
-`infra/production/test/rehearsal.sh` runs the real script on every change (the `docker` check on GitHub): setup with typing mistakes, start, HTTPS, a visitor's video made and played, joining with Telegram, the first admin, a backup restored from the second bucket, a damaged backup refused, an update and a rollback with someone visiting all the time, a test alert by email, stop and start. Storage, the AI, Telegram and the mail server are stand-ins there, and the certificate is self-made.
+`infra/production/test/rehearsal.sh` runs the real script on every change (the `docker` check on GitHub): setup with typing mistakes, start, HTTPS, a visitor's video made and played, joining with Telegram, the first admin with a second step (set up, asked for in another browser, reset), a backup restored from the second bucket, a damaged backup refused, an update and a rollback with someone visiting all the time, a test alert by email, stop and start. Storage, the AI, Telegram and the mail server are stand-ins there, and the certificate is self-made.
 
 Not tested: Let's Encrypt with a real domain, R2 or Amazon S3 themselves, Telegram itself, any real key, and a rented server.

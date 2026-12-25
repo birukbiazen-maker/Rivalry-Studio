@@ -222,6 +222,12 @@ const schema = z
       req(env.STORAGE_DRIVER === 'local', 'STORAGE_DRIVER', 'use s3-compatible storage in production');
       req(env.MAIL_PROVIDER === 'log', 'MAIL_PROVIDER', 'configure a real mail provider in production');
       req(!env.METRICS_TOKEN, 'METRICS_TOKEN', 'required in production to protect /api/metrics');
+      // Whoever knows these can sign in as anyone. The ones in this repository are known to all.
+      const secrets = ['JWT_ACCESS_SECRET', 'JWT_REFRESH_SECRET', 'MEDIA_SIGNING_SECRET'] as const;
+      for (const key of secrets) {
+        req(/^(dev|ci|test)-|change-me/.test(env[key]), key, 'is an example from the source code, which everyone can read: use `openssl rand -hex 32`');
+        req(secrets.some((k) => k !== key && env[k] === env[key]), key, 'must differ from the other secrets');
+      }
       req(env.RATE_LIMIT_MULTIPLIER !== 1, 'RATE_LIMIT_MULTIPLIER', 'must be 1 in production');
     }
   });

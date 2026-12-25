@@ -1,0 +1,31 @@
+# Are any packages we use known to have a hole? Asked every morning, because new ones are found in
+# packages that haven't changed. Its own workflow, so that one doesn't stop unrelated work; GitHub
+# emails whoever last changed this file when the daily run fails.
+name: Package warnings
+
+on:
+  schedule:
+    - cron: '17 4 * * *'
+  pull_request:
+    paths: [pnpm-lock.yaml, '**/package.json', pnpm-workspace.yaml, .github/workflows/security.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.28.0
+      - name: Packages the site runs on (every warning)
+        run: pnpm audit --prod
+      - name: Tools for building and testing (high and critical)
+        if: ${{ !cancelled() }}
+        run: pnpm audit --audit-level high
