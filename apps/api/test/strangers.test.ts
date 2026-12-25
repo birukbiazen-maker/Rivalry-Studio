@@ -38,12 +38,15 @@ beforeAll(async () => {
   const image = await owner.a.post('/api/studio/images', { prompt: 'A lonely goalkeeper', visualStyle: 'poster', format: 'square', clubId: null, rivalClubId: null }).set('Idempotency-Key', key()).expect(201);
   const competitionId = (await prisma.league.findFirstOrThrow()).id;
   const league = await prisma.predictionLeague.create({ data: { name: 'Just my friends', token: key().padEnd(24, 'x'), competitionId, ownerId: owner.id, members: { create: { userId: owner.id } } } });
+  const five = ['low_left', 'low_left', 'middle', 'high_right', 'low_right'];
+  const shootout = await owner.a.post('/api/shootouts', { picks: { shots: five, dives: five } }).expect(201);
   const post = await owner.a.post('/api/posts', { body: 'Coffee first, derby after', language: 'en' }).expect(201);
   const comment = await owner.a.post(`/api/posts/${post.body.id}/comments`, { body: 'Buna!' }).expect(201);
   ids = {
     '/api/video/projects/': video.body.project.id,
     '/api/studio/projects/': note.body.id,
     '/api/studio/images/': image.body.id ?? image.body.job?.id,
+    '/api/video/shootouts/': shootout.body.token,
     '/api/jobs/': video.body.job.id,
     '/api/predictions/leagues/': league.id,
     '/api/posts/': post.body.id,
@@ -69,6 +72,7 @@ const BODIES: Record<string, object> = {
   'post /api/video/projects/:id/scenes/:sceneId/regenerate': { what: 'image' },
   'put /api/video/projects/:id/scripts/:jobId/rating': { liked: true, reasons: [] },
   'put /api/studio/projects/:id': text,
+  'post /api/video/shootouts/:token': { language: 'en' },
   'patch /api/predictions/leagues/:id': { name: 'My league now' },
   'put /api/predictions/leagues/:id/teasing': { teasing: true },
 };
@@ -104,6 +108,7 @@ describe('someone else’s things', () => {
     expect(tried).toContain('get /api/studio/projects/:id/export');
     expect(tried).toContain('get /api/jobs/:id/events');
     expect(tried).toContain('delete /api/posts/:id');
+    expect(tried).toContain('post /api/video/shootouts/:token');
     // And nothing happened to them.
     const after = await Promise.all(['/api/video/projects/', '/api/studio/projects/', '/api/predictions/leagues/'].map(async (p) => (await owner.a.get(p + ids[p]).expect(200)).body.updatedAt ?? null));
     expect(after).toEqual(before);

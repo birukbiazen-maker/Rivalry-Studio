@@ -16,6 +16,7 @@ import { ModerationService } from '../moderation/moderation.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { FanInvitesService } from '../fans/fan-invites.service';
 import { PredictionsService } from '../predictions/predictions.service';
+import { ShootoutsService } from '../shootouts/shootouts.service';
 import { VoiceProfilesService } from '../voice/voice-profiles.service';
 import { userSummary, userSummaryInclude } from './user.mapper';
 
@@ -34,6 +35,7 @@ export class UsersService {
     private readonly invites: FanInvitesService,
     private readonly reauth: ReauthService,
     private readonly predictions: PredictionsService,
+    private readonly shootouts: ShootoutsService,
   ) {}
 
   async me(userId: string): Promise<MeDto> {
@@ -283,7 +285,7 @@ export class UsersService {
 
   /** Portable copy of the user's personal data (privacy right of access). */
   async exportData(userId: string) {
-    const [user, posts, comments, projects, ledger, payments, fanParts, madeForMe, guesses, predictionLeagues, scriptRatings] = await Promise.all([
+    const [user, posts, comments, projects, ledger, payments, fanParts, madeForMe, guesses, predictionLeagues, scriptRatings, shootouts] = await Promise.all([
       this.prisma.user.findUniqueOrThrow({ where: { id: userId }, include: { preference: true, rivalClubs: true, telegram: true } }),
       this.prisma.post.findMany({ where: { authorId: userId } }),
       this.prisma.comment.findMany({ where: { authorId: userId } }),
@@ -295,11 +297,12 @@ export class UsersService {
       this.prisma.prediction.findMany({ where: { userId }, orderBy: { guessedAt: 'asc' }, select: { homeScore: true, awayScore: true, guessedAt: true, fixture: { select: { homeName: true, awayName: true, kickoffAt: true } } } }),
       this.prisma.predictionLeagueMember.findMany({ where: { userId }, select: { joinedAt: true, teasing: true, league: { select: { name: true, ownerId: true } } } }),
       this.prisma.scriptRating.findMany({ where: { job: { userId } }, select: { liked: true, reasons: true, updatedAt: true, job: { select: { projectId: true } } } }),
+      this.shootouts.exportFor(userId),
     ]);
     const { passwordHash: _omit, ...safeUser } = user;
     await this.audit.log({ actorId: userId, action: 'user.data_exported', targetType: 'user', targetId: userId });
     const voice = await this.prisma.voiceProfile.findUnique({ where: { activeUserId: userId }, select: { status: true, language: true, speakerName: true, companyName: true, consentText: true, createdAt: true } });
-    return { exportedAt: new Date().toISOString(), user: safeUser, savedVoice: voice, posts, comments, projects, creditLedger: ledger, payments, friendsVideosMyFanWasIn: fanParts, postsMadeForMe: madeForMe, guesses, predictionLeagues: predictionLeagues.map(({ league, ...m }) => ({ name: league.name, mine: league.ownerId === userId, ...m })), scriptRatings: scriptRatings.map(({ job, ...r }) => ({ videoId: job.projectId, ...r })) };
+    return { exportedAt: new Date().toISOString(), user: safeUser, savedVoice: voice, posts, comments, projects, creditLedger: ledger, payments, friendsVideosMyFanWasIn: fanParts, postsMadeForMe: madeForMe, guesses, predictionLeagues: predictionLeagues.map(({ league, ...m }) => ({ name: league.name, mine: league.ownerId === userId, ...m })), scriptRatings: scriptRatings.map(({ job, ...r }) => ({ videoId: job.projectId, ...r })), shootouts };
   }
 
   /**
@@ -337,6 +340,7 @@ export class UsersService {
       await tx.contentProject.updateMany({ where: { ownerId: userId, deletedAt: null }, data: { deletedAt: now } });
       await tx.follow.deleteMany({ where: { OR: [{ followerId: userId }, { followingId: userId }] } });
       await this.predictions.forget(tx, userId);
+      await this.shootouts.forget(tx, userId);
       await tx.reaction.deleteMany({ where: { userId } });
       const memberships = await tx.communityMember.findMany({ where: { userId } });
       for (const m of memberships) await tx.community.update({ where: { id: m.communityId }, data: { memberCount: { decrement: 1 } } });

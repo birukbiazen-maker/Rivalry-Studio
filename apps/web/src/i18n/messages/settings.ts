@@ -28,7 +28,7 @@ export const settings = {
     reactions: { label: ['Reactions', 'ምላሾች'], description: ['When someone reacts to your posts', 'አንድ ሰው ለልጥፎችዎ ምላሽ ሲሰጥ'] },
     replies: { label: ['Your turn', 'ተራው የእርስዎ ሲሆን'], description: ['When a friend makes something for you or answers you', 'ጓደኛዎ ለእርስዎ ሲሠሩ ወይም መልስ ሲሰጡዎት'] },
     follows: { label: ['New followers', 'አዲስ ተከታዮች'], description: ['When a fan follows you', 'አንድ ደጋፊ ሲከተልዎ'] },
-    challenges: { label: ['Battles & badges', 'ፍልሚያዎችና ባጆች'], description: ['Results, badges and battle updates', 'ውጤቶች፣ ባጆችና የፍልሚያ መረጃዎች'] },
+    challenges: { label: ['Battles & badges', 'ፍልሚያዎችና ባጆች'], description: ['Results, badges, battles and penalty shootouts', 'ውጤቶች፣ ባጆች፣ ፍልሚያዎችና ፍጹም ቅጣት ምቶች'] },
     renders: { label: ['Video renders', 'የቪዲዮ ሥራዎች'], description: ['When your video is ready or fails', 'ቪዲዮዎ ሲዘጋጅ ወይም ሳይሳካ ሲቀር'] },
     matchReminders: { label: ['Matches', 'ጨዋታዎች'], description: ['An hour before your club plays, and the score at full time', 'ክለብዎ ከመጫወቱ አንድ ሰዓት በፊት፣ ጨዋታው ሲያልቅም ውጤቱን'] },
     predictions: { label: ['Prediction leagues', 'የግምት ሊጎች'], description: ['Before the matches you haven’t guessed, and how the week went', 'ላልገመቷቸው ጨዋታዎች ማስታወሻ፣ የሳምንቱንም ውጤት'] },

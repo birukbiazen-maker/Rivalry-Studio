@@ -1,4 +1,4 @@
-import { type AnimatedScene, type AspectRatio, type Chant, chantMs, chantSchema, dimensionsFor, isChantScene, isFanScene, isTalkScene, lookBrand, type SceneLine, sceneLinesSchema, sceneSimulationSchema, talkMs, type VideoSettings } from '@sceneai/shared';
+import { type AnimatedScene, type AspectRatio, type Chant, chantMs, chantSchema, dimensionsFor, isChantScene, isFanScene, isTalkScene, lookBrand, type SceneLine, sceneLinesSchema, sceneSimulationSchema, type SimChoice, talkMs, type VideoSettings } from '@sceneai/shared';
 import type { PrismaService } from '../../common/prisma.service';
 import type { ContentScene } from '../../generated/prisma/client';
 import type { MediaService } from '../media/media.service';
@@ -38,15 +38,18 @@ export async function animateSceneInPlace(
   const read = () => animationFromText([scene.visualPrompt, scene.caption, scene.narration].join('\n'), videoMoment && !isFanScene(videoMoment) ? videoMoment : null);
   const facing = (a: ReturnType<typeof read>) =>
     lines && !isTalkScene(a.moment) ? { moment: 'buna_watch' as const, beat: 0 as const } : chant && !isChantScene(a.moment) ? { moment: 'terrace_drums' as const, beat: 0 as const } : a;
-  const picked = choice.moment ? { moment: choice.moment, beat: (isFanScene(choice.moment) ? 0 : (choice.beat ?? 1)) as 0 | 1 | 2 } : facing(read());
+  const now = sims[scenes.findIndex((s) => s.id === scene.id)] ?? null;
+  // A shootout's kick stays that kick, drawn again, until another animation is chosen.
+  const kept = !choice.moment && now?.shootout ? { moment: now.moment, beat: now.beat, shootout: now.shootout } : null;
+  const picked: SimChoice = kept ?? (choice.moment ? { moment: choice.moment, beat: (isFanScene(choice.moment) ? 0 : (choice.beat ?? 1)) as 0 | 1 | 2 } : facing(read()));
   const lang = project.language === 'am' ? 'am' : 'en';
   const { width, height } = dimensionsFor(settings.aspectRatio as AspectRatio, 1080);
   const brand = lookBrand(project.club, project.rivalClub, lang);
   const look = await frameLook(deps, project, settings);
   const png = scenePosterPng(picked, { lines, chant }, width, height, brand, project.id, settings, look);
   const poster = await deps.media.put({ ownerId: project.ownerId, kind: 'IMAGE', source: 'GENERATED', body: png, mime: 'image/png', width, height, provider: 'moment-illustrator', prompt: animatedBeats(picked.moment)[picked.beat]!.visualPrompt });
-  const camera = sims[scenes.findIndex((s) => s.id === scene.id)]?.camera ?? 'match';
-  const durationMs = await lengthFor(deps.prisma, project, scene, Math.max(beatDurationMs(picked.moment, picked.beat), lines ? talkMs(lines) : chant ? chantMs(chant) : 0));
-  await deps.prisma.contentScene.update({ where: { id: scene.id }, data: { imageAssetId: poster.id, simulation: { moment: picked.moment, beat: picked.beat, camera }, durationMs, clipAssetId: null } });
+  const camera = now?.camera ?? 'match';
+  const durationMs = kept ? scene.durationMs : await lengthFor(deps.prisma, project, scene, Math.max(beatDurationMs(picked.moment, picked.beat), lines ? talkMs(lines) : chant ? chantMs(chant) : 0));
+  await deps.prisma.contentScene.update({ where: { id: scene.id }, data: { imageAssetId: poster.id, simulation: { ...picked, camera }, durationMs, clipAssetId: null } });
   return { asset: poster, picked };
 }

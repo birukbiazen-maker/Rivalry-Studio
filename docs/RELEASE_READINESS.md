@@ -17,7 +17,7 @@ Once the keys are in, `./sceneai check` ([GOING_ONLINE.md](GOING_ONLINE.md)) ask
 | B5 | Email | Resend adapter untested; **sign-up now requires a confirmed email**, so if mail doesn't arrive nobody can join (except with Telegram, where it is set up) | External | Configure a verified sending domain + key; test delivery to Gmail, Yahoo and Ethiopian providers (ethionet.et), including spam placement; verify confirmation, already-registered, password-reset and notification emails |
 | B6 | Storage | Only tested on local disk and the moto S3 emulator | External | Verify on the production bucket (R2/S3), including presigned playback of MP4 with Range requests |
 | ~~B7~~ | Containers/CI | **Cleared 2026-12-22:** CI builds both images, migrates and seeds inside the API image, boots the compose stack and smoke-tests it, and runs Playwright against the full stack — all green | Ops | Make `test`, `e2e` and `docker` required checks on `main` |
-| B9 | Amharic interface | All 2,115 Amharic interface strings were written by the development team | Product | Export with `pnpm -F @sceneai/web i18n:export`, have 2–3 native speakers review (docs/LOCALIZATION.md), apply fixes |
+| B9 | Amharic interface | All 2,248 Amharic interface strings were written by the development team | Product | Export with `pnpm -F @sceneai/web i18n:export`, have 2–3 native speakers review (docs/LOCALIZATION.md), apply fixes |
 | B8 | Legal | Privacy notice, community rules and terms of service are product drafts | Legal | Counsel review per launch market (operating entity, governing law, minimum age, refunds); decide whether Amharic versions are needed (shown in English with a notice today) |
 
 ## High priority (fix early in beta)
@@ -39,6 +39,7 @@ Once the keys are in, `./sceneai check` ([GOING_ONLINE.md](GOING_ONLINE.md)) ask
 - Run one API process per vCPU; one process is CPU-bound at roughly 300–1,000 req/s depending on the endpoint (docs/API_CAPACITY.md).
 - Push notifications: generate production VAPID keys (`pnpm -F @sceneai/api push:keys`), store them as secrets, and check delivery on real Android, desktop and iPhone (Home Screen) devices.
 - Prediction leagues: with the football data key in place, start one with a friend, check that the week's matches and kick-off times are right, and that points and the week's result follow the real scores. Keep them free of money and prizes unless a lawyer has agreed.
+- Penalty shootout: play one between two real phones, the link opened inside Telegram, Facebook and TikTok, with sound, and make its video.
 - Script check: once the AI text key is in place, run `./sceneai script-check` and read Admin → Scripts before inviting fans. Have a native speaker read the Amharic requests, the planted scripts and at least ten of the scripts the AI wrote ([SCRIPT_CHECK.md](SCRIPT_CHECK.md)).
 - Telegram (optional): make a bot, turn it on with `./sceneai setup`, then on a real phone join with it (also from a link opened inside Telegram, Facebook and TikTok), decline once, and check that a message arrives and can be turned off. Never run against Telegram itself.
 - Manual screen-reader pass (NVDA, VoiceOver, TalkBack). Automated WCAG 2.1 AA checks (axe) now pass on every screen and run in CI.
@@ -66,4 +67,4 @@ Once the keys are in, `./sceneai check` ([GOING_ONLINE.md](GOING_ONLINE.md)) ask
 
 ## Test evidence
 
-Automated: 421 API tests (real Postgres/Redis/FFmpeg), 23 web unit tests, 211 shared unit tests, 77 Playwright journeys on dev and production builds, 12 alert-rule unit tests, the backup restore drill, the going-online rehearsal — all passing; details in TESTING.md. Production web build succeeds.
+Automated: 438 API tests (real Postgres/Redis/FFmpeg), 23 web unit tests, 227 shared unit tests, 79 Playwright journeys on dev and production builds, 12 alert-rule unit tests, the backup restore drill, the going-online rehearsal — all passing; details in TESTING.md. Production web build succeeds.

@@ -337,6 +337,7 @@ export const videoEditor = {
     1: ['the moment', 'ቅጽበቱ'],
     2: ['the reaction', 'ምላሹ'],
   },
+  shootout: { kick: ['A kick of your shootout', 'ከፍጹም ቅጣት ምታችሁ አንዱ'], end: ['How your shootout ended', 'ፍጹም ቅጣት ምታችሁ ያለቀበት'] },
   animatedAs: [(name: string) => `Animated: ${name}`, (name: string) => `ተንቀሳቃሽ ሆነ፦ ${name}`],
   useMyImage: ['Use my image', 'የራሴን ምስል ተጠቀም'],
   voiceover: [(d: string) => `Voiceover · ${d}`, (d: string) => `ድምፅ · ${d}`],

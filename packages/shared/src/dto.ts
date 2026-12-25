@@ -6,6 +6,9 @@ import type { ChallengeType, ContentType, HumorStyle, Language, ReactionKind, Ro
 import type { MyFan } from './fan-look';
 import type { MemeSpec, Scene, SceneLine, VideoSettings, VoiceSpeech } from './schemas';
 import type { ProjectScriptDto } from './script-check';
+import type { LookClub } from './look';
+import type { ShootoutKick, ShootoutSide } from './shootout';
+import type { ShootoutNames } from './shootout-scene';
 
 export type ISODate = string;
 
@@ -224,6 +227,8 @@ export interface VideoProjectDto extends ProjectDto {
   fan: MyFan | null;
   /** The friend invited to play the rival, if any. */
   friend: VideoFriendDto | null;
+  /** The names on the board, when this is the video of a shootout. */
+  names: ShootoutNames | null;
   /** `clip`: the scene's AI video clip, when it has one (its `image` is then the clip's poster frame). `speech`: how its voice-over sounds over time, for the mouths. */
   scenes: (Scene & { image: MediaRef | null; voice: MediaRef | null; clip: MediaRef | null; speech: VoiceSpeech | null })[];
   /** Whether AI video clips can be made here, and at what price; `development` = a stand-in, not a real AI service. */
@@ -622,4 +627,58 @@ export interface TeaseDto {
   theirPoints: number;
   /** The guess that went most wrong. */
   worst: { fixture: FixtureDto; guess: { homeScore: number; awayScore: number } } | null;
+}
+
+/** One of the two in a penalty shootout. */
+export interface ShootoutPlayerDto {
+  /** Null for a visitor playing without an account. */
+  user: UserSummaryDto | null;
+  /** What they are called: their name, what a visitor typed, or null. */
+  name: string | null;
+  /** Their own fan, if they designed one: it shoots and keeps goal for them. */
+  fan: MyFan | null;
+  /** Their club's colours, if they show their club. */
+  club: LookClub | null;
+}
+
+/**
+ * A penalty shootout as one person may see it. What the other one sealed is never in here,
+ * nor the score while they are still at it.
+ */
+export interface ShootoutDto {
+  token: string;
+  /** open: waiting for someone to take it up. level: the friend seals five more. sudden_death: the challenger answers those. */
+  status: 'open' | 'playing' | 'level' | 'sudden_death' | 'over' | 'expired' | 'cancelled';
+  me: ShootoutSide | null;
+  challenger: ShootoutPlayerDto;
+  friend: ShootoutPlayerDto | null;
+  /** What whoever asks can do now: take it up, pick the next kick's spot, seal five more, watch what happened, or wait. */
+  move: 'join' | 'answer' | 'seal' | 'watch' | 'wait' | null;
+  /** The kicks they may see, and how many of them they have watched. */
+  kicks: ShootoutKick[];
+  seen: number;
+  /** Once it is over: who won (null: a draw). */
+  winner: ShootoutSide | null;
+  /** It was sent to one fan; the link is no use to others. */
+  sent: boolean;
+  /** Played as a visitor on this device, and now signed in: joining again puts it in their account. */
+  claimable: boolean;
+  /** All shootouts between the two so far. */
+  record: { won: number; lost: number; drawn: number } | null;
+  /** The viewer's own video of it. */
+  videoId: string | null;
+  expiresAt: ISODate;
+}
+
+/** A shootout in the viewer's list. */
+export interface ShootoutListItemDto {
+  token: string;
+  status: ShootoutDto['status'];
+  me: ShootoutSide;
+  move: ShootoutDto['move'];
+  /** Null: nobody took it up yet. */
+  other: { user: UserSummaryDto | null; name: string | null } | null;
+  /** Mine and theirs, once I have watched how it ended. */
+  score: { mine: number; theirs: number; result: 'won' | 'lost' | 'drawn' } | null;
+  updatedAt: ISODate;
 }

@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import {
   freeVoice,
@@ -13,6 +14,7 @@ import {
   linesText,
   rivalVoice,
   type SceneLine,
+  type SimChoice,
   type TalkScene,
   talkMs,
   voiceSpeechSchema,
@@ -28,6 +30,7 @@ import {
   MY_VOICE,
   MIN_SCENES,
   type Scene,
+  type ShootoutVideoInput,
   totalDurationMs,
   type UpdateSceneInput,
   type ProjectScriptDto,
@@ -55,8 +58,10 @@ import { MediaService } from '../media/media.service';
 import { ModerationService } from '../moderation/moderation.service';
 import { projectInclude, StudioService } from '../studio/studio.service';
 import { cleanVoice } from '../media/voice-intake';
-import { FanInvitesService } from '../fans/fan-invites.service';
-import { fanFor, frameLook } from './frame-look';
+import { FanInvitesService, INVITE_DAYS } from '../fans/fan-invites.service';
+import { fanFor, frameLook, friendIn, namesIn } from './frame-look';
+import { shootoutScenes } from './shootout-video';
+import { ShootoutsService } from '../shootouts/shootouts.service';
 import { animatedBeats, beatDurationMs, momentPosterPng, scenePosterPng } from './moments';
 import { animateSceneInPlace, chantOf, linesOf } from './animate';
 import { CHANTS_EACH, chantFor } from './chants';
@@ -83,6 +88,7 @@ export class VideoService {
     private readonly voices: VoiceProfilesService,
     private readonly invites: FanInvitesService,
     private readonly predictions: PredictionsService,
+    private readonly shootouts: ShootoutsService,
   ) {}
 
   private async ownedVideo(userId: string, id: string) {
@@ -120,6 +126,7 @@ export class VideoService {
       banner: await this.bannerRef(settings.bannerAssetId),
       fan: await fanFor(this.prisma, p.ownerId, settings),
       friend: await this.invites.ofVideo(p.id),
+      names: scenes.some((s) => sceneSimulationSchema.safeParse(s.simulation).data?.shootout) ? await namesIn(this.prisma, p.id, await friendIn(this.prisma, p.id)) : null,
       scenes: await Promise.all(
         scenes.map(async (s) => ({
           id: s.id,
@@ -215,6 +222,66 @@ export class VideoService {
     return { project: await this.dto(userId, project.id), job: jobDto(job) };
   }
 
+  /**
+   * The video of a finished shootout: its kicks as scenes (the ones that mattered, where the
+   * plan has no room for all), drawn here, free; a normal video from there on. The friend
+   * agreed to it by playing; like any friend in a video they can take themselves out.
+   */
+  async fromShootout(userId: string, token: string, input: ShootoutVideoInput): Promise<VideoProjectDto> {
+    const s = await this.shootouts.finished(userId, token);
+    const made = () => this.prisma.contentProject.findFirst({ where: { shootoutId: s.id, ownerId: userId, deletedAt: null }, orderBy: { createdAt: 'desc' }, select: { id: true } });
+    const before = await made();
+    if (before) return this.dto(userId, before.id);
+    const limits = await this.plans.limits(userId);
+    const lang = input.language;
+    const scenes = shootoutScenes(s.state, s.me, lang, limits.maxVideoSeconds);
+    const totalMs = scenes.reduce((a, x) => a + x.durationMs, 0);
+    // The board tells the score, so nothing else is written over the action but the captions.
+    const settings: VideoSettings = { ...defaultVideoSettings(lang, input.aspectRatio), screenText: 'clean', watermark: !limits.watermarkRemoval, ...(await this.fanVoice(userId, lang)) };
+    const [mine, theirs] = s.me === 'challenger' ? [s.state.challenger, s.state.friend] : [s.state.friend, s.state.challenger];
+    const title = `${lang === 'am' ? 'ፍጹም ቅጣት ምት' : 'Penalty shootout'} ${mine}–${theirs}`;
+    // Drawn first, so that the video is there whole or not at all.
+    const id = `c${randomBytes(12).toString('hex')}`;
+    const { width, height } = dimensionsFor(settings.aspectRatio as AspectRatio, 1080);
+    const [club, rivalClub] = await Promise.all([s.clubId, s.rivalClubId].map((c) => (c ? this.prisma.club.findUnique({ where: { id: c } }) : null)));
+    const brand = lookBrand(club ?? null, rivalClub ?? null, lang);
+    const look = { heroNumber: settings.heroNumber, celebration: settings.celebration, banner: null, fan: await fanFor(this.prisma, userId, settings), friend: s.friend?.fan ?? null, names: s.names };
+    const drawn: Prisma.ContentSceneCreateWithoutProjectInput[] = [];
+    for (const [order, { part, ...words }] of scenes.entries()) {
+      const simulation = { moment: 'penalty_miss' as const, beat: 1 as const, shootout: part };
+      const png = scenePosterPng(simulation, { lines: null, chant: null }, width, height, brand, id, settings, look);
+      const poster = await this.media.put({ ownerId: userId, kind: 'IMAGE', source: 'GENERATED', body: png, mime: 'image/png', width, height, provider: 'moment-illustrator', prompt: words.visualPrompt });
+      drawn.push({ order, ...words, motion: 'still', transition: 'cut', image: { connect: { id: poster.id } }, simulation: simulation as unknown as Prisma.InputJsonValue });
+    }
+    const project = await this.prisma.$transaction(async (tx) => {
+      // Two taps at once make one video.
+      await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`;
+      if (await tx.contentProject.count({ where: { shootoutId: s.id, ownerId: userId, deletedAt: null } })) return null;
+      return tx.contentProject.create({
+        data: {
+          id,
+          ownerId: userId,
+          kind: 'VIDEO',
+          title,
+          idea: title,
+          language: lang,
+          clubId: s.clubId,
+          rivalClubId: s.rivalClubId,
+          videoFormat: 'football_comedy',
+          durationSec: Math.min(limits.maxVideoSeconds, Math.ceil(totalMs / 15000) * 15),
+          shootoutId: s.id,
+          settings: settings as unknown as Prisma.InputJsonValue,
+          status: 'READY',
+          scenes: { create: drawn },
+          ...(s.friend ? { fanInvites: { create: { token: randomBytes(18).toString('base64url'), liveProjectId: id, friendId: s.friend.id, status: 'ACCEPTED', acceptedAt: new Date(), expiresAt: new Date(Date.now() + INVITE_DAYS * 86_400_000) } } } : {}),
+        },
+      });
+    });
+    if (!project) return this.dto(userId, (await made())!.id);
+    await this.audit.log({ actorId: userId, action: 'video.created', targetType: 'project', targetId: project.id, metadata: { shootout: s.id, scenes: scenes.length, language: lang } });
+    return this.dto(userId, project.id);
+  }
+
   /** What the script may say of the match it is about, and how that went if it is over. */
   private async matchContext(fixtureId: string | null, clubId: string | null): Promise<{ facts: ContextFact[]; played: PlayedMatch | null }> {
     if (!fixtureId) return { facts: [], played: null };
@@ -258,6 +325,7 @@ export class VideoService {
     const existing = await this.prisma.generationJob.findUnique({ where: { userId_idempotencyKey: { userId, idempotencyKey } } });
     if (existing) return jobDto(existing);
     const p = await this.ownedVideo(userId, projectId);
+    if (p.shootoutId) throw conflict('This video shows your shootout as it was. Change its words scene by scene.', 'shootout_script');
     await this.assertNoActiveAssetJob(projectId);
     const tease = p.teaseFriendId ? await this.predictions.tease(userId, { leagueId: p.teaseLeagueId ?? '', week: p.teaseWeek!, friendId: p.teaseFriendId }, { anyTime: true }) : null;
     const { facts, played } = tease ? { facts: tease.facts, played: null } : await this.matchContext(p.fixtureId, p.clubId);
@@ -378,7 +446,7 @@ export class VideoService {
   }
 
   /** The still of an animated scene with what is said in it: two in conversation, a crowd chanting, or the scene itself. */
-  private async saidPoster(p: Awaited<ReturnType<StudioService['owned']>>, sim: { moment: AnimatedScene; beat: 0 | 1 | 2 }, said: { lines: SceneLine[] | null; chant: Chant | null }) {
+  private async saidPoster(p: Awaited<ReturnType<StudioService['owned']>>, sim: SimChoice, said: { lines: SceneLine[] | null; chant: Chant | null }) {
     const settings = videoSettingsSchema.parse(p.settings ?? defaultVideoSettings(p.language));
     const { width, height } = dimensionsFor(settings.aspectRatio as AspectRatio, 1080);
     const brand = lookBrand(p.club, p.rivalClub, p.language === 'am' ? 'am' : 'en');

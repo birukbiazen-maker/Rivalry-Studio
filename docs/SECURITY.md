@@ -39,6 +39,7 @@ Whoever can open **Admin** can suspend people, read reports, change prices and g
 ## Content and files
 
 - **Other people's things.** Every route that takes an id checks who owns it. `test/strangers.test.ts` walks all of them from the app's own list of routes, so a new route is tested without anyone remembering to.
+- **Penalty shootouts.** What a player has hidden is never sent to anyone before it is answered. A visitor without an account goes on with a random key in an `httpOnly` cookie that is sent to that one shootout only and stored here as a hash.
 - **Uploads.** Pictures are decoded, limited in size and saved anew, which removes hidden data such as the place a photo was taken. Sound and voice recordings go through FFmpeg with a fixed list of formats and no network access. Files are reached by signed links that expire.
 - **Typed text in drawings.** Memes and animations are SVG that pages show directly. Everything a fan types is escaped; `hostile-text.test.ts` tries to break out of every template and scene.
 - **Scripts in pages.** A strict Content Security Policy with a new key for every page: scripts that aren't ours don't run.

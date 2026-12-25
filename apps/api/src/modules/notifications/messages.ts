@@ -27,7 +27,9 @@ export type NotificationMessage =
   | ({ key: 'guess_soon'; missing: number; kickoffAt: Date } & MatchSides)
   /** A week in a prediction league is over. `video`: one about whoever came last can be made (or, for them, may be on its way). */
   | { key: 'league_week'; league: string; place: 'first' | 'between' | 'last' | 'level'; rank: number; points: number; winner: Placed | null; loser: Placed | null; video: boolean; sample: boolean }
-  | { key: 'league_joined'; actor: string; league: string };
+  | { key: 'league_joined'; actor: string; league: string }
+  /** A friend challenges the reader to a shootout, sealed five more for sudden death, or took the last kick (null: a visitor who gave no name). */
+  | { key: 'shootout_sent' | 'shootout_level' | 'shootout_over'; actor: string | null };
 
 /** Whoever finished in one place: one name, and how many more share it. */
 interface Placed {
@@ -175,6 +177,17 @@ export function renderNotification(m: NotificationMessage, lang: Lang): { title:
         level: { title: am ? `በዚህ ሳምንት ሁሉም እኩል ነው፦ ${m.league}` : `All level this week in ${m.league}`, body: am ? `ሁሉም ${mine} አግኝቷል።` : `Everyone got ${mine}.` },
       }[m.place];
       return { title: text.title, body: text.body + sampleNote(m.sample, lang) };
+    }
+    case 'shootout_sent':
+      return { title: am ? `${m.actor} በፍጹም ቅጣት ምት ይፈትኑዎታል` : `${m.actor} challenges you to a penalty shootout`, body: am ? 'ለእያንዳንዳችሁ አምስት ምት። የት እንደሚመቱ መገመት ይችላሉ?' : 'Five kicks each. Can you guess where they shoot?' };
+    case 'shootout_level': {
+      const who = m.actor ?? (am ? 'ጓደኛዎ' : 'your friend');
+      return { title: am ? `ከ${who} ጋር እኩል ናችሁ፦ ሌላ አምስት ምት` : `Level with ${who}: sudden death`, body: am ? 'አሁን ተራው የእርስዎ ነው። አንድ ስህተት ጨዋታውን ይጨርሳል።' : 'It’s your turn now. One miss can end it.' };
+    }
+    case 'shootout_over': {
+      const who = m.actor ?? (am ? 'ጓደኛዎ' : 'Your friend');
+      // How it ended isn't said: they are to watch it.
+      return { title: am ? `${who} የፍጹም ቅጣት ምቱን ጨርሰዋል` : `${who} finished your penalty shootout`, body: am ? 'እንዴት እንዳለቀ ይመልከቱ።' : 'Watch how it ended.' };
     }
     case 'league_joined':
       return { title: am ? `${m.actor} የግምት ሊግዎን ተቀላቅለዋል` : `${m.actor} joined your prediction league`, body: m.league };

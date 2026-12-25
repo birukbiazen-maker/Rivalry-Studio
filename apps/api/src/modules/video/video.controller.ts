@@ -10,6 +10,8 @@ import {
   rateScriptSchema,
   type RateScriptInput,
   reorderScenesSchema,
+  shootoutVideoSchema,
+  type ShootoutVideoInput,
   updateSceneSchema,
   type UpdateSceneInput,
   updateVideoProjectSchema,
@@ -49,6 +51,14 @@ export class VideoController {
   @Post('projects')
   create(@CurrentUser() user: AuthUser, @Body(zod(createVideoProjectSchema)) body: CreateVideoProjectInput, @Headers('idempotency-key') key?: string) {
     return this.video.create(user.id, body, idemKey(key));
+  }
+
+  /** The video of a finished shootout, for one of its two. */
+  @AllowGuest(false)
+  @RateLimit({ key: 'video-create', limit: 10, windowSec: 600 })
+  @Post('shootouts/:token')
+  fromShootout(@CurrentUser() user: AuthUser, @Param('token') token: string, @Body(zod(shootoutVideoSchema)) body: ShootoutVideoInput) {
+    return this.video.fromShootout(user.id, token, body);
   }
 
   @Get('projects/:id')

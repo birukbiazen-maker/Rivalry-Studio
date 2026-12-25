@@ -1,4 +1,4 @@
-import { type AnimatedScene, braidsFor, type Chant, chantScene, type ChantScene, chantTrack, FAN_SCENE_MS, type FanScene, isChantScene, isFanScene, isTalkScene, type LookBrand, mouthAt, type PitchMoment, posterT, type SceneLine, type SimFrameOptions, simFrameSvg, simSceneMs, simSceneOf, type TalkScene, talkScene, talkTrack } from '@sceneai/shared';
+import { type AnimatedScene, braidsFor, type Chant, chantScene, type ChantScene, chantTrack, FAN_SCENE_MS, type FanScene, isChantScene, isFanScene, isTalkScene, type LookBrand, mouthAt, type PitchMoment, posterT, type SceneLine, type SimChoice, type SimFrameOptions, simFrameSvg, simSceneMs, simSceneOf, type TalkScene, talkScene, talkTrack } from '@sceneai/shared';
 import { svgToPng } from '../media/raster';
 
 /**
@@ -123,8 +123,9 @@ export function chantPosterPng(place: ChantScene, chant: Chant, W: number, H: nu
   return svgToPng(simFrameSvg(chantScene(place, track, track.end + 1), word.from + 0.05, W, H, brand, seed, options));
 }
 
-/** A scene's still: its conversation or its chant acted out where they can be, else the animation itself. */
-export function scenePosterPng(sim: { moment: AnimatedScene; beat: 0 | 1 | 2 }, said: { lines: SceneLine[] | null; chant: Chant | null }, W: number, H: number, brand: LookBrand, seed: string, voices: { voiceId: string; rivalVoiceId: string }, options?: SimFrameOptions) {
+/** A scene's still: a shootout's kick, its conversation or its chant acted out where they can be, else the animation itself. */
+export function scenePosterPng(sim: SimChoice, said: { lines: SceneLine[] | null; chant: Chant | null }, W: number, H: number, brand: LookBrand, seed: string, voices: { voiceId: string; rivalVoiceId: string }, options?: SimFrameOptions) {
+  if (sim.shootout) return svgToPng(simFrameSvg(simSceneOf(sim), posterT(sim), W, H, brand, seed, options));
   if (said.lines && isTalkScene(sim.moment)) return talkPosterPng(sim.moment, said.lines, W, H, brand, seed, voices, options);
   if (said.chant && isChantScene(sim.moment)) return chantPosterPng(sim.moment, said.chant, W, H, brand, seed, options);
   return momentPosterPng(sim.moment, sim.beat, W, H, brand, seed, options);

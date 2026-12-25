@@ -25,7 +25,7 @@ test.describe('accessibility (axe, WCAG 2.1 AA)', () => {
     // Prefer a post with a comment thread so nested comment markup is audited too.
     const feed = ((await api(page, '/api/feed?tab=latest')) as { items: { id: string; commentCount: number }[] }).items;
     const post = (feed.find((p) => p.commentCount > 0) ?? feed[0])?.id;
-    const paths = ['/home', '/explore', '/studio', '/studio/meme', '/studio/video/new', '/creations', '/battles', '/communities', `/u/${me.username}`, '/notifications', '/settings', '/billing', '/admin'];
+    const paths = ['/home', '/explore', '/studio', '/studio/meme', '/studio/video/new', '/creations', '/battles', '/shootout', '/shootout?new=1', '/communities', `/u/${me.username}`, '/notifications', '/settings', '/billing', '/admin'];
     if (battle) paths.push(`/battles/${battle}`);
     if (community) paths.push(`/c/${community}`);
     if (video) paths.push(`/studio/video/${video}`);

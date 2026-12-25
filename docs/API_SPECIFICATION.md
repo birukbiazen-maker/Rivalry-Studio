@@ -140,6 +140,22 @@ Fans are told about their club's matches by the worker (`match` notifications, s
 
 `GET /prediction-invites/:token` (public) → `LeagueInviteDto`; 410 `league_closed` once the link has changed. `POST /prediction-invites/:token/join` → `{ leagueId }`, 409 `league_full` (50). `GET /prediction-invites/:token/preview` and `/preview.jpg` (public) are what other apps show for the link. `POST /video/projects` accepts `tease: { leagueId, week, friendId }`; the project then carries `about`, its script may state only the real points, guess and result, and posting it sends it to that friend, who needn't follow the author (409 `tease_ended` if they left the league or switched such videos off meanwhile). Members are told by `league` notifications (switch `notifications.predictions`).
 
+**Penalty shootouts — `/shootouts`.** The challenger seals five shots and five dives; a friend answers them kick by kick; level after five, the friend seals five more and the challenger answers. Spots are `low_left`, `high_left`, `middle`, `high_right`, `low_right`; a shot is saved only at its exact spot. `:token` is the link's secret. Routes marked *public* also work for a visitor without an account, who goes on with a key in an `httpOnly` cookie (`rv_so`) that is sent to that shootout's routes only.
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/` | My shootouts, those where it's my move first |
+| POST | `/` | `{ picks: { shots, dives }, friendId?, rematchOf? }` → `ShootoutDto`. 403 `not_a_follower`, 409 `too_many_shootouts` (20 open), 409 `no_rematch` |
+| GET | `/:token` | *Public.* `ShootoutDto`: whose move it is and the kicks the asker may see. Sealed picks are never in it. 410 `shootout_closed` for everyone but the two once it is taken, called off or out of date |
+| POST | `/:token/join` | *Public.* `{ name? }`: take it up. Joining again after signing up moves a visitor's shootout into the account |
+| POST | `/:token/kicks` | *Public.* `{ n, spot }`: the answer to kick `n`. Sending the same one again changes nothing; 409 `not_your_turn` |
+| POST | `/:token/seal` | *Public.* `{ shots, dives }`: five more for sudden death |
+| POST | `/:token/seen` | *Public.* `{ n }`: how many kicks they have watched |
+| DELETE | `/:token` | *Public.* Call it off, until it is over |
+| GET | `/:token/preview`, `/:token/preview.jpg` | *Public.* What other apps show for the link; never how it stands |
+
+`POST /video/shootouts/:token` `{ language, aspectRatio? }` (signed in) → the player's own video project of a finished shootout, made from its kicks, or the one they already have; 409 `shootout_not_over`. Its scenes carry `simulation.shootout`, the project `names` for the board (the opponent's only while they are in the video). `POST /video/projects/:id/storyboard` refuses such a project with 409 `shootout_script`. The other one is told by a `challenge` notification (switch `notifications.challenges`) when they are challenged, when it is level and when it is over, never how it ended.
+
 ## Battles
 `GET/POST /challenges` · `GET /challenges/:slug` · `GET/POST /challenges/:slug/entries` · `POST /challenges/:slug/votes` · `POST /challenges/:slug/cancel` (staff) · `GET /leaderboards?period=week|month|all&clubId=`.
 

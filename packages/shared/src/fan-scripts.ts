@@ -3,6 +3,8 @@ import { chantScene } from './chant-scripts';
 import { type AnimatedScene, type FanScene, isChantScene, isFanScene, isTalkScene } from './constants';
 import { MOMENT_BEAT_MS, MOMENT_SCENES } from './moment-scripts';
 import type { SimScene } from './sim';
+import type { ShootoutPart } from './shootout';
+import { SHOOTOUT_PART_MS, shootoutPosterT, shootoutScene } from './shootout-scene';
 import type { TalkTrack } from './talk';
 import { talkScene } from './talk-scripts';
 
@@ -93,17 +95,26 @@ export const FAN_SCENE_SCRIPTS: Record<FanScene, SimScene> = {
   },
 };
 
-/** The script an animated scene plays: a fan scene, or a pitch moment's beat. */
-export function simSceneOf(sim: { moment: AnimatedScene; beat: 0 | 1 | 2 }): SimScene {
+/** What a scene is to play: an animation and its beat, or a part of a shootout in their place. */
+export interface SimChoice {
+  moment: AnimatedScene;
+  beat: 0 | 1 | 2;
+  shootout?: ShootoutPart | null;
+}
+
+/** The script an animated scene plays: a fan scene, a pitch moment's beat, or a part of a shootout. */
+export function simSceneOf(sim: SimChoice): SimScene {
+  if (sim.shootout) return shootoutScene(sim.shootout);
   return isFanScene(sim.moment) ? FAN_SCENE_SCRIPTS[sim.moment] : MOMENT_SCENES[sim.moment][sim.beat];
 }
 
 /** When in each beat its still picture is taken (seconds): posters and the editor's timeline. Fan scenes at their peak. */
 const POSTER_T: [number, number, number] = [1.8, 0.95, 1.4];
-export const posterT = (sim: { moment: AnimatedScene; beat: 0 | 1 | 2 }): number => (isFanScene(sim.moment) ? 2.2 : POSTER_T[sim.beat]);
+export const posterT = (sim: SimChoice): number => (sim.shootout ? shootoutPosterT(sim.shootout) : isFanScene(sim.moment) ? 2.2 : POSTER_T[sim.beat]);
 
 /** How long an animated scene runs, in milliseconds. */
-export function simSceneMs(sim: { moment: AnimatedScene; beat: 0 | 1 | 2 }): number {
+export function simSceneMs(sim: SimChoice): number {
+  if (sim.shootout) return SHOOTOUT_PART_MS;
   return isFanScene(sim.moment) ? FAN_SCENE_MS : MOMENT_BEAT_MS[sim.beat];
 }
 
@@ -123,8 +134,10 @@ export interface SimPart {
  * With a conversation (`talk`) in one of the talking places, the two fans act that out;
  * with a chant (`chant`) in the stand or the street, the crowd does.
  */
-export function simPlaylist(sim: { moment: AnimatedScene; beat: 0 | 1 | 2 }, durationMs: number, next?: { moment: AnimatedScene; beat: 0 | 1 | 2 } | null, talk?: TalkTrack | null, chant?: ChantTrack | null): SimPart[] {
+export function simPlaylist(sim: SimChoice, durationMs: number, next?: SimChoice | null, talk?: TalkTrack | null, chant?: ChantTrack | null): SimPart[] {
   const total = durationMs / 1000;
+  // A kick is timed to its scene: a short one starts with the run-up already on.
+  if (sim.shootout) return [{ scene: shootoutScene(sim.shootout, total), beat: 0, start: 0, end: total }];
   if (talk?.lines.length && isTalkScene(sim.moment)) return [{ scene: talkScene(sim.moment, talk, total), beat: 0, start: 0, end: total }];
   if (chant && isChantScene(sim.moment)) return [{ scene: chantScene(sim.moment, chant, total), beat: 0, start: 0, end: total }];
   const parts: SimPart[] = [];

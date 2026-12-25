@@ -34,6 +34,7 @@ import {
   MAX_LINES,
   SPEAKERS,
 } from './constants';
+import { shootoutPartSchema } from './shootout';
 import { CHANT_MAX_MS, chantMs } from './chant';
 import { safeNextPath } from './links';
 import { isWeek, MAX_LEAGUE_NAME, MAX_PREDICTED_GOALS } from './predictions';
@@ -284,6 +285,8 @@ export const sceneSimulationSchema = z.object({
   moment: z.enum(ANIMATED_SCENES),
   beat: z.union([z.literal(0), z.literal(1), z.literal(2)]),
   camera: z.enum(SIM_CAMERAS).default('match'),
+  /** A penalty shootout between two friends: this kick (or how it ended) is acted out in place of the moment. */
+  shootout: shootoutPartSchema.optional(),
 });
 export type SceneSimulation = z.infer<typeof sceneSimulationSchema>;
 

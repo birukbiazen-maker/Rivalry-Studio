@@ -1,4 +1,4 @@
-import { TALK_TAIL_MS } from '@sceneai/shared';
+import { type Scene, TALK_TAIL_MS, totalDurationMs } from '@sceneai/shared';
 import type { PrismaService } from '../../common/prisma.service';
 
 /**
@@ -22,8 +22,8 @@ export function lengthForTalk(prisma: PrismaService, project: { id: string; dura
 export async function lengthFor(prisma: PrismaService, project: { id: string; durationSec: number | null }, scene: { id: string; durationMs: number }, neededMs: number) {
   const needed = Math.min(20000, neededMs);
   if (needed <= scene.durationMs) return scene.durationMs;
-  const all = await prisma.contentScene.findMany({ where: { projectId: project.id }, select: { id: true, durationMs: true } });
-  const others = all.filter((s) => s.id !== scene.id).reduce((a, s) => a + s.durationMs, 0);
-  const budget = (project.durationSec ?? 60) * 1000 + all.length * 400;
-  return Math.max(scene.durationMs, Math.min(needed, budget - others));
+  const all = await prisma.contentScene.findMany({ where: { projectId: project.id }, orderBy: { order: 'asc' }, select: { id: true, durationMs: true, transition: true } });
+  // What the video really runs: only fades and slides overlap, cuts don't.
+  const spare = (project.durationSec ?? 60) * 1000 - totalDurationMs(all as Pick<Scene, 'id' | 'durationMs' | 'transition'>[]);
+  return Math.max(scene.durationMs, Math.min(needed, scene.durationMs + spare));
 }
