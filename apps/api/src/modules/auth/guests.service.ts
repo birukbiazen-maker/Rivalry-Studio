@@ -63,12 +63,23 @@ export class GuestsService {
 
   /** The guest using this browser, from its refresh cookie. */
   async of(refreshToken: string | undefined): Promise<string | null> {
+    const user = await this.user(refreshToken);
+    return user?.guest ? user.id : null;
+  }
+
+  /** Whether someone with an account is signed in on this browser. */
+  async signedIn(refreshToken: string | undefined): Promise<boolean> {
+    const user = await this.user(refreshToken);
+    return !!user && !user.guest;
+  }
+
+  private async user(refreshToken: string | undefined) {
     if (!refreshToken) return null;
     const s = await this.prisma.session.findUnique({
       where: { refreshTokenHash: hashRefreshToken(refreshToken) },
       select: { revokedAt: true, expiresAt: true, user: { select: { id: true, guest: true, deletedAt: true } } },
     });
-    return s && !s.revokedAt && s.expiresAt > new Date() && s.user.guest && !s.user.deletedAt ? s.user.id : null;
+    return s && !s.revokedAt && s.expiresAt > new Date() && !s.user.deletedAt ? s.user : null;
   }
 
   /** Storage is not free for the taking: a guest's video has room for a few of their own files. */

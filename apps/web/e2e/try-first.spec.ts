@@ -106,7 +106,7 @@ test('a visitor makes and watches a video, and signs up only to download or publ
   await noSideScroll(page, 360);
   const blocked = await page.request.get(`/api/studio/projects/${id}/export`);
   expect(blocked.status()).toBe(403);
-  await ask.getByRole('link', { name: 'Sign up free' }).click();
+  await ask.getByRole('link', { name: 'Sign up with email' }).click();
   await expect(page).toHaveURL(/\/signup\?next=/);
   await expect(page.getByText('Your video is saved.')).toBeVisible();
   const name = uniq('try');

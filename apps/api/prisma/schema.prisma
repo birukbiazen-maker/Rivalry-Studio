@@ -28,7 +28,8 @@ enum Language {
 
 model User {
   id              String    @id @default(cuid())
-  email           String    @unique
+  /// Null for a fan who signs in with Telegram and hasn't added one.
+  email           String?   @unique
   username        String    @unique
   displayName     String
   passwordHash    String?
@@ -59,6 +60,7 @@ model User {
   emailVerifications EmailVerification[]
   emailChanges  EmailChange[]
   pushSubscriptions PushSubscription[]
+  telegram      TelegramAccount?
   posts         Post[]
   postsForMe    Post[]          @relation("PostForUser")
   comments      Comment[]
@@ -256,6 +258,24 @@ model PushSubscription {
 
   @@index([userId])
   @@map("push_subscriptions")
+}
+
+/// The Telegram account someone signs in with. Private to them: nothing here is on their profile.
+model TelegramAccount {
+  userId      String    @id
+  /// Telegram's number for this person, and the chat their messages go to.
+  telegramId  String    @unique
+  name        String?
+  username    String?
+  /// They want SceneAi's news in Telegram.
+  messages    Boolean   @default(true)
+  /// Telegram refused a message: they blocked the bot, or never allowed it. Messages are off until they turn them on again.
+  refusedAt   DateTime?
+  connectedAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("telegram_accounts")
 }
 
 /* ===================================================== football context */
@@ -1163,6 +1183,10 @@ model Notification {
   pushStatus    String?
   pushAttempts  Int       @default(0)
   pushedAt      DateTime?
+  /// Telegram outbox: null = no message; PENDING → SENDING → SENT | FAILED (worker drains it).
+  telegramStatus   String?
+  telegramAttempts Int       @default(0)
+  telegramAt       DateTime?
   createdAt DateTime  @default(now())
 
   user  User  @relation("NotificationRecipient", fields: [userId], references: [id], onDelete: Cascade)
@@ -1171,6 +1195,7 @@ model Notification {
   @@index([userId, createdAt])
   @@index([emailStatus, createdAt])
   @@index([pushStatus, createdAt])
+  @@index([telegramStatus, createdAt])
   @@map("notifications")
 }
 

@@ -130,6 +130,8 @@ jobs:
       AI_VIDEO_PROVIDER: dev
       # "My voice" through a robot stand-in (no voice cloning service in CI).
       AI_VOICE_PROVIDER: dev
+      # Telegram sign-in and messages through a labelled stand-in page (no bot in CI).
+      TELEGRAM_PROVIDER: dev
       API_URL: http://localhost:4000
       E2E_BASE_URL: http://localhost:3000
       E2E_API_LOG: ${{ github.workspace }}/e2e-logs/api.log

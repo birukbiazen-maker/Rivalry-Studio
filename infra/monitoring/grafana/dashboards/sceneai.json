@@ -1409,7 +1409,7 @@
     },
     {
       "type": "timeseries",
-      "title": "Push notifications",
+      "title": "Push and Telegram messages",
       "id": 27,
       "datasource": {
         "type": "prometheus",
@@ -1420,7 +1420,16 @@
         {
           "refId": "A",
           "expr": "sum by (result) (increase(push_notifications_total[1h]))",
-          "legendFormat": "{{result}}",
+          "legendFormat": "push {{result}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          }
+        },
+        {
+          "refId": "B",
+          "expr": "sum by (result) (increase(telegram_messages_total[1h]))",
+          "legendFormat": "Telegram {{result}}",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"

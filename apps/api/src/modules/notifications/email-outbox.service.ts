@@ -36,7 +36,7 @@ export class EmailOutboxService {
       const claimed = await this.prisma.notification.updateMany({ where: { id, emailStatus: 'PENDING' }, data: { emailStatus: 'SENDING', emailedAt: new Date(), emailAttempts: { increment: 1 } } });
       if (claimed.count !== 1) continue;
       const n = await this.prisma.notification.findUniqueOrThrow({ where: { id }, include: { user: { select: { email: true, displayName: true, emailVerifiedAt: true, deletedAt: true, preference: { select: { language: true } } } } } });
-      if (!n.user.emailVerifiedAt || n.user.deletedAt) {
+      if (!n.user.email || !n.user.emailVerifiedAt || n.user.deletedAt) {
         await this.prisma.notification.update({ where: { id }, data: { emailStatus: 'FAILED' } });
         continue;
       }

@@ -6,6 +6,7 @@ export const billing = {
   packTitle: [(pack: string, n: number) => `${pack} — ${n} credits`, (pack: string, n: number) => `${pack} — ${n} ክሬዲት`],
   choosePay: ['Choose how to pay. You’ll finish on the provider’s secure page.', 'እንዴት እንደሚከፍሉ ይምረጡ። ክፍያውን በአቅራቢው ደህንነቱ የተጠበቀ ገጽ ላይ ያጠናቅቃሉ።'],
   confirmFirst: ['Confirm your email first — receipts go there. Check your inbox for our link.', 'መጀመሪያ ኢሜይልዎን ያረጋግጡ — ደረሰኞች ወደዚያ ይላካሉ። የላክነውን ማስፈንጠሪያ በኢሜይልዎ ይፈልጉ።'],
+  addEmailFirst: ['Add your email first, so we have somewhere to send your receipt.', 'ደረሰኝዎን የምንልክበት እንዲኖረን መጀመሪያ ኢሜይልዎን ያክሉ።'],
   payBirr: [(amount: string) => `Pay in Birr · ${amount}`, (amount: string) => `በብር ይክፈሉ · ${amount}`],
   payBirrBody: ['Telebirr, CBE Birr, M-Pesa or card via Chapa', 'ቴሌብር፣ ሲቢኢ ብር፣ ኤም-ፔሳ ወይም ካርድ በቻፓ በኩል'],
   payCard: [(amount: string) => `Pay by card · ${amount}`, (amount: string) => `በካርድ ይክፈሉ · ${amount}`],

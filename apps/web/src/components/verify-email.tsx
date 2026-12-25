@@ -37,7 +37,8 @@ export function VerifyEmailBanner({ me }: { me: MeDto }) {
   const [hidden, setHidden] = useState(true);
   const t = useT();
   useEffect(() => setHidden(sessionStorage.getItem(DISMISS_KEY) === '1'), []);
-  if (me.emailVerified || hidden) return null;
+  // Someone who signs in with Telegram may have no address to confirm.
+  if (!me.email || me.emailVerified || hidden) return null;
   return (
     <div role="status" className="mx-auto mt-3 flex w-full max-w-[1180px] items-start gap-3 px-4 sm:px-6 lg:mt-0 lg:px-8">
       <div className="flex min-w-0 flex-1 items-start gap-3 rounded-2xl bg-lime/25 px-4 py-3 ring-1 ring-lime-600/30">

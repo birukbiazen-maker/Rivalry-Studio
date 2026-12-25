@@ -1,6 +1,7 @@
 /** Making one video before signing up. */
 export const guest = {
   signUp: ['Sign up free', 'በነጻ ይመዝገቡ'],
+  withEmail: ['Sign up with email', 'በኢሜይል ይመዝገቡ'],
   haveAccount: ['I have an account', 'መለያ አለኝ'],
   notNow: ['Not now', 'አሁን አይደለም'],
   dialog: {
@@ -11,7 +12,7 @@ export const guest = {
     account: ['That comes with a free account', 'ይህ የሚገኘው በነጻ መለያ ነው'],
     full: ['Sign up to make your video', 'ቪዲዮዎን ለመሥራት ይመዝገቡ'],
   },
-  kept: ['It’s free. Your video is kept, and moves to your account when you confirm your email.', 'ነጻ ነው። ቪዲዮዎ ይቀመጣል፤ ኢሜይልዎን ሲያረጋግጡ ወደ መለያዎ ይዛወራል።'],
+  kept: ['It’s free. Your video is kept, and moves to your account.', 'ነጻ ነው። ቪዲዮዎ ይቀመጣል፣ ወደ መለያዎም ይዛወራል።'],
   full: [
     'All of today’s videos without an account are taken. Signing up is free, and your idea stays saved in this browser.',
     'ያለ መለያ የሚሠሩት የዛሬ ቪዲዮዎች አልቀዋል። መመዝገብ ነጻ ነው፤ ሃሳብዎም በዚህ አሳሽ ውስጥ ተቀምጦ ይቆያል።',

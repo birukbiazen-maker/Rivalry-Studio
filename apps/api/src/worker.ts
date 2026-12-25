@@ -66,6 +66,7 @@ async function main() {
   await q.maintenance.upsertJobScheduler('voice-cleanup', { every: 10 * 60_000 }, { name: 'voice-cleanup' });
   await q.maintenance.upsertJobScheduler('guest-sweep', { every: 10 * 60_000 }, { name: 'guest-sweep' });
   await q.maintenance.upsertJobScheduler('send-push', { every: 10_000 }, { name: 'send-push' });
+  await q.maintenance.upsertJobScheduler('send-telegram', { every: 10_000 }, { name: 'send-telegram' });
   if (takes.has('maintenance')) await q.maintenance.add('football-sync', {}, { jobId: `football-sync-boot-${Date.now()}` });
   // Job, render and AI counters live in this process; serve them for Prometheus.
   const server = serverMetrics();

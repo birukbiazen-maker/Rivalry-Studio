@@ -75,16 +75,46 @@ export type RegisterInput = z.input<typeof registerSchema>;
 export const loginSchema = z.object({
   email: z.email('Enter a valid email').transform((v) => v.toLowerCase().trim()),
   password: z.string().min(1, 'Enter your password').max(128),
+  /** They came from Telegram and said they already have an account: connect the two. */
+  connectTelegram: z.boolean().optional(),
 });
 export type LoginInput = z.input<typeof loginSchema>;
+
+/** Where someone was heading when they left for Telegram. */
+export const telegramStartSchema = z.object({ next: z.string().optional().transform((v) => safeNextPath(v) ?? undefined) });
+
+/** The last step for someone new: Telegram said who they are, and they choose how fans will see them. */
+export const telegramSignUpSchema = z.object({
+  displayName: z.string().trim().min(1, 'Tell us what to call you').max(40),
+  username: usernameSchema,
+  /** News from SceneAi in their Telegram. */
+  messages: z.boolean(),
+  acceptTerms: z.literal(true, { message: 'Please accept the community rules' }),
+});
+export type TelegramSignUpInput = z.input<typeof telegramSignUpSchema>;
+
+/** What someone without a password confirms through Telegram instead. */
+export const TELEGRAM_CONFIRMS = ['email', 'delete'] as const;
+export type TelegramConfirm = (typeof TELEGRAM_CONFIRMS)[number];
+
+/** Why a trip to Telegram ended without what the person wanted; the page they return to explains it. */
+export const TELEGRAM_PROBLEMS = ['cancelled', 'expired', 'failed', 'busy', 'suspended', 'taken', 'other'] as const;
+export type TelegramProblem = (typeof TELEGRAM_PROBLEMS)[number];
 
 export const changePasswordSchema = z.object({
   currentPassword: z.string().min(1).max(128),
   newPassword: passwordSchema,
 });
 
+export const emailChangeSchema = z.object({
+  newEmail: z.email('Enter a valid email').max(254),
+  /** Left out by someone without a password, who confirmed through Telegram instead. */
+  password: z.string().min(1).max(200).optional(),
+});
+
 export const deleteAccountSchema = z.object({
-  password: z.string().min(1).max(128),
+  /** Left out by someone without a password, who confirmed through Telegram instead. */
+  password: z.string().min(1).max(128).optional(),
   confirm: z.literal('DELETE', { message: 'Type DELETE to confirm' }),
 });
 

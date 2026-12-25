@@ -77,8 +77,8 @@ export class UsersController {
   @RateLimit({ key: 'delete-account', limit: 5, windowSec: 3600 })
   @HttpCode(200)
   @Delete('me')
-  async deleteMe(@CurrentUser() user: AuthUser, @Body(zod(deleteAccountSchema)) body: { password: string }, @Res({ passthrough: true }) res: Response) {
-    const result = await this.users.deleteAccount(user.id, body.password);
+  async deleteMe(@CurrentUser() user: AuthUser, @Body(zod(deleteAccountSchema)) body: { password?: string }, @Res({ passthrough: true }) res: Response) {
+    const result = await this.users.deleteAccount(user.id, user.sessionId, body.password);
     clearAuthCookies(res);
     return result;
   }

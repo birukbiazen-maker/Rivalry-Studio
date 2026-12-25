@@ -1,5 +1,5 @@
 import { Body, Controller, HttpCode, Post, Req, Res } from '@nestjs/common';
-import { changePasswordSchema, loginSchema, passwordSchema, registerSchema } from '@sceneai/shared';
+import { changePasswordSchema, emailChangeSchema, loginSchema, passwordSchema, registerSchema } from '@sceneai/shared';
 import { z } from 'zod';
 import type { CookieOptions, Request, Response } from 'express';
 import { env } from '../../config/env';
@@ -8,9 +8,10 @@ import { zod } from '../../common/zod.pipe';
 import { type AuthUser, CurrentUser, Public } from './auth.decorators';
 import { AuthService, type IssuedTokens, type SessionMeta } from './auth.service';
 import { ACCESS_COOKIE, ACCESS_TTL_SEC, REFRESH_COOKIE, REFRESH_TTL_SEC, SESSION_HINT_COOKIE } from './tokens';
+import { NEWCOMER_SEC, TelegramAuthService } from './telegram-auth.service';
 import { requestLanguage } from '../mail/auth-emails';
 
-const base: CookieOptions = { httpOnly: true, sameSite: 'lax', secure: env.COOKIE_SECURE };
+export const base: CookieOptions = { httpOnly: true, sameSite: 'lax', secure: env.COOKIE_SECURE };
 
 export function setAuthCookies(res: Response, tokens: IssuedTokens) {
   res.cookie(ACCESS_COOKIE, tokens.accessToken, { ...base, path: '/', maxAge: ACCESS_TTL_SEC * 1000 });
@@ -24,24 +25,33 @@ export function clearAuthCookies(res: Response) {
   res.clearCookie(SESSION_HINT_COOKIE, { ...base, path: '/' });
 }
 
-const refreshCookie = (req: Request) => req.cookies?.[REFRESH_COOKIE] as string | undefined;
+export const refreshCookie = (req: Request) => req.cookies?.[REFRESH_COOKIE] as string | undefined;
 
-const meta = (req: Request): SessionMeta => ({
+export const requestMeta = (req: Request): SessionMeta => ({
   ip: req.ip ?? null,
   userAgent: req.headers['user-agent'] ?? null,
   language: requestLanguage(req.cookies?.rv_lang, req.headers['accept-language']),
 });
 
+/** Someone new, back from Telegram, who still has to choose a name (or sign in to the account they have). */
+const NEWCOMER_COOKIE = 'rv_tg_new';
+export const newcomerCookie = (req: Request) => req.cookies?.[NEWCOMER_COOKIE] as string | undefined;
+export const setNewcomer = (res: Response, token: string) => res.cookie(NEWCOMER_COOKIE, token, { ...base, path: '/api/auth', maxAge: NEWCOMER_SEC * 1000 });
+export const clearNewcomer = (res: Response) => res.clearCookie(NEWCOMER_COOKIE, { ...base, path: '/api/auth' });
+
 @Controller('auth')
 export class AuthController {
-  constructor(private readonly auth: AuthService) {}
+  constructor(
+    private readonly auth: AuthService,
+    private readonly telegram: TelegramAuthService,
+  ) {}
 
   @Public()
   @RateLimit({ key: 'auth-register', limit: 5, windowSec: 300, by: 'ip' })
   @HttpCode(202)
   @Post('register')
   async register(@Body(zod(registerSchema)) body: ReturnType<typeof registerSchema.parse>, @Req() req: Request) {
-    await this.auth.register(body, meta(req), refreshCookie(req));
+    await this.auth.register(body, requestMeta(req), refreshCookie(req));
     // Same answer for new and already-registered emails; the next step arrives by email.
     return { ok: true, next: 'verify_email' as const };
   }
@@ -52,7 +62,7 @@ export class AuthController {
   @HttpCode(200)
   @Post('guest')
   async guest(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
-    setAuthCookies(res, await this.auth.startGuest(refreshCookie(req), meta(req)));
+    setAuthCookies(res, await this.auth.startGuest(refreshCookie(req), requestMeta(req)));
     return { ok: true };
   }
 
@@ -61,9 +71,12 @@ export class AuthController {
   @HttpCode(200)
   @Post('login')
   async login(@Body(zod(loginSchema)) body: ReturnType<typeof loginSchema.parse>, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
-    const tokens = await this.auth.login(body, meta(req), refreshCookie(req));
+    const tokens = await this.auth.login(body, requestMeta(req), refreshCookie(req));
     setAuthCookies(res, tokens);
-    return { ok: true, userId: tokens.userId };
+    if (!body.connectTelegram) return { ok: true, userId: tokens.userId };
+    const telegram = await this.telegram.connectNewcomer(newcomerCookie(req), tokens.userId, requestMeta(req));
+    clearNewcomer(res);
+    return { ok: true, userId: tokens.userId, telegram };
   }
 
   @Public()
@@ -72,7 +85,7 @@ export class AuthController {
   @Post('refresh')
   async refresh(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
     try {
-      const tokens = await this.auth.refresh(refreshCookie(req), meta(req));
+      const tokens = await this.auth.refresh(refreshCookie(req), requestMeta(req));
       setAuthCookies(res, tokens);
       return { ok: true };
     } catch (err) {
@@ -86,7 +99,7 @@ export class AuthController {
   @HttpCode(200)
   @Post('forgot')
   async forgot(@Body(zod(z.object({ email: z.email().transform((v) => v.toLowerCase().trim()) }))) body: { email: string }, @Req() req: Request) {
-    await this.auth.requestPasswordReset(body.email, meta(req));
+    await this.auth.requestPasswordReset(body.email, requestMeta(req));
     return { ok: true };
   }
 
@@ -95,7 +108,7 @@ export class AuthController {
   @HttpCode(200)
   @Post('reset')
   reset(@Body(zod(z.object({ token: z.string().min(20).max(100), password: passwordSchema }))) body: { token: string; password: string }, @Req() req: Request) {
-    return this.auth.resetPassword(body.token, body.password, meta(req));
+    return this.auth.resetPassword(body.token, body.password, requestMeta(req));
   }
 
   @Public()
@@ -103,7 +116,7 @@ export class AuthController {
   @HttpCode(200)
   @Post('verify-email')
   async verifyEmail(@Body(zod(z.object({ token: z.string().min(20).max(100) }))) body: { token: string }, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
-    const tokens = await this.auth.verifyEmailAndSignIn(body.token, meta(req), refreshCookie(req));
+    const tokens = await this.auth.verifyEmailAndSignIn(body.token, requestMeta(req), refreshCookie(req));
     setAuthCookies(res, tokens);
     return { ok: true };
   }
@@ -113,10 +126,10 @@ export class AuthController {
   @Post('email-change')
   requestEmailChange(
     @CurrentUser() user: AuthUser,
-    @Body(zod(z.object({ newEmail: z.email('Enter a valid email').max(254), password: z.string().min(1).max(200) }))) body: { newEmail: string; password: string },
+    @Body(zod(emailChangeSchema)) body: ReturnType<typeof emailChangeSchema.parse>,
     @Req() req: Request,
   ) {
-    return this.auth.requestEmailChange(user.id, body.newEmail, body.password, meta(req));
+    return this.auth.requestEmailChange(user.id, user.sessionId, body.newEmail, body.password, requestMeta(req));
   }
 
   @HttpCode(200)
@@ -131,7 +144,7 @@ export class AuthController {
   @HttpCode(200)
   @Post('email-change/confirm')
   async confirmEmailChange(@Body(zod(z.object({ token: z.string().min(20).max(100) }))) body: { token: string }, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
-    const tokens = await this.auth.confirmEmailChange(body.token, meta(req));
+    const tokens = await this.auth.confirmEmailChange(body.token, requestMeta(req));
     setAuthCookies(res, tokens);
     return { ok: true };
   }
@@ -142,7 +155,7 @@ export class AuthController {
   @HttpCode(200)
   @Post('email-change/cancel')
   async cancelEmailChange(@Body(zod(z.object({ token: z.string().min(20).max(100) }))) body: { token: string }, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
-    const result = await this.auth.cancelEmailChange(body.token, meta(req));
+    const result = await this.auth.cancelEmailChange(body.token, requestMeta(req));
     clearAuthCookies(res);
     return result;
   }
@@ -153,7 +166,7 @@ export class AuthController {
   @HttpCode(200)
   @Post('verify-email/request')
   async requestVerification(@Body(zod(z.object({ email: z.email().transform((v) => v.toLowerCase().trim()), next: z.string().max(300).optional() }))) body: { email: string; next?: string }, @Req() req: Request) {
-    await this.auth.resendVerificationByEmail(body.email, meta(req), body.next);
+    await this.auth.resendVerificationByEmail(body.email, requestMeta(req), body.next);
     return { ok: true };
   }
 
@@ -190,7 +203,7 @@ export class AuthController {
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const tokens = await this.auth.changePassword(user.id, body.currentPassword, body.newPassword, meta(req));
+    const tokens = await this.auth.changePassword(user.id, body.currentPassword, body.newPassword, requestMeta(req));
     setAuthCookies(res, tokens);
     return { ok: true };
   }

@@ -43,8 +43,23 @@ export interface UserSummaryDto {
   level: number;
 }
 
+/** A fan's own Telegram connection. Only ever sent to them. */
+export interface TelegramLinkDto {
+  /** Their name there, so they recognise which Telegram it is. */
+  name: string | null;
+  username: string | null;
+  /** News is sent to their Telegram. */
+  messages: boolean;
+  /** Telegram refused our last message: they blocked the bot, or never allowed it. */
+  refused: boolean;
+}
+
 export interface MeDto extends UserSummaryDto {
-  email: string;
+  /** Null for a fan who signs in with Telegram and hasn't added one. */
+  email: string | null;
+  /** False: they sign in with Telegram, and confirm there what others confirm with a password. */
+  hasPassword: boolean;
+  telegram: TelegramLinkDto | null;
   role: Role;
   bio: string | null;
   country: string | null;
@@ -68,6 +83,20 @@ export interface MeDto extends UserSummaryDto {
   plan: { code: string; name: string };
   credits: number;
   unreadNotifications: number;
+}
+
+/** Someone new, back from Telegram, before their account is made. */
+export interface TelegramNewcomerDto {
+  displayName: string;
+  /** A free username they can keep or change. */
+  username: string;
+  next: string | null;
+}
+
+export interface TelegramConfigDto {
+  enabled: boolean;
+  /** The bot's page, for allowing its messages again. Only for signed-in fans. */
+  botUrl: string | null;
 }
 
 export interface ProfileDto extends UserSummaryDto {

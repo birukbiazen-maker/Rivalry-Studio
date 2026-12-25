@@ -68,7 +68,7 @@ describe('starting without an account', () => {
   it('gives a visitor a session with credits for one video, and no way to sign in', async () => {
     const { a, id } = await guest();
     const me = (await a.get('/api/me').expect(200)).body;
-    expect(me).toMatchObject({ guest: { projectId: null }, credits: GUEST_CREDITS, email: '', onboarded: false, plan: { code: 'free' } });
+    expect(me).toMatchObject({ guest: { projectId: null }, credits: GUEST_CREDITS, email: null, onboarded: false, plan: { code: 'free' } });
     // Asking again keeps the guest, and the credits are not topped up.
     await a.post('/api/auth/guest').expect(200);
     expect((await a.get('/api/me').expect(200)).body).toMatchObject({ id, credits: GUEST_CREDITS });

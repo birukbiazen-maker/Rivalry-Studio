@@ -26,7 +26,7 @@ The ports are bound to your computer only. Stop with `docker compose -f infra/mo
 | API traffic | Requests by result (2xx/3xx/4xx/5xx); median, 95th and 99th percentile response time |
 | Videos and AI jobs | Jobs waiting and running per queue, longest wait, renders and AI jobs per hour by result, average durations |
 | AI and safety | Estimated AI spend over 24 h, text-model requests by how they ended, Studio ideas accepted/rejected, moderation decisions |
-| Money and messages | Payments, payment webhooks (errors, bad signatures), notification emails, push notifications |
+| Money and messages | Payments, payment webhooks (errors, bad signatures), notification emails, push notifications and Telegram messages |
 | Football data | Time since each fixtures/table update, update results |
 | Processes | Memory, CPU, event-loop lag and uptime of each API and worker process |
 | Server | Free disk space, age of the newest database backup (here and in the bucket) |
@@ -74,7 +74,7 @@ From the API at `/api/metrics` and the worker at `:9464/metrics` (Prometheus tex
 - Queues: `queue_jobs{queue,state}`, `queue_oldest_waiting_seconds{queue}`.
 - Jobs: `render_jobs_total{result}`, `render_job_duration_seconds_sum/_count`, `generation_jobs_total{type,result}`, `generation_job_duration_seconds_sum/_count`.
 - AI and safety: `ai_cost_usd_24h`, `ai_text_requests_total{provider,task,stop}`, `ai_generations_total{type,provider,result}`, `ai_ideas_rejected_total{reason}`, `moderation_decisions_total{action,layer,surface}`.
-- Money and messages: `payments_succeeded_total{provider,product}`, `payment_webhooks_total{provider,result}`, `notification_emails_total{result}`, `push_notifications_total{result}`.
+- Money and messages: `payments_succeeded_total{provider,product}`, `payment_webhooks_total{provider,result}`, `notification_emails_total{result}`, `push_notifications_total{result}`, `telegram_messages_total{result}`, `telegram_sign_ins_total{result}`.
 - Football: `football_sync_total{provider,result}`, `football_sync_last_success_age_seconds{provider,resource}`.
 - Process: `process_resident_memory_bytes`, `nodejs_heap_used_bytes`, `nodejs_heap_total_bytes`, `process_cpu_seconds_total`, `process_uptime_seconds`, `nodejs_eventloop_lag_p99_seconds`, `nodejs_eventloop_lag_mean_seconds`.
 - Server (worker only): `disk_free_ratio`; `backup_age_seconds{place}`, `place` = `server` (when `BACKUP_DIR` exists) or `bucket` (when `BACKUP_S3_BUCKET` is set; looked up every 10 minutes).

@@ -8,6 +8,11 @@ import { AdminService } from './modules/admin/admin.service';
 import { AuthController } from './modules/auth/auth.controller';
 import { AuthGuard } from './modules/auth/auth.guard';
 import { AuthService } from './modules/auth/auth.service';
+import { ReauthService } from './modules/auth/reauth.service';
+import { TelegramAuthController } from './modules/auth/telegram-auth.controller';
+import { TelegramAuthService } from './modules/auth/telegram-auth.service';
+import { DevTelegramController } from './modules/telegram/dev-telegram.controller';
+import { env, isProd } from './config/env';
 import { BillingController } from './modules/billing/billing.controller';
 import { BillingService } from './modules/billing/billing.service';
 import { ChallengesController } from './modules/challenges/challenges.controller';
@@ -33,6 +38,8 @@ import { VideoService } from './modules/video/video.service';
     HealthController,
     MetricsController,
     AuthController,
+    TelegramAuthController,
+    ...(env.TELEGRAM_PROVIDER === 'dev' && !isProd ? [DevTelegramController] : []),
     UsersController,
     FanInvitesController,
     VoiceController,
@@ -49,6 +56,8 @@ import { VideoService } from './modules/video/video.service';
   ],
   providers: [
     AuthService,
+    ReauthService,
+    TelegramAuthService,
     UsersService,
     VideoService,
     CommunitiesService,

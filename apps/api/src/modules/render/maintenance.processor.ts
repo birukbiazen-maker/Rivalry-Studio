@@ -10,6 +10,7 @@ import { JobsService } from '../jobs/jobs.service';
 import { getQueues, type MaintenanceJobName } from '../jobs/queues';
 import { EmailOutboxService } from '../notifications/email-outbox.service';
 import { PushService } from '../notifications/push.service';
+import { TelegramService } from '../telegram/telegram.service';
 import { VoiceProfilesService } from '../voice/voice-profiles.service';
 
 const STALE_MS = 20 * 60 * 1000;
@@ -27,6 +28,7 @@ export class MaintenanceProcessor {
     private readonly push: PushService,
     private readonly voices: VoiceProfilesService,
     private readonly guests: GuestsService,
+    private readonly telegram: TelegramService,
   ) {}
 
   async process(name: MaintenanceJobName) {
@@ -45,6 +47,8 @@ export class MaintenanceProcessor {
         return this.emails.drain();
       case 'send-push':
         return this.push.drain();
+      case 'send-telegram':
+        return this.telegram.drain();
       case 'voice-cleanup':
         return this.voices.cleanup();
       case 'guest-sweep':

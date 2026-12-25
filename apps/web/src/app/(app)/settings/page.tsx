@@ -13,12 +13,13 @@ import { EmailSettings } from '@/components/email-change';
 import { FanCard } from '@/components/my-fan';
 import { MyVoiceSettings, useMyVoice } from '@/components/my-voice';
 import { PushSettings } from '@/components/push-settings';
+import { ConfirmWithTelegram, TelegramProblemNote, TelegramSettings, useTelegramConfig, useTelegramReturn } from '@/components/telegram';
 import { disablePush } from '@/lib/push';
 import { ResendVerificationButton } from '@/components/verify-email';
 import { Dialog } from '@/components/ui/overlay';
 import { Avatar, Card, Skeleton } from '@/components/ui/primitives';
 import { errorMessage, useToast } from '@/components/ui/toast';
-import { api, download, upload } from '@/lib/api';
+import { api, ApiError, download, upload } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { useClubs, useMe } from '@/lib/hooks';
 import { clubName } from '@/i18n/data';
@@ -43,6 +44,8 @@ export default function SettingsPage() {
   const me = useMe();
   const clubs = useClubs();
   const voice = useMyVoice();
+  const telegram = useTelegramConfig();
+  const back = useTelegramReturn();
   const toast = useToast();
   const qc = useQueryClient();
   const router = useRouter();
@@ -58,6 +61,8 @@ export default function SettingsPage() {
   const [pw, setPw] = useState({ current: '', next: '' });
   const [deleting, setDeleting] = useState(false);
   const [del, setDel] = useState({ password: '', confirm: '' });
+  // A confirmation in Telegram counts for ten minutes.
+  const [confirmExpired, setConfirmExpired] = useState(false);
 
   useEffect(() => {
     if (!me.data) return;
@@ -66,6 +71,18 @@ export default function SettingsPage() {
     setCountry(me.data.country ?? 'ET');
     setRivals(me.data.rivalClubs.map((r) => r.id));
   }, [me.data]);
+
+  // Back from Telegram: the page was empty while it loaded, so go to the right part now.
+  const loaded = !!me.data;
+  useEffect(() => {
+    if (!loaded || !(back.connected || back.confirmed || back.problem)) return;
+    if (back.connected) toast({ tone: 'success', title: t.telegram.connected, description: t.telegram.connectedBody });
+    if (back.confirmed === 'email') toast({ tone: 'success', title: t.telegram.confirmed });
+    // The dialog says it itself: on a phone a notice would cover it.
+    if (back.confirmed === 'delete') setDeleting(true);
+    document.getElementById(back.section)?.scrollIntoView();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each return
+  }, [loaded, back]);
 
   const onOk = (data: MeDto, title = t.settings.saved) => {
     qc.setQueryData(['me'], data);
@@ -90,6 +107,11 @@ export default function SettingsPage() {
     },
     onError: onErr,
   });
+  const passwordLink = useMutation({
+    mutationFn: (email: string) => api('/auth/forgot', { method: 'POST', body: { email } }),
+    onSuccess: (_, email) => toast({ tone: 'success', title: t.telegram.password.sent, description: t.telegram.password.sentBody(email) }),
+    onError: onErr,
+  });
   const logoutAll = useMutation({ mutationFn: () => api('/auth/logout-all', { method: 'POST' }), onSuccess: () => router.replace('/login'), onError: onErr });
   const logout = useMutation({
     mutationFn: async () => {
@@ -103,17 +125,22 @@ export default function SettingsPage() {
     },
   });
   const remove = useMutation({
-    mutationFn: () => api('/me', { method: 'DELETE', body: del }),
+    mutationFn: () => api('/me', { method: 'DELETE', body: { confirm: del.confirm, ...(me.data?.hasPassword ? { password: del.password } : {}) } }),
     onSuccess: () => {
       qc.clear();
       router.replace('/');
     },
-    onError: onErr,
+    onError: (e) => {
+      if (e instanceof ApiError && e.code === 'confirm_with_telegram') setConfirmExpired(true);
+      onErr(e);
+    },
   });
 
   if (!me.data) return <Skeleton className="h-96 rounded-[28px]" />;
   const u = me.data;
   const notifications = u.notifications;
+  const problemIn = (section: string) => (back.section === section ? back.problem : null);
+  const mayDelete = u.hasPassword || (back.confirmed === 'delete' && !confirmExpired);
   const club = clubs.data?.find((c) => c.id === u.favoriteClub?.id);
 
   return (
@@ -240,7 +267,9 @@ export default function SettingsPage() {
             onCheckedChange={(v) => prefs.mutate({ notifications: { email: v } })}
           />
           <p className="mt-2 text-[13px] text-ink-3">
-            {u.emailVerified ? (
+            {!u.email ? (
+              t.telegram.email.addFirst
+            ) : u.emailVerified ? (
               t.settings.emailsGoTo(u.email)
             ) : (
               <>
@@ -250,6 +279,13 @@ export default function SettingsPage() {
           </p>
         </div>
       </Section>
+
+      {(u.telegram || telegram?.enabled) && (
+        <Section id="telegram" title={t.telegram.settings.title} description={t.telegram.settings.description}>
+          <TelegramProblemNote value={problemIn('telegram')} />
+          <TelegramSettings me={u} config={telegram} />
+        </Section>
+      )}
 
       <Section id="privacy" title={t.settings.privacy.title}>
         <Switch label={t.settings.followersOnly} description={t.settings.followersOnlyBody} checked={u.profileVisibility === 'followers'} onCheckedChange={(v) => prefs.mutate({ profileVisibility: v ? 'followers' : 'public' })} />
@@ -280,18 +316,23 @@ export default function SettingsPage() {
       )}
 
       <Section id="email" title={t.settings.email.title} description={t.settings.email.description}>
-        <EmailSettings me={u} />
+        <TelegramProblemNote value={problemIn('email')} />
+        <EmailSettings me={u} confirmed={back.confirmed === 'email'} />
       </Section>
 
       <Section id="security" title={t.settings.security.title}>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label={t.auth.currentPassword} htmlFor="pw-cur">
-            <Input id="pw-cur" type="password" autoComplete="current-password" value={pw.current} onChange={(e) => setPw((p) => ({ ...p, current: e.target.value }))} />
-          </Field>
-          <Field label={t.auth.newPassword} htmlFor="pw-new" hint={t.settings.newPasswordHint}>
-            <Input id="pw-new" type="password" autoComplete="new-password" value={pw.next} onChange={(e) => setPw((p) => ({ ...p, next: e.target.value }))} />
-          </Field>
-        </div>
+        {u.hasPassword ? (
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label={t.auth.currentPassword} htmlFor="pw-cur">
+              <Input id="pw-cur" type="password" autoComplete="current-password" value={pw.current} onChange={(e) => setPw((p) => ({ ...p, current: e.target.value }))} />
+            </Field>
+            <Field label={t.auth.newPassword} htmlFor="pw-new" hint={t.settings.newPasswordHint}>
+              <Input id="pw-new" type="password" autoComplete="new-password" value={pw.next} onChange={(e) => setPw((p) => ({ ...p, next: e.target.value }))} />
+            </Field>
+          </div>
+        ) : (
+          <p className="text-[14px] text-ink-2">{u.email ? t.telegram.password.offer : t.telegram.password.none}</p>
+        )}
         <div className="flex flex-wrap justify-between gap-2">
           <div className="flex gap-2">
             <Button variant="ghost" size="sm" icon={<LogOut className="size-4" />} loading={logout.isPending} onClick={() => logout.mutate()}>
@@ -301,13 +342,22 @@ export default function SettingsPage() {
               {t.settings.signOutEverywhere}
             </Button>
           </div>
-          <Button size="sm" disabled={!pw.current || pw.next.length < 10} loading={password.isPending} onClick={() => password.mutate()}>
-            {t.settings.changePassword}
-          </Button>
+          {u.hasPassword ? (
+            <Button size="sm" disabled={!pw.current || pw.next.length < 10} loading={password.isPending} onClick={() => password.mutate()}>
+              {t.settings.changePassword}
+            </Button>
+          ) : (
+            u.email && (
+              <Button size="sm" loading={passwordLink.isPending} onClick={() => passwordLink.mutate(u.email!)}>
+                {t.telegram.password.send}
+              </Button>
+            )
+          )}
         </div>
       </Section>
 
       <Section id="danger" title={t.settings.danger.title} description={t.settings.danger.description}>
+        <TelegramProblemNote value={problemIn('danger')} />
         <p className="text-[14px] text-ink-2">{t.settings.deleteBody}</p>
         <div>
           <Button variant="danger" icon={<ShieldAlert className="size-4" />} onClick={() => setDeleting(true)}>
@@ -334,27 +384,35 @@ export default function SettingsPage() {
         open={deleting}
         onOpenChange={setDeleting}
         title={t.settings.deleteTitle}
-        description={t.settings.deleteDescription}
+        description={u.hasPassword ? t.settings.deleteDescription : mayDelete ? t.telegram.deleteType : t.telegram.deleteFirst}
         size="sm"
         footer={
           <>
             <Button variant="ghost" onClick={() => setDeleting(false)}>
               {t.common.cancel}
             </Button>
-            <Button variant="danger" disabled={del.confirm !== 'DELETE' || !del.password} loading={remove.isPending} onClick={() => remove.mutate()}>
-              {t.settings.deleteForever}
-            </Button>
+            {mayDelete ? (
+              <Button variant="danger" disabled={del.confirm !== 'DELETE' || (u.hasPassword && !del.password)} loading={remove.isPending} onClick={() => remove.mutate()}>
+                {t.settings.deleteForever}
+              </Button>
+            ) : (
+              <ConfirmWithTelegram what="delete" />
+            )}
           </>
         }
       >
-        <div className="space-y-3 pb-4">
-          <Field label={t.auth.password} htmlFor="d-pw">
-            <Input id="d-pw" type="password" autoComplete="current-password" value={del.password} onChange={(e) => setDel((d) => ({ ...d, password: e.target.value }))} />
-          </Field>
-          <Field label={t.settings.typeDelete} htmlFor="d-confirm">
-            <Input id="d-confirm" value={del.confirm} onChange={(e) => setDel((d) => ({ ...d, confirm: e.target.value }))} />
-          </Field>
-        </div>
+        {mayDelete && (
+          <div className="space-y-3 pb-4">
+            {u.hasPassword && (
+              <Field label={t.auth.password} htmlFor="d-pw">
+                <Input id="d-pw" type="password" autoComplete="current-password" value={del.password} onChange={(e) => setDel((d) => ({ ...d, password: e.target.value }))} />
+              </Field>
+            )}
+            <Field label={t.settings.typeDelete} htmlFor="d-confirm">
+              <Input id="d-confirm" value={del.confirm} onChange={(e) => setDel((d) => ({ ...d, confirm: e.target.value }))} />
+            </Field>
+          </div>
+        )}
       </Dialog>
     </div>
   );

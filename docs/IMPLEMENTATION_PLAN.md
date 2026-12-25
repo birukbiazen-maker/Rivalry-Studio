@@ -19,6 +19,7 @@
 | 14 Soak test | 300 fans × 3 API processes × 30 min; fixed public pages treating fans with an expired token as signed out | Done (2026-12-22) |
 | 15 Final whistle | Match reminders and the score at full time; a video idea ready for each result; scripts held to the real score | Done (2026-12-24); needs the football data key for real matches |
 | 16 Friend replies | Answers linked to the post they answer; videos made for a friend; "Your turn"; the back-and-forth played as one; comeback scripts | Done (2026-12-25) |
+| 17 Telegram | Joining and signing in with one tap, without an email or a password; messages in Telegram; connecting it to an existing account | Done (2026-12-25); needs the owner's bot and domain |
 
 ## Feature dependency map
 

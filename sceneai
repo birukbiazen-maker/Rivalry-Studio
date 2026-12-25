@@ -340,6 +340,29 @@ cmd_setup() {
   ask MAIL_FROM "Send from (the domain must be verified at Resend)" "SceneAi <no-reply@${domain#www.}>"
   save MAIL_FROM "$answer"
 
+  step "Telegram (optional): fans join with one tap and get their news there"
+  choose "Turn it on?" "$(setting TELEGRAM_PROVIDER)" "none|Not now" "telegram|Yes, I made a bot with @BotFather"
+  save TELEGRAM_PROVIDER "$answer"
+  if [ "$answer" = telegram ]; then
+    say "In @BotFather's app, open your bot, then Login Widget. Under Allowed URLs, add both of these:"
+    say "  https://$domain"
+    say "  https://$domain/api/auth/telegram/callback"
+    say "The Client ID and Client Secret are on that same page."
+    while :; do
+      ask TELEGRAM_CLIENT_ID "Client ID"
+      [[ ! $answer =~ ^[0-9]+$ ]] || break
+      say "  That is not a Client ID: it is a number."
+    done
+    save TELEGRAM_CLIENT_ID "$answer"
+    need_key TELEGRAM_CLIENT_SECRET "Client Secret"
+    while :; do
+      need_key TELEGRAM_BOT_TOKEN "The bot's API token (in @BotFather, on the bot's own page)"
+      [[ $answer != "$(setting TELEGRAM_CLIENT_ID)":?* ]] || break
+      save TELEGRAM_BOT_TOKEN ""
+      say "  That token is not this bot's: it starts with the Client ID and a colon."
+    done
+  fi
+
   step "File storage (videos and pictures)"
   local kind=r2
   if [ -n "$(setting S3_BUCKET)" ]; then

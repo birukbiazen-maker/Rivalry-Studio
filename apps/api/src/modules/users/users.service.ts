@@ -4,7 +4,8 @@ import { AuditService } from '../../common/audit.service';
 import { AppError, badRequest, conflict, notFound } from '../../common/errors';
 import { PrismaService } from '../../common/prisma.service';
 import { type Language, Prisma } from '../../generated/prisma/client';
-import { verifyPassword } from '../auth/password';
+import { ReauthService } from '../auth/reauth.service';
+import { telegramLink } from '../telegram/telegram.service';
 import { CreditsService } from '../billing/credits.service';
 import { PlansService } from '../billing/plans.service';
 import { clubDto, clubInclude } from '../football/club.mapper';
@@ -30,13 +31,14 @@ export class UsersService {
     private readonly audit: AuditService,
     private readonly voices: VoiceProfilesService,
     private readonly invites: FanInvitesService,
+    private readonly reauth: ReauthService,
   ) {}
 
   async me(userId: string): Promise<MeDto> {
     await this.credits.ensureMonthlyGrant(userId);
     const u = await this.prisma.user.findUniqueOrThrow({
       where: { id: userId },
-      include: { ...userSummaryInclude, rivalClubs: { include: { club: { include: clubInclude } } } },
+      include: { ...userSummaryInclude, telegram: true, rivalClubs: { include: { club: { include: clubInclude } } } },
     });
     const [summary, eff, balance, unread, pending] = await Promise.all([
       userSummary(u, this.media),
@@ -48,7 +50,9 @@ export class UsersService {
     const pref = u.preference;
     return {
       ...summary,
-      email: u.guest ? '' : u.email,
+      email: u.guest ? null : u.email,
+      hasPassword: !!u.passwordHash,
+      telegram: telegramLink(u.telegram),
       role: u.role,
       bio: u.bio,
       country: u.country,
@@ -278,7 +282,7 @@ export class UsersService {
   /** Portable copy of the user's personal data (privacy right of access). */
   async exportData(userId: string) {
     const [user, posts, comments, projects, ledger, payments, fanParts, madeForMe] = await Promise.all([
-      this.prisma.user.findUniqueOrThrow({ where: { id: userId }, include: { preference: true, rivalClubs: true } }),
+      this.prisma.user.findUniqueOrThrow({ where: { id: userId }, include: { preference: true, rivalClubs: true, telegram: true } }),
       this.prisma.post.findMany({ where: { authorId: userId } }),
       this.prisma.comment.findMany({ where: { authorId: userId } }),
       this.prisma.contentProject.findMany({ where: { ownerId: userId }, include: { scenes: true } }),
@@ -298,9 +302,9 @@ export class UsersService {
    * media, revokes sessions. Financial records (ledger, payments) are retained
    * for accounting obligations but no longer linked to personal details.
    */
-  async deleteAccount(userId: string, password: string) {
+  async deleteAccount(userId: string, sessionId: string, password: string | undefined) {
     const user = await this.prisma.user.findUniqueOrThrow({ where: { id: userId } });
-    if (!(await verifyPassword(user.passwordHash, password))) throw badRequest('That password is not correct.');
+    await this.reauth.assert(user, sessionId, password, () => badRequest('That password is not correct.'));
     if (user.role === 'ADMIN') {
       const admins = await this.prisma.user.count({ where: { role: 'ADMIN', deletedAt: null } });
       if (admins <= 1) throw conflict('You are the last admin. Promote someone else before deleting this account.');
@@ -340,6 +344,8 @@ export class UsersService {
       // Pending email changes hold an address; verification and reset tokens are useless now.
       await tx.emailChange.deleteMany({ where: { userId } });
       await tx.pushSubscription.deleteMany({ where: { userId } });
+      // Their Telegram can be used for a new account; this one is over.
+      await tx.telegramAccount.deleteMany({ where: { userId } });
       // Their saved voice: out of use now, and deleted from the voice service by the worker.
       await this.voices.retire(tx, userId);
       await tx.emailVerification.deleteMany({ where: { userId } });
