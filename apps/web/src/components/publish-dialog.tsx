@@ -1,19 +1,21 @@
 'use client';
 
-import type { CommunityDto, PostDto } from '@sceneai/shared';
+import type { CommunityDto, PostDto, PostRefDto, UserSummaryDto } from '@sceneai/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
+import { FriendPicker } from './friend-picker';
 import { Button } from './ui/button';
-import { Field, Select, Textarea } from './ui/form';
+import { Checkbox, Field, Select, Textarea } from './ui/form';
 import { Dialog } from './ui/overlay';
 import { errorMessage, useToast } from './ui/toast';
 import { useT } from '@/i18n/provider';
 
 /**
  * Publishes a saved creation to the feed. `ensureProject` lets callers save
- * (or re-save) the project first and return its id.
+ * (or re-save) the project first and return its id. A creation made to answer a post
+ * (`replyTo`) is posted as its answer; any other can be for a friend.
  */
 export function PublishDialog({
   open,
@@ -22,6 +24,7 @@ export function PublishDialog({
   defaultBody,
   language,
   fixtureId,
+  replyTo,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
@@ -29,6 +32,7 @@ export function PublishDialog({
   defaultBody: string;
   language: 'en' | 'am';
   fixtureId?: string | null;
+  replyTo?: PostRefDto | null;
 }) {
   const toast = useToast();
   const t = useT();
@@ -36,6 +40,9 @@ export function PublishDialog({
   const qc = useQueryClient();
   const [body, setBody] = useState(defaultBody);
   const [communityId, setCommunityId] = useState('');
+  const [asReply, setAsReply] = useState(true);
+  const [friend, setFriend] = useState<UserSummaryDto | null>(null);
+  const answered = asReply ? (replyTo ?? null) : null;
   useEffect(() => {
     if (open) setBody(defaultBody);
   }, [open, defaultBody]);
@@ -43,13 +50,15 @@ export function PublishDialog({
   const m = useMutation({
     mutationFn: async () => {
       const projectId = await ensureProject();
-      return api<PostDto>('/posts', { method: 'POST', body: { body, projectId, communityId: communityId || null, fixtureId: fixtureId ?? null, language } });
+      return api<PostDto>('/posts', { method: 'POST', body: { body, projectId, communityId: communityId || null, fixtureId: fixtureId ?? null, language, asReply, sendToId: answered ? null : (friend?.id ?? null) } });
     },
     onSuccess: (post) => {
       qc.invalidateQueries({ queryKey: ['feed'] });
       qc.invalidateQueries({ queryKey: ['projects'] });
+      qc.invalidateQueries({ queryKey: ['turns'] });
+      if (post.replyTo) qc.invalidateQueries({ queryKey: ['banter'] });
       onOpenChange(false);
-      toast({ tone: 'success', title: t.publish.posted, description: t.publish.postedBody, action: { label: t.publish.view, onClick: () => router.push(`/p/${post.id}`) } });
+      toast({ tone: 'success', title: t.publish.posted, description: post.replyTo ? t.banter.postedAnswer(post.replyTo.author.displayName) : post.sentTo ? t.banter.postedFor(post.sentTo.displayName) : t.publish.postedBody, action: { label: t.publish.view, onClick: () => router.push(`/p/${post.id}`) } });
     },
     onError: (e) => toast({ tone: 'error', title: t.publish.notPublished, description: errorMessage(e) }),
   });
@@ -70,10 +79,17 @@ export function PublishDialog({
         </>
       }
     >
-      <div className="space-y-4 pb-4">
+      <div className="space-y-4 pb-4 pt-2">
+        {replyTo && (
+          <div className="rounded-2xl bg-lime-50 p-3.5 ring-1 ring-lime">
+            <Checkbox checked={asReply} onChange={setAsReply} label={<span className="text-[14px] font-semibold text-ink">{t.banter.postAsAnswer(replyTo.author.displayName, replyTo.title)}</span>} />
+            <p className="mt-1 pl-8 text-[12.5px] text-ink-3">{t.banter.postAsAnswerHint}</p>
+          </div>
+        )}
         <Field label={t.publish.caption} htmlFor="publish-body" hint={`${body.length}/1000`}>
           <Textarea id="publish-body" lang={language} className={language === 'am' ? 'am' : ''} value={body} maxLength={1000} onChange={(e) => setBody(e.target.value)} placeholder={t.publish.captionPlaceholder} />
         </Field>
+        {!answered && <FriendPicker value={friend} onChange={setFriend} />}
         <Field label={t.publish.inCommunity} htmlFor="publish-community" optional hint={communities.data && !communities.data.length ? t.publish.joinToPost : undefined}>
           <Select id="publish-community" value={communityId} onChange={(e) => setCommunityId(e.target.value)}>
             <option value="">{t.publish.publicOnly}</option>

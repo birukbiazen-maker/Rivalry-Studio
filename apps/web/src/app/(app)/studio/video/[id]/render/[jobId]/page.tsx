@@ -6,6 +6,7 @@ import { Check, Clapperboard, Download, Loader2, Pencil, Send, Share2, X } from 
 import { useParams, useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { PublishDialog } from '@/components/publish-dialog';
+import { ReplyingTo } from '@/components/replying-to';
 import { Button, ButtonLink } from '@/components/ui/button';
 import { Card, ProgressBar, Skeleton } from '@/components/ui/primitives';
 import { ErrorState } from '@/components/ui/states';
@@ -65,6 +66,7 @@ export default function RenderPage() {
         <div className="eyebrow text-pitch">{done ? t.renderPage.readyToPost : failed ? t.renderPage.stopped : t.renderPage.rendering}</div>
         <h1 className="display mt-1 text-[44px] text-ink sm:text-[56px]">{done ? t.renderPage.wrap : failed ? (job.status === 'CANCELLED' ? t.renderPage.cancelled : t.renderPage.failed) : t.renderPage.rolling}</h1>
         {project.data && <p className="mt-1 text-[15px] text-ink-3">{project.data.title}</p>}
+        {project.data?.replyTo && <ReplyingTo post={project.data.replyTo} />}
       </div>
 
       {done && output ? (
@@ -148,7 +150,7 @@ export default function RenderPage() {
           <p className="mt-6 rounded-2xl bg-chalk p-4 text-[13px] text-ink-3">{guest ? t.guest.stays(GUEST_KEEP_DAYS) : t.renderPage.canLeave}</p>
         </Card>
       )}
-      {!guest && <PublishDialog open={publishing} onOpenChange={setPublishing} ensureProject={async () => id} defaultBody={project.data?.logline ?? ''} language={project.data?.language ?? 'en'} fixtureId={project.data?.fixtureId} />}
+      {!guest && <PublishDialog open={publishing} onOpenChange={setPublishing} ensureProject={async () => id} defaultBody={project.data?.logline ?? ''} language={project.data?.language ?? 'en'} fixtureId={project.data?.fixtureId} replyTo={project.data?.replyTo} />}
     </div>
   );
 }

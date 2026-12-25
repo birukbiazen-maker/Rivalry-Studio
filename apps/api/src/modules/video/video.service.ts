@@ -44,6 +44,7 @@ import { PrismaService, type Tx } from '../../common/prisma.service';
 import { type ContentScene, type MediaAsset, Prisma } from '../../generated/prisma/client';
 import { CreditsService } from '../billing/credits.service';
 import { PlansService } from '../billing/plans.service';
+import { answerable, answeredPost } from '../community/post-refs';
 import { type ContextFact, FootballService, type PlayedMatch } from '../football/football.service';
 import { jobDto, JobsService } from '../jobs/jobs.service';
 import { MediaService } from '../media/media.service';
@@ -154,6 +155,8 @@ export class VideoService {
     const clubIds = [input.clubId, input.rivalClubId].filter((x): x is string => !!x);
     if (clubIds.length && (await this.prisma.club.count({ where: { id: { in: clubIds } } })) !== clubIds.length) throw badRequest('Unknown club.');
     const { facts, played } = await this.matchContext(input.fixtureId, input.clubId);
+    const replyToId = await answerable(this.prisma, input.replyToId, userId);
+    const answering = await answeredPost(this.prisma, replyToId);
     const cost = await this.plans.cost('video_storyboard');
     const settings: VideoSettings = { ...defaultVideoSettings(input.language, input.aspectRatio as '9:16' | '1:1' | '16:9'), watermark: !limits.watermarkRemoval, ...(await this.fanVoice(userId, input.language)) };
 
@@ -172,6 +175,7 @@ export class VideoService {
           videoFormat: input.format,
           durationSec: input.durationSec,
           idea: input.idea,
+          replyToId,
           settings: settings as unknown as Prisma.InputJsonValue,
           status: 'GENERATING',
           factSources: facts.map((f) => ({ label: `${f.text} — ${f.source}`, retrievedAt: f.retrievedAt })) as unknown as Prisma.InputJsonValue,
@@ -184,7 +188,7 @@ export class VideoService {
           type: 'STORYBOARD',
           status: 'QUEUED',
           idempotencyKey,
-          input: { ...input, facts, played } as unknown as Prisma.InputJsonValue,
+          input: { ...input, facts, played, answering } as unknown as Prisma.InputJsonValue,
           creditsCharged: cost,
           stage: 'queued',
           message: 'Warming up the writers’ room…',
@@ -242,6 +246,7 @@ export class VideoService {
       fixtureId: p.fixtureId,
       facts,
       played,
+      answering: await answeredPost(this.prisma, p.replyToId),
     };
     const cost = await this.plans.cost('video_storyboard');
     const job = await this.prisma.$transaction(async (tx) => {

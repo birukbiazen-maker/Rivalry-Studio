@@ -32,6 +32,7 @@ export const ERRORS_AM: Record<string, string> = {
   moderation_blocked: 'ይህ ጽሑፍ የማህበረሰብ ደንቦቻችንን ይጥሳል። እባክዎ ያስተካክሉት — ቀልድ ይሁን፣ ጥላቻ አይሁን።',
   window_closed: 'የዚህ ውድድር ጊዜ ተዘግቷል።',
   invite_closed: 'ይህ ግብዣ ከእንግዲህ ክፍት አይደለም። ጓደኛዎን አዲስ ማስፈንጠሪያ ይጠይቁ።',
+  not_a_follower: 'መላክ የሚችሉት ለሚከተልዎ ሰው ብቻ ነው።',
   fan_needed: 'መጀመሪያ ደጋፊዎን ይንደፉ፣ ከዚያ እሺ ይበሉ።',
   friend_in_video: 'የጓደኛዎ ደጋፊ አስቀድሞ በዚህ ቪዲዮ ውስጥ ተቀናቃኙን ይጫወታል። መጀመሪያ ያውጡት።',
   already_voted: 'አስቀድመው ድምፅ ሰጥተዋል።',

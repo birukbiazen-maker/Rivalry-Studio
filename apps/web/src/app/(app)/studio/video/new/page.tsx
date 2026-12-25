@@ -220,7 +220,7 @@ function NewVideo() {
       return api<{ project: VideoProjectDto; job: JobDto }>('/video/projects', {
         method: 'POST',
         idempotencyKey: newKey(),
-        body: { idea, format, durationSec, language, humorStyle: humor, aspectRatio: aspect, clubId: clubId || null, rivalClubId: rivalId || null, fixtureId },
+        body: { idea, format, durationSec, language, humorStyle: humor, aspectRatio: aspect, clubId: clubId || null, rivalClubId: rivalId || null, fixtureId, replyToId: reply?.answers?.id ?? null },
       });
     },
     onSuccess: (r) => {
@@ -288,7 +288,7 @@ function NewVideo() {
         <div>
           <div className="eyebrow text-pitch">{t.videoNew.stepOf(step + 1)}</div>
           <h1 className="display mt-1 text-[44px] text-ink sm:text-[52px]">{t.videoNew.stepTitles[STEPS[step]!]}</h1>
-          {reply && <ReplyingTo reply={reply} />}
+          {reply && <ReplyingTo post={reply.post} />}
           {tied && (
             <p className="mt-2 flex items-start gap-1.5 text-[14px] font-semibold text-ink-2">
               <Timer className="mt-0.5 size-4 shrink-0" aria-hidden />

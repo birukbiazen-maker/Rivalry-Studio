@@ -60,6 +60,7 @@ model User {
   emailChanges  EmailChange[]
   pushSubscriptions PushSubscription[]
   posts         Post[]
+  postsForMe    Post[]          @relation("PostForUser")
   comments      Comment[]
   reactions     Reaction[]
   followers     Follow[]        @relation("Following")
@@ -479,6 +480,12 @@ model Post {
   projectId     String?
   communityId   String?
   fixtureId     String?
+  /// The post this one answers: the two are watched one after the other.
+  replyToId     String?
+  /// Whose turn it is: the fan answered, the friend it was sent to, or the friend whose fan is in it. Shown to them and the author only.
+  forUserId     String?
+  /// They said "not now": it leaves their "Your turn" list.
+  turnPassedAt  DateTime?
   status        ContentStatus @default(PUBLISHED)
   commentCount  Int           @default(0)
   reactionCount Int           @default(0)
@@ -494,6 +501,10 @@ model Post {
   project   ContentProject?  @relation(fields: [projectId], references: [id])
   community Community?       @relation(fields: [communityId], references: [id])
   fixture   Fixture?         @relation(fields: [fixtureId], references: [id])
+  replyTo   Post?            @relation("Banter", fields: [replyToId], references: [id], onDelete: SetNull)
+  replies   Post[]           @relation("Banter")
+  forUser   User?            @relation("PostForUser", fields: [forUserId], references: [id], onDelete: SetNull)
+  answers   ContentProject[] @relation("ProjectAnswers")
   comments  Comment[]
   reactions Reaction[]
   entries   ChallengeEntry[]
@@ -504,6 +515,8 @@ model Post {
   @@index([communityId, createdAt])
   @@index([fixtureId])
   @@index([projectId])
+  @@index([replyToId, createdAt])
+  @@index([forUserId, createdAt])
   @@index([hotScore(sort: Desc)])
   @@map("posts")
 }
@@ -620,6 +633,8 @@ model ContentProject {
   outputAssetId      String?
   factSources        Json          @default("[]")
   isFictional        Boolean       @default(true)
+  /// The post it is being made to answer; posting it links the two.
+  replyToId          String?
   sourceGenerationId String?
   createdAt          DateTime      @default(now())
   updatedAt          DateTime      @updatedAt
@@ -635,6 +650,7 @@ model ContentProject {
   jobs      GenerationJob[]
   renders   RenderJob[]
   posts     Post[]
+  replyTo   Post?          @relation("ProjectAnswers", fields: [replyToId], references: [id], onDelete: SetNull)
   fanInvites FanInvite[]
 
   @@index([ownerId, updatedAt])

@@ -17,7 +17,7 @@ Once the keys are in, `./sceneai check` ([GOING_ONLINE.md](GOING_ONLINE.md)) ask
 | B5 | Email | Resend adapter untested; **sign-up now requires a confirmed email**, so if mail doesn't arrive nobody can join | External | Configure a verified sending domain + key; test delivery to Gmail, Yahoo and Ethiopian providers (ethionet.et), including spam placement; verify confirmation, already-registered, password-reset and notification emails |
 | B6 | Storage | Only tested on local disk and the moto S3 emulator | External | Verify on the production bucket (R2/S3), including presigned playback of MP4 with Range requests |
 | ~~B7~~ | Containers/CI | **Cleared 2026-12-22:** CI builds both images, migrates and seeds inside the API image, boots the compose stack and smoke-tests it, and runs Playwright against the full stack — all green | Ops | Make `test`, `e2e` and `docker` required checks on `main` |
-| B9 | Amharic interface | All 1,853 Amharic interface strings were written by the development team | Product | Export with `pnpm -F @sceneai/web i18n:export`, have 2–3 native speakers review (docs/LOCALIZATION.md), apply fixes |
+| B9 | Amharic interface | All 1,891 Amharic interface strings were written by the development team | Product | Export with `pnpm -F @sceneai/web i18n:export`, have 2–3 native speakers review (docs/LOCALIZATION.md), apply fixes |
 | B8 | Legal | Privacy notice, community rules and terms of service are product drafts | Legal | Counsel review per launch market (operating entity, governing law, minimum age, refunds); decide whether Amharic versions are needed (shown in English with a notice today) |
 
 ## High priority (fix early in beta)
@@ -62,4 +62,4 @@ Once the keys are in, `./sceneai check` ([GOING_ONLINE.md](GOING_ONLINE.md)) ask
 
 ## Test evidence
 
-Automated: 301 API tests (real Postgres/Redis/FFmpeg), 21 web unit tests, 203 shared unit tests, 61 Playwright journeys on dev and production builds, 12 alert-rule unit tests, the backup restore drill, the going-online rehearsal — all passing; details in TESTING.md. Production web build succeeds.
+Automated: 316 API tests (real Postgres/Redis/FFmpeg), 21 web unit tests, 203 shared unit tests, 64 Playwright journeys on dev and production builds, 12 alert-rule unit tests, the backup restore drill, the going-online rehearsal — all passing; details in TESTING.md. Production web build succeeds.

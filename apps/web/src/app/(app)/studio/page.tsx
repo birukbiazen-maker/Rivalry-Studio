@@ -13,6 +13,7 @@ import {
   type IdeaDto,
   type MemeSpec,
   type ProjectDto,
+  type PostRefDto,
 } from '@sceneai/shared';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Check, ChevronDown, Copy, Database, ImagePlus, Info, Pencil, RefreshCw, Save, Send, Sparkles, Wand2 } from 'lucide-react';
@@ -81,7 +82,7 @@ function IdeaCard({
   idea: IdeaDto;
   index: number;
   result: GenerationResultDto;
-  ctx: { contentType: ContentType; language: 'en' | 'am'; humorStyle: HumorStyle; club?: ClubDto; rival?: ClubDto; fixtureId: string | null };
+  ctx: { contentType: ContentType; language: 'en' | 'am'; humorStyle: HumorStyle; club?: ClubDto; rival?: ClubDto; fixtureId: string | null; replyTo: PostRefDto | null };
 }) {
   const t = useT();
   const fmt = useFormat();
@@ -108,6 +109,7 @@ function IdeaCard({
         humorStyle: ctx.humorStyle,
         meme: visual ? spec : null,
         sourceGenerationId: result.generationId,
+        replyToId: ctx.replyTo?.id ?? null,
       };
       const p = projectId ? await api<ProjectDto>(`/studio/projects/${projectId}`, { method: 'PUT', body }) : await api<ProjectDto>('/studio/projects', { method: 'POST', body });
       setProjectId(p.id);
@@ -119,7 +121,7 @@ function IdeaCard({
   const openInEditor = () => {
     sessionStorage.setItem(
       MEME_DRAFT_KEY,
-      JSON.stringify({ spec, title: idea.title, body: text, clubId: ctx.club?.id ?? null, rivalClubId: ctx.rival?.id ?? null, fixtureId: ctx.fixtureId, language: ctx.language, humorStyle: ctx.humorStyle, contentType: ctx.contentType, sourceGenerationId: result.generationId }),
+      JSON.stringify({ spec, title: idea.title, body: text, clubId: ctx.club?.id ?? null, rivalClubId: ctx.rival?.id ?? null, fixtureId: ctx.fixtureId, language: ctx.language, humorStyle: ctx.humorStyle, contentType: ctx.contentType, sourceGenerationId: result.generationId, replyTo: ctx.replyTo }),
     );
     router.push('/studio/meme?from=idea');
   };
@@ -179,7 +181,7 @@ function IdeaCard({
           </Button>
         </div>
       </div>
-      <PublishDialog open={publishing} onOpenChange={setPublishing} ensureProject={() => save.mutateAsync()} defaultBody={visual ? '' : text} language={ctx.language} fixtureId={ctx.fixtureId} />
+      <PublishDialog open={publishing} onOpenChange={setPublishing} ensureProject={() => save.mutateAsync()} defaultBody={visual ? '' : text} language={ctx.language} fixtureId={ctx.fixtureId} replyTo={ctx.replyTo} />
     </Card>
   );
 }
@@ -256,7 +258,7 @@ function Studio() {
   });
 
   const ready = clubId && rivalId && clubId !== rivalId && (contextKind !== 'custom' || note.trim().length >= 3) && (contextKind !== 'fixture' || fixtureId);
-  const ctx = { contentType, language, humorStyle, club, rival, fixtureId: contextKind === 'fixture' ? fixtureId : null };
+  const ctx = { contentType, language, humorStyle, club, rival, fixtureId: contextKind === 'fixture' ? fixtureId : null, replyTo: reply?.answers ?? null };
 
   return (
     <div className="grid gap-6 lg:grid-cols-[400px_minmax(0,1fr)] xl:gap-8">
@@ -264,7 +266,7 @@ function Studio() {
         <div className="mb-4">
           <div className="eyebrow text-pitch">{t.studio.eyebrow}</div>
           <h1 className="display mt-1 text-[44px] text-ink">{t.studio.title}</h1>
-          {reply && <ReplyingTo reply={reply} />}
+          {reply && <ReplyingTo post={reply.post} />}
         </div>
         <Card className="space-y-5 p-4 sm:p-5">
           <div className="grid grid-cols-2 gap-2">
