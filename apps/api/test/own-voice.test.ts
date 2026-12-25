@@ -1,5 +1,6 @@
 import type { INestApplication, INestApplicationContext } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import { type Scene, totalDurationMs } from '@sceneai/shared';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdtemp, readFile } from 'node:fs/promises';
 import os from 'node:os';
@@ -29,7 +30,7 @@ afterAll(async () => {
 });
 
 type Fan = Awaited<ReturnType<typeof fan>>;
-type SceneDto = { id: string; durationMs: number; narration: string; voiceAssetId: string | null; ownVoice: boolean; voice: { durationMs: number; mime: string } | null };
+type SceneDto = { id: string; durationMs: number; transition: Scene['transition']; narration: string; voiceAssetId: string | null; ownVoice: boolean; voice: { durationMs: number; mime: string } | null };
 
 async function video(a: Fan['a']) {
   const res = await a
@@ -84,9 +85,9 @@ describe('the fan’s own voice', () => {
     expect(s.voice!.mime).toBe('audio/wav');
     // 4 s of voice, plus the 0.1 s and 0.2 s kept at its ends: the 2 s of silence around it are gone.
     expect(Math.abs(s.voice!.durationMs - 4300)).toBeLessThan(120);
-    // The scene grows to fit the line and a breath, within the video's 15 s (+ transitions).
-    const others = before.scenes.slice(1).reduce((n: number, x: SceneDto) => n + x.durationMs, 0);
-    expect(s.durationMs).toBe(Math.max(scene.durationMs, Math.min(s.voice!.durationMs + 600, 15000 + before.scenes.length * 400 - others)));
+    // The scene grows to fit the line and a breath, within the video's 15 s.
+    const spare = 15000 - totalDurationMs(before.scenes);
+    expect(s.durationMs).toBe(Math.max(scene.durationMs, Math.min(s.voice!.durationMs + 600, scene.durationMs + spare)));
     // Levelled like the generated voices (-20 LUFS), though it was recorded quietly.
     const asset = await prisma.mediaAsset.findUniqueOrThrow({ where: { id: s.voiceAssetId! } });
     expect(asset).toMatchObject({ kind: 'AUDIO', source: 'UPLOAD', provider: 'own-voice', ownerId: f.id });
@@ -96,6 +97,19 @@ describe('the fan’s own voice', () => {
     // Free, and one voice-over fewer to make.
     expect((await f.a.get('/api/me')).body.credits).toBe(credits);
     expect((await f.a.get(`/api/video/projects/${id}/estimate`)).body.missingVoices).toBe(est.missingVoices - 1);
+  });
+
+  it('never makes the video longer than asked for, whether its scenes fade or cut', async () => {
+    const f = await fan(app, prisma);
+    const webm = await readFile(take('longer.webm', { secs: 9, args: ['-c:a', 'libopus'] }));
+    const id = await video(f.a);
+    for (const transition of ['fade', 'cut'] as const) {
+      // Room for a little more, not for all of it.
+      const { scenes } = (await f.a.get(`/api/video/projects/${id}`)).body as { scenes: SceneDto[] };
+      await prisma.contentScene.updateMany({ where: { projectId: id }, data: { transition, durationMs: Math.floor(13_000 / scenes.length) } });
+      const res = await send(f.a, id, scenes[1]!.id, webm).expect(201);
+      expect(totalDurationMs(res.body.scenes), transition).toBe(15_000);
+    }
   });
 
   it('reads what phones and browsers record: MP3, M4A, OGG, WAV, and the sound of an MP4 video', async () => {

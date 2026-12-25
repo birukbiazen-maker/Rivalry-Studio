@@ -67,4 +67,4 @@ Once the keys are in, `./sceneai check` ([GOING_ONLINE.md](GOING_ONLINE.md)) ask
 
 ## Test evidence
 
-Automated: 437 API tests (real Postgres/Redis/FFmpeg), 23 web unit tests, 227 shared unit tests, 79 Playwright journeys on dev and production builds, 12 alert-rule unit tests, the backup restore drill, the going-online rehearsal — all passing; details in TESTING.md. Production web build succeeds.
+Automated: 438 API tests (real Postgres/Redis/FFmpeg), 23 web unit tests, 227 shared unit tests, 79 Playwright journeys on dev and production builds, 12 alert-rule unit tests, the backup restore drill, the going-online rehearsal — all passing; details in TESTING.md. Production web build succeeds.
