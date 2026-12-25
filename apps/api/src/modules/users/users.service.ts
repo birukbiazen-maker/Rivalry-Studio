@@ -10,6 +10,7 @@ import { CreditsService } from '../billing/credits.service';
 import { PlansService } from '../billing/plans.service';
 import { clubDto, clubInclude } from '../football/club.mapper';
 import { GamificationService } from '../gamification/gamification.service';
+import { closeSources } from '../mashup/source-files';
 import { MediaService } from '../media/media.service';
 import { svgToPng } from '../media/raster';
 import { ModerationService } from '../moderation/moderation.service';
@@ -289,7 +290,7 @@ export class UsersService {
       this.prisma.user.findUniqueOrThrow({ where: { id: userId }, include: { preference: true, rivalClubs: true, telegram: true } }),
       this.prisma.post.findMany({ where: { authorId: userId } }),
       this.prisma.comment.findMany({ where: { authorId: userId } }),
-      this.prisma.contentProject.findMany({ where: { ownerId: userId }, include: { scenes: true } }),
+      this.prisma.contentProject.findMany({ where: { ownerId: userId }, include: { scenes: true, sources: { orderBy: { order: 'asc' }, select: { type: true, title: true, role: true, status: true, youtubeId: true, channel: true, fileName: true, rightsAt: true, durationMs: true, createdAt: true, moments: { select: { startMs: true, endMs: true, category: true, description: true, transcript: true } } } } } }),
       this.prisma.creditLedger.findMany({ where: { userId } }),
       this.prisma.paymentTransaction.findMany({ where: { userId }, select: { id: true, provider: true, status: true, amountCents: true, currency: true, description: true, createdAt: true } }),
       this.prisma.fanInvite.findMany({ where: { friendId: userId }, select: { status: true, acceptedAt: true, endedAt: true, project: { select: { title: true, owner: { select: { username: true } } } } } }),
@@ -366,6 +367,7 @@ export class UsersService {
       await this.audit.log({ actorId: userId, action: 'user.deleted', targetType: 'user', targetId: userId, metadata: { assets: assets.length } }, tx);
     });
     await Promise.allSettled(assets.map((a) => this.media.storage.delete(a.storageKey)));
+    await closeSources(this.prisma, this.media, { project: { ownerId: userId } });
     await this.voices.requestCleanup();
     return { ok: true };
   }

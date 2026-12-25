@@ -41,6 +41,7 @@ _Last updated: 2026-12-25_
 | Friend replies: answers linked to what they answer, videos made for a friend, the back-and-forth played as one | Implemented & tested | the comeback script with the dev text provider only |
 | Prediction leagues: guessing with friends, tables, reminders, the week's result, a video for whoever came last | Implemented & tested | with sample matches; real ones need the football data key; the script with the dev text provider only |
 | Penalty shootout: five kicks each against a friend or a visitor, sudden death, rematches, an animated video of it | Implemented & tested | not yet on real phones |
+| Clip mashups: own footage from uploads, the camera and YouTube links with their file; moments found; three directions; an editable timeline; rendered | Implemented & tested | with footage made for the tests, not a real match; naming moments and writing down speech only against stand-ins (need AI keys); **never run against YouTube itself** |
 | Script check: 60 test requests in both languages, measured and scored by a second AI, models compared in Admin; fans rate their scripts | Implemented & tested | with stand-in writers and judges only; **no real model has been scored**. The Amharic requests need a native speaker |
 | Notification emails | Implemented & tested | Transactional outbox on `notifications`, drained by the worker every minute with up to 5 attempts. Receipts and moderation notices go to every verified address; renders and battle results only when the user opts in; social activity stays in-app. Delivery via Resend **not integration-tested** |
 | Push notifications | Implemented & tested | Web Push (VAPID, no vendor account): service worker, per-device opt-in in Settings, push outbox drained by the worker every 10 s, subscriptions limited to real push services (SSRF guard), dead ones pruned. Tested: real encrypted/signed delivery to a local push endpoint (decrypted in tests), the full Settings → follow → worker → push-service chain in Chromium, and the service worker displaying a pushed notification. **Not tested through Google/Mozilla/Apple push services** (needs a real device) |
@@ -431,3 +432,17 @@ H4, H6 and H7 from RELEASE_READINESS.md. Found and fixed on the way: job, render
 2. Owner: native-speaker review of the Amharic comedy (evaluation kit) and the Amharic interface (`pnpm -F @sceneai/web i18n:export`); legal review.
 3. Owner: on the server, run `./sceneai monitoring` and check that the test alert arrives.
 4. Engineering: render-worker autoscaling once hosting is chosen; OTel/Sentry backends; a load test against the production hosting once chosen.
+
+## Clip mashups (2026-12-25)
+
+A creator's own football videos become one funny video: upload files, record a reaction, start from a YouTube link, pick the kind of joke, change anything on a timeline, make the video. The guide, with what comes next, is [CLIPPING.md](CLIPPING.md).
+
+- **Three kinds of source, one list.** MP4, MOV, WebM and AVI in parts of 4 MB, so an upload that stops goes on where it was. The camera with pause, a second take and a preview. A YouTube link brings its title and picture; the file comes from the creator, because YouTube forbids downloading.
+- **Moments** are found by what can be measured: roars, sudden noise, movement, camera changes, the close-up after a big moment. An AI that sees and one that listens add what happens and what is said, when their keys are there. Without them the page says so, and the creator can name moments.
+- **Similar, opposite, chaotic** really give three different videos from the same moments. A reaction goes right after the most embarrassing one. Another cut never uploads or analyses anything again.
+- **The timeline** is what gets made: order, length, speed, zoom, freeze, transitions, captions, effects, each clip's sound. Undo, saving by itself, and two open tabs that can't overwrite each other.
+- **Rights first.** Nothing is taken before the creator says they may use it. Nobody is named from their looks, no scores are made up, and nobody's face is changed.
+- Found on the way and fixed: cancelling a job that was still waiting now gives the credits back at once instead of when its turn came.
+- Found by comparing the preview with the finished video: captions came out a third smaller than shown, the slow zoom went into a corner, and after a jump the preview could show the picture from before. All three are fixed; the caption fix also makes the video editor's own preview show the size that is rendered.
+- Found by testing what phones really store: HDR footage came out grey and dark, and HD footage got a slight tint next to a camera recording. Every video is now brought to the same colours first.
+- **Not yet tried** with real match footage, a real AI, YouTube itself, or a real phone.

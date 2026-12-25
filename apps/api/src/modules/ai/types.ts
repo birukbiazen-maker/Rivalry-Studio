@@ -13,7 +13,7 @@ export interface Usage {
   costMicrosUsd: number;
 }
 
-export type TextTask = 'ideas' | 'storyboard' | 'moderation' | 'judge';
+export type TextTask = 'ideas' | 'storyboard' | 'moderation' | 'judge' | 'watch' | 'mashup';
 
 export interface StructuredRequest<T> {
   task: TextTask;
@@ -22,6 +22,8 @@ export interface StructuredRequest<T> {
   schema: ZodType<T>;
   /** Structured copy of the inputs — used by offline providers that do not read prompts. */
   input: unknown;
+  /** Pictures to look at (small JPEGs), each after its label, before the prompt. Only for a provider that `sees`. */
+  images?: { label: string; jpeg: Buffer }[];
   maxTokens?: number;
   effort?: 'low' | 'medium' | 'high';
   timeoutMs?: number;
@@ -36,6 +38,8 @@ export interface StructuredResult<T> {
 
 export interface TextProvider {
   readonly info: ProviderInfo;
+  /** Its model can look at pictures, and the settings let it (AI_VISION). */
+  readonly sees?: boolean;
   generate<T>(req: StructuredRequest<T>): Promise<StructuredResult<T>>;
 }
 
@@ -140,6 +144,20 @@ export interface VoiceCloneProvider {
   synthesize(req: { externalId: string; text: string; language: 'en' | 'am'; signal?: AbortSignal }): Promise<SpeechResult>;
 }
 
+/** What was said, and when. */
+export interface TranscriptSegment {
+  startMs: number;
+  endMs: number;
+  text: string;
+}
+/** Writes down what is said in a video's sound. Off unless AI_TRANSCRIBE_PROVIDER is set. */
+export interface TranscribeProvider {
+  readonly info: ProviderInfo;
+  readonly available: boolean;
+  transcribe(req: { mp3: Buffer; durationMs: number; signal?: AbortSignal }): Promise<{ segments: TranscriptSegment[]; info: ProviderInfo; usage: Usage }>;
+}
+
+export const TRANSCRIBE_PROVIDER = Symbol('TRANSCRIBE_PROVIDER');
 export const VOICE_CLONE_PROVIDER = Symbol('VOICE_CLONE_PROVIDER');
 export const TEXT_PROVIDER = Symbol('TEXT_PROVIDER');
 export const IMAGE_PROVIDER = Symbol('IMAGE_PROVIDER');

@@ -41,6 +41,9 @@ beforeAll(async () => {
   const five = ['low_left', 'low_left', 'middle', 'high_right', 'low_right'];
   const shootout = await owner.a.post('/api/shootouts', { picks: { shots: five, dives: five } }).expect(201);
   const post = await owner.a.post('/api/posts', { body: 'Coffee first, derby after', language: 'en' }).expect(201);
+  const mashup = await owner.a.post('/api/mashups', { language: 'en', aspectRatio: '9:16' }).expect(201);
+  const source = await owner.a.post(`/api/mashups/${mashup.body.id}/sources`, { type: 'upload', name: 'derby.mp4', bytes: 1000, role: null, rights: true }).expect(201);
+  const moment = await prisma.sourceMoment.create({ data: { sourceId: source.body.sourceId, startMs: 0, endMs: 2000, peakMs: 1000, category: 'other', emotion: 'unknown', signals: {}, comedy: 50, confidence: 30, evidence: 'signals' } });
   const comment = await owner.a.post(`/api/posts/${post.body.id}/comments`, { body: 'Buna!' }).expect(201);
   ids = {
     '/api/video/projects/': video.body.project.id,
@@ -50,6 +53,9 @@ beforeAll(async () => {
     '/api/jobs/': video.body.job.id,
     '/api/predictions/leagues/': league.id,
     '/api/posts/': post.body.id,
+    '/api/mashups/': mashup.body.id,
+    ':sid': source.body.sourceId,
+    ':mid': moment.id,
     '/api/comments/': comment.body.id,
     ':sceneId': scenes[0]!.id,
     ':jobId': video.body.job.id,
@@ -75,6 +81,13 @@ const BODIES: Record<string, object> = {
   'post /api/video/shootouts/:token': { language: 'en' },
   'patch /api/predictions/leagues/:id': { name: 'My league now' },
   'put /api/predictions/leagues/:id/teasing': { teasing: true },
+  'patch /api/mashups/:id': { title: 'Mine now' },
+  'post /api/mashups/:id/sources/youtube': { url: 'https://youtu.be/dQw4w9WgXcQ' },
+  'post /api/mashups/:id/sources': { type: 'upload', name: 'mine.mp4', bytes: 1000, rights: true },
+  'post /api/mashups/:id/sources/:sid/file': { name: 'mine.mp4', bytes: 1000, rights: true },
+  'patch /api/mashups/:id/sources/:sid': { title: 'Mine now' },
+  'patch /api/mashups/:id/moments/:mid': { hidden: true },
+  'put /api/mashups/:id/timeline': { version: 0, clips: [] },
 };
 
 describe('someone else’s things', () => {
@@ -88,16 +101,17 @@ describe('someone else’s things', () => {
   };
 
   it('are out of reach on every route that takes an id, staff routes included', async () => {
-    const before = await Promise.all(['/api/video/projects/', '/api/studio/projects/', '/api/predictions/leagues/'].map(async (p) => (await owner.a.get(p + ids[p]).expect(200)).body.updatedAt ?? null));
+    const watched = ['/api/video/projects/', '/api/studio/projects/', '/api/predictions/leagues/', '/api/mashups/'];
+    const before = await Promise.all(watched.map(async (p) => (await owner.a.get(p + ids[p]).expect(200)).body.updatedAt ?? null));
     const tried: string[] = [];
     const wrong: string[] = [];
     for (const { method, path } of routes()) {
       const name = `${method} ${path}`;
       if (FOR_OTHERS.test(name)) continue;
       const start = Object.keys(ids).find((k) => path.startsWith(k));
-      const url = path.replace(':sceneId', ids[':sceneId']!).replace(':jobId', ids[':jobId']!).replace(':userId', ids[':userId']!).replace(/:\w+/, (start && ids[start]) ?? 'none') + (path.endsWith('/tease') ? `?week=2026-12-22&friendId=${owner.id}` : '');
+      const url = path.replace(':sceneId', ids[':sceneId']!).replace(':jobId', ids[':jobId']!).replace(':userId', ids[':userId']!).replace(':sid', ids[':sid']!).replace(':mid', ids[':mid']!).replace(':n', '0').replace(/:\w+/, (start && ids[start]) ?? 'none') + (path.endsWith('/tease') ? `?week=2026-12-22&friendId=${owner.id}` : '');
       if ((await call(agent(app), method, url)).body?.code !== 'unauthorized') continue; // public
-      const res = await call(stranger.a, method, url, name === 'post /api/video/projects/:id/scenes/reorder' ? { sceneIds: [ids[':sceneId']] } : BODIES[name]);
+      const res = await call(stranger.a, method, url, name === 'post /api/video/projects/:id/scenes/reorder' ? { sceneIds: [ids[':sceneId']] } : name === 'put /api/mashups/:id/sources/order' ? { sourceIds: [ids[':sid']] } : BODIES[name]);
       tried.push(name);
       // Refused for whose it is, not for how it was asked: a 400 would hide a missing check.
       if (![403, 404].includes(res.status)) wrong.push(`${name}: ${res.status} ${JSON.stringify(res.body).slice(0, 160)}`);
@@ -109,9 +123,12 @@ describe('someone else’s things', () => {
     expect(tried).toContain('get /api/jobs/:id/events');
     expect(tried).toContain('delete /api/posts/:id');
     expect(tried).toContain('post /api/video/shootouts/:token');
+    expect(tried).toContain('put /api/mashups/:id/sources/:sid/parts/:n');
+    expect(tried).toContain('put /api/mashups/:id/timeline');
     // And nothing happened to them.
-    const after = await Promise.all(['/api/video/projects/', '/api/studio/projects/', '/api/predictions/leagues/'].map(async (p) => (await owner.a.get(p + ids[p]).expect(200)).body.updatedAt ?? null));
+    const after = await Promise.all(watched.map(async (p) => (await owner.a.get(p + ids[p]).expect(200)).body.updatedAt ?? null));
     expect(after).toEqual(before);
+    expect((await owner.a.get(`/api/mashups/${ids['/api/mashups/']}`).expect(200)).body.sources).toEqual([expect.objectContaining({ id: ids[':sid'], title: 'derby', status: 'uploading' })]);
     expect((await owner.a.get(`/api/jobs/${ids['/api/jobs/']}`).expect(200)).body.status).toBe('SUCCEEDED');
   });
 

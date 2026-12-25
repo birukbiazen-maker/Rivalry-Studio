@@ -120,6 +120,33 @@ const schema = z
     AI_SPEECH_PROVIDER: z.enum(['azure', 'espeak']).default('espeak'),
     AZURE_SPEECH_KEY: optional,
     AZURE_SPEECH_REGION: optional,
+    /**
+     * Whether the text service also watches a mashup's videos (a few small frames per moment).
+     * auto: yes for anthropic and openai, whose models see pictures; no for openai-compatible,
+     * where it depends on the model: set on if yours does. off: moments are only measured.
+     */
+    AI_VISION: z.enum(['auto', 'on', 'off']).default('auto'),
+    /**
+     * Writes down what is said in a mashup's videos (OpenAI's transcription API). none: it isn't;
+     * openai: OpenAI, with OPENAI_API_KEY; openai-compatible: any server with /audio/transcriptions.
+     */
+    AI_TRANSCRIBE_PROVIDER: z.enum(['none', 'openai', 'openai-compatible']).default('none'),
+    /** A model that returns timed segments (verbose_json). */
+    AI_TRANSCRIBE_MODEL: z.string().default('whisper-1'),
+    AI_TRANSCRIBE_BASE_URL: optional.pipe(z.url().optional()),
+    AI_TRANSCRIBE_API_KEY: optional,
+    /** USD per minute of sound, for cost accounting (whisper-1 is 0.006). */
+    AI_TRANSCRIBE_PRICE_PER_MINUTE: optionalPrice,
+
+    /**
+     * YouTube links in mashups: their title, channel and picture come from YouTube's open oEmbed
+     * address without a key. With a YouTube Data API key also their length, and whether they are
+     * private, age-restricted or live. Videos are never downloaded.
+     */
+    YOUTUBE_API_KEY: optional,
+    YOUTUBE_API_URL: optional.pipe(z.url().default('https://www.googleapis.com/youtube/v3')),
+    YOUTUBE_OEMBED_URL: optional.pipe(z.url().default('https://www.youtube.com/oembed')),
+
     /** model: add a classifier using the configured text provider on top of the rules. (`anthropic` is a legacy alias.) */
     AI_MODERATION_PROVIDER: z.enum(['rules', 'model', 'anthropic']).default('rules'),
 
@@ -197,6 +224,8 @@ const schema = z
     req(env.AI_IMAGE_PROVIDER === 'openai-compatible' && !env.AI_IMAGE_BASE_URL, 'AI_IMAGE_BASE_URL', 'required when AI_IMAGE_PROVIDER=openai-compatible: the service address ending in /v1');
     req(env.AI_IMAGE_PROVIDER === 'openai-compatible' && !env.AI_IMAGE_MODEL, 'AI_IMAGE_MODEL', 'required when AI_IMAGE_PROVIDER=openai-compatible: the model id the service serves');
     req(env.AI_VIDEO_PROVIDER === 'openai' && !env.OPENAI_API_KEY, 'OPENAI_API_KEY', 'required when AI_VIDEO_PROVIDER=openai');
+    req(env.AI_TRANSCRIBE_PROVIDER === 'openai' && !env.OPENAI_API_KEY, 'OPENAI_API_KEY', 'required when AI_TRANSCRIBE_PROVIDER=openai');
+    req(env.AI_TRANSCRIBE_PROVIDER === 'openai-compatible' && !env.AI_TRANSCRIBE_BASE_URL, 'AI_TRANSCRIBE_BASE_URL', 'required when AI_TRANSCRIBE_PROVIDER=openai-compatible: the service address ending in /v1');
     req(env.AI_VOICE_PROVIDER === 'azure' && !(env.AZURE_SPEECH_KEY && env.AZURE_SPEECH_REGION), 'AZURE_SPEECH_KEY', 'AZURE_SPEECH_KEY and AZURE_SPEECH_REGION required when AI_VOICE_PROVIDER=azure');
     req(env.AI_SPEECH_PROVIDER === 'azure' && !(env.AZURE_SPEECH_KEY && env.AZURE_SPEECH_REGION), 'AZURE_SPEECH_KEY', 'AZURE_SPEECH_KEY and AZURE_SPEECH_REGION required when AI_SPEECH_PROVIDER=azure');
     req(env.FOOTBALL_PROVIDER === 'api-football' && !env.API_FOOTBALL_KEY, 'API_FOOTBALL_KEY', 'required when FOOTBALL_PROVIDER=api-football');

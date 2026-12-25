@@ -25,6 +25,10 @@ export interface PlanLimits {
   advancedEditing: boolean;
   creatorAnalytics: boolean;
   communityAdmins: number;
+  /** Own footage for mashups: the longest video, the biggest file, and how much is kept in all. */
+  sourceMinutes: number;
+  sourceMb: number;
+  storageMb: number;
 }
 
 export interface PlanDefinition {
@@ -55,6 +59,9 @@ export const DEFAULT_PLANS: PlanDefinition[] = [
       advancedEditing: false,
       creatorAnalytics: false,
       communityAdmins: 0,
+      sourceMinutes: 5,
+      sourceMb: 300,
+      storageMb: 1000,
     },
     highlights: ['15 AI text generations a day', '40 credits every month', '15-second videos', 'Join battles & communities'],
   },
@@ -75,6 +82,9 @@ export const DEFAULT_PLANS: PlanDefinition[] = [
       advancedEditing: false,
       creatorAnalytics: false,
       communityAdmins: 0,
+      sourceMinutes: 10,
+      sourceMb: 1000,
+      storageMb: 5000,
     },
     highlights: ['100 AI text generations a day', '400 credits every month', '30-second videos in 1080p', 'No watermark, 200 saved projects'],
   },
@@ -95,6 +105,9 @@ export const DEFAULT_PLANS: PlanDefinition[] = [
       advancedEditing: true,
       creatorAnalytics: true,
       communityAdmins: 0,
+      sourceMinutes: 20,
+      sourceMb: 1500,
+      storageMb: 20000,
     },
     highlights: ['1,500 credits every month', '60-second videos', 'Premium voices & advanced editing', 'Creator analytics'],
   },
@@ -115,6 +128,9 @@ export const DEFAULT_PLANS: PlanDefinition[] = [
       advancedEditing: true,
       creatorAnalytics: true,
       communityAdmins: 5,
+      sourceMinutes: 20,
+      sourceMb: 1500,
+      storageMb: 40000,
     },
     highlights: ['3,000 shared credits', 'Up to 5 community admins', 'Run your own derby challenges', 'Community analytics'],
   },
@@ -127,6 +143,8 @@ export const CREDIT_ACTIONS = [
   'scene_voiceover',
   'video_render_per_15s',
   'scene_clip_second',
+  'video_analysis',
+  'mashup_plan',
 ] as const;
 export type CreditAction = (typeof CREDIT_ACTIONS)[number];
 
@@ -138,6 +156,9 @@ export const DEFAULT_CREDIT_COSTS: Record<CreditAction, number> = {
   video_render_per_15s: 2,
   // An AI video clip costs the platform about $0.10 a second (Sora 2); a credit sells for $0.02-0.025.
   scene_clip_second: 8,
+  // An AI watching one uploaded video: a capped number of small frames whatever its length, about $0.10. Free where no AI watches.
+  video_analysis: 4,
+  mashup_plan: 1,
 };
 
 export const CREDIT_ACTION_LABELS: Record<CreditAction, string> = {
@@ -147,6 +168,8 @@ export const CREDIT_ACTION_LABELS: Record<CreditAction, string> = {
   scene_voiceover: 'Scene voiceover',
   video_render_per_15s: 'Video render (per 15 seconds)',
   scene_clip_second: 'AI video clip (per second)',
+  video_analysis: 'AI watches a video (per video)',
+  mashup_plan: 'Mashup plan',
 };
 
 export interface CreditPack {

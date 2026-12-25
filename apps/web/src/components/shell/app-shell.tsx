@@ -1,7 +1,7 @@
 'use client';
 
 import type { MeDto } from '@sceneai/shared';
-import { Bell, Clapperboard, Coins, Compass, FolderOpen, Goal, Home, ImagePlus, type LucideIcon, Plus, Settings, Shield, Sparkles, Swords, Target, Users, CreditCard, UserRoundPen } from 'lucide-react';
+import { Bell, Clapperboard, Coins, Compass, FolderOpen, Goal, Home, ImagePlus, type LucideIcon, Plus, Scissors, Settings, Shield, Sparkles, Swords, Target, Users, CreditCard, UserRoundPen } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { type ReactNode, useEffect, useState } from 'react';
@@ -39,6 +39,7 @@ const CREATE_OPTIONS = [
   { href: '/studio', title: 'createBanterTitle', body: 'createBanterBody', icon: Sparkles, tone: 'bg-lime text-ink' },
   { href: '/studio/meme', title: 'createMemeTitle', body: 'createMemeBody', icon: ImagePlus, tone: 'bg-flare text-white' },
   { href: '/studio/video/new', title: 'createVideoTitle', body: 'createVideoBody', icon: Clapperboard, tone: 'bg-pitch text-chalk' },
+  { href: '/studio/mashup/new', title: 'createMashupTitle', body: 'createMashupBody', icon: Scissors, tone: 'bg-gold text-ink' },
   { href: '/shootout?new=1', title: 'createShootoutTitle', body: 'createShootoutBody', icon: Goal, tone: 'bg-lime text-ink' },
   { href: '/studio/fan', title: 'createFanTitle', body: 'createFanBody', icon: UserRoundPen, tone: 'bg-ink text-lime' },
 ] as const;

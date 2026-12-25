@@ -135,6 +135,8 @@ jobs:
       AI_VOICE_PROVIDER: dev
       # Telegram sign-in and messages through a labelled stand-in page (no bot in CI).
       TELEGRAM_PROVIDER: dev
+      # YouTube links in mashups are looked up at a small server the tests start (no YouTube in CI).
+      YOUTUBE_OEMBED_URL: http://localhost:4019/oembed
       API_URL: http://localhost:4000
       E2E_BASE_URL: http://localhost:3000
       E2E_API_LOG: ${{ github.workspace }}/e2e-logs/api.log
@@ -273,6 +275,9 @@ jobs:
             sleep 2
           done
           echo "worker did not become ready"; docker compose logs --no-color worker; exit 1
+      - name: Clip mashups with the image's own FFmpeg
+        # Debian's version, not the one the tests above run on.
+        run: docker compose exec -T worker node - < infra/docker/clips-check.cjs
       - name: Service logs
         if: always()
         run: docker compose logs --no-color --tail 200

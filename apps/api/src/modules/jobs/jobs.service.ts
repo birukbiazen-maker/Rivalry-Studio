@@ -49,6 +49,11 @@ export class JobsService {
     await getQueues().render.add('render', { renderJobId }, { jobId: renderJobId });
   }
 
+  /** A generation job that keeps a processor busy (preparing a video) waits its turn with the renders. */
+  async enqueueHeavy(generationJobId: string) {
+    await getQueues().render.add('prepare', { generationJobId }, { jobId: generationJobId });
+  }
+
   async updateGeneration(id: string, data: Prisma.GenerationJobUpdateInput) {
     const j = await this.prisma.generationJob.update({ where: { id }, data });
     await this.publish(id, jobDto(j));
@@ -78,8 +83,8 @@ export class JobsService {
   }
 
   /**
-   * Requests cancellation. Queued jobs are cancelled immediately (and refunded
-   * by the caller's refund hook in the worker); running jobs stop at the next checkpoint.
+   * Requests cancellation. The worker does the rest, refund included: a waiting job is
+   * closed when it comes to it, a running one stops at its next checkpoint.
    */
   async cancel(userId: string, id: string) {
     const r = await this.prisma.renderJob.findUnique({ where: { id } });
@@ -89,12 +94,8 @@ export class JobsService {
     if (TERMINAL.includes(row.status)) return this.get(userId, id);
     if (r) {
       await this.updateRender(id, { status: 'CANCEL_REQUESTED', cancelRequestedAt: new Date(), message: 'Stopping…' });
-      const qJob = await getQueues().render.getJob(id);
-      if (qJob && (await qJob.isWaiting())) await qJob.remove().catch(() => undefined);
     } else {
       await this.updateGeneration(id, { status: 'CANCEL_REQUESTED', message: 'Stopping…' });
-      const qJob = await getQueues().media.getJob(id);
-      if (qJob && (await qJob.isWaiting())) await qJob.remove().catch(() => undefined);
     }
     return this.get(userId, id);
   }

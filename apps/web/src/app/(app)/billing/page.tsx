@@ -108,6 +108,8 @@ function Checkout({ product, providers, onOpenChange }: { product: Product | nul
 function BillingInner() {
   const params = useSearchParams();
   const t = useT();
+  // Every action has a name here: a new one without it does not compile.
+  const actions: Record<CreditAction, string> = t.billing.action;
   const fmt = useFormat();
   const router = useRouter();
   const toast = useToast();
@@ -273,7 +275,7 @@ function BillingInner() {
             </div>
             {Object.entries(b.costs).map(([k, v]) => (
               <div key={k} className="flex justify-between py-2">
-                <dt className="text-ink-2">{(t.billing.action as Record<CreditAction, string>)[k as CreditAction] ?? k}</dt>
+                <dt className="text-ink-2">{actions[k as CreditAction] ?? k}</dt>
                 <dd className="font-semibold tabular text-ink">{t.common.credits(v)}</dd>
               </div>
             ))}

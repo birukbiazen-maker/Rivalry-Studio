@@ -9,7 +9,8 @@ import { openAIVideoFromEnv } from './video/openai.provider';
 import { AnthropicTextProvider } from './text/anthropic.provider';
 import { DevTextProvider } from './text/dev.provider';
 import { OpenAICompatibleTextProvider } from './text/openai-compatible.provider';
-import { IMAGE_PROVIDER, SPEECH_PROVIDER, TEXT_PROVIDER, VIDEO_CLIP_PROVIDER, type VideoClipProvider, VOICE_CLONE_PROVIDER, type VoiceCloneProvider } from './types';
+import { transcribeFromEnv } from './transcribe/openai.provider';
+import { IMAGE_PROVIDER, SPEECH_PROVIDER, TEXT_PROVIDER, TRANSCRIBE_PROVIDER, type TranscribeProvider, VIDEO_CLIP_PROVIDER, type VideoClipProvider, VOICE_CLONE_PROVIDER, type VoiceCloneProvider } from './types';
 import { azureVoiceCloneFromEnv } from './voice-clone/azure.provider';
 import { DevVoiceCloneProvider } from './voice-clone/dev.provider';
 
@@ -33,6 +34,14 @@ export const unavailableVoiceClone: VoiceCloneProvider = {
 export const voiceCloneProviderFactory = (): VoiceCloneProvider =>
   env.AI_VOICE_PROVIDER === 'azure' ? azureVoiceCloneFromEnv() : env.AI_VOICE_PROVIDER === 'dev' ? new DevVoiceCloneProvider() : unavailableVoiceClone;
 
+/** AI_TRANSCRIBE_PROVIDER=none: what is said in a mashup's videos isn't written down. */
+export const unavailableTranscriber: TranscribeProvider = {
+  info: { name: 'none', model: 'none', isDevelopment: false },
+  available: false,
+  transcribe: () => Promise.reject(new Error('No transcription provider is configured')),
+};
+export const transcribeProviderFactory = (): TranscribeProvider => (env.AI_TRANSCRIBE_PROVIDER === 'none' ? unavailableTranscriber : transcribeFromEnv());
+
 /** Another service or model than the settings name, for comparing them (the script check). */
 export interface TextChoice {
   provider?: typeof env.AI_TEXT_PROVIDER;
@@ -46,11 +55,13 @@ export function textProviderFor(choice: TextChoice = {}) {
   // The settings' model and prices belong to the settings' service.
   const mine = provider === env.AI_TEXT_PROVIDER;
   const model = choice.model ?? (mine ? env.AI_TEXT_MODEL : undefined);
+  // Anthropic's and OpenAI's models see pictures; whether another server's does, its owner says (AI_VISION=on).
+  const sees = env.AI_VISION === 'on' || (env.AI_VISION === 'auto' && provider !== 'openai-compatible');
   const missing = (key: string) => new Error(`${key} is not set, which ${provider} needs.`);
   switch (provider) {
     case 'anthropic':
       if (!env.ANTHROPIC_API_KEY) throw missing('ANTHROPIC_API_KEY');
-      return new AnthropicTextProvider({ model, price: choice.price });
+      return new AnthropicTextProvider({ model, price: choice.price, sees });
     case 'openai':
     case 'openai-compatible': {
       if (!model) throw new Error(`Which model? ${provider} needs its name.`);
@@ -65,6 +76,7 @@ export function textProviderFor(choice: TextChoice = {}) {
         model,
         jsonMode: env.AI_TEXT_JSON_MODE,
         price: choice.price ?? known,
+        sees,
       });
     }
     default:
@@ -85,7 +97,8 @@ export const speechProviderFactory = () => (env.AI_SPEECH_PROVIDER === 'azure' ?
     { provide: SPEECH_PROVIDER, useFactory: speechProviderFactory },
     { provide: VIDEO_CLIP_PROVIDER, useFactory: videoClipProviderFactory },
     { provide: VOICE_CLONE_PROVIDER, useFactory: voiceCloneProviderFactory },
+    { provide: TRANSCRIBE_PROVIDER, useFactory: transcribeProviderFactory },
   ],
-  exports: [TEXT_PROVIDER, IMAGE_PROVIDER, SPEECH_PROVIDER, VIDEO_CLIP_PROVIDER, VOICE_CLONE_PROVIDER],
+  exports: [TEXT_PROVIDER, IMAGE_PROVIDER, SPEECH_PROVIDER, VIDEO_CLIP_PROVIDER, VOICE_CLONE_PROVIDER, TRANSCRIBE_PROVIDER],
 })
 export class AiModule {}

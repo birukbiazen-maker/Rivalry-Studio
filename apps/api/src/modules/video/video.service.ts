@@ -67,6 +67,7 @@ import { animateSceneInPlace, chantOf, linesOf } from './animate';
 import { CHANTS_EACH, chantFor } from './chants';
 import { conversationFor, CONVERSATIONS_EACH } from './conversations';
 import { speechOf } from '../render/dialogue';
+import { startRender } from '../render/start-render';
 import { lengthForTalk, lengthForVoice } from './scene-length';
 
 const ACTIVE: ('QUEUED' | 'RUNNING' | 'CANCEL_REQUESTED')[] = ['QUEUED', 'RUNNING', 'CANCEL_REQUESTED'];
@@ -91,9 +92,11 @@ export class VideoService {
     private readonly shootouts: ShootoutsService,
   ) {}
 
-  private async ownedVideo(userId: string, id: string) {
+  /** The user's own video. A mashup of footage is one to look at (its renders have the same page), but is changed in its own editor. */
+  private async ownedVideo(userId: string, id: string, { looking = false } = {}) {
     const p = await this.studio.owned(userId, id);
     if (p.kind !== 'VIDEO') throw notFound('That video project');
+    if (p.mashup !== null && !looking) throw conflict('This is a mashup of your own videos. Open it in the mashup editor.', 'mashup');
     return p;
   }
 
@@ -106,7 +109,7 @@ export class VideoService {
   }
 
   async dto(userId: string, id: string): Promise<VideoProjectDto> {
-    const p = await this.ownedVideo(userId, id);
+    const p = await this.ownedVideo(userId, id, { looking: true });
     const [base, scenes, activeJob, latestRender, clipCost, writer] = await Promise.all([
       this.studio.projectDto(p),
       this.scenes(p.id),
@@ -646,7 +649,7 @@ export class VideoService {
     if (!src) throw notFound('That scene');
     await this.prisma.$transaction(async (tx) => {
       for (const s of scenes.filter((x) => x.order > src.order)) await tx.contentScene.update({ where: { id: s.id }, data: { order: s.order + 1 } });
-      const { id: _id, createdAt: _c, updatedAt: _u, simulation, lines, chant, ...rest } = src;
+      const { id: _id, createdAt: _c, updatedAt: _u, simulation, lines, chant, clipOptions: _o, ...rest } = src;
       await tx.contentScene.create({ data: { ...rest, order: src.order + 1, ...(simulation ? { simulation: simulation as Prisma.InputJsonValue } : {}), ...(lines ? { lines: lines as Prisma.InputJsonValue } : {}), ...(chant ? { chant: chant as Prisma.InputJsonValue } : {}) } });
     });
     return this.dto(userId, projectId);
@@ -762,8 +765,6 @@ export class VideoService {
     if (existing) return this.jobs.renderDto(existing);
     const p = await this.ownedVideo(userId, projectId);
     await this.assertNoActiveAssetJob(projectId);
-    const active = await this.prisma.renderJob.findFirst({ where: { projectId, status: { in: ACTIVE } } });
-    if (active) throw conflict('A render is already in progress for this project.', 'render_in_progress');
     const limits = await this.plans.limits(userId);
     const settings = videoSettingsSchema.parse(p.settings ?? defaultVideoSettings(p.language));
     const scenes = await this.prisma.contentScene.findMany({ where: { projectId }, orderBy: { order: 'asc' } });
@@ -775,22 +776,11 @@ export class VideoService {
     if (est.missingVoices) await this.voices.assertUsable(userId, settings.voiceId);
     if (!settings.watermark && !limits.watermarkRemoval) settings.watermark = true;
     const snapshot = { settings, scenes: scenes.map((s) => ({ id: s.id, order: s.order, durationMs: s.durationMs, caption: s.caption, narration: s.narration, motion: s.motion, transition: s.transition, visualPrompt: s.visualPrompt })) };
-    const job = await this.prisma.$transaction(async (tx) => {
-      const j = await tx.renderJob.create({
-        data: { userId, projectId, status: 'QUEUED', idempotencyKey, resolution: limits.exportResolution, snapshot: snapshot as unknown as Prisma.InputJsonValue, creditsCharged: est.totalCredits, stage: 'queued', message: 'In the queue for the edit suite…' },
-        include: { output: true },
-      });
-      await this.credits.charge(userId, est.totalCredits, `render:${j.id}`, `Video render (${Math.round(est.durationMs / 1000)}s${est.assetCredits ? ', incl. missing assets' : ''})`, { type: 'render', id: j.id }, tx);
-      await tx.contentProject.update({ where: { id: projectId }, data: { status: 'RENDERING' } });
-      return j;
-    });
-    await this.jobs.enqueueRender(job.id);
-    await this.audit.log({ actorId: userId, action: 'video.render_requested', targetType: 'render', targetId: job.id, metadata: { credits: est.totalCredits } });
-    return this.jobs.renderDto(job);
+    return startRender({ prisma: this.prisma, credits: this.credits, jobs: this.jobs, audit: this.audit }, { userId, projectId, idempotencyKey, resolution: limits.exportResolution, snapshot, credits: est.totalCredits, durationMs: est.durationMs, note: est.assetCredits ? ', incl. missing assets' : '' });
   }
 
   async renders(userId: string, projectId: string) {
-    await this.ownedVideo(userId, projectId);
+    await this.ownedVideo(userId, projectId, { looking: true });
     const rows = await this.prisma.renderJob.findMany({ where: { projectId }, orderBy: { createdAt: 'desc' }, take: 10, include: { output: true } });
     return Promise.all(rows.map((r) => this.jobs.renderDto(r)));
   }

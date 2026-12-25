@@ -23,6 +23,9 @@ import { ChallengesService } from './modules/challenges/challenges.service';
 import { StudioService } from './modules/studio/studio.service';
 import { Mailer } from './modules/mail/mailer';
 import { FanInvitesService } from './modules/fans/fan-invites.service';
+import { MashupsService } from './modules/mashup/mashups.service';
+import { SourcesService } from './modules/mashup/sources.service';
+import { YoutubeService } from './modules/mashup/youtube.service';
 import { VoiceProfilesService } from './modules/voice/voice-profiles.service';
 
 const shared = [
@@ -50,6 +53,9 @@ const shared = [
   PredictionsService,
   PredictionNoticesService,
   ShootoutsService,
+  YoutubeService,
+  SourcesService,
+  MashupsService,
 ];
 
 /** Services shared by the HTTP app and the media worker. */

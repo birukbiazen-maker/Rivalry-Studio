@@ -1,7 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import type { MediaRef, VoiceSpeech } from '@sceneai/shared';
 import { createHash, randomUUID } from 'node:crypto';
-import { writeFile } from 'node:fs/promises';
+import { createReadStream } from 'node:fs';
+import { stat } from 'node:fs/promises';
+import { pipeline } from 'node:stream/promises';
 import sharp from 'sharp';
 import { badRequest, forbidden, notFound } from '../../common/errors';
 import { ownerNow } from '../../common/owner';
@@ -40,12 +42,23 @@ export class MediaService {
   constructor(private readonly prisma: PrismaService) {}
 
   async put(input: PutInput, tx?: Tx): Promise<MediaAsset> {
+    return this.store(input, (key) => this.storage.put(key, input.body, input.mime), input.body.length, createHash('sha256').update(input.body).digest('hex'), tx);
+  }
+
+  /** Stores a file from this machine's disk without reading it into memory (whole videos). */
+  async putFile(input: Omit<PutInput, 'body'> & { file: string }): Promise<MediaAsset> {
+    const hash = createHash('sha256');
+    await pipeline(createReadStream(input.file), hash);
+    return this.store(input, (key) => this.storage.putFile(key, input.file, input.mime), (await stat(input.file)).size, hash.digest('hex'));
+  }
+
+  private async store(input: Omit<PutInput, 'body'>, write: (key: string) => Promise<void>, bytes: number, checksum: string, tx?: Tx): Promise<MediaAsset> {
     const ext = EXT[input.mime];
     if (!ext) throw badRequest(`Unsupported media type ${input.mime}`);
     const ownerId = input.ownerId ? (await ownerNow(tx ?? this.prisma, input.ownerId)).id : null;
     const id = randomUUID();
     const key = `${input.kind.toLowerCase()}/${new Date().toISOString().slice(0, 7)}/${ownerId ?? 'system'}/${id}.${ext}`;
-    await this.storage.put(key, input.body, input.mime);
+    await write(key);
     return (tx ?? this.prisma).mediaAsset.create({
       data: {
         ownerId,
@@ -53,11 +66,11 @@ export class MediaService {
         source: input.source,
         storageKey: key,
         mime: input.mime,
-        bytes: input.body.length,
+        bytes,
         width: input.width ?? null,
         height: input.height ?? null,
         durationMs: input.durationMs ?? null,
-        checksum: createHash('sha256').update(input.body).digest('hex'),
+        checksum,
         provider: input.provider ?? null,
         prompt: input.prompt?.slice(0, 1000) ?? null,
         isPublic: input.isPublic ?? false,
@@ -84,7 +97,7 @@ export class MediaService {
   }
 
   async downloadTo(asset: MediaAsset, file: string) {
-    await writeFile(file, await this.read(asset));
+    await this.storage.getToFile(asset.storageKey, file);
   }
 
   /** Loads an asset the user may use as an input (theirs, or public/system). */

@@ -25,3 +25,6 @@ export * from './predictions';
 export * from './script-check';
 export * from './shootout';
 export * from './shootout-scene';
+export * from './mashup';
+export * from './mashup-plan';
+export * from './mashup-edit';

@@ -2,6 +2,7 @@ import { createECDH, randomBytes, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 import { env } from '../config/env';
 import { imageProviderFactory, speechProviderFactory, textProviderFactory } from '../modules/ai/ai.module';
+import type { TextProvider } from '../modules/ai/types';
 import { FootballDataProvider } from '../modules/football/providers/football-data.provider';
 import { ApiFootballProvider } from '../modules/football/providers/api-football.provider';
 import { Mailer } from '../modules/mail/mailer';
@@ -247,6 +248,30 @@ const voices: Check = async () => {
   return ok('Azure Speech spoke a line in English and in Amharic.');
 };
 
+/** What helps find the moments in fans' own videos. Mashups work without any of it. */
+const clips: Check = async () => {
+  const eyes: TextProvider = textProviderFactory();
+  const parts = [eyes.sees ? `${eyes.info.model} looks at the pictures.` : 'Moments are found by sound and movement; creators label them.'];
+  let sure = true;
+  if (env.AI_TRANSCRIBE_PROVIDER === 'none') parts.push('Speech is not written down.');
+  else {
+    const own = env.AI_TRANSCRIBE_PROVIDER === 'openai-compatible';
+    const m = await model(own ? env.AI_TRANSCRIBE_BASE_URL! : 'https://api.openai.com/v1', own ? env.AI_TRANSCRIBE_API_KEY : env.OPENAI_API_KEY, env.AI_TRANSCRIBE_MODEL);
+    if (m.state === 'no') return fail(`${env.AI_TRANSCRIBE_MODEL} can't write down speech: ${m.why}`);
+    sure = m.state === 'yes';
+    parts.push(sure ? `The key may use ${env.AI_TRANSCRIBE_MODEL} for speech.` : `${env.AI_TRANSCRIBE_MODEL} could not be looked up: add a video with speech to be sure.`);
+  }
+  // YouTube's very first video, which has been there since 2005.
+  const id = 'jNQXAC9IVRw';
+  const url = new URL(env.YOUTUBE_API_KEY ? `${env.YOUTUBE_API_URL}/videos` : env.YOUTUBE_OEMBED_URL);
+  if (env.YOUTUBE_API_KEY) for (const [k, v] of Object.entries({ part: 'id', id, key: env.YOUTUBE_API_KEY })) url.searchParams.set(k, v);
+  else for (const [k, v] of Object.entries({ url: `https://www.youtube.com/watch?v=${id}`, format: 'json' })) url.searchParams.set(k, v);
+  const yt = await get(url.href);
+  if (!yt.ok) return fail(`YouTube refused ${env.YOUTUBE_API_KEY ? 'the key' : 'to look a link up'}: ${await reason(yt)}.${env.YOUTUBE_API_KEY ? ' Check YOUTUBE_API_KEY, and that YouTube Data API v3 is on for it.' : ''}`);
+  parts.push(env.YOUTUBE_API_KEY ? 'The YouTube key works.' : 'YouTube links are looked up without a key: title and picture, not length.');
+  return (eyes.sees && sure ? ok : note)(parts.join(' '));
+};
+
 const myVoice: Check = async () => {
   if (env.AI_VOICE_PROVIDER === 'none') return off('"My voice" is off.');
   if (env.AI_VOICE_PROVIDER === 'dev') return fail('Using a robot stand-in for creators\' own voices, which is not allowed online.');
@@ -315,6 +340,7 @@ const CHECKS = {
   images: ['AI pictures', images],
   voices: ['Voice-over', voices],
   video: ['AI video clips', video],
+  clips: ['Clip mashups', clips],
   myvoice: ['My voice', myVoice],
   telegram: ['Telegram', telegram],
   chapa: ['Chapa (Birr)', chapa],

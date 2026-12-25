@@ -170,6 +170,9 @@ export const CAPTION_FONTS = {
 export type CaptionFont = keyof typeof CAPTION_FONTS;
 export const CAPTION_FONT_KEYS = Object.keys(CAPTION_FONTS) as CaptionFont[];
 
+/** The renderer's own measure: a line's height in pixels, in a frame 1080 wide. */
+export const MAX_CAPTION_SIZE = 180;
+
 export const CAPTION_POSITIONS = ['top', 'middle', 'bottom'] as const;
 export type CaptionPosition = (typeof CAPTION_POSITIONS)[number];
 

@@ -1,5 +1,6 @@
 import 'reflect-metadata';
 import { startTracing } from './common/tracing';
+import type { RenderJobData } from './modules/jobs/queues';
 
 /**
  * Media worker process: AI asset generation, FFmpeg rendering and scheduled
@@ -44,7 +45,7 @@ async function main() {
         lockDuration: 5 * 60_000,
       }),
     takes.has('render') &&
-      new Worker(QUEUE.render, (job) => render.process(job.data.renderJobId, job.attemptsMade + 1, job.opts.attempts ?? 1), {
+      new Worker<RenderJobData>(QUEUE.render, (job) => ('generationJobId' in job.data ? media.process(job.data.generationJobId, job.attemptsMade + 1, job.opts.attempts ?? 1) : render.process(job.data.renderJobId, job.attemptsMade + 1, job.opts.attempts ?? 1)), {
         connection: createRedis(),
         concurrency: env.RENDER_CONCURRENCY,
         lockDuration: 10 * 60_000,

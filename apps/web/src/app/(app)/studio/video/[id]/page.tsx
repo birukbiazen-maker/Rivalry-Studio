@@ -7,7 +7,6 @@ import {
   CAPTION_FONTS,
   CAPTION_POSITIONS,
   computeTimeline,
-  containsEthiopic,
   formatDuration,
   type JobDto,
   LOOK_COLOURS,
@@ -115,6 +114,7 @@ import { useMe } from '@/lib/hooks';
 import { useJob } from '@/lib/use-job';
 import { useFormat, useT } from '@/i18n/provider';
 import { serverText } from '@/i18n/data';
+import { VideoCaption } from '@/components/video-caption';
 import { savedChant } from './chant-editor';
 import { SaidEditor, savedLines } from './conversation-editor';
 import { VoiceRecorder } from './voice-recorder';
@@ -122,30 +122,6 @@ import { VoiceRecorder } from './voice-recorder';
 type SceneView = VideoProjectDto['scenes'][number];
 
 /* -------------------------------------------------------------- animatic */
-
-function Caption({ text, s, small, matchday }: { text: string; s: VideoSettings; small?: boolean; matchday?: boolean }) {
-  if (!s.captionsEnabled || !text.trim()) return null;
-  const am = containsEthiopic(text);
-  const words = (am || s.captionFont !== 'anton' ? text : text.toUpperCase()).trim().split(/\s+/);
-  const last = words.pop();
-  return (
-    <div className={cn('pointer-events-none absolute inset-x-[6%] text-center', s.captionPosition === 'top' ? 'top-[10%]' : s.captionPosition === 'middle' ? 'top-1/2 -translate-y-1/2' : matchday ? 'bottom-[17%]' : 'bottom-[14%]')}>
-      <span
-        className={cn('leading-[1.05]', am && 'am')}
-        style={{
-          fontFamily: am ? "'Noto Sans Ethiopic'" : `'${CAPTION_FONTS[s.captionFont as keyof typeof CAPTION_FONTS].family}'`,
-          fontWeight: am ? 700 : 400,
-          fontSize: `${(s.captionSize / 1080) * (matchday ? 120 : 100)}cqw`,
-          color: s.captionColor,
-          WebkitTextStroke: `${Math.max(1, s.captionSize / 30)}px #14161A`,
-          paintOrder: 'stroke fill',
-        }}
-      >
-        {words.join(' ')} <span style={{ color: s.captionHighlight }}>{last}</span>
-      </span>
-    </div>
-  );
-}
 
 /** Virtual frame size for an aspect ratio, so the preview can use the renderer's own geometry. */
 const FRAME_PX = { '9:16': [1080, 1920], '1:1': [1080, 1080], '16:9': [1920, 1080] } as const;
@@ -447,7 +423,7 @@ function Animatic({ project, selected, onSelect }: { project: VideoProjectDto; s
             return matchday ? <MatchdayStage project={project} scene={scene} motion={motion} picture={picture} /> : picture;
           })()}
           {/* A conversation shows its words in speech bubbles instead, a chant lights them up (as in the render). */}
-          {scene && !talk?.bubbles && !lit && (elapsed >= wordsFrom || (!playing && !elapsed)) && <Caption text={scene.caption} s={s} matchday={matchday} />}
+          {scene && !talk?.bubbles && !lit && (elapsed >= wordsFrom || (!playing && !elapsed)) && <VideoCaption text={scene.caption} s={s} matchday={matchday} />}
           {s.watermark && (
             <span className={cn('absolute right-[3%] text-[2.4cqw] font-black tracking-widest', matchday ? 'top-[3.4%] bg-ink px-[1cqw] py-[0.4cqw] text-white' : 'top-[3%] text-white/70')}>MADE WITH SceneAi</span>
           )}

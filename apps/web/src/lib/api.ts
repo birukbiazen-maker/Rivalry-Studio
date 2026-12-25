@@ -108,6 +108,31 @@ export async function uploadForm<T>(path: string, form: FormData): Promise<T> {
   return (await res.json()) as T;
 }
 
+/** Sends one part of a big file as it is, telling how far it got (fetch can't). */
+export async function sendPart(path: string, part: Blob, opts: { signal: AbortSignal; onProgress: (bytes: number) => void }): Promise<void> {
+  const send = () =>
+    new Promise<Response>((resolve, reject) => {
+      const x = new XMLHttpRequest();
+      const stop = () => x.abort();
+      const over = () => opts.signal.removeEventListener('abort', stop);
+      x.open('PUT', `/api${path}`);
+      x.setRequestHeader('X-Requested-With', 'sceneai');
+      x.setRequestHeader('Content-Type', 'application/octet-stream');
+      // Two minutes for four megabytes: slower than that, the connection has gone quiet.
+      x.timeout = 120_000;
+      x.upload.onprogress = (e) => opts.onProgress(e.loaded);
+      x.onload = () => (over(), resolve(new Response(x.responseText, { status: x.status, headers: { 'Content-Type': x.getResponseHeader('Content-Type') ?? 'text/plain' } })));
+      x.onerror = x.ontimeout = () => (over(), reject(new ApiError(0, 'network_error', localizeError('network_error', "You're offline or our servers can't be reached. Check your connection and try again.", clientLocale()))));
+      x.onabort = () => (over(), reject(new DOMException('Stopped', 'AbortError')));
+      opts.signal.addEventListener('abort', stop, { once: true });
+      x.send(part);
+    });
+  if (opts.signal.aborted) throw new DOMException('Stopped', 'AbortError');
+  let res = await send();
+  if (res.status === 401 && (await refreshSession())) res = await send();
+  if (!res.ok) throw await toError(res);
+}
+
 /** Fetches a file from the API (a sound to play, say). */
 export async function fetchBlob(path: string, init: { method?: Method; body?: unknown } = {}): Promise<Blob> {
   const send = () => fetch(`/api${path}`, { method: init.method ?? 'GET', credentials: 'same-origin', headers: { 'X-Requested-With': 'sceneai', ...(init.body ? { 'Content-Type': 'application/json' } : {}) }, body: init.body ? JSON.stringify(init.body) : undefined });

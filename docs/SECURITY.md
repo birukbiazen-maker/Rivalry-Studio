@@ -41,10 +41,11 @@ Whoever can open **Admin** can suspend people, read reports, change prices and g
 - **Other people's things.** Every route that takes an id checks who owns it. `test/strangers.test.ts` walks all of them from the app's own list of routes, so a new route is tested without anyone remembering to.
 - **Penalty shootouts.** What a player has hidden is never sent to anyone before it is answered. A visitor without an account goes on with a random key in an `httpOnly` cookie that is sent to that one shootout only and stored here as a hash.
 - **Uploads.** Pictures are decoded, limited in size and saved anew, which removes hidden data such as the place a photo was taken. Sound and voice recordings go through FFmpeg with a fixed list of formats and no network access. Files are reached by signed links that expire.
+- **Videos creators add.** Accounts only, within the plan's size, length and storage. A file is read by what is in it, not by its name: only four formats, by FFmpeg with a fixed list of readers and no network, with time limits; playlists that point elsewhere are refused. Fans only ever get the copy made here. YouTube links are taken apart to the video's id: the server only asks YouTube's own fixed addresses, and shows pictures from there alone.
 - **Typed text in drawings.** Memes and animations are SVG that pages show directly. Everything a fan types is escaped; `hostile-text.test.ts` tries to break out of every template and scene.
 - **Scripts in pages.** A strict Content Security Policy with a new key for every page: scripts that aren't ours don't run.
 - **Database.** All SQL takes its values as parameters.
-- **Addresses fans can send.** Only push subscriptions contain one; only the real push services of the browsers are allowed, and redirects aren't followed.
+- **Addresses fans can send.** The server only calls the ones in push subscriptions; only the real push services of the browsers are allowed, and redirects aren't followed.
 - **Payments.** Nothing is credited because a browser or a message says so: the signature is checked, then the payment service is asked, and status, amount and currency must match.
 - **Moderators** can't suspend an admin or another moderator, and can't handle a report about themselves. Nobody can suspend themselves.
 
