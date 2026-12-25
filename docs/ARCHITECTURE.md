@@ -28,6 +28,7 @@ The API and worker share one codebase and one `CoreModule` of services; they dif
 | Module | Responsibility |
 |---|---|
 | `auth` | Registration, login, refresh rotation with reuse detection, logout/logout-all, password change & reset, global `AuthGuard` (cookie or bearer JWT + CSRF header + role + session revocation) |
+| `telegram` | Joining and messages through a bot: a gateway to Telegram (OpenID Connect and Bot API) or a labelled development stand-in, and the outbox that sends within Telegram's limits; the sign-in flow itself is in `auth` |
 | `users` | `/me`, onboarding, profile, preferences, follows, search, data export, account deletion (anonymise) |
 | `football` | Provider abstraction (API-Football, football-data.org, dev sample), sync into cache tables, fixtures/standings, **context facts with source + retrieval time** for AI grounding |
 | `ai` | Provider-independent interfaces and adapters: text (Claude / dev engine), image (OpenAI / procedural illustrator), speech (Azure / espeak-ng), video clips (none wired); resilience helpers |
@@ -49,7 +50,7 @@ The API and worker share one codebase and one `CoreModule` of services; they dif
 ## Key decisions
 
 1. **Shared contracts.** Zod schemas and DTO types live in `packages/shared` and are used by both the API (validation pipe) and the web (forms, typed fetch). The meme compositor is also shared, so the browser preview and the server PNG export are produced by the same code.
-2. **Same-origin API.** The web app rewrites `/api/*` to the API, so auth cookies are first-party `httpOnly`, `SameSite=Lax`. Mutations additionally require an `X-Requested-With: sceneai` header (CSRF defence). Payment webhooks are exempt and authenticated by signature.
+2. **Same-origin API.** The web app rewrites `/api/*` to the API, so auth cookies are first-party `httpOnly`, `SameSite=Lax`. Mutations additionally require an `X-Requested-With: sceneai` header (CSRF defence). Payment webhooks are exempt and authenticated by signature. The one GET that signs someone in, Telegram's way back, only works with a one-time cookie of the browser that started it (state and PKCE).
 3. **Money-like state is transactional.** Credits move only through `CreditsService.apply`, which locks the account row (`SELECT … FOR UPDATE`), is idempotent per key (and refuses cross-account key reuse), never goes negative (also a DB `CHECK`), and appends to an immutable ledger (DB trigger blocks `UPDATE`/`DELETE`).
 4. **Idempotent generation.** Every generation/render request carries an `Idempotency-Key`; jobs are unique per `(user, key)`, BullMQ jobs reuse the DB id, and charges use `charge:<jobId>` keys. Failed/cancelled jobs refund automatically (partial refunds for partly-completed batches).
 5. **Honest data.** Football facts are only ever stated from provider data with source and retrieval time. AI output must cite fact ids it uses; unknown ids are rejected, and so is a score that comes from neither the facts nor the fan's own words when a text is about a real match. Sample data is flagged end-to-end and refused in production.

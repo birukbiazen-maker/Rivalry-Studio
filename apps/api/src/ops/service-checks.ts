@@ -60,8 +60,8 @@ export function hideSecrets(text: string, source: Record<string, unknown> = env)
 async function reason(res: Response): Promise<string> {
   const text = await res.text().catch(() => '');
   try {
-    const body = JSON.parse(text) as { message?: unknown; error?: { message?: string } | string };
-    const said = typeof body.error === 'string' ? body.error : (body.error?.message ?? body.message);
+    const body = JSON.parse(text) as { message?: unknown; description?: unknown; error?: { message?: string } | string };
+    const said = typeof body.error === 'string' ? body.error : (body.error?.message ?? body.message ?? body.description);
     if (said) return typeof said === 'string' ? said.slice(0, 300) : JSON.stringify(said).slice(0, 300);
   } catch {
     // not JSON
@@ -255,6 +255,27 @@ const myVoice: Check = async () => {
   return note('Azure accepts the key. Microsoft\'s approval only shows when a voice is made: save your own in Settings to be sure.');
 };
 
+const telegram: Check = async () => {
+  if (env.TELEGRAM_PROVIDER === 'none') return off('Joining with Telegram, and messages there, are off.');
+  if (env.TELEGRAM_PROVIDER === 'dev') return fail('Using a stand-in for Telegram, which is not allowed online: it lets anyone sign in as anyone.');
+  const address = (url: string) => url.replace(/\/+$/, '');
+  const bot = await get(`${address(env.TELEGRAM_API_URL)}/bot${env.TELEGRAM_BOT_TOKEN}/getMe`);
+  if (!bot.ok) return fail(`Telegram refused the bot's token: ${await reason(bot)}. Check TELEGRAM_BOT_TOKEN.`);
+  const { result } = (await bot.json()) as { result?: { username?: string } };
+  // A sign-in that can't succeed: the code is made up. A wrong Client Secret is refused before that is noticed.
+  const back = `${env.APP_URL}/api/auth/telegram/callback`;
+  const signIn = await fetch(`${address(env.TELEGRAM_OAUTH_URL)}/token`, {
+    method: 'POST',
+    headers: { Authorization: `Basic ${Buffer.from(`${env.TELEGRAM_CLIENT_ID}:${env.TELEGRAM_CLIENT_SECRET}`).toString('base64')}` },
+    body: new URLSearchParams({ grant_type: 'authorization_code', code: 'check', redirect_uri: back, client_id: env.TELEGRAM_CLIENT_ID!, code_verifier: 'check'.repeat(10) }),
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  });
+  const said = await reason(signIn);
+  if (signIn.status === 401 || /invalid_client|unauthorized_client/.test(said)) return fail(`@${result?.username} answers, but Telegram refused the Client Secret: ${said}. Check TELEGRAM_CLIENT_ID and TELEGRAM_CLIENT_SECRET.`);
+  // Telegram has no way to ask which addresses it lets people come back to.
+  return note(`@${result?.username} answers. To be sure of signing in, use the button on your site once. If Telegram refuses it, add ${env.APP_URL} and ${back} at @BotFather (your bot, Login Widget, Allowed URLs).`);
+};
+
 const chapa: Check = async () => {
   if (!env.CHAPA_SECRET_KEY) return off('Payments in Birr are off.');
   const res = await get('https://api.chapa.co/v1/banks', bearer(env.CHAPA_SECRET_KEY));
@@ -295,6 +316,7 @@ const CHECKS = {
   voices: ['Voice-over', voices],
   video: ['AI video clips', video],
   myvoice: ['My voice', myVoice],
+  telegram: ['Telegram', telegram],
   chapa: ['Chapa (Birr)', chapa],
   stripe: ['Stripe (dollars)', stripe],
   push: ['Notifications', push],

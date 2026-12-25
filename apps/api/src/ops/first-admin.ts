@@ -7,7 +7,7 @@ import type { Prisma, PrismaClient } from '../generated/prisma/client';
 export async function makeAdmin(prisma: Pick<PrismaClient, 'user' | '$transaction'>, rawEmail: string): Promise<{ ok: boolean; message: string }> {
   const email = rawEmail.trim().toLowerCase();
   const user = await prisma.user.findUnique({ where: { email }, select: { id: true, username: true, role: true, guest: true, emailVerifiedAt: true, suspendedAt: true, deletedAt: true } });
-  if (!user || user.guest || user.deletedAt) return { ok: false, message: `There is no account with the address ${email}. Sign up on the site first, then run this again.` };
+  if (!user || user.guest || user.deletedAt) return { ok: false, message: `There is no account with the address ${email}. Sign up on the site first (if you joined with Telegram, add this address in Settings), then run this again.` };
   // Anyone can type someone else's address into the sign-up form; only its owner can confirm it.
   if (!user.emailVerifiedAt) return { ok: false, message: `${email} has not been confirmed yet. Open the link in the sign-up email, then run this again.` };
   if (user.suspendedAt) return { ok: false, message: `The account ${email} is suspended.` };

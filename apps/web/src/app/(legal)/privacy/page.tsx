@@ -7,7 +7,7 @@ export default function Privacy() {
       <p>This summary describes how the SceneAi service handles your data. It must be reviewed by counsel for each launch market before going live.</p>
       <h2>What we store</h2>
       <ul>
-        <li>Account details: email, username, display name, password hash (never the password itself).</li>
+        <li>Account details: email, username, display name, password hash (never the password itself). If you sign in with Telegram, an email and a password are optional.</li>
         <li>Your preferences: clubs, rivals, language, humour style, notification settings.</li>
         <li>What you create and post, and the AI generations you request.</li>
         <li>Billing records: plan, credit ledger and payment status. Card or mobile-money details are handled by the payment provider, not stored by us.</li>
@@ -15,6 +15,8 @@ export default function Privacy() {
       </ul>
       <h2>Making a video without an account</h2>
       <p>You can make one short video before signing up. We keep what you write and upload for it, the clubs you pick and the finished video, together with a temporary, nameless record that a cookie in your browser points to. When you sign up or sign in, the video moves to your account. If you do neither, we delete it all after 7 days. Your unfinished idea is also kept in your own browser for a day. We count videos made from each network address to stop abuse.</p>
+      <h2>Signing in with Telegram</h2>
+      <p>If you continue with Telegram, Telegram tells us your Telegram user number, name and username, and nothing else: we do not ask for your phone number, contacts or chats, and we do not copy your profile picture. We use them to recognise you and, if you want messages, to write to you. Only you can see them, in Settings; other fans see the name and username you choose here. If messages are on, our bot sends you your SceneAi news, which passes through Telegram. Turn them off at any time in Settings → Telegram. Disconnecting Telegram or deleting your account deletes these details.</p>
       <h2>AI providers</h2>
       <p>To generate content, the prompts you write and the clubs/match context you choose are sent to the AI providers configured for the service. Uploaded images are stripped of location and camera metadata before storage.</p>
       <h2>Your saved voice</h2>
@@ -25,6 +27,7 @@ export default function Privacy() {
       <h2>Your controls</h2>
       <ul>
         <li>Change or delete your cartoon fan at any time from Settings → My fan. Deleting it also takes it out of friends’ videos; you can leave a single one from the same page.</li>
+        <li>Turn Telegram messages on or off, or disconnect Telegram, from Settings → Telegram.</li>
         <li>Delete your saved voice at any time from Settings → My voice.</li>
         <li>Download a copy of your data from Settings → Privacy.</li>
         <li>Make your profile visible to followers only, and hide your club from your profile.</li>

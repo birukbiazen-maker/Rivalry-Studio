@@ -17,6 +17,8 @@ One script, `./sceneai`, does the work: it asks for your domain and keys, builds
 | **Email** | Sign-up links. Without it nobody can join | [Resend](https://resend.com): add your domain there and create the DNS records it shows |
 | **File storage** | Videos and pictures | [Cloudflare R2](https://www.cloudflare.com/developer-platform/products/r2/), Amazon S3, or another S3-compatible service. Create **two private buckets**: one for media, one for backups |
 
+**Worth having: a Telegram bot** (free). Fans then join with one tap, without an email or a password, and get their news in Telegram. How to make one is [below](#joining-with-telegram); you can add it on the first day or later.
+
 These can wait: natural voices (Azure Speech; until then a robot voice), richer pictures (OpenAI; until then simple drawings), and payments (Chapa, Stripe). SceneAi's animations need no key.
 
 In our measurements a machine of this size made about 120 one-minute videos an hour when it did nothing else, and one processor served about 400 active fans ([details](SCALING.md)). When it gets too small, first move to a bigger one.
@@ -98,7 +100,7 @@ If you use OpenAI for pictures, also run `./sceneai check --paid` once. It makes
 
 ## 7. Become the admin
 
-Sign up on your site like any fan and open the link in the email. Then:
+Sign up on your site like any fan, with your email address, and open the link in the email. (If you joined with Telegram, first add your address in Settings → Email.) Then:
 
 ```bash
 ./sceneai admin YOUR-EMAIL
@@ -123,6 +125,33 @@ Reload the site: **Admin** is in the menu. There you change prices and credits, 
 ```
 
 - A server that is off can't send email. Use a free uptime service (for example UptimeRobot) to watch `https://YOUR-DOMAIN/api/health/ready` as well.
+
+## Joining with Telegram
+
+"Continue with Telegram" on the sign-up page, and messages such as "Sara answered you: your turn" in Telegram, need a bot of your own. It is free and takes a few minutes:
+
+1. In Telegram, open [@BotFather](https://t.me/BotFather), send `/newbot`, and choose a name (fans see it) and a username ending in `bot`. Use an account you will keep: whoever has it owns the bot.
+2. Open @BotFather's app (the button in its chat), choose your bot, then **Login Widget**. Under **Allowed URLs** add both of these, with your own domain:
+   - `https://YOUR-DOMAIN`
+   - `https://YOUR-DOMAIN/api/auth/telegram/callback`
+3. Note the **Client ID** and **Client Secret** on that page, and the bot's **API token** on the bot's own page. Keep them as secret as a password.
+4. Run `./sceneai setup` again, press Enter until it asks about Telegram, and answer yes. It asks for the three. Then:
+
+```bash
+./sceneai start
+```
+
+```bash
+./sceneai check telegram
+```
+
+5. Open your site on your phone, tap **Continue with Telegram** and join. That is the only real test of the two addresses in step 2.
+
+Good to know:
+
+- Fans who join this way have no email address or password unless they add one. **Once fans have joined, don't turn Telegram off and don't change to another bot without care:** turning it off shuts them out, and a new bot can't write to anyone until they press Start in its chat.
+- Fans choose whether they want messages, and turn them off in Settings → Telegram. The bot only sends; it doesn't read or answer what people write to it.
+- Telegram allows about 30 messages a second. SceneAi sends at most 20, so after a big match the last fans get theirs a little later.
 
 ## Taking payments
 
@@ -198,6 +227,7 @@ What happened after that backup is lost, at most a day. If you are moving by cho
 | `another program on this server already uses port 80` (or 443) | Often a web server that came with it: `systemctl disable --now apache2` (or `nginx`) |
 | The build stops without a clear reason | Usually too little memory: 8 GB is recommended |
 | Sign-up emails don't arrive | `./sceneai check mail`, then the spam folder, then resend.com/emails |
+| Telegram shows an error instead of asking to sign in | The two addresses in @BotFather's **Allowed URLs** must be exactly those of [Joining with Telegram](#joining-with-telegram) |
 | Videos stay at "waiting" | `./sceneai status` (is the worker healthy?), then `./sceneai logs worker` |
 | The test alert can't be sent | The message says why. `./sceneai check mail` tests the same key; if only the alert fails, the hosting company may block port 2587 |
 | The disk fills up | `docker builder prune` removes leftovers of old builds. It also clears those of other projects on the same server |
@@ -219,6 +249,6 @@ visitors ─ 80/443 ─► proxy (Caddy, HTTPS) ─ /api/* ─► api ─► pos
 
 ## What has been tested
 
-`infra/production/test/rehearsal.sh` runs the real script on every change (the `docker` check on GitHub): setup with typing mistakes, start, HTTPS, a visitor's video made and played, the first admin, a backup restored from the second bucket, a damaged backup refused, an update and a rollback with someone visiting all the time, a test alert by email, stop and start. Storage, the AI and the mail server are stand-ins there, and the certificate is self-made.
+`infra/production/test/rehearsal.sh` runs the real script on every change (the `docker` check on GitHub): setup with typing mistakes, start, HTTPS, a visitor's video made and played, joining with Telegram, the first admin, a backup restored from the second bucket, a damaged backup refused, an update and a rollback with someone visiting all the time, a test alert by email, stop and start. Storage, the AI, Telegram and the mail server are stand-ins there, and the certificate is self-made.
 
-Not tested: Let's Encrypt with a real domain, R2 or Amazon S3 themselves, any real key, and a rented server.
+Not tested: Let's Encrypt with a real domain, R2 or Amazon S3 themselves, Telegram itself, any real key, and a rented server.

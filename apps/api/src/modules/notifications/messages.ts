@@ -142,3 +142,18 @@ export const EMAIL_TEXT = {
     am: (url: string) => `የትኞቹን ኢሜይሎች እንደሚያገኙ በቅንብሮች → ማሳወቂያዎች ውስጥ መምረጥ ይችላሉ፦ ${url}`,
   },
 } as const;
+
+/** Fixed parts of messages in Telegram. */
+export const TELEGRAM_TEXT = {
+  open: { en: 'Open SceneAi', am: 'SceneAiን ክፈት' },
+  hello: {
+    en: (name: string) => ({
+      title: `Hello ${name}!`,
+      body: "Here you'll hear when a friend answers you, when your video is ready and when your club plays. You can turn this off in SceneAi, in Settings. No need to write back: this bot only sends news.",
+    }),
+    am: (name: string) => ({
+      title: `ሰላም ${name}!`,
+      body: 'ጓደኛዎ ሲመልስልዎ፣ ቪዲዮዎ ሲዘጋጅና ክለብዎ ሲጫወት እዚህ እናሳውቅዎታለን። በSceneAi ቅንብሮች ውስጥ ማጥፋት ይችላሉ። መመለስ አያስፈልግም፤ ይህ ቦት ማሳወቂያ ብቻ ይልካል።',
+    }),
+  },
+} as const;

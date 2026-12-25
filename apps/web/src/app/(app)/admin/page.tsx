@@ -218,7 +218,7 @@ function Users({ isAdmin }: { isAdmin: boolean }) {
                     <Avatar src={u.avatarUrl} name={u.displayName} size={30} />
                     <div className="min-w-0">
                       <Link href={`/u/${u.username}`} className="block truncate font-bold text-ink hover:underline">{u.displayName}</Link>
-                      <span className="block truncate text-[12px] text-ink-4">{u.email}</span>
+                      <span className="block truncate text-[12px] text-ink-4">{u.email ?? 'Signs in with Telegram'}</span>
                     </div>
                     {u.suspended && <Badge tone="danger">Suspended</Badge>}
                   </div>

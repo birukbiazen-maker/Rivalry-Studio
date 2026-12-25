@@ -187,6 +187,37 @@ describe('service checks', () => {
     expect(await one('images', { paid: true })).toMatchObject({ status: 'fail', detail: expect.stringContaining('must be verified') });
   });
 
+  it('Telegram: asks the bot who it is, spots a wrong secret, and says what it could not test', async () => {
+    expect((await one('telegram')).status).toBe('off');
+    Object.assign(env, { TELEGRAM_PROVIDER: 'telegram', TELEGRAM_CLIENT_ID: '4200', TELEGRAM_CLIENT_SECRET: 'login-secret', TELEGRAM_BOT_TOKEN: '4200:bot-token' });
+    const bot = () => json({ ok: true, result: { id: 4200, is_bot: true, username: 'scene_test_bot' } });
+    let sent: RequestInit | undefined;
+    const calls = outside((url, init) => {
+      if (url.endsWith('/getMe')) return bot();
+      sent = init;
+      return json({ error: 'invalid_grant' }, 400);
+    });
+    const good = await one('telegram');
+    expect(good).toMatchObject({ status: 'note', detail: expect.stringMatching(/^@scene_test_bot answers\..*\/api\/auth\/telegram\/callback/) });
+    expect(calls).toEqual(['https://api.telegram.org/bot4200:bot-token/getMe', 'https://oauth.telegram.org/token']);
+    expect(new Headers(sent!.headers).get('authorization')).toBe(`Basic ${Buffer.from('4200:login-secret').toString('base64')}`);
+    vi.restoreAllMocks();
+    outside((url) => (url.endsWith('/getMe') ? bot() : json({ error: 'invalid_client' }, 401)));
+    expect(await one('telegram')).toMatchObject({ status: 'fail', detail: expect.stringContaining('refused the Client Secret: invalid_client') });
+    vi.restoreAllMocks();
+    outside(() => json({ ok: false, error_code: 401, description: 'Unauthorized' }, 401));
+    const refused = await one('telegram');
+    expect(refused).toMatchObject({ status: 'fail', detail: expect.stringContaining("refused the bot's token: Unauthorized") });
+    vi.restoreAllMocks();
+    // The token is part of the address, and errors like to repeat addresses.
+    outside((url) => {
+      throw new Error(`cannot open ${url}`);
+    });
+    expect((await one('telegram')).detail).toBe('cannot open https://api.telegram.org/bot(hidden)/getMe');
+    env.TELEGRAM_PROVIDER = 'dev';
+    expect((await one('telegram')).status).toBe('fail');
+  });
+
   it('payments: tells live from test keys, and never creates a payment', async () => {
     Object.assign(env, { CHAPA_SECRET_KEY: 'CHASECK_TEST-abcdef', STRIPE_SECRET_KEY: 'sk_live_abcdef' });
     const calls = outside((url) => (url.includes('stripe') ? json({ livemode: true }) : json({ message: 'Banks retrieved', data: [] })));

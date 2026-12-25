@@ -10,6 +10,7 @@ _Last updated: 2026-12-25_
 | Area | Status | Notes |
 |---|---|---|
 | Registration, login, refresh rotation, logout(-all), CSRF, rate limits | Implemented & tested | argon2id; reuse detection; revoked sessions rejected immediately |
+| Joining, signing in and messages with Telegram | Implemented & tested | with a stand-in that signs its answers like Telegram; **never run against Telegram itself** (needs the owner's bot and an https domain) |
 | Password reset | Implemented & tested | Single-use hashed tokens; email via Resend adapter (**not integration-tested**) or dev log mailer |
 | Email verification | Implemented & tested | **Required before first sign-in.** Sign-up answers the same for new and registered emails and issues no session; the emailed link (single use, 48 h) confirms and signs in; unconfirmed sign-in → "confirm your email" with a public resend that never reveals accounts; owners of registered emails get an "already have an account" notice. Delivery via Resend **not integration-tested** |
 | Email change | Implemented & tested | Password re-check; confirm link to the new address (24 h), cancel link and notices to the old one; confirming revokes every session; enumeration-safe for taken addresses; race-safe if the address is taken meanwhile. Delivery via Resend **not integration-tested** |
@@ -59,6 +60,17 @@ _Last updated: 2026-12-25_
 | Content Security Policy | Implemented & tested | nonce + `'strict-dynamic'` per request; 5 Playwright checks on dev and production builds |
 | Docker images & compose | Implemented & tested in CI | the `docker` job builds both images, migrates and seeds inside the API image, boots the stack (Postgres, Redis, moto S3, API, worker, web) and smoke-tests API readiness, the web→API rewrite, FFmpeg/libass, espeak-ng and worker start. Not tested on a production host |
 | CI pipeline | Implemented | GitHub Actions: `test` (typecheck, unit + integration tests on Postgres/Redis, web build), `e2e` (Playwright against API, worker and a production web build) and `docker` (image builds + compose smoke test) |
+
+## Telegram sign-in (2026-12-25)
+
+"Continue with Telegram" is the first choice on the sign-up and sign-in pages and in the box that asks a visitor to sign up before downloading or publishing. One tap, a name, and they are in: no email address, no password, no confirmation email. Email stays as the second choice. Off until the owner makes a bot.
+
+- **The free video comes along.** A visitor who made a video and then joins with Telegram lands back at it, able to download and publish.
+- **Messages in Telegram**, in the fan's language, with a picture and a button that opens the right page: a friend's answer, a finished video, match reminders and the result, and the rest of what push sends (badges stay in the app). The same switches in Settings apply, plus one for Telegram as a whole. If someone blocks the bot, nothing more is tried and Settings says how to turn it on again.
+- **Fans who already have an account** connect Telegram in Settings with their password, or on the way in: tapping the button on a new phone and choosing "I have an account" connects the two.
+- **Without a password**, changing the email address and deleting the account ask Telegram again who it is. An email address can be added at any time (needed to buy something, for the receipt), and a password after that. Telegram can't be disconnected while it is the only way in.
+- **Safety:** only an answer Telegram signed for this site, minutes ago, to the browser that asked, once. The number, name and username are shown to nobody else, are in the fan's data export and go when the account or the link does. Photos and phone numbers are not asked for.
+- Checked in a browser with a stand-in for Telegram, in both languages, and in the full production rehearsal. **Not tried:** Telegram itself, real phones, and browsers inside other apps (Telegram, Facebook, TikTok).
 
 ## Friend replies (2026-12-25)
 

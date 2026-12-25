@@ -8,13 +8,14 @@ import { AUTH_EMAILS, type Lang } from '../mail/auth-emails';
 import { type LoginInput, type RegisterInput, safeNextPath } from '@sceneai/shared';
 import { AuditService } from '../../common/audit.service';
 import { AppError, conflict, tooManyRequests, unauthorized } from '../../common/errors';
-import { PrismaService } from '../../common/prisma.service';
+import { PrismaService, type Tx } from '../../common/prisma.service';
 import { hitLimit } from '../../common/rate-limit';
 import { RedisService } from '../../common/redis.service';
 import { Prisma } from '../../generated/prisma/client';
 import { ModerationService } from '../moderation/moderation.service';
 import { GuestsService } from './guests.service';
 import { hashPassword, verifyPassword } from './password';
+import { ReauthService } from './reauth.service';
 import { hashRefreshToken, newRefreshToken, REFRESH_TTL_SEC, signAccessToken } from './tokens';
 
 export interface SessionMeta {
@@ -49,6 +50,7 @@ export class AuthService {
     private readonly moderation: ModerationService,
     private readonly mailer: Mailer,
     private readonly guests: GuestsService,
+    private readonly reauth: ReauthService,
   ) {}
 
   /** A session for a visitor's one video. Keeps the session this browser already has, a fan's or a guest's. */
@@ -71,7 +73,7 @@ export class AuthService {
     });
     const link = `${env.APP_URL}/reset-password?token=${token}`;
     try {
-      await this.mailer.send(accountMail(user.email, user.displayName, langOf(user), AUTH_EMAILS.reset(langOf(user)), link));
+      await this.mailer.send(accountMail(email, user.displayName, langOf(user), AUTH_EMAILS.reset(langOf(user)), link));
     } catch (err) {
       logger.error({ err }, 'password reset email failed');
     }
@@ -97,6 +99,7 @@ export class AuthService {
   /** Emails a single-use verification link (valid 48 hours). Best effort: failures are logged. */
   async sendVerification(userId: string, opts: { manual?: boolean; next?: string; guestId?: string | null } = {}) {
     const user = await this.prisma.user.findUniqueOrThrow({ where: { id: userId }, include: PREF_LANG });
+    if (!user.email) throw new AppError(400, 'email_needed', 'Add your email address in Settings first.');
     if (user.emailVerifiedAt) throw new AppError(400, 'already_verified', 'Your email is already verified.');
     if (opts.manual && (await hitLimit(this.redis, `verify-resend:${userId}`, 3, 3600))) throw tooManyRequests(3600);
     const token = randomBytes(32).toString('base64url');
@@ -145,24 +148,17 @@ export class AuthService {
   }
 
   /**
-   * Starts a sign-up. The answer is the same whether or not the email already
-   * has an account (no session is issued either way), so sign-up can't be used
-   * to discover who is registered. The owner of the address gets the next step
-   * by email: a confirmation link for a new or unconfirmed account, or a
-   * "you already have an account" notice. Both paths hash a password and send
-   * one email, so timing doesn't tell them apart either.
-   */
-  /**
-   * Starts an email change. Re-checks the password, then answers the same
-   * whether or not the new address is free (so it can't probe for accounts):
-   * a pending change is recorded either way, the old address is told with a
+   * Starts an email change, or adds the first address of someone who signs in
+   * with Telegram. Checks it is really them, then answers the same whether or
+   * not the new address is free (so it can't probe for accounts): a pending
+   * change is recorded either way, the old address (if any) is told with a
    * cancel link, and the new address gets either the confirmation link or,
    * if another account uses it, a notice that only that address's owner sees.
    */
-  async requestEmailChange(userId: string, newEmailRaw: string, password: string, meta: SessionMeta) {
+  async requestEmailChange(userId: string, sessionId: string, newEmailRaw: string, password: string | undefined, meta: SessionMeta) {
     if (await hitLimit(this.redis, `email-change:${userId}`, 5, 3600)) throw tooManyRequests(3600);
     const user = await this.prisma.user.findUniqueOrThrow({ where: { id: userId }, include: PREF_LANG });
-    if (!(await verifyPassword(user.passwordHash, password))) throw new AppError(400, 'invalid_password', 'Your current password is not correct.');
+    await this.reauth.assert(user, sessionId, password, () => new AppError(400, 'invalid_password', 'Your current password is not correct.'));
     const newEmail = newEmailRaw.trim().toLowerCase();
     if (newEmail === user.email) throw new AppError(400, 'same_email', 'That is already your email address.');
 
@@ -177,9 +173,8 @@ export class AuthService {
 
     const inUse = await this.prisma.user.findUnique({ where: { email: newEmail }, select: { id: true, ...PREF_LANG } });
     const lang = langOf(user);
-    const sends: Promise<unknown>[] = [
-      this.mailer.send(accountMail(user.email, user.displayName, lang, AUTH_EMAILS.changeRequested(lang, maskEmail(newEmail)), `${env.APP_URL}/email-change/cancel?token=${cancelToken}`)),
-    ];
+    const sends: Promise<unknown>[] = [];
+    if (user.email) sends.push(this.mailer.send(accountMail(user.email, user.displayName, lang, AUTH_EMAILS.changeRequested(lang, maskEmail(newEmail)), `${env.APP_URL}/email-change/cancel?token=${cancelToken}`)));
     if (inUse) {
       if (!(await hitLimit(this.redis, `email-in-use:${newEmail}`, 3, 3600))) {
         sends.push(
@@ -222,7 +217,7 @@ export class AuthService {
       throw new AppError(409, 'email_unavailable', 'That email address is now used by another account, so your email was not changed.');
     }
     try {
-      await this.mailer.send(accountMail(oldEmail, row.user.displayName, langOf(row.user), AUTH_EMAILS.changed(langOf(row.user), maskEmail(row.newEmail))));
+      if (oldEmail) await this.mailer.send(accountMail(oldEmail, row.user.displayName, langOf(row.user), AUTH_EMAILS.changed(langOf(row.user), maskEmail(row.newEmail))));
     } catch (err) {
       logger.error({ err }, 'email changed notice failed');
     }
@@ -250,16 +245,19 @@ export class AuthService {
     return { ok: true as const };
   }
 
+  /**
+   * Starts a sign-up. The answer is the same whether or not the email already
+   * has an account (no session is issued either way), so sign-up can't be used
+   * to discover who is registered. The owner of the address gets the next step
+   * by email: a confirmation link for a new or unconfirmed account, or a
+   * "you already have an account" notice. Both paths hash a password and send
+   * one email, so timing doesn't tell them apart either.
+   */
   async register(input: Omit<RegisterInput, 'acceptTerms'> & { username: string }, meta: SessionMeta, refreshToken?: string): Promise<{ ok: true }> {
     if (meta.ip && (await hitLimit(this.redis, `register:${meta.ip}`, 10, 3600))) throw tooManyRequests(3600);
-    if (RESERVED.has(input.username)) throw conflict('That username is reserved. Try another.', 'username_taken');
-    await this.moderation.assertAllowed(`${input.username} ${input.displayName}`, { surface: 'profile' });
-
     // Usernames are public, so saying one is taken is fine; check it before looking
     // at the email so the answer can't depend on whether the email is registered.
-    if (await this.prisma.user.findUnique({ where: { username: input.username }, select: { id: true } })) {
-      throw conflict('That username is already taken.', 'username_taken');
-    }
+    await this.assertNames(input);
     // The video they made before signing up, to bring along once the address is confirmed.
     const guestId = await this.guests.of(refreshToken);
     const passwordHash = await hashPassword(input.password);
@@ -273,20 +271,9 @@ export class AuthService {
       return { ok: true };
     }
 
-    const free = await this.prisma.plan.findUnique({ where: { code: 'free' } });
     try {
       const user = await this.prisma.$transaction(async (tx) => {
-        const u = await tx.user.create({
-          data: {
-            email: input.email,
-            username: input.username,
-            displayName: input.displayName,
-            passwordHash,
-            preference: { create: { notifications: defaultNotificationSettings(), language: meta.language ?? 'en' } },
-            creditAccount: { create: { balance: 0 } },
-            ...(free ? { subscription: { create: { planId: free.id, status: 'ACTIVE' } } } : {}),
-          },
-        });
+        const u = await this.createAccount(tx, { email: input.email, username: input.username, displayName: input.displayName, passwordHash }, meta);
         await this.audit.log({ actorId: u.id, action: 'auth.register', targetType: 'user', targetId: u.id, ip: meta.ip }, tx);
         return u;
       });
@@ -294,13 +281,32 @@ export class AuthService {
       return { ok: true };
     } catch (err) {
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
-        const target = String((err.meta as { target?: unknown })?.target ?? '') + JSON.stringify(err.meta ?? {});
-        if (target.includes('username')) throw conflict('That username is already taken.', 'username_taken');
+        if (JSON.stringify(err.meta ?? {}).includes('username')) throw conflict('That username is already taken.', 'username_taken');
         // Lost a race with another sign-up for the same email: answer as for an existing account.
         return { ok: true };
       }
       throw err;
     }
+  }
+
+  /** The rules for a public name, the same however someone signs up. */
+  async assertNames(input: { username: string; displayName: string }) {
+    if (RESERVED.has(input.username)) throw conflict('That username is reserved. Try another.', 'username_taken');
+    await this.moderation.assertAllowed(`${input.username} ${input.displayName}`, { surface: 'profile' });
+    if (await this.prisma.user.findUnique({ where: { username: input.username }, select: { id: true } })) throw conflict('That username is already taken.', 'username_taken');
+  }
+
+  /** A new fan's account, with the free plan and the usual settings. */
+  async createAccount(tx: Tx, who: { email: string | null; username: string; displayName: string; passwordHash: string | null }, meta: SessionMeta) {
+    const free = await tx.plan.findUnique({ where: { code: 'free' } });
+    return tx.user.create({
+      data: {
+        ...who,
+        preference: { create: { notifications: defaultNotificationSettings(), language: meta.language ?? 'en' } },
+        creditAccount: { create: { balance: 0 } },
+        ...(free ? { subscription: { create: { planId: free.id, status: 'ACTIVE' } } } : {}),
+      },
+    });
   }
 
   /** Tells the owner of an address that someone tried to sign up with it. */
@@ -309,7 +315,7 @@ export class AuthService {
     const user = await this.prisma.user.findUniqueOrThrow({ where: { id: userId }, include: PREF_LANG });
     try {
       // The owner's language, never the requester's.
-      await this.mailer.send(accountMail(user.email, user.displayName, langOf(user), AUTH_EMAILS.alreadyRegistered(langOf(user), user.username), `${env.APP_URL}/login`));
+      if (user.email) await this.mailer.send(accountMail(user.email, user.displayName, langOf(user), AUTH_EMAILS.alreadyRegistered(langOf(user), user.username), `${env.APP_URL}/login`));
     } catch (err) {
       logger.error({ err }, 'already-registered email failed');
     }
@@ -398,7 +404,8 @@ export class AuthService {
     return this.issue(userId, user.role, meta);
   }
 
-  private async issue(userId: string, role: Prisma.UserGetPayload<object>['role'], meta: SessionMeta): Promise<IssuedTokens> {
+  /** Signs someone in on this device. Only after they have proved who they are. */
+  async issue(userId: string, role: Prisma.UserGetPayload<object>['role'], meta: SessionMeta): Promise<IssuedTokens> {
     const refreshToken = newRefreshToken();
     const session = await this.prisma.session.create({
       data: {

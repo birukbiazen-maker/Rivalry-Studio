@@ -59,7 +59,7 @@ export async function renameOldDemoAccounts(prisma: PrismaService) {
   const passwordHash = await hashPassword(DEMO_PASSWORD);
   for (const u of old) {
     const team = u.username === 'rivalry_team' ? { username: 'sceneai_team', displayName: 'SceneAi Team' } : {};
-    await prisma.user.update({ where: { id: u.id }, data: { email: u.email.replace('@rivalry.local', '@sceneai.local'), passwordHash, ...team } });
+    await prisma.user.update({ where: { id: u.id }, data: { email: u.email!.replace('@rivalry.local', '@sceneai.local'), passwordHash, ...team } });
   }
   return old.length;
 }

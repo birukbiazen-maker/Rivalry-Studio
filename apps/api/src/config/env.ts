@@ -142,6 +142,19 @@ const schema = z
     WEB_PUSH_PRIVATE_KEY: optional,
     /** Contact for push services: mailto:you@example.com or an https URL. */
     WEB_PUSH_SUBJECT: optional,
+    /**
+     * Sign in with Telegram, and news as Telegram messages. none: hidden; telegram: Telegram itself, with the
+     * three values below; dev: a stand-in page and message list on this computer (development only).
+     */
+    TELEGRAM_PROVIDER: z.enum(['none', 'dev', 'telegram']).default('none'),
+    /** From @BotFather, the bot's Login Widget page. */
+    TELEGRAM_CLIENT_ID: optional,
+    TELEGRAM_CLIENT_SECRET: optional,
+    /** From @BotFather: the bot's API token, used to send messages. */
+    TELEGRAM_BOT_TOKEN: optional,
+    /** Telegram's addresses. The second changes only with a Bot API server of your own. */
+    TELEGRAM_OAUTH_URL: optional.pipe(z.url().default('https://oauth.telegram.org')),
+    TELEGRAM_API_URL: optional.pipe(z.url().default('https://api.telegram.org')),
     /** The worker serves its own metrics (job, render and AI counters) on this port. */
     WORKER_METRICS_PORT: z.coerce.number().int().min(0).max(65535).default(9464),
 
@@ -192,6 +205,9 @@ const schema = z
     req(!!env.BACKUP_S3_BUCKET && env.BACKUP_S3_BUCKET === env.S3_BUCKET, 'BACKUP_S3_BUCKET', 'must be a different bucket from S3_BUCKET: backups hold every account');
     req(!!env.WEB_PUSH_PUBLIC_KEY !== !!env.WEB_PUSH_PRIVATE_KEY, 'WEB_PUSH_PRIVATE_KEY', 'set both WEB_PUSH_PUBLIC_KEY and WEB_PUSH_PRIVATE_KEY, or neither');
     req(!!env.WEB_PUSH_PUBLIC_KEY && !/^(mailto:|https:\/\/)/.test(env.WEB_PUSH_SUBJECT ?? ''), 'WEB_PUSH_SUBJECT', 'required with Web Push keys: mailto:you@example.com or an https:// URL');
+    for (const key of ['TELEGRAM_CLIENT_ID', 'TELEGRAM_CLIENT_SECRET', 'TELEGRAM_BOT_TOKEN'] as const) req(env.TELEGRAM_PROVIDER === 'telegram' && !env[key], key, 'required when TELEGRAM_PROVIDER=telegram (from @BotFather)');
+    // The number before the colon is the bot's; signing in with one bot and writing from another would reach nobody.
+    req(env.TELEGRAM_PROVIDER === 'telegram' && !!env.TELEGRAM_CLIENT_ID && !!env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_BOT_TOKEN.split(':')[0] !== env.TELEGRAM_CLIENT_ID, 'TELEGRAM_BOT_TOKEN', 'belongs to a different bot than TELEGRAM_CLIENT_ID');
     req(env.MAIL_PROVIDER === 'resend' && !env.RESEND_API_KEY, 'RESEND_API_KEY', 'required when MAIL_PROVIDER=resend');
     req(!!env.CHAPA_SECRET_KEY && !env.CHAPA_WEBHOOK_SECRET, 'CHAPA_WEBHOOK_SECRET', 'required when Chapa is enabled');
     req(!!env.STRIPE_SECRET_KEY && !env.STRIPE_WEBHOOK_SECRET, 'STRIPE_WEBHOOK_SECRET', 'required when Stripe is enabled');
@@ -201,6 +217,7 @@ const schema = z
       req(env.AI_TEXT_PROVIDER === 'dev', 'AI_TEXT_PROVIDER', 'the dev text provider is not allowed in production');
       req(env.AI_VOICE_PROVIDER === 'dev', 'AI_VOICE_PROVIDER', 'the dev voice stand-in is not allowed in production (it is not the creator’s voice): use azure or none');
       req(env.AI_VIDEO_PROVIDER === 'dev', 'AI_VIDEO_PROVIDER', 'the dev video stand-in is not allowed in production (it would charge credits for a placeholder): use openai or none');
+      req(env.TELEGRAM_PROVIDER === 'dev', 'TELEGRAM_PROVIDER', 'the dev Telegram stand-in lets anyone sign in as anyone: use telegram or none');
       req(!env.COOKIE_SECURE, 'COOKIE_SECURE', 'must be true in production');
       req(env.STORAGE_DRIVER === 'local', 'STORAGE_DRIVER', 'use s3-compatible storage in production');
       req(env.MAIL_PROVIDER === 'log', 'MAIL_PROVIDER', 'configure a real mail provider in production');

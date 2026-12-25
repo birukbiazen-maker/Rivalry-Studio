@@ -3,6 +3,7 @@
 import type { BillingOverviewDto, CreditAction, PlanDto } from '@sceneai/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Coins, CreditCard, Info, Smartphone } from 'lucide-react';
+import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -31,7 +32,8 @@ function Checkout({ product, providers, onOpenChange }: { product: Product | nul
   const toast = useToast();
   const t = useT();
   const fmt = useFormat();
-  const verified = useMe().data?.emailVerified ?? true;
+  const me = useMe().data;
+  const verified = me?.emailVerified ?? true;
   const m = useMutation({
     mutationFn: (provider: 'chapa' | 'stripe') =>
       api<{ checkoutUrl: string }>('/billing/checkout', {
@@ -56,7 +58,18 @@ function Checkout({ product, providers, onOpenChange }: { product: Product | nul
           <p className="flex gap-2 rounded-2xl bg-gold-50 p-3 text-[13px] text-ink-2">
             <Info className="mt-0.5 size-4 shrink-0 text-gold" />
             <span>
-              {t.billing.confirmFirst} <ResendVerificationButton />
+              {me?.email ? (
+                <>
+                  {t.billing.confirmFirst} <ResendVerificationButton />
+                </>
+              ) : (
+                <>
+                  {t.billing.addEmailFirst}{' '}
+                  <Link href="/settings#email" className="font-bold text-ink underline underline-offset-2">
+                    {t.telegram.email.add}
+                  </Link>
+                </>
+              )}
             </span>
           </p>
         )}

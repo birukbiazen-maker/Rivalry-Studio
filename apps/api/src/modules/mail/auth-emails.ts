@@ -38,6 +38,25 @@ export const AUTH_EMAILS = {
           action: 'Reset your password',
         },
 
+  telegramConnected: (lang: Lang, telegramName: string | null): Email =>
+    lang === 'am'
+      ? {
+          subject: 'ቴሌግራም ከSceneAi መለያዎ ጋር ተገናኝቷል',
+          lines: [
+            `አሁን በቴሌግራም${telegramName ? ` (${telegramName})` : ''} ወደ መለያዎ መግባት ይቻላል። በቅንብሮች ውስጥ በማንኛውም ጊዜ ማቋረጥ ይችላሉ።`,
+            'ይህን ያደረጉት እርስዎ ካልሆኑ የይለፍ ቃልዎን ወዲያውኑ ይቀይሩ፣ ከዚያ በቅንብሮች ውስጥ ቴሌግራምን ያቋርጡ።',
+          ],
+          action: 'ቅንብሮችን ክፈት',
+        }
+      : {
+          subject: 'Telegram was connected to your SceneAi account',
+          lines: [
+            `You can now sign in to your account with Telegram${telegramName ? ` (${telegramName})` : ''}. You can disconnect it at any time in Settings.`,
+            "If you didn't do this, change your password now, then disconnect Telegram in Settings.",
+          ],
+          action: 'Open Settings',
+        },
+
   alreadyRegistered: (lang: Lang, username: string): Email =>
     lang === 'am'
       ? {

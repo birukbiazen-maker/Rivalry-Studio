@@ -2,7 +2,7 @@
 
 Base path `/api`. JSON over HTTPS. Auth via `rv_at` access cookie (15 min JWT) with `rv_rt` refresh cookie (30 days, path `/api/auth`, rotated); a `Bearer` header is also accepted. Signing in also sets `rv_sess` ("signed in on this browser", no secret): when it is present but the access token is missing or expired, the app's own requests (`X-Requested-With: sceneai`) answer `401 session_expired` instead of a signed-out response, so the client refreshes and retries rather than briefly treating the fan as a visitor. A failed refresh clears it. All mutating requests must send `X-Requested-With: sceneai` (except signed webhooks). Generation endpoints accept `Idempotency-Key` (8–80 chars `[A-Za-z0-9_-]`).
 
-Errors: `{ "statusCode": 4xx|5xx, "code": "snake_case", "message": "user-safe text", "details"?: … }`. Notable codes: `validation_failed`, `unauthorized`, `session_expired` (401, refresh and retry), `signup_required` (403, a guest reached for something that needs an account), `guest_limit` (429), `forbidden`, `not_found`, `already_exists`, `email_taken`, `username_taken`, `insufficient_credits` (402), `plan_limit` (402), `project_limit` (402), `quota_exceeded` (429), `rate_limited` (429 + `Retry-After`), `moderation_blocked` (422), `window_closed` (409), `already_voted`, `already_entered`, `payments_unavailable` (503), `email_unverified` (403), `already_verified`, `invalid_token`, `same_email`, `email_unavailable`, `already_changed`, `invalid_signature`.
+Errors: `{ "statusCode": 4xx|5xx, "code": "snake_case", "message": "user-safe text", "details"?: … }`. Notable codes: `validation_failed`, `unauthorized`, `session_expired` (401, refresh and retry), `signup_required` (403, a guest reached for something that needs an account), `guest_limit` (429), `forbidden`, `not_found`, `already_exists`, `email_taken`, `username_taken`, `insufficient_credits` (402), `plan_limit` (402), `project_limit` (402), `quota_exceeded` (429), `rate_limited` (429 + `Retry-After`), `moderation_blocked` (422), `window_closed` (409), `already_voted`, `already_entered`, `payments_unavailable` (503), `email_unverified` (403), `already_verified`, `invalid_token`, `same_email`, `email_unavailable`, `already_changed`, `invalid_signature`, `email_needed` (409, an account without an email address wants to buy), `confirm_with_telegram` (403), `telegram_unavailable` (503), `telegram_expired` (410), `telegram_taken`, `telegram_already_connected`, `telegram_not_connected`, `telegram_only_way_in`, `telegram_refused` (409), `telegram_no_answer` (503).
 
 Request/response shapes are the Zod schemas and DTOs in `packages/shared/src/schemas.ts` and `dto.ts`.
 
@@ -11,13 +11,13 @@ Request/response shapes are the Zod schemas and DTOs in `packages/shared/src/sch
 |---|---|---|
 | POST | `/register` | `registerSchema` → **202** `{ ok, next: "verify_email" }` with **no session**, identical whether or not the email is registered. New or unconfirmed address: confirmation link emailed. Confirmed address: the owner gets a "you already have an account" email. `username_taken` (409) is checked before the email. 5/5 min per IP |
 | POST | `/guest` | Public. Starts a session without an account, for one video (see **Guests**), or answers with the caller's own if they have one. 429 `guest_limit` when the day's allowance (`GUEST_VIDEOS_PER_DAY`, `GUEST_VIDEOS_PER_IP_PER_DAY`) is used |
-| POST | `/login` | `loginSchema`; 20/5 min per IP, 8/15 min per email. Correct password on an unconfirmed address → 403 `email_unverified` |
+| POST | `/login` | `loginSchema`; with `connectTelegram: true` it also connects the Telegram this browser just came from and answers `telegram: true\|false`; 20/5 min per IP, 8/15 min per email. Correct password on an unconfirmed address → 403 `email_unverified` |
 | POST | `/refresh` | Rotates refresh token; reuse revokes the session family |
 | POST | `/logout`, `/logout-all` | |
 | POST | `/password` | Change password; signs out other sessions |
 | POST | `/forgot` | Always 200; emails a 30-minute single-use link |
 | POST | `/verify-email` | Public. `{ token }` → confirms the address **and signs in** (sets cookies; single use, 48 h) |
-| POST | `/email-change` | Signed in. `{ newEmail, password }` → 202 `{ ok, pendingEmail, expiresAt }`; same answer whether or not the address is free. New address gets a 24 h confirm link (or, if another account uses it, an "in use" notice); old address gets a cancel link. Replaces any earlier pending change. `invalid_password`, `same_email`; 5/h |
+| POST | `/email-change` | Signed in. `{ newEmail, password }` (without a password on the account: see **Telegram**) → 202 `{ ok, pendingEmail, expiresAt }`; same answer whether or not the address is free. New address gets a 24 h confirm link (or, if another account uses it, an "in use" notice); old address gets a cancel link. Replaces any earlier pending change. `invalid_password`, `same_email`; 5/h |
 | POST | `/email-change/confirm` | Public. `{ token }` → switches the email, marks it confirmed, revokes every session and signs in here. `invalid_token`; `email_unavailable` (409) if another account took the address meanwhile |
 | POST | `/email-change/cancel` | Public. `{ token }` from the old address → cancels and revokes every session. `already_changed` (409) if it was confirmed first |
 | POST | `/email-change/withdraw` | Signed in. Withdraws your own pending change |
@@ -28,6 +28,22 @@ Request/response shapes are the Zod schemas and DTOs in `packages/shared/src/sch
 **Guests.** A guest is a `users` row with `guest = true`, no password and no usable email. Every signed-in route refuses them with 403 `signup_required` unless it is marked `@AllowGuest()`: `GET /me`, `/video/*`, `/jobs/*` and `POST /media/upload`. Public routes treat them as signed out. They get one video (a script that failed doesn't count), at most 15 s, with the watermark, and 25 credits once. Downloading, publishing and everything social needs an account. `GET /me` answers `guest: { projectId }`, or `null` for a fan.
 
 Signing up sends the guest's id along with the confirmation; confirming the email on any device, or signing in from the guest's browser, moves the video, its media and its jobs to the account. A render still running finishes there. Guests nobody claims are deleted with their files after 7 days.
+
+**Telegram — `/auth/telegram`.** Off unless `TELEGRAM_PROVIDER` is set. OpenID Connect with PKCE: the browser leaves for Telegram, comes back to `/callback`, and the API checks the signed answer.
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/config` | Public. `{ enabled, botUrl }` |
+| POST | `/start` | Public. `{ next? }` → `{ url }` to go to. 30/5 min per IP |
+| GET | `/callback` | Where Telegram sends people back; always answers with a redirect. A known Telegram is signed in and goes to `next`; someone new goes to `/signup/telegram`; anything else to `/login?telegram=` or `/settings?telegram=` with `cancelled`, `expired`, `failed`, `busy`, `suspended`, `taken` or `other`. Works once, for ten minutes, only in the browser that asked |
+| GET | `/newcomer` | Public. `{ displayName, username, next }` suggested to someone new; 410 `telegram_expired` after 30 minutes |
+| POST | `/sign-up` | Public. `telegramSignUpSchema` → 201 `{ ok, next }` and a session: an account without an email address or a password. A guest's video moves along |
+| POST | `/connect` | Signed in. `{ password }` → `{ url }`: connects Telegram to this account |
+| POST | `/confirm` | Signed in. `{ for: "email" \| "delete" }` → `{ url }`: for accounts without a password. Coming back with the account's own Telegram allows `POST /auth/email-change` or `DELETE /me` without a password for ten minutes, in this session only (`confirm_with_telegram` otherwise) |
+| POST | `/messages` | Signed in. `{ on }` → `TelegramLinkDto`. Turning them on sends a first message; `telegram_refused` when the person has not let the bot write |
+| POST | `/disconnect` | Signed in. `telegram_only_way_in` until the account has a confirmed email address |
+
+Telegram messages are sent by the worker from the notification outbox: the same notices as push except badges, subject to the same per-type settings, to fans who left messages on. `GET /me` answers `email` (`null` without one), `hasPassword` and `telegram` `{ name, username, messages, refused }`; nobody else is sent any of it.
 
 ## Users
 | GET | `/me` | `MeDto` (grants monthly credits lazily) |
@@ -104,7 +120,7 @@ Fans are told about their club's matches by the worker (`match` notifications, s
 `GET /config` (public) → `{ enabled, publicKey }` (VAPID public key; push is off unless the server has keys) · `POST /subscriptions` `{ endpoint, keys: { p256dh, auth } }` (signed in; endpoints must be HTTPS on a browser push service — FCM, Mozilla, Apple, Microsoft — else 400 `invalid_endpoint`; a device moves to whichever account subscribes it last; 503 `push_unavailable` when off) · `DELETE /subscriptions` `{ endpoint }` (removes your own device). Pushes are sent by the worker from the notification outbox: render, battle/badge, comment, follow, billing, moderation and match notices, subject to the per-type settings; reactions stay in-app.
 
 ## Billing — `/billing`
-`GET /plans` (public) · `GET /overview` · `POST /checkout` `checkoutSchema` → `{ checkoutUrl }` (403 `email_unverified` until the email is confirmed) · `POST /confirm?ref=` (server-to-server verification on return) · `POST /cancel` · `POST /webhooks/chapa|stripe` (signature-verified, deduplicated, re-verified with the provider, idempotent fulfilment).
+`GET /plans` (public) · `GET /overview` · `POST /checkout` `checkoutSchema` → `{ checkoutUrl }` (409 `email_needed` without an email address, 403 `email_unverified` until it is confirmed) · `POST /confirm?ref=` (server-to-server verification on return) · `POST /cancel` · `POST /webhooks/chapa|stripe` (signature-verified, deduplicated, re-verified with the provider, idempotent fulfilment).
 
 ## Admin — `/admin` (MODERATOR+; some ADMIN-only)
 `GET /stats`, `GET /reports?status=`, `POST /reports/:id/resolve` `{ action: dismiss|remove_content|suspend_user }`, `GET /users`, `PATCH /users/:id` (admin), `POST /credits` (admin), `GET /pricing`, `PATCH /plans/:code`, `PATCH /costs/:action`, `GET /jobs`, `GET /payments`, `POST /payments/:id/refund`, `GET /audit`.

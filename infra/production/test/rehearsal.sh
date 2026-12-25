@@ -73,15 +73,19 @@ git -C "$site" push -q -u origin main
 
 part "Setup"
 # Address (with mistakes people make), email, AI service 3 with address, key and model, football 1
-# with key, email key and sender, storage 3 with address, region, buckets and keys, pictures, voice.
+# with key, email key and sender, Telegram 2 with a wrong ID, the ID, its secret, another bot's
+# token and the right one, storage 3 with address, region, buckets and keys, pictures, voice.
 answers=$(printf '%s\n' "not a domain" "https://SceneAi.localhost/" "owner" "owner@example.com" \
   3 http://ai:8080/v1 rehearsal-ai-key stand-in 1 rehearsal-football-key rehearsal-mail-key "" \
+  2 @my_bot 4200 rehearsal-login-secret 5300:rehearsal-other-bot 4200:rehearsal-bot-token \
   3 http://s3:5000/media "" media rehearsal-id rehearsal-storage-secret media copies 1 1)
 out=$(sceneai setup <<< "$answers")
 has "setup finishes" "$out" "Next: ./sceneai start"
 has "a wrong domain is asked again" "$out" "That is not a domain name"
 has "one bucket for both is refused" "$out" "must be a different bucket"
-if grep -qE 'rehearsal-(ai-key|football-key|mail-key|storage-secret)' <<< "$out"; then bad "setup showed a key"; fi
+has "it says what Telegram must know" "$out" "https://sceneai.localhost/api/auth/telegram/callback"
+has "a token of another bot is asked again" "$out" "not this bot's"
+if grep -qE 'rehearsal-(ai-key|football-key|mail-key|storage-secret|login-secret|bot-token|other-bot)' <<< "$out"; then bad "setup showed a key"; fi
 pass "no key is shown"
 is "only this user can read the settings" "$(stat -c %a "$SCENEAI_SETTINGS")" 600
 has "the address is tidied" "$(cat "$SCENEAI_SETTINGS")" "^SCENEAI_DOMAIN='sceneai.localhost'"
@@ -91,11 +95,13 @@ printf '\n%.0s' {1..40} | sceneai setup > /dev/null
 cmp "$SCENEAI_SETTINGS" "$work/first" && pass "running setup again with Enter changes nothing"
 # Characters that shells and Compose treat specially must reach the app as they are.
 sceneai set MAIL_FROM 'Scene$Ai "Et" #1 <no-reply@example.com>' > /dev/null
+sceneai set TELEGRAM_OAUTH_URL http://telegram:8080 > /dev/null
+sceneai set TELEGRAM_API_URL http://telegram:8080 > /dev/null
 if sceneai set CHAPA_SECRT_KEY x 2> /dev/null; then bad "a misspelt setting was accepted"; fi
 pass "a misspelt setting is refused"
 
 part "Start"
-stack up -d --quiet-pull s3 ai
+stack up -d --quiet-pull s3 ai telegram
 for bucket in media copies; do curl -s --retry 20 --retry-connrefused --retry-delay 1 --retry-all-errors --fail -o /dev/null -X PUT "http://127.0.0.1:$port/$bucket"; done
 sceneai set RESEND_API_KEY "" > /dev/null
 if out=$(sceneai start 2>&1); then bad "it started without an email key"; fi
@@ -131,9 +137,10 @@ is "no demo accounts" "$(sql sceneai "select count(*) from users where email lik
 is "settings arrive unchanged" "$(stack exec -T api printenv MAIL_FROM)" 'Scene$Ai "Et" #1 <no-reply@example.com>'
 
 part "Service checks"
-out=$(sceneai check text storage backups) || bad "$out"
+out=$(sceneai check text storage backups telegram) || bad "$out"
 has "the AI is checked in Amharic" "$out" "OK +AI text +stand-in answered in English and Amharic"
 has "storage is checked" "$out" "File storage +Works for this rehearsal"
+has "the Telegram bot is checked" "$out" "NOTE +Telegram +@rehearsal_bot answers"
 if out=$(sceneai check mail); then bad "a blocked email service passed: $out"; fi
 has "a service that can't be reached fails the check" "$out" "FAIL +Email"
 
@@ -158,6 +165,20 @@ pass "the video is made"
 url=$(api "$jar" GET "/video/projects/$project/renders" | jq -r '[.. | strings | select(startswith("http://s3:5000/"))][0]')
 curl -sS --fail --connect-to "s3:5000:127.0.0.1:$port" -o "$work/video.mp4" "$url"
 has "and plays" "$(stack exec -T worker sh -c 'cat > /tmp/v.mp4 && ffprobe -v error -show_entries stream=codec_name,width,height -of csv=p=0 /tmp/v.mp4' < "$work/video.mp4" | xargs)" "h264,720,1280 aac"
+
+part "Joining with Telegram"
+jar=$work/telegram
+has "the button is on the sign-up page" "$(web "https://$domain/signup")" "Continue with Telegram"
+to=$(api "$jar" POST /auth/telegram/start '{"next":"/battles"}' | jq -r .url)
+asked() { jq -nr --arg u "$to" --arg k "$1" '$u | split("?")[1] | split("&")[] | split("=") | select(.[0] == $k)[1]'; }
+is "Telegram is told where to send people back" "$(asked redirect_uri)" "https%3A%2F%2F$domain%2Fapi%2Fauth%2Ftelegram%2Fcallback"
+is "someone new chooses a name" "$(web -o /dev/null -w '%{redirect_url}' -b "$jar" -c "$jar" "https://$domain/api/auth/telegram/callback?code=$(asked code_challenge)&state=$(asked state)")" "https://$domain/signup/telegram"
+api "$jar" POST /auth/telegram/sign-up '{"displayName":"Rehearsal Fan","username":"telegram_fan","messages":true,"acceptTerms":true}' > /dev/null
+is "and is in, without an email or a password" "$(api "$jar" GET /me | jq -c '[.username, .email, .hasPassword, .telegram.messages]')" '["telegram_fan",null,false,true]'
+for _ in $(seq 1 30); do [ -z "$(stack logs --no-log-prefix telegram | grep '^message')" ] || break; sleep 0.5; done
+has "the bot says hello" "$(stack logs --no-log-prefix telegram)" '^message .*"chat_id":"?77001'
+if stack logs api worker 2>&1 | grep -q rehearsal-bot-token; then bad "the bot's token is in the log"; fi
+pass "the bot's token is in no log"
 
 part "The first admin"
 jar=$work/owner

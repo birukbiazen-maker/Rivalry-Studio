@@ -4,6 +4,7 @@ import { logger } from '../../common/logger';
 import { ownerNow } from '../../common/owner';
 import { PrismaService, type Tx } from '../../common/prisma.service';
 import { PushService } from './push.service';
+import { telegramEnabled } from '../telegram/telegram.gateway';
 import { Prisma } from '../../generated/prisma/client';
 import { userSummary, userSummaryInclude } from '../users/user.mapper';
 import type { MediaService } from '../media/media.service';
@@ -37,6 +38,8 @@ const TRANSACTIONAL_EMAIL = new Set<NotifyInput['type']>(['billing', 'moderation
 const OPT_IN_EMAIL = new Set<NotifyInput['type']>(['render', 'challenge']);
 /** Pushed to the user's subscribed devices (reactions stay in-app: too noisy). */
 const PUSH_TYPES = new Set<NotifyInput['type']>(['render', 'challenge', 'badge', 'comment', 'follow', 'billing', 'moderation', 'match', 'fan', 'reply']);
+/** Sent to the user's Telegram: news from people and about their videos. A badge isn't worth a message. */
+const TELEGRAM_TYPES = new Set<NotifyInput['type']>([...PUSH_TYPES].filter((t) => t !== 'badge'));
 
 /** What decides whether, how and in which language someone is told. */
 const recipientSelect = {
@@ -44,6 +47,7 @@ const recipientSelect = {
   emailVerifiedAt: true,
   deletedAt: true,
   preference: { select: { notifications: true, language: true } },
+  telegram: { select: { messages: true } },
   _count: { select: { pushSubscriptions: true } },
 } satisfies Prisma.UserSelect;
 type Recipient = Prisma.UserGetPayload<{ select: typeof recipientSelect }>;
@@ -67,6 +71,7 @@ function rowFor(input: NotifyInput, recipient: Recipient) {
     dedupeKey: input.dedupeKey,
     emailStatus: email ? 'PENDING' : null,
     pushStatus: PUSH_TYPES.has(input.type) && recipient._count.pushSubscriptions > 0 && PushService.enabled() ? 'PENDING' : null,
+    telegramStatus: TELEGRAM_TYPES.has(input.type) && recipient.telegram?.messages && telegramEnabled() ? 'PENDING' : null,
   } satisfies Prisma.NotificationCreateManyInput;
 }
 

@@ -6,9 +6,11 @@ import { usePathname } from 'next/navigation';
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { Logo } from '@/components/brand';
 import { LanguageSwitch } from '@/components/language-switch';
+import { ContinueWithTelegram, useTelegramConfig } from '@/components/telegram';
 import { Button, ButtonLink } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/overlay';
 import { useT } from '@/i18n/provider';
+import { cn } from '@/lib/cn';
 import { withNext } from '@/lib/next-path';
 
 /** What someone without an account just reached for. */
@@ -34,6 +36,7 @@ function useHere() {
 function SignupDialog({ why, open, onClose }: { why: SignupReason; open: boolean; onClose: () => void }) {
   const t = useT().guest;
   const here = useHere();
+  const telegram = useTelegramConfig()?.enabled;
   return (
     <Dialog
       open={open}
@@ -49,19 +52,20 @@ function SignupDialog({ why, open, onClose }: { why: SignupReason; open: boolean
           <ButtonLink href={withNext('/login', here)} variant="secondary">
             {t.haveAccount}
           </ButtonLink>
-          <ButtonLink href={withNext('/signup', here)} variant="accent">
-            {t.signUp}
+          <ButtonLink href={withNext('/signup', here)} variant={telegram ? 'primary' : 'accent'}>
+            {telegram ? t.withEmail : t.signUp}
           </ButtonLink>
         </>
       }
     >
-      <ul className="space-y-2 pb-5 pt-2 text-[14.5px] text-ink-2">
+      <ul className={cn('space-y-2 pt-2 text-[14.5px] text-ink-2', telegram ? 'pb-4' : 'pb-5')}>
         {[t.gets.download, t.gets.post, t.gets.credits].map((g) => (
           <li key={g} className="flex gap-2">
             <Check className="mt-0.5 size-4 shrink-0 text-pitch" strokeWidth={3} aria-hidden /> {g}
           </li>
         ))}
       </ul>
+      {telegram && <ContinueWithTelegram next={here} className="mb-5" />}
     </Dialog>
   );
 }

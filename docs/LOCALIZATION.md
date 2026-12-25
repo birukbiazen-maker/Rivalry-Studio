@@ -7,8 +7,8 @@ The web app is fully usable in **Amharic (አማርኛ)** and English. All Amhar
 1. The **EN | አማ** switch (header of the app, sign-in pages, landing page and legal pages) sets the `rv_lang` cookie for a year.
 2. With no cookie, the browser's language decides (`Accept-Language`: `am…` → Amharic).
 3. Signed in with no cookie, the app follows the profile language.
-4. A signed-in switch, the language choice in onboarding and the Language setting all also save the profile language, so there is one language setting. **Notifications, push messages and notification emails** are written in the profile language when they are created; older notifications stay in the language they were written in.
-5. **Sign-up stores the language the person was using** (switch cookie, else browser) as their profile language, so the confirmation email arrives in it.
+4. A signed-in switch, the language choice in onboarding and the Language setting all also save the profile language, so there is one language setting. **Notifications, push and Telegram messages, and notification emails** are written in the profile language when they are created; older notifications stay in the language they were written in.
+5. **Sign-up stores the language the person was using** (switch cookie, else browser) as their profile language, so the confirmation email, or the first message in Telegram, arrives in it.
 
 ## Emails
 
@@ -48,7 +48,7 @@ The compiler refuses a missing pair, and `pnpm -F @sceneai/web test` (also in CI
 pnpm -F @sceneai/web i18n:export amharic-review.csv
 ```
 
-writes every string — 1,891 at the time of writing, including API errors, validation, job messages and badges — with columns `key, english, amharic, placeholders, reviewer_ok, suggested_amharic, notes`. Values shown as `{1}`, `{2}` are filled in at run time. Ask 2–3 reviewers to mark each row and suggest fixes; then edit the message files.
+writes every string — 1,967 at the time of writing, including API errors, validation, job messages and badges — with columns `key, english, amharic, placeholders, reviewer_ok, suggested_amharic, notes`. Values shown as `{1}`, `{2}` are filled in at run time. Ask 2–3 reviewers to mark each row and suggest fixes; then edit the message files.
 
 ## Tests
 
