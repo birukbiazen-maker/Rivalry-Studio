@@ -45,7 +45,9 @@ import { PlansService } from '../billing/plans.service';
 import type { TeasedFriend } from '../predictions/tease';
 import type { AnsweredPost } from '../community/post-refs';
 import type { ContextFact, PlayedMatch } from '../football/football.service';
+import { CancelledError } from '../jobs/cancelled';
 import { JobsService } from '../jobs/jobs.service';
+import { MashupProcessor } from '../mashup/mashup.processor';
 import { MediaService } from '../media/media.service';
 import { ModerationService } from '../moderation/moderation.service';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -57,7 +59,6 @@ import { animateSceneInPlace, chantOf, linesOf } from '../video/animate';
 import { VoiceProfilesService } from '../voice/voice-profiles.service';
 import { lengthFor, lengthForTalk, lengthForVoice } from '../video/scene-length';
 
-class CancelledError extends Error {}
 
 type ProjectWithClubs = ContentProject & { club: Club | null; rivalClub: Club | null };
 
@@ -247,6 +248,9 @@ export class AssetGenerator {
   }
 }
 
+/** Jobs whose own code leaves the closing of a stopped job to the worker. */
+const MASHUP_JOBS = new Set(['SOURCE_PREPARE', 'MASHUP_PLAN']);
+
 @Injectable()
 export class MediaProcessor {
   constructor(
@@ -259,6 +263,7 @@ export class MediaProcessor {
     private readonly notifications: NotificationsService,
     private readonly assets: AssetGenerator,
     private readonly voices: VoiceProfilesService,
+    private readonly mashups: MashupProcessor,
     @Inject(TEXT_PROVIDER) private readonly text: TextProvider,
     @Inject(IMAGE_PROVIDER) private readonly images: ImageProvider,
   ) {}
@@ -297,6 +302,12 @@ export class MediaProcessor {
           await this.voices.build((job.input as { voiceProfileId: string }).voiceProfileId);
           await this.jobs.updateGeneration(job.id, { status: 'SUCCEEDED', progress: 100, stage: 'done', message: 'Your voice is ready', finishedAt: new Date() });
           break;
+        case 'SOURCE_PREPARE':
+          await this.mashups.prepareSource(job);
+          break;
+        case 'MASHUP_PLAN':
+          await this.mashups.plan(job);
+          break;
         default:
           throw new ProviderError(`unknown job type ${job.type}`, 'worker', false, 'Unsupported job.');
       }
@@ -305,7 +316,11 @@ export class MediaProcessor {
       metrics.inc('generation_job_duration_seconds_sum', { type: job.type }, (Date.now() - started) / 1000);
       metrics.inc('generation_job_duration_seconds_count', { type: job.type });
     } catch (err) {
-      if (err instanceof CancelledError) return; // handled in-line with partial refunds
+      if (err instanceof CancelledError) {
+        // The others handled it in-line, with partial refunds.
+        if (MASHUP_JOBS.has(job.type)) await this.finishCancelled(job, job.creditsCharged);
+        return;
+      }
       const retryable = err instanceof ProviderError ? err.retryable : !(err instanceof UnrecoverableError);
       if (retryable && attempt < maxAttempts) {
         await this.jobs.updateGeneration(job.id, { status: 'QUEUED', message: 'Hit a snag — retrying shortly…' });
@@ -319,6 +334,7 @@ export class MediaProcessor {
     const message = err instanceof ProviderError ? err.userMessage : 'Generation failed. Your credits have been refunded — please try again.';
     logger.error({ err, jobId: job.id, type: job.type }, 'generation job failed');
     if (job.type === 'VOICE_PROFILE') await this.voices.failed((job.input as { voiceProfileId: string }).voiceProfileId, err instanceof ProviderError ? err.userMessage : 'We could not make your voice. Please record it again.');
+    if (job.type === 'SOURCE_PREPARE') await this.mashups.sourceFailed(job, err instanceof ProviderError ? err.userMessage : 'Something went wrong on our side while preparing this video. Try again.', err instanceof ProviderError && !err.retryable);
     await this.credits.refundCharge(`gen:${job.id}`, `${job.type.toLowerCase().replace('_', ' ')} failed`);
     await this.jobs.updateGeneration(job.id, { status: 'FAILED', error: message, message: null, finishedAt: new Date() });
     if (job.type === 'STORYBOARD' && job.projectId) await this.prisma.contentProject.update({ where: { id: job.projectId }, data: { status: 'FAILED' } });
@@ -328,6 +344,7 @@ export class MediaProcessor {
   private async finishCancelled(job: GenerationJob, refundCredits: number) {
     await this.credits.refundPartial(`gen:${job.id}`, refundCredits, 'cancelled before completion');
     await this.jobs.updateGeneration(job.id, { status: 'CANCELLED', message: 'Cancelled', finishedAt: new Date() });
+    if (job.type === 'SOURCE_PREPARE') await this.mashups.sourceFailed(job, 'You stopped this one. Try again, or remove it.', false);
     if (job.type === 'STORYBOARD' && job.projectId) await this.prisma.contentProject.update({ where: { id: job.projectId }, data: { status: 'FAILED' } });
   }
 

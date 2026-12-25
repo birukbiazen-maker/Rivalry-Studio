@@ -27,6 +27,8 @@ export const shell = {
   createMemeTitle: ['Meme editor', 'የሚም አርታዒ'],
   createMemeBody: ['Start from a template, add your own lines', 'ከአብነት ይጀምሩ፣ የራስዎን ጽሑፍ ያክሉ'],
   createVideoTitle: ['Short video', 'አጭር ቪዲዮ'],
+  createMashupTitle: ['Clip mashup', 'የቪዲዮ ቅንብር'],
+  createMashupBody: ['Your own videos and reactions, cut into one joke', 'የራስዎ ቪዲዮዎችና ምላሾች፣ ወደ አንድ ቀልድ ተቀናብረው'],
   createShootoutTitle: ['Penalty shootout', 'ፍጹም ቅጣት ምት'],
   createShootoutBody: ['Five kicks each against a friend. It ends up as a video', 'ከጓደኛ ጋር ለእያንዳንዳችሁ አምስት ምት። መጨረሻው ቪዲዮ ይሆናል'],
   createFanTitle: ['My fan', 'የእኔ ደጋፊ'],

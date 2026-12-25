@@ -15,6 +15,13 @@ const PRICING: Record<string, { input: number; output: number }> = {
 
 const DEFAULT_MODEL = 'claude-opus-5-5';
 
+/** Each picture with its label in front, so the reply can say which one it means. */
+const pictures = (req: StructuredRequest<unknown>): Anthropic.Beta.BetaContentBlockParam[] =>
+  (req.images ?? []).flatMap((i): Anthropic.Beta.BetaContentBlockParam[] => [
+    { type: 'text', text: i.label },
+    { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: i.jpeg.toString('base64') } },
+  ]);
+
 /**
  * Claude via the official SDK with structured outputs (schema-validated by the
  * SDK) and server-side refusal fallbacks enabled.
@@ -22,9 +29,11 @@ const DEFAULT_MODEL = 'claude-opus-5-5';
  */
 export class AnthropicTextProvider implements TextProvider {
   readonly info: ProviderInfo;
-  constructor(private readonly opts: { model?: string; price?: { input: number; output: number } } = {}) {
+  constructor(private readonly opts: { model?: string; price?: { input: number; output: number }; sees?: boolean } = {}) {
     this.info = { name: 'anthropic', model: opts.model ?? DEFAULT_MODEL, isDevelopment: false };
+    this.sees = opts.sees ?? false;
   }
+  readonly sees: boolean;
   private readonly client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY, maxRetries: 2 });
   private readonly gate = new Semaphore(8);
 
@@ -41,7 +50,7 @@ export class AnthropicTextProvider implements TextProvider {
                 betas: ['server-side-fallback-2026-07-01'],
                 fallbacks: 'default',
                 system: [{ type: 'text', text: req.system, cache_control: { type: 'ephemeral' } }],
-                messages: [{ role: 'user', content: req.prompt }],
+                messages: [{ role: 'user', content: [...pictures(req), { type: 'text', text: req.prompt }] }],
                 output_config: { effort: req.effort ?? 'medium', format: betaZodOutputFormat(req.schema) },
               },
               { signal },

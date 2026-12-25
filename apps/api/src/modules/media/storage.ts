@@ -1,14 +1,20 @@
 import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { createReadStream, createWriteStream } from 'node:fs';
+import { copyFile, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import type { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import { env, paths } from '../../config/env';
 
 export interface StorageDriver {
   readonly name: 'local' | 's3';
   put(key: string, body: Buffer, contentType: string): Promise<void>;
   get(key: string): Promise<Buffer>;
+  /** The same for files too big to hold in memory: from and to this machine's disk. */
+  putFile(key: string, file: string, contentType: string): Promise<void>;
+  getToFile(key: string, file: string): Promise<void>;
   delete(key: string): Promise<void>;
   /** Time-limited URL the browser can fetch directly. */
   signedUrl(key: string, assetId: string, ttlSec: number): Promise<string>;
@@ -50,6 +56,14 @@ export class LocalStorage implements StorageDriver {
   get(key: string) {
     return readFile(this.file(key));
   }
+  async putFile(key: string, file: string) {
+    const f = this.file(key);
+    await mkdir(path.dirname(f), { recursive: true });
+    await copyFile(file, f);
+  }
+  async getToFile(key: string, file: string) {
+    await copyFile(this.file(key), file);
+  }
   async delete(key: string) {
     await rm(this.file(key), { force: true });
   }
@@ -85,6 +99,14 @@ export class S3Storage implements StorageDriver {
   async get(key: string) {
     const res = await this.client.send(new GetObjectCommand({ Bucket: this.bucket, Key: safeKey(key) }));
     return Buffer.from(await res.Body!.transformToByteArray());
+  }
+  async putFile(key: string, file: string, contentType: string) {
+    const { size } = await stat(file);
+    await this.client.send(new PutObjectCommand({ Bucket: this.bucket, Key: safeKey(key), Body: createReadStream(file), ContentLength: size, ContentType: contentType }));
+  }
+  async getToFile(key: string, file: string) {
+    const res = await this.client.send(new GetObjectCommand({ Bucket: this.bucket, Key: safeKey(key) }));
+    await pipeline(res.Body as Readable, createWriteStream(file));
   }
   async delete(key: string) {
     await this.client.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: safeKey(key) }));

@@ -30,6 +30,7 @@ import { MediaController } from './modules/media/media.controller';
 import { NotificationsController } from './modules/notifications/notifications.controller';
 import { PushController } from './modules/notifications/push.controller';
 import { PredictionsController } from './modules/predictions/predictions.controller';
+import { MashupController } from './modules/mashup/mashup.controller';
 import { ShootoutsController } from './modules/shootouts/shootouts.controller';
 import { StudioController } from './modules/studio/studio.controller';
 import { VoiceController } from './modules/voice/voice.controller';
@@ -63,6 +64,7 @@ import { VideoService } from './modules/video/video.service';
     AdminController,
     ScriptCheckController,
     ShootoutsController,
+    MashupController,
   ],
   providers: [
     AuthService,

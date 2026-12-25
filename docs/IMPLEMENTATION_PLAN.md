@@ -24,6 +24,9 @@
 | 19 Script check | An AI writes 60 test scripts in both languages, a second AI scores them, models compared in Admin; fans rate their own scripts | Done (2026-12-25); needs the AI text key for real scores |
 | 20 Security hardening | Second sign-in step for the team; package warnings fixed and checked daily; weak spots in the app's own code fixed; [SECURITY.md](SECURITY.md) | Done (2026-12-25); an outside test is still advised |
 | 21 Penalty shootout | Two friends, five kicks each, by a link that works without an account; sudden death; rematches; an animated video of it | Done (2026-12-25) |
+| 22 Clip mashups | Own footage from uploads, recordings and YouTube links with their file; moments found; similar, opposite and chaotic cuts; an editable timeline; rendered ([CLIPPING.md](CLIPPING.md), phases 1 and 2) | Done (2026-12-25); naming moments and writing down speech need the AI keys |
+| 23 Comedy formats and voices for mashups | Storylines per format, own formats, commentary and roast voices, reactions placed by what is in them, more effects (phase 3 there) | Next |
+| 24 Comedy copilot and reach | The copilot, more languages, finding videos, titles and hashtags per platform, the creator's dashboard (phase 4 there) | After 23 |
 
 ## Feature dependency map
 

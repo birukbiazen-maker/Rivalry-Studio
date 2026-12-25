@@ -1,0 +1,486 @@
+'use client';
+
+import {
+  clipOfMoment,
+  clipOfSource,
+  clipsTotalMs,
+  computeTimeline,
+  type JobDto,
+  type MashupDto,
+  MAX_CLIPS,
+  MIN_CLIPS,
+  type MomentDto,
+  moveTo,
+  type RenderJobDto,
+  type SourceCreatedDto,
+  swapMoment,
+  type TimelineClip,
+  type TimelineClipInput,
+  type UpdateMashupInput,
+} from '@sceneai/shared';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Check, Clapperboard, CloudOff, Film, Loader2, Scissors, Sparkles } from 'lucide-react';
+import { useParams, usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Button, ButtonLink } from '@/components/ui/button';
+import { Segmented } from '@/components/ui/form';
+import { Card, ProgressBar, Skeleton } from '@/components/ui/primitives';
+import { EmptyState, ErrorState } from '@/components/ui/states';
+import { errorMessage, useToast } from '@/components/ui/toast';
+import { api, ApiError, newKey } from '@/lib/api';
+import { cn } from '@/lib/cn';
+import { useMe } from '@/lib/hooks';
+import { sendVideo, stopVideo } from '@/lib/video-uploads';
+import { useFormat, useT } from '@/i18n/provider';
+import { serverText } from '@/i18n/data';
+import { ClipInspector } from './clip-inspector';
+import { Direction } from './direction';
+import { MomentDialog, MomentPicker } from './moments';
+import { MashupPlayer } from './player';
+import { MashupSettingsPanel } from './settings';
+import { asClip, makeClock, mashupKey, takeMashup, useChoices, useTimeline } from './state';
+import { TimelineTrack } from './timeline';
+import { type VideoActions, Videos } from './videos';
+
+const STEPS = ['videos', 'direction', 'edit'] as const;
+type Step = (typeof STEPS)[number];
+const ACTIVE = new Set(['QUEUED', 'RUNNING', 'CANCEL_REQUESTED']);
+const working = (m: MashupDto | undefined) => !!m && (m.sources.some((s) => s.status === 'preparing') || (!!m.planJob && ACTIVE.has(m.planJob.status)));
+
+export default function MashupPage() {
+  const { id } = useParams<{ id: string }>();
+  // One question for the whole page while something is being worked on: a stream for each
+  // video would use up the browser's connections.
+  const mashup = useQuery({ queryKey: mashupKey(id), queryFn: () => api<MashupDto>(`/mashups/${id}`), refetchInterval: (q) => (working(q.state.data) ? 2000 : false) });
+  if (mashup.error && !mashup.data) return <ErrorState error={mashup.error} onRetry={() => mashup.refetch()} />;
+  if (!mashup.data) return <Skeleton className="mx-auto h-[70vh] max-w-6xl rounded-[28px]" />;
+  return (
+    <Suspense>
+      <Editor key={id} mashup={mashup.data} refetch={() => void mashup.refetch()} />
+    </Suspense>
+  );
+}
+
+function Editor({ mashup, refetch }: { mashup: MashupDto; refetch: () => void }) {
+  const id = mashup.id;
+  const all = useT();
+  const t = all.mashup;
+  const fmt = useFormat();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const router = useRouter();
+  const pathname = usePathname();
+  const params = useSearchParams();
+  const me = useMe();
+
+  const asked = params.get('step') as Step | null;
+  const step: Step = asked && STEPS.includes(asked) ? asked : mashup.clips.length ? 'edit' : 'videos';
+  const go = useCallback((to: Step) => router.replace(`${pathname}?step=${to}`, { scroll: false }), [router, pathname]);
+
+  const onError = useCallback(
+    (e: unknown) => {
+      const upgrade = e instanceof ApiError && ['insufficient_credits', 'plan_limit', 'source_too_long', 'source_too_big', 'storage_full'].includes(e.code);
+      toast({ tone: 'error', title: t.didntWork, description: errorMessage(e), action: upgrade ? { label: all.videoEditor.getCredits, onClick: () => router.push('/billing') } : undefined });
+    },
+    [all, router, t, toast],
+  );
+  const take = useCallback((m: MashupDto) => takeMashup(qc, m), [qc]);
+  const timeline = useTimeline(mashup);
+  const { clips, change } = timeline;
+  const { settings, choices, change: choose, send: sendChoices } = useChoices(mashup, onError);
+
+  const sources = useMemo(() => new Map(mashup.sources.map((s) => [s.id, s])), [mashup.sources]);
+  const moments = useMemo(() => new Map(mashup.sources.flatMap((s) => s.moments.map((m) => [m.id, m] as const))), [mashup.sources]);
+  const planning = !!mashup.planJob && ACTIVE.has(mashup.planJob.status);
+
+  /* ------------------------------------------------- watching and picking */
+
+  const [clock] = useState(makeClock);
+  const [playing, setPlaying] = useState(false);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [tab, setTab] = useState<'clip' | 'video'>('clip');
+  const [openMoment, setOpenMoment] = useState<string | null>(null);
+  const [picking, setPicking] = useState<{ index: number; replacing: boolean } | null>(null);
+  const layout = useMemo(() => computeTimeline(clips), [clips]);
+  const index = clips.findIndex((c) => c.id === selected);
+  const clip = clips[index];
+  const latest = useRef({ clips, layout });
+  latest.current = { clips, layout };
+
+  // The clips changed under it: the preview can't be past the end, and the one picked may be gone.
+  useEffect(() => {
+    if (clock.get() > layout.totalMs) clock.jump(Math.max(0, layout.totalMs - 100));
+  }, [layout, clock]);
+  useEffect(() => {
+    if (step !== 'edit') setPlaying(false);
+  }, [step]);
+  // The clip being changed is the one to see, wherever it went.
+  useEffect(() => {
+    const e = layout.entries[index];
+    if (!playing && e && (clock.get() < e.startMs || clock.get() >= e.endMs)) clock.jump(e.startMs + e.overlapMs);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [layout, selected]);
+
+  const select = useCallback(
+    (clipId: string, at?: 'start' | 'end') => {
+      setSelected(clipId);
+      setTab('clip');
+      setPlaying(false);
+      const { clips, layout } = latest.current;
+      const i = clips.findIndex((c) => c.id === clipId);
+      const e = layout.entries[i];
+      if (!e) return;
+      // Past the transition into it, so the clip itself is what shows.
+      const from = e.startMs + e.overlapMs;
+      if (at === 'end') clock.jump(Math.max(from, e.endMs - 40));
+      else if (at === 'start' || clock.get() < from || clock.get() >= e.endMs) clock.jump(from);
+    },
+    [clock],
+  );
+  const insert = (made: TimelineClipInput, at: number) => {
+    if (clips.length >= MAX_CLIPS) return toast({ tone: 'info', title: t.clipLimit(MAX_CLIPS) });
+    const next = asClip(made);
+    change([...clips.slice(0, at), next, ...clips.slice(at)]);
+    setSelected(next.id);
+    setTab('clip');
+  };
+  const addMoment = (m: MomentDto) => {
+    const long = sources.get(m.sourceId)?.durationMs;
+    if (!long) return;
+    insert(clipOfMoment(m, long), clips.length);
+    toast({ tone: 'success', title: t.added, action: step === 'edit' ? undefined : { label: t.steps.edit, onClick: () => go('edit') } });
+  };
+  const edit = (next: TimelineClip, gesture?: string) => {
+    change((now) => now.map((c) => (c.id === next.id ? next : c)), gesture);
+    // A change of length or place shows where it starts.
+    setPlaying(false);
+  };
+
+  /* ------------------------------------------------------ the server's part */
+
+  /** Anything that also touches the clips: what was changed by hand goes first. */
+  const act = async (work: () => Promise<MashupDto>) => {
+    try {
+      if (!(await timeline.save())) return false;
+      take(await work());
+      return true;
+    } catch (e) {
+      onError(e);
+      return false;
+    }
+  };
+  const quick = async (work: () => Promise<MashupDto>) => {
+    try {
+      take(await work());
+      return true;
+    } catch (e) {
+      onError(e);
+      return false;
+    }
+  };
+  const send = (made: SourceCreatedDto, file: File) => {
+    take(made.mashup);
+    const source = made.mashup.sources.find((s) => s.id === made.sourceId);
+    if (source) sendVideo(id, source, file, take);
+  };
+  // Several files are announced one after another: each answer is the whole list.
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
+  const videoActions: VideoActions = {
+    addYoutube: (url) => quick(() => api<MashupDto>(`/mashups/${id}/sources/youtube`, { method: 'POST', body: { url } })),
+    addFile: (file, as) => {
+      queue.current = queue.current.then(async () => {
+        try {
+          send(await api<SourceCreatedDto>(`/mashups/${id}/sources`, { method: 'POST', body: { ...as, name: file.name, bytes: file.size, rights: true } }), file);
+        } catch (e) {
+          onError(e);
+        }
+      });
+    },
+    attach: (s, file) =>
+      void (async () => {
+        try {
+          if (!(await timeline.save())) return;
+          stopVideo(s.id);
+          send(await api<SourceCreatedDto>(`/mashups/${id}/sources/${s.id}/file`, { method: 'POST', body: { name: file.name, bytes: file.size, rights: true } }), file);
+        } catch (e) {
+          onError(e);
+        }
+      })(),
+    goOn: (s, file) => sendVideo(id, s, file, take),
+    retry: (sid) => void quick(() => api<MashupDto>(`/mashups/${id}/sources/${sid}/retry`, { method: 'POST' })),
+    rename: (sid, title) => void quick(() => api<MashupDto>(`/mashups/${id}/sources/${sid}`, { method: 'PATCH', body: { title } })),
+    setRole: (sid, role) => void quick(() => api<MashupDto>(`/mashups/${id}/sources/${sid}`, { method: 'PATCH', body: { role } })),
+    move: (sid, by) => {
+      const ids = mashup.sources.map((s) => s.id);
+      const at = ids.indexOf(sid);
+      void quick(() => api<MashupDto>(`/mashups/${id}/sources/order`, { method: 'PUT', body: { sourceIds: moveTo(ids, at, at + by) } }));
+    },
+    remove: (sid) => {
+      stopVideo(sid);
+      void act(() => api<MashupDto>(`/mashups/${id}/sources/${sid}`, { method: 'DELETE' }));
+    },
+    say: (message) => toast({ tone: 'info', title: message }),
+  };
+  const saveMoment = async (m: MomentDto, patch: object) => {
+    const put = (next: Partial<MomentDto>) =>
+      qc.setQueryData<MashupDto>(mashupKey(id), (now) => now && { ...now, sources: now.sources.map((s) => (s.id === m.sourceId ? { ...s, moments: s.moments.map((x) => (x.id === m.id ? { ...x, ...next } : x)) } : s)) });
+    put(patch);
+    try {
+      const { thumbnail: _kept, ...next } = await api<MomentDto>(`/mashups/${id}/moments/${m.id}`, { method: 'PATCH', body: patch });
+      put(next);
+    } catch (e) {
+      put(m);
+      onError(e);
+    }
+  };
+
+  const plan = useMutation({
+    mutationFn: async () => {
+      await sendChoices();
+      if (!(await timeline.save())) return null;
+      return api<JobDto>(`/mashups/${id}/plan`, { method: 'POST', idempotencyKey: newKey() });
+    },
+    onSuccess: (job) => job && qc.setQueryData<MashupDto>(mashupKey(id), (now) => now && { ...now, planJob: job }),
+    onError,
+  });
+  // The plan came in, or didn't: whoever is still here is taken to it.
+  const wasPlanning = useRef(planning);
+  useEffect(() => {
+    if (wasPlanning.current && !planning) {
+      void me.refetch();
+      if (mashup.planJob?.status !== 'FAILED' && mashup.clips.length) {
+        clock.jump(0);
+        setSelected(null);
+        go('edit');
+        toast({ tone: 'success', title: t.planReady });
+      }
+    }
+    wasPlanning.current = planning;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [planning]);
+
+  const render = useMutation({
+    mutationFn: async () => {
+      setPlaying(false);
+      await sendChoices();
+      if (!(await timeline.save())) return null;
+      return api<RenderJobDto>(`/mashups/${id}/render`, { method: 'POST', idempotencyKey: newKey() });
+    },
+    onSuccess: (r) => r && router.push(`/studio/mashup/${id}/render/${r.id}`),
+    onError,
+  });
+  const rendering = mashup.latestRender && ACTIVE.has(mashup.latestRender.status) ? mashup.latestRender : null;
+
+  const totalMs = clipsTotalMs(clips);
+  const cost = Math.max(1, Math.ceil(totalMs / 15_000)) * mashup.costs.renderPer15s;
+  const tooLong = totalMs > mashup.limits.videoSeconds * 1000;
+  const tooFew = clips.length < MIN_CLIPS;
+  const opened = openMoment ? (moments.get(openMoment) ?? null) : null;
+  const canRemoveWatermark = !!me.data && me.data.plan.code !== 'free';
+
+  return (
+    <div className="mx-auto max-w-6xl pb-24">
+      <header className="mb-5 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+        <div className="min-w-0 flex-1 basis-72">
+          <div className="eyebrow text-pitch">{t.title}</div>
+          <Title value={mashup.title} label={t.nameOf} onSave={(title) => void quick(() => api<MashupDto>(`/mashups/${id}`, { method: 'PATCH', body: { title } satisfies UpdateMashupInput }))} />
+        </div>
+        <div className="flex items-center gap-3">
+          {step === 'edit' && clips.length > 0 && (
+            <span className="flex items-center gap-1.5 text-[12.5px] font-semibold text-ink-3" role="status" data-testid="save-state" data-state={timeline.saveState}>
+              {timeline.saveState === 'failed' ? <CloudOff className="size-4 text-danger" aria-hidden /> : timeline.saveState === 'saved' ? <Check className="size-4 text-pitch" aria-hidden /> : <Loader2 className="size-4 animate-spin" aria-hidden />}
+              {timeline.saveState === 'failed' ? (
+                <button type="button" className="underline" onClick={() => void timeline.save()}>
+                  {t.saveAgain}
+                </button>
+              ) : timeline.saveState === 'saved' ? (
+                t.saved
+              ) : (
+                t.saving
+              )}
+            </span>
+          )}
+          {rendering ? (
+            <ButtonLink href={`/studio/mashup/${id}/render/${rendering.id}`} variant="secondary" icon={<Loader2 className="size-4 animate-spin" />}>
+              {t.watchProgress}
+            </ButtonLink>
+          ) : clips.length === 0 ? null : (
+            <Button variant="accent" icon={<Clapperboard className="size-4" />} disabled={tooFew || tooLong || planning} loading={render.isPending} onClick={() => render.mutate()}>
+              {t.render(cost)}
+            </Button>
+          )}
+        </div>
+      </header>
+
+      <Segmented<Step> ariaLabel={t.stepsLabel} value={step} onChange={go} options={STEPS.map((s, i) => ({ value: s, label: `${i + 1}. ${t.steps[s]}` }))} className="mb-6 w-full sm:w-auto" />
+
+      {mashup.planJob && (planning || mashup.planJob.status === 'FAILED') && (
+        <Card className={cn('mb-6 p-5', !planning && 'bg-danger-50')} aria-live="polite" data-testid="plan-job">
+          <div className="flex items-center gap-2 text-[15px] font-bold text-ink">
+            {planning ? <Sparkles className="size-5 text-pitch" aria-hidden /> : <CloudOff className="size-5 text-danger" aria-hidden />}
+            {planning ? t.planning : t.planFailed}
+          </div>
+          {planning && <ProgressBar value={Math.max(4, mashup.planJob.progress)} label={t.planning} className="mt-3" />}
+          <p className="mt-2 text-[13.5px] text-ink-3">{serverText(planning ? mashup.planJob.message : mashup.planJob.error, fmt.locale)}</p>
+        </Card>
+      )}
+
+      {step === 'videos' && (
+        <>
+          <Videos mashup={mashup} act={videoActions} onMoment={(m) => setOpenMoment(m.id)} />
+          {mashup.sources.length > 0 && (
+            <div className="mt-6 flex justify-end">
+              <Button size="lg" onClick={() => go('direction')}>
+                {t.next}: {t.steps.direction}
+              </Button>
+            </div>
+          )}
+        </>
+      )}
+      {step === 'direction' && <Direction mashup={mashup} choices={choices} hasClips={clips.length > 0} busy={planning} starting={plan.isPending} onChange={(c) => choose({ choices: c })} onMake={() => plan.mutate()} onByHand={() => go('edit')} />}
+
+      {step === 'edit' &&
+        (clips.length === 0 ? (
+          <EmptyState
+            art={<Scissors className="size-9 text-ink-4" aria-hidden />}
+            title={t.noClips}
+            body={t.noClipsBody}
+            action={
+              <div className="flex flex-wrap justify-center gap-2">
+                <Button variant="accent" onClick={() => go('direction')}>
+                  {t.pickDirection}
+                </Button>
+                <Button variant="secondary" disabled={planning || !mashup.sources.some((s) => s.status === 'ready')} onClick={() => setPicking({ index: 0, replacing: false })}>
+                  {t.addClip}
+                </Button>
+              </div>
+            }
+          />
+        ) : (
+          <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
+            <div className="min-w-0 space-y-5">
+              {mashup.storyline && (
+                <p className="rounded-2xl bg-lime-soft px-4 py-3 text-[14px] text-ink">
+                  <span className="font-bold">{t.theJoke}: </span>
+                  <span lang={mashup.language} className={cn(mashup.language === 'am' && 'am')}>
+                    {mashup.storyline}
+                  </span>
+                </p>
+              )}
+              <MashupPlayer clips={clips} sources={sources} settings={settings} clock={clock} playing={playing} onPlaying={setPlaying} onStale={refetch} />
+              <TimelineTrack
+                clips={clips}
+                sources={sources}
+                moments={moments}
+                selected={selected}
+                onSelect={select}
+                onChange={change}
+                onAdd={() => setPicking({ index: index >= 0 ? index + 1 : clips.length, replacing: false })}
+                clock={clock}
+                playing={playing}
+                undo={timeline}
+                disabled={planning}
+              />
+              {(tooLong || tooFew) && (
+                <p role="alert" className="text-[13px] font-semibold text-danger">
+                  {tooLong ? t.tooLong(mashup.limits.videoSeconds) : t.tooFew}
+                </p>
+              )}
+              {mashup.latestRender?.output && (
+                <ButtonLink href={`/studio/mashup/${id}/render/${mashup.latestRender.id}`} variant="secondary" icon={<Film className="size-4" />}>
+                  {t.lastVideo}
+                </ButtonLink>
+              )}
+            </div>
+            <Card className="h-fit p-5">
+              <Segmented ariaLabel={t.steps.edit} size="sm" value={tab} onChange={setTab} options={[{ value: 'clip', label: t.clipTab }, { value: 'video', label: t.videoTab }]} className="mb-5" />
+              {tab === 'video' ? (
+                <MashupSettingsPanel settings={settings} onChange={(s) => choose({ settings: s })} canRemoveWatermark={canRemoveWatermark} language={mashup.language} />
+              ) : clip ? (
+                <ClipInspector
+                  key={clip.id}
+                  clip={clip}
+                  index={index}
+                  count={clips.length}
+                  source={sources.get(clip.sourceId)}
+                  moment={clip.momentId ? moments.get(clip.momentId) : undefined}
+                  comedy={choices.comedy}
+                  language={mashup.language}
+                  disabled={planning}
+                  onChange={edit}
+                  onMove={(by) => change(moveTo(clips, index, index + by))}
+                  onDuplicate={() => insert(clip, index + 1)}
+                  onDelete={() => {
+                    change(clips.filter((c) => c.id !== clip.id));
+                    setSelected(clips[index + 1]?.id ?? clips[index - 1]?.id ?? null);
+                  }}
+                  onSwap={() => setPicking({ index, replacing: true })}
+                />
+              ) : (
+                <p className="py-6 text-center text-[14px] text-ink-3">{t.pickClip}</p>
+              )}
+            </Card>
+          </div>
+        ))}
+
+      <MomentDialog
+        moment={opened}
+        source={opened ? sources.get(opened.sourceId) : undefined}
+        onClose={() => setOpenMoment(null)}
+        onSave={(patch) => opened && void saveMoment(opened, patch)}
+        onAdd={
+          planning
+            ? null
+            : () => {
+                if (opened) addMoment(opened);
+                setOpenMoment(null);
+              }
+        }
+      />
+      <MomentPicker
+        open={!!picking}
+        onClose={() => setPicking(null)}
+        clips={clips}
+        index={picking?.index ?? 0}
+        replacing={!!picking?.replacing}
+        sources={mashup.sources}
+        mode={choices.mode}
+        onPick={(m) => {
+          const long = sources.get(m.sourceId)?.durationMs;
+          const at = picking!;
+          setPicking(null);
+          if (!long) return;
+          if (at.replacing) change(clips.map((c, i) => (i === at.index ? swapMoment(c, m, long) : c)));
+          else insert(clipOfMoment(m, long), at.index);
+        }}
+        onPart={(s) => {
+          const at = picking!;
+          setPicking(null);
+          if (s.durationMs) insert(clipOfSource(s.id, s.durationMs), at.index);
+        }}
+      />
+    </div>
+  );
+}
+
+/** The mashup's name, changed in place. */
+function Title({ value, label, onSave }: { value: string; label: string; onSave: (title: string) => void }) {
+  const [text, setText] = useState(value);
+  useEffect(() => setText(value), [value]);
+  const done = () => {
+    const next = text.trim();
+    if (!next) setText(value);
+    else if (next !== value) onSave(next);
+  };
+  return (
+    <input
+      aria-label={label}
+      value={text}
+      maxLength={80}
+      onChange={(e) => setText(e.target.value)}
+      onBlur={done}
+      onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+      className="-ml-2 w-full truncate rounded-xl bg-transparent px-2 py-1 text-[24px] font-black tracking-tight text-ink hover:bg-ink/[0.05] focus:bg-paper sm:text-[30px]"
+    />
+  );
+}

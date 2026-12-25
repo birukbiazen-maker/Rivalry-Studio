@@ -206,6 +206,8 @@ export interface ProjectDto {
   output: MediaRef | null;
   isFictional: boolean;
   factSources: { label: string; retrievedAt: ISODate | null }[];
+  /** A video cut from the creator's own footage: it has its own editor. */
+  mashup: boolean;
   publishedPostId: string | null;
   /** The post it is made to answer, while that can be answered. */
   replyTo: PostRefDto | null;

@@ -13,6 +13,8 @@ import { EmailOutboxService } from '../notifications/email-outbox.service';
 import { PushService } from '../notifications/push.service';
 import { TelegramService } from '../telegram/telegram.service';
 import { PredictionNoticesService } from '../predictions/prediction-notices.service';
+import { MashupProcessor } from '../mashup/mashup.processor';
+import { SourcesService } from '../mashup/sources.service';
 import { VoiceProfilesService } from '../voice/voice-profiles.service';
 
 const STALE_MS = 20 * 60 * 1000;
@@ -33,6 +35,8 @@ export class MaintenanceProcessor {
     private readonly guests: GuestsService,
     private readonly shootouts: ShootoutsService,
     private readonly telegram: TelegramService,
+    private readonly mashups: MashupProcessor,
+    private readonly sources: SourcesService,
   ) {}
 
   async process(name: MaintenanceJobName) {
@@ -59,6 +63,7 @@ export class MaintenanceProcessor {
         return this.voices.cleanup();
       case 'guest-sweep':
         await this.shootouts.sweep();
+        await this.sources.sweep();
         return this.guests.sweep();
     }
   }
@@ -70,11 +75,12 @@ export class MaintenanceProcessor {
     let reaped = 0;
     const gens = await this.prisma.generationJob.findMany({ where: { status: { in: ['QUEUED', 'RUNNING', 'CANCEL_REQUESTED'] }, updatedAt: { lt: cutoff }, type: { not: 'IDEAS' } } });
     for (const g of gens) {
-      const live = await q.media.getJob(g.id);
+      const live = (await q.media.getJob(g.id)) ?? (await q.render.getJob(g.id));
       if (live && ((await live.isActive()) || (await live.isWaiting()) || (await live.isDelayed()))) continue;
       await this.credits.refundCharge(`gen:${g.id}`, 'job interrupted');
       await this.jobs.updateGeneration(g.id, { status: 'FAILED', error: 'This job was interrupted. Your credits have been refunded — please try again.', finishedAt: new Date() });
       if (g.type === 'VOICE_PROFILE') await this.voices.failed((g.input as { voiceProfileId: string }).voiceProfileId, 'Making your voice was interrupted. Please record it again.');
+      if (g.type === 'SOURCE_PREPARE') await this.mashups.sourceFailed(g, 'Something went wrong on our side while preparing this video. Try again.', false);
       if (g.type === 'STORYBOARD' && g.projectId) await this.prisma.contentProject.update({ where: { id: g.projectId }, data: { status: 'FAILED' } });
       reaped++;
     }

@@ -1,6 +1,6 @@
 'use client';
 
-import type { Paginated, ProjectDto } from '@sceneai/shared';
+import { editorPath, type Paginated, type ProjectDto } from '@sceneai/shared';
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Clapperboard, Download, FileText, ImageIcon, MoreHorizontal, Pencil, Send, Share2, Trash2 } from 'lucide-react';
 import Link from 'next/link';
@@ -31,7 +31,7 @@ const STATUS_TONE: Record<ProjectDto['status'], 'neutral' | 'lime' | 'gold' | 'd
 };
 
 function href(p: ProjectDto) {
-  return p.kind === 'VIDEO' ? `/studio/video/${p.id}` : p.kind === 'MEME' ? `/studio/meme?project=${p.id}` : null;
+  return p.kind === 'VIDEO' ? editorPath(p) : p.kind === 'MEME' ? `/studio/meme?project=${p.id}` : null;
 }
 
 function Thumb({ p }: { p: ProjectDto }) {

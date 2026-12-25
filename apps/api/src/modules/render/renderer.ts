@@ -44,6 +44,8 @@ export interface RenderPlan {
   soundTrack?: string | null;
   /** The drum and claps of chants (mono WAV): not turned down under the crowd's voices, which keep to them. */
   beatTrack?: string | null;
+  /** The own sound of a mashup's clips, already in place (stereo WAV): the music makes way for it, more gently than for a voice. */
+  clipTrack?: string | null;
   workDir: string;
   outPath: string;
   watermark: boolean;
@@ -174,6 +176,11 @@ export function buildFfmpegArgs(plan: RenderPlan, assPath: string) {
     args.push('-i', plan.beatTrack);
     beatIdx = inputIdx++;
   }
+  let clipIdx: number | null = null;
+  if (plan.clipTrack) {
+    args.push('-i', plan.clipTrack);
+    clipIdx = inputIdx++;
+  }
 
   // Video: per-scene motion, then an xfade chain.
   const matchday = s.look === 'matchday';
@@ -240,6 +247,10 @@ export function buildFfmpegArgs(plan: RenderPlan, assPath: string) {
     );
     return `[vo${k}]`;
   });
+  if (clipIdx !== null) {
+    filters.push(`[${clipIdx}:a]aresample=44100,aformat=channel_layouts=stereo[own]`);
+    voiceLabels.push('[own]');
+  }
   if (voiceLabels.length) filters.push(`${voiceLabels.join('')}amix=inputs=${voiceLabels.length}:normalize=0:dropout_transition=0,apad[vox]`);
   if (musicIdx !== null) {
     filters.push(`[${musicIdx}:a]aresample=44100,aformat=channel_layouts=stereo,atrim=0:${totalSec},volume=${musicLevel(scenes, s.musicVolume)},afade=t=out:st=${Math.max(0, totalMs / 1000 - 1.5).toFixed(3)}:d=1.5[music]`);
@@ -255,7 +266,7 @@ export function buildFfmpegArgs(plan: RenderPlan, assPath: string) {
   const mixed = beatIdx === null ? 'aout' : 'amain';
   if (voiceLabels.length && bed) {
     filters.push('[vox]asplit=2[vox1][vox2]');
-    filters.push('[mus][vox1]sidechaincompress=threshold=0.04:ratio=6:attack=15:release=350[duck]');
+    filters.push(`[mus][vox1]sidechaincompress=${clipIdx !== null && !voiceInputs.length ? 'threshold=0.09:ratio=3:attack=30:release=500' : 'threshold=0.04:ratio=6:attack=15:release=350'}[duck]`);
     filters.push(`[duck][vox2]amix=inputs=2:normalize=0:duration=first,atrim=0:${totalSec}[${mixed}]`);
   } else if (voiceLabels.length) {
     filters.push(`[vox]atrim=0:${totalSec}[${mixed}]`);

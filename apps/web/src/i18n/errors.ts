@@ -1,4 +1,5 @@
 import type { Locale } from './core';
+import { serverText } from './data';
 
 /**
  * Amharic for API error codes. The API's English message is used as-is in
@@ -90,13 +91,32 @@ export const ERRORS_AM: Record<string, string> = {
   voice_missing: 'መጀመሪያ ድምፅዎን ይቅዱ ወይም ቅጂ ይምረጡ።',
   voice_unreadable: 'ይህን ቅጂ መጠቀም አንችልም። MP3፣ M4A፣ WAV፣ OGG ወይም WebM ድምፅ ይጫኑ፣ ወይም እንደገና ይቅዱ።',
   voice_no_sound: 'በቅጂው ውስጥ ምንም ድምፅ አልሰማንም። ማይክሮፎንዎን አረጋግጠው እንደገና ይሞክሩ።',
+  youtube_link: 'ይህ የዩቲዩብ ቪዲዮ ማስፈንጠሪያ አይደለም። ከቪዲዮው የማጋሪያ (Share) ቁልፍ ይቅዱት።',
+  youtube_twice: 'ይህ ቪዲዮ አስቀድሞ በዚህ ቅንብር ውስጥ አለ።',
+  youtube_unavailable: 'በዚህ ማስፈንጠሪያ ሁሉም ሊያየው የሚችል ቪዲዮ የለም። የግል ሊሆን ወይም ተሰርዞ ሊሆን ይችላል።',
+  youtube_restricted: 'ይህን ቪዲዮ ከዩቲዩብ ውጭ መጠቀም አይቻልም፦ የግል፣ በዕድሜ የተገደበ ወይም ቀጥታ ስርጭት ነው። የእርስዎ ከሆነ ፋይሉን ይጫኑ።',
+  youtube_unreachable: 'አሁን ዩቲዩብን ማግኘት አልቻልንም። ከአንድ ደቂቃ በኋላ ይሞክሩ፣ ወይም ፋይልዎን ይጫኑ።',
+  too_many_sources: 'በአንድ ቅንብር ውስጥ የሚገቡት ቪዲዮዎች ሞልተዋል። መጀመሪያ አንዱን ያስወግዱ።',
+  source_too_long: 'ቪዲዮው ዕቅድዎ ከሚፈቅደው ርዝመት በላይ ነው። አጠር ያለ ይቁረጡ፣ ወይም ዕቅድዎን ያሳድጉ።',
+  source_too_big: 'ፋይሉ ዕቅድዎ ከሚፈቅደው መጠን በላይ ነው። ትንሽ ቅጂ ይሥሩ፣ ወይም ዕቅድዎን ያሳድጉ።',
+  storage_full: 'ዕቅድዎ ለቪዲዮዎችዎ የሚሰጠው ቦታ ሞልቷል። የማያስፈልግዎትን ቅንብር ይሰርዙ፣ ወይም ዕቅድዎን ያሳድጉ።',
+  video_type: 'MP4፣ MOV፣ WebM ወይም AVI ቪዲዮ ይጫኑ።',
+  source_busy: 'ከቪዲዮዎችዎ አንዱ ገና ዝግጁ አይደለም። ይጠብቁት፣ ወይም ያስወግዱት።',
+  upload_over: 'ይህ መጫን አብቅቷል። ፋይሉን እንደገና ያክሉ።',
+  upload_incomplete: 'የፋይሉ ክፍል ገና ይቀራል። እንደገና ይሞክሩ።',
+  part_too_big: 'ይህ ክፍል በጣም ትልቅ ነው።',
+  no_moments: 'መጀመሪያ ቢያንስ አንድ ቪዲዮ ያክሉ።',
+  mashup_planning: 'ቁራጮቹ እየተቀናበሩ ነው። ጥቂት ሰከንዶች ይጠብቁ።',
+  timeline_changed: 'ይህ ቅደም ተከተል በሌላ ቦታ ተቀይሯል። የመጨረሻውን እያሳየንዎት ነው።',
+  mashup: 'ይህ የቪዲዮ ቅንብር ነው። በቅንብር አርታዒው ይክፈቱት።',
   voice_too_long: 'ከ20 ሰከንድ በታች ያድርጉት፤ አንድ ትዕይንት ከዚያ አይረዝምም።',
 };
 
 export const AMHARIC_ERROR_CODES = () => Object.keys(ERRORS_AM);
 
 export function localizeError(code: string, serverMessage: string, locale: Locale) {
-  return locale === 'am' ? (ERRORS_AM[code] ?? serverMessage) : serverMessage;
+  // Codes that cover many things (bad_request) are told apart by their words.
+  return locale === 'am' ? (ERRORS_AM[code] ?? serverText(serverMessage, 'am') ?? serverMessage) : serverMessage;
 }
 
 /** Amharic for the shared form-validation messages (the schemas are English). */

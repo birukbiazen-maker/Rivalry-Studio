@@ -30,6 +30,7 @@ import { clubDto, clubInclude } from '../football/club.mapper';
 import { type ContextFact, FootballService } from '../football/football.service';
 import { jobDto, JobsService } from '../jobs/jobs.service';
 import { svgToPng } from '../media/raster';
+import { closeSources } from '../mashup/source-files';
 import { MediaService } from '../media/media.service';
 import { ModerationService } from '../moderation/moderation.service';
 import { COMEDY_SYSTEM, ideasPrompt } from './prompts';
@@ -207,6 +208,7 @@ export class StudioService {
       output: await this.media.ref(p.output),
       isFictional: p.isFictional,
       factSources: (p.factSources as { label: string; retrievedAt: string | null }[]) ?? [],
+      mashup: p.mashup !== null,
       publishedPostId: p.posts[0]?.id ?? null,
       replyTo: p.replyTo?.authorId === p.ownerId ? null : await postRef(p.replyTo, this.media),
       about: p.teaseFriend && (await mayTease(this.prisma, { leagueId: p.teaseLeagueId, userId: p.ownerId, friendId: p.teaseFriendId })) ? await userSummary(p.teaseFriend, this.media) : null,
@@ -331,6 +333,7 @@ export class StudioService {
   async remove(userId: string, id: string) {
     const p = await this.owned(userId, id);
     await this.prisma.contentProject.update({ where: { id: p.id }, data: { deletedAt: new Date() } });
+    if (p.mashup !== null) await closeSources(this.prisma, this.media, { projectId: p.id });
     await this.audit.log({ actorId: userId, action: 'project.deleted', targetType: 'project', targetId: id });
     return { ok: true };
   }

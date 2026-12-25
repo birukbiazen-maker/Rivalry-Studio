@@ -1,16 +1,17 @@
 import { Injectable } from '@nestjs/common';
-import { braidsFor, isChantScene, isTalkScene, rivalOf, simSceneOf, MY_VOICE, voiceSpeechSchema, type AspectRatio, dimensionsFor, type MusicTrack, type SceneSimulation, sceneSimulationSchema, type VideoSettings, videoSettingsSchema, wordsFromMs } from '@sceneai/shared';
+import { braidsFor, editorPath, isChantScene, isTalkScene, rivalOf, simSceneOf, MY_VOICE, voiceSpeechSchema, type AspectRatio, dimensionsFor, type MusicTrack, type SceneSimulation, sceneSimulationSchema, type TimelineClip, type VideoSettings, videoSettingsSchema, wordsFromMs } from '@sceneai/shared';
 import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { logger } from '../../common/logger';
 import { metrics } from '../../common/observability';
 import { PrismaService } from '../../common/prisma.service';
-import type { RenderJob } from '../../generated/prisma/client';
+import type { ContentProject, RenderJob } from '../../generated/prisma/client';
 import { ProviderError } from '../ai/types';
 import { CreditsService } from '../billing/credits.service';
 import { GamificationService } from '../gamification/gamification.service';
 import { JobsService } from '../jobs/jobs.service';
+import { composeMashup } from '../mashup/compose';
 import { MediaService } from '../media/media.service';
 import { lookBrand } from './look';
 import { chantOf, linesOf } from '../video/animate';
@@ -19,11 +20,13 @@ import { prepareScenes } from './prepare';
 import { NotificationsService } from '../notifications/notifications.service';
 import { AssetGenerator } from './media.processor';
 import { musicFile } from './music';
-import { extractThumbnail, layout, render, type RenderScene } from './renderer';
+import { extractThumbnail, layout, render, type RenderPlan, type RenderScene } from './renderer';
 
 interface Snapshot {
   settings: VideoSettings;
   scenes: { id: string; order: number; durationMs: number; caption: string; narration: string; motion: string; transition: string; visualPrompt: string }[];
+  /** A mashup's timeline as it was when the render was asked for. */
+  mashup?: { clips: TimelineClip[] };
 }
 
 class RenderCancelled extends Error {}
@@ -77,8 +80,8 @@ export class RenderProcessor {
         message: null,
         finishedAt: new Date(),
       });
-      await this.prisma.contentProject.update({ where: { id: job.projectId }, data: { status: 'READY' } });
-      await this.notifications.create({ userId: job.userId, type: 'render', message: { key: 'render_failed' }, href: `/studio/video/${job.projectId}` });
+      const p = await this.prisma.contentProject.update({ where: { id: job.projectId }, data: { status: 'READY' } });
+      await this.notifications.create({ userId: job.userId, type: 'render', message: { key: 'render_failed' }, href: editorPath({ id: p.id, mashup: p.mashup !== null }) });
       metrics.inc('render_jobs_total', { result: 'failed' });
     } finally {
       await rm(workDir, { recursive: true, force: true }).catch(() => undefined);
@@ -95,6 +98,7 @@ export class RenderProcessor {
     const snapshot = job.snapshot as unknown as Snapshot;
     const settings = videoSettingsSchema.parse(snapshot.settings);
     const project = await this.prisma.contentProject.findUniqueOrThrow({ where: { id: job.projectId }, include: { club: true, rivalClub: true } });
+    if (snapshot.mashup) return this.runMashup(job, project, settings, snapshot.mashup.clips, workDir);
     const order = snapshot.scenes.sort((a, b) => a.order - b.order);
 
     // Stage 1 — make sure every scene has its visual and voiceover.
@@ -180,18 +184,56 @@ export class RenderProcessor {
         await this.jobs.updateRender(job.id, { stage: 'assets', progress: 33, message: `Animating scene ${i + 1}…` });
       },
     });
-    const outPath = path.join(workDir, 'out.mp4');
-    let lastWrite = 0;
-    const handle = await render(
-      { scenes, settings, width, height, musicPath: await musicFile(settings.musicTrack as MusicTrack), soundTrack, beatTrack, workDir, outPath, watermark: settings.watermark, aiVoice: aiVoice ? (project.language === 'am' ? 'am' : 'en') : null, brand },
-      (fraction) => {
-        const now = Date.now();
-        if (now - lastWrite < 900) return;
-        lastWrite = now;
-        void this.jobs.updateRender(job.id, { stage: 'compose', progress: 35 + Math.round(fraction * 55), message: 'Cutting scenes, captions and sound together…' });
-        void this.cancelled(job.id).then((c) => c && handle.kill());
+    const made = await this.encode(job, { scenes, settings, width, height, musicPath: await musicFile(settings.musicTrack as MusicTrack), soundTrack, beatTrack, workDir, watermark: settings.watermark, aiVoice: aiVoice ? (project.language === 'am' ? 'am' : 'en') : null, brand });
+
+    // Whether a friend's fan is in this video, for the post to name them. If they left while it was being made, it has to be made again before it can be posted.
+    // (In a shootout their name is on the board, whoever plays for them.)
+    const shown = !!friend && sims.some((s, i) => s && (s.shootout || (friend.fan && (scenes[i]!.talk || rivalOf(simSceneOf(s)) >= 0))));
+    await this.prisma.fanInvite.updateMany({ where: { liveProjectId: project.id }, data: { renderedAt: null } });
+    const stillIn = !shown || (await this.prisma.fanInvite.updateMany({ where: { id: friend.inviteId, status: 'ACCEPTED' }, data: { renderedAt: new Date() } })).count > 0;
+    await this.publish(job, project, made, stillIn ? 'RENDERED' : 'READY');
+  }
+
+  /** A mashup: its clips cut out of the creator's own videos, then the same final encode as every other video. */
+  private async runMashup(job: RenderJob, project: ContentProject, settings: VideoSettings, clips: TimelineClip[], workDir: string) {
+    const rows = await this.prisma.videoSource.findMany({ where: { id: { in: [...new Set(clips.map((c) => c.sourceId))] }, status: 'READY' }, include: { video: true } });
+    if (clips.some((c) => !rows.find((r) => r.id === c.sourceId)?.video)) throw new ProviderError('source missing', 'render', false, 'A video used in this mashup was removed while the render was waiting. Please render again.');
+    await this.jobs.updateRender(job.id, { stage: 'assets', progress: 5, message: 'Loading your videos…' });
+    const sources = new Map<string, { file: string; hasSound: boolean }>();
+    for (const [i, r] of rows.entries()) {
+      const file = path.join(workDir, `source${i}.mp4`);
+      await this.media.downloadTo(r.video!, file);
+      sources.set(r.id, { file, hasSound: r.hasSound });
+    }
+    const { width, height } = dimensionsFor(settings.aspectRatio as AspectRatio, job.resolution === 720 ? 720 : 1080);
+    const cut = await composeMashup({
+      clips,
+      sources,
+      W: width,
+      H: height,
+      dir: workDir,
+      soundEffects: settings.soundEffects,
+      beforeCut: async (i) => {
+        if (await this.cancelled(job.id)) throw new RenderCancelled();
+        await this.jobs.updateRender(job.id, { stage: 'assets', progress: 8 + Math.round((i / clips.length) * 26), message: `Cutting clip ${i + 1} of ${clips.length}…` });
       },
-    );
+    });
+    if (await this.cancelled(job.id)) throw new RenderCancelled();
+    const made = await this.encode(job, { scenes: cut.scenes, settings, width, height, musicPath: await musicFile(settings.musicTrack as MusicTrack), soundTrack: cut.effectsTrack, clipTrack: cut.clipTrack, workDir, watermark: settings.watermark });
+    await this.publish(job, project, made, 'RENDERED');
+  }
+
+  /** The final encode, and what comes out of it stored: the video and a poster frame. */
+  private async encode(job: RenderJob, plan: Omit<RenderPlan, 'outPath'>): Promise<{ videoId: string; thumbId: string | null }> {
+    const outPath = path.join(plan.workDir, 'out.mp4');
+    let lastWrite = 0;
+    const handle = await render({ ...plan, outPath }, (fraction) => {
+      const now = Date.now();
+      if (now - lastWrite < 900) return;
+      lastWrite = now;
+      void this.jobs.updateRender(job.id, { stage: 'compose', progress: 35 + Math.round(fraction * 55), message: 'Cutting scenes, captions and sound together…' });
+      void this.cancelled(job.id).then((c) => c && handle.kill());
+    });
     await this.jobs.updateRender(job.id, { stage: 'compose', progress: 35, message: 'Cutting scenes, captions and sound together…' });
     try {
       await handle.done;
@@ -200,13 +242,10 @@ export class RenderProcessor {
       throw err;
     }
 
-    // Stage 4 — store the output and a poster frame.
     await this.jobs.updateRender(job.id, { stage: 'publish', progress: 93, message: 'Uploading your video…' });
-    const thumbPath = path.join(workDir, 'thumb.jpg');
+    const thumbPath = path.join(plan.workDir, 'thumb.jpg');
     await extractThumbnail(outPath, thumbPath).catch((err) => logger.warn({ err }, 'thumbnail failed'));
-    const video = await readFile(outPath);
-    const durationMs = layout(scenes).totalMs;
-    const out = await this.media.put({ ownerId: job.userId, kind: 'VIDEO', source: 'RENDER', body: video, mime: 'video/mp4', width, height, durationMs, provider: 'ffmpeg' });
+    const out = await this.media.putFile({ ownerId: job.userId, kind: 'VIDEO', source: 'RENDER', file: outPath, mime: 'video/mp4', width: plan.width, height: plan.height, durationMs: layout(plan.scenes).totalMs, provider: 'ffmpeg' });
     let thumbId: string | null = null;
     try {
       const thumb = await readFile(thumbPath);
@@ -216,14 +255,14 @@ export class RenderProcessor {
     } catch {
       /* thumbnail is optional */
     }
-    // Whether a friend's fan is in this video, for the post to name them. If they left while it was being made, it has to be made again before it can be posted.
-    // (In a shootout their name is on the board, whoever plays for them.)
-    const shown = !!friend && sims.some((s, i) => s && (s.shootout || (friend.fan && (scenes[i]!.talk || rivalOf(simSceneOf(s)) >= 0))));
-    await this.prisma.fanInvite.updateMany({ where: { liveProjectId: project.id }, data: { renderedAt: null } });
-    const stillIn = !shown || (await this.prisma.fanInvite.updateMany({ where: { id: friend.inviteId, status: 'ACCEPTED' }, data: { renderedAt: new Date() } })).count > 0;
-    await this.prisma.contentProject.update({ where: { id: project.id }, data: { status: stillIn ? 'RENDERED' : 'READY', outputAssetId: out.id, ...(thumbId ? { thumbnailAssetId: thumbId } : {}) } });
-    await this.jobs.updateRender(job.id, { status: 'SUCCEEDED', progress: 100, stage: 'done', message: 'Your video is ready', output: { connect: { id: out.id } }, finishedAt: new Date() });
-    await this.notifications.create({ userId: job.userId, type: 'render', message: { key: 'render_ready', title: project.title }, href: `/studio/video/${project.id}`, dedupeKey: `render:${job.id}` });
+    return { videoId: out.id, thumbId };
+  }
+
+  /** The project shows its new video, and its owner hears about it. */
+  private async publish(job: RenderJob, project: ContentProject, made: { videoId: string; thumbId: string | null }, status: 'RENDERED' | 'READY') {
+    await this.prisma.contentProject.update({ where: { id: project.id }, data: { status, outputAssetId: made.videoId, ...(made.thumbId ? { thumbnailAssetId: made.thumbId } : {}) } });
+    await this.jobs.updateRender(job.id, { status: 'SUCCEEDED', progress: 100, stage: 'done', message: 'Your video is ready', output: { connect: { id: made.videoId } }, finishedAt: new Date() });
+    await this.notifications.create({ userId: job.userId, type: 'render', message: { key: 'render_ready', title: project.title }, href: editorPath({ id: project.id, mashup: project.mashup !== null }), dedupeKey: `render:${job.id}` });
     await this.gamification.awardBadge(job.userId, 'director', project.id);
   }
 }

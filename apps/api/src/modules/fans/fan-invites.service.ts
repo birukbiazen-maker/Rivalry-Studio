@@ -43,7 +43,7 @@ export class FanInvitesService {
   ) {}
 
   private async ownVideo(userId: string, projectId: string) {
-    const p = await this.prisma.contentProject.findFirst({ where: { id: projectId, ownerId: userId, kind: 'VIDEO', deletedAt: null }, select: { id: true } });
+    const p = await this.prisma.contentProject.findFirst({ where: { id: projectId, ownerId: userId, kind: 'VIDEO', mashup: { equals: Prisma.DbNull }, deletedAt: null }, select: { id: true } });
     if (!p) throw notFound('That video project');
     return p;
   }

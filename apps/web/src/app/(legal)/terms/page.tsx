@@ -25,7 +25,7 @@ export default function Terms() {
         <li>
           Everything you post must follow the <Link href="/community-rules">community rules</Link>: banter, not hate, threats, harassment or sharing anyone’s private details.
         </li>
-        <li>Only upload content you have the right to use. Don’t post broadcast footage, copyrighted highlights or official club crests unless you hold the rights.</li>
+        <li>Only upload content you have the right to use. Don’t post broadcast footage, copyrighted highlights or official club crests unless you hold the rights. This includes videos you cut into a mashup, and the file you add to a YouTube link.</li>
         <li>We may hide or remove content, and suspend accounts, that break these terms or the community rules. Reported content may be hidden while a moderator reviews it.</li>
       </ul>
 

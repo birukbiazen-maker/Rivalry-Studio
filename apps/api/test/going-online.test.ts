@@ -218,6 +218,24 @@ describe('service checks', () => {
     expect((await one('telegram')).status).toBe('fail');
   });
 
+  it('clip mashups: says what helps find the moments, and spots a refused key', async () => {
+    let calls = outside(() => json({ title: 'Me at the zoo' }));
+    expect(await one('clips')).toMatchObject({ status: 'note', detail: expect.stringMatching(/sound and movement.*not written down.*without a key/) });
+    expect(calls).toHaveLength(1);
+    expect(new URL(calls[0]!).hostname).not.toBe('www.googleapis.com');
+    vi.restoreAllMocks();
+
+    Object.assign(env, { AI_TEXT_PROVIDER: 'anthropic', ANTHROPIC_API_KEY: 'claude-secret', AI_TRANSCRIBE_PROVIDER: 'openai', OPENAI_API_KEY: 'openai-secret', YOUTUBE_API_KEY: 'youtube-secret' });
+    calls = outside((url) => json(url.includes('/models/') ? { id: 'whisper-1' } : { items: [{ id: 'jNQXAC9IVRw' }] }));
+    expect(await one('clips')).toMatchObject({ status: 'ok', detail: expect.stringMatching(/looks at the pictures.*may use whisper-1.*YouTube key works/) });
+    expect(calls.map((c) => new URL(c).pathname)).toEqual(['/v1/models/whisper-1', '/youtube/v3/videos']);
+    vi.restoreAllMocks();
+    outside((url) => (url.includes('/models/') ? json({ id: 'whisper-1' }) : json({ error: { message: 'API key not valid: youtube-secret' } }, 400)));
+    const refused = await one('clips');
+    expect(refused).toMatchObject({ status: 'fail', detail: expect.stringContaining('Check YOUTUBE_API_KEY') });
+    expect(refused.detail).not.toContain('youtube-secret');
+  });
+
   it('payments: tells live from test keys, and never creates a payment', async () => {
     Object.assign(env, { CHAPA_SECRET_KEY: 'CHASECK_TEST-abcdef', STRIPE_SECRET_KEY: 'sk_live_abcdef' });
     const calls = outside((url) => (url.includes('stripe') ? json({ livemode: true }) : json({ message: 'Banks retrieved', data: [] })));

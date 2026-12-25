@@ -697,6 +697,10 @@ model ContentProject {
   teaseFriendId      String?
   /// The penalty shootout this video shows: its two names come from there, while both are still in it.
   shootoutId         String?
+  /// A mashup of the creator's own footage: { mode, comedy, targetSec }. Null for every other creation.
+  mashup             Json?
+  /// Counts the changes to a mashup's timeline, so an old copy of it can't overwrite a newer one.
+  timelineVersion    Int           @default(0)
   sourceGenerationId String?
   createdAt          DateTime      @default(now())
   updatedAt          DateTime      @updatedAt
@@ -717,6 +721,7 @@ model ContentProject {
   teaseLeague PredictionLeague? @relation(fields: [teaseLeagueId], references: [id], onDelete: SetNull)
   teaseFriend User?          @relation("TeasedFriend", fields: [teaseFriendId], references: [id], onDelete: SetNull)
   shootout    Shootout?         @relation(fields: [shootoutId], references: [id], onDelete: SetNull)
+  sources     VideoSource[]
 
   @@index([ownerId, updatedAt])
   @@index([clubId])
@@ -781,6 +786,11 @@ model ContentScene {
   lines        Json?
   /// A fan chant: { lines: [{ by: 'leader' | 'crowd', text }], pace, times }. Never together with `lines`.
   chant        Json?
+  /// A clip of a mashup: which of its videos, from where, and { speed, effect, sound, volume, fit, role }.
+  sourceId     String?
+  sourceFromMs Int?
+  momentId     String?
+  clipOptions  Json?
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
@@ -789,8 +799,12 @@ model ContentScene {
   voice   MediaAsset?    @relation("SceneVoice", fields: [voiceAssetId], references: [id], onDelete: SetNull)
   clip    MediaAsset?    @relation("SceneClip", fields: [clipAssetId], references: [id], onDelete: SetNull)
   jobs    GenerationJob[]
+  source  VideoSource?   @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+  moment  SourceMoment?  @relation(fields: [momentId], references: [id], onDelete: SetNull)
 
   @@index([projectId, order])
+  @@index([sourceId])
+  @@index([momentId])
   @@map("content_scenes")
 }
 
@@ -824,9 +838,104 @@ model MediaAsset {
   voiceConsent  VoiceProfile?    @relation("VoiceConsent")
   voiceSample   VoiceProfile?    @relation("VoiceSample")
   renderOutputs RenderJob[]
+  sourceVideo   VideoSource?     @relation("SourceVideo")
+  sourceThumb   VideoSource?     @relation("SourceThumbnail")
+  momentThumb   SourceMoment?    @relation("MomentThumbnail")
 
   @@index([ownerId, createdAt])
   @@map("media_assets")
+}
+
+enum VideoSourceType {
+  YOUTUBE
+  UPLOAD
+  RECORDING
+}
+
+enum VideoSourceStatus {
+  NEEDS_FILE
+  UPLOADING
+  PREPARING
+  READY
+  FAILED
+}
+
+/// A video a mashup is cut from: the creator's upload, a recording of themselves, or a YouTube
+/// link with their own file of it. Nothing is ever downloaded from YouTube.
+model VideoSource {
+  id               String            @id @default(cuid())
+  projectId        String
+  type             VideoSourceType
+  status           VideoSourceStatus
+  order            Int
+  title            String
+  /// What a recording is for: reaction, commentary, roast, intro or outro.
+  role             String?
+  youtubeId        String?
+  /// What YouTube says about the link.
+  channel          String?
+  thumbnailUrl     String?
+  externalMs       Int?
+  /// The file on its way: its name and size, where its parts are kept, and which have arrived.
+  fileName         String?
+  fileBytes        Int?
+  uploadId         String?
+  parts            Int[]             @default([])
+  /// When the creator said they may use the file.
+  rightsAt         DateTime?
+  durationMs       Int?
+  width            Int?
+  height           Int?
+  hasSound         Boolean           @default(false)
+  videoAssetId     String?           @unique
+  thumbnailAssetId String?           @unique
+  /// What was found out about the whole video (loudness, who analysed it, what was said).
+  analysis         Json?
+  error            String?
+  jobId            String?           @unique
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+
+  project   ContentProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  video     MediaAsset?    @relation("SourceVideo", fields: [videoAssetId], references: [id], onDelete: SetNull)
+  thumbnail MediaAsset?    @relation("SourceThumbnail", fields: [thumbnailAssetId], references: [id], onDelete: SetNull)
+  job       GenerationJob? @relation(fields: [jobId], references: [id], onDelete: SetNull)
+  moments   SourceMoment[]
+  clips     ContentScene[]
+
+  @@index([projectId, order])
+  @@index([status, updatedAt])
+  @@map("video_sources")
+}
+
+/// A stretch of a source worth cutting out, with what was measured and what somebody said about it.
+model SourceMoment {
+  id               String   @id @default(cuid())
+  sourceId         String
+  startMs          Int
+  endMs            Int
+  peakMs           Int
+  category         String   @default("other")
+  emotion          String   @default("unknown")
+  description      String   @default("")
+  tags             String[] @default([])
+  participants     String[] @default([])
+  transcript       String   @default("")
+  comedy           Int
+  confidence       Int
+  /// { loudness, motion, pitch, burst, cuts }, 0 to 1.
+  signals          Json
+  /// Who labelled it: signals (measured only), ai or creator.
+  evidence         String   @default("signals")
+  hidden           Boolean  @default(false)
+  thumbnailAssetId String?  @unique
+
+  source    VideoSource    @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+  thumbnail MediaAsset?    @relation("MomentThumbnail", fields: [thumbnailAssetId], references: [id], onDelete: SetNull)
+  clips     ContentScene[]
+
+  @@index([sourceId, startMs])
+  @@map("source_moments")
 }
 
 model GenerationJob {
@@ -859,6 +968,7 @@ model GenerationJob {
   project ContentProject? @relation(fields: [projectId], references: [id], onDelete: Cascade)
   scene   ContentScene?   @relation(fields: [sceneId], references: [id], onDelete: SetNull)
   scriptRating ScriptRating?
+  source  VideoSource?
 
   @@unique([userId, idempotencyKey])
   @@index([userId, createdAt])
