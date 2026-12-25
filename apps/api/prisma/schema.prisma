@@ -95,6 +95,9 @@ model User {
   predictionLeagues PredictionLeagueMember[]
   ownedPredictionLeagues PredictionLeague[]
   videosAboutMe ContentProject[] @relation("TeasedFriend")
+  shootoutsStarted       Shootout[]               @relation("ShootoutChallenger")
+  shootoutsSentToMe      Shootout[]               @relation("ShootoutInvited")
+  shootoutsTaken         Shootout[]               @relation("ShootoutFriend")
 
   @@index([createdAt])
   @@index([guest, createdAt])
@@ -692,6 +695,8 @@ model ContentProject {
   teaseLeagueId      String?
   teaseWeek          String?
   teaseFriendId      String?
+  /// The penalty shootout this video shows: its two names come from there, while both are still in it.
+  shootoutId         String?
   sourceGenerationId String?
   createdAt          DateTime      @default(now())
   updatedAt          DateTime      @updatedAt
@@ -711,6 +716,7 @@ model ContentProject {
   fanInvites FanInvite[]
   teaseLeague PredictionLeague? @relation(fields: [teaseLeagueId], references: [id], onDelete: SetNull)
   teaseFriend User?          @relation("TeasedFriend", fields: [teaseFriendId], references: [id], onDelete: SetNull)
+  shootout    Shootout?         @relation(fields: [shootoutId], references: [id], onDelete: SetNull)
 
   @@index([ownerId, updatedAt])
   @@index([clubId])
@@ -1020,6 +1026,66 @@ model PredictionLeague {
   @@index([competitionId, toldWeek])
   @@index([ownerId])
   @@map("prediction_leagues")
+}
+
+enum ShootoutStatus {
+  /// The challenger sealed five shots and five dives; nobody has answered yet.
+  OPEN
+  /// The friend is answering them, kick by kick.
+  PLAYING
+  /// Level after five each: the friend seals five more.
+  LEVEL
+  /// The challenger is answering those.
+  SUDDEN_DEATH
+  FINISHED
+  /// Called off by the challenger, or turned down by the fan it was sent to.
+  CANCELLED
+}
+
+/// A penalty shootout between two friends. What one of them sealed is never sent to the
+/// other before it is answered (see ShootoutsService).
+model Shootout {
+  id              String         @id @default(cuid())
+  /// The link's secret. The first friend to take it up plays, unless it was sent to someone.
+  token           String         @unique
+  challengerId    String
+  /// Sent to this fan alone; null: for whoever gets the link.
+  invitedId       String?
+  /// Who took it up. Null while a visitor without an account plays (their name and key are below).
+  friendId        String?
+  guestName       String?
+  /// SHA-256 of the key in the visitor's cookie: it lets them go on, and take the shootout into an account.
+  guestKeyHash    String?
+  status          ShootoutStatus @default(OPEN)
+  /// { shots: [5], dives: [5] }: sealed by the challenger, and the friend's answers in order.
+  first           Json
+  firstAnswers    Json           @default("[]")
+  /// The same for sudden death, the other way round.
+  second          Json?
+  secondAnswers   Json           @default("[]")
+  challengerGoals Int            @default(0)
+  friendGoals     Int            @default(0)
+  /// 'challenger' or 'friend'; null for a draw, or while it isn't over.
+  winner          String?
+  /// How many of the kicks each of them has watched.
+  challengerSeen  Int            @default(0)
+  friendSeen      Int            @default(0)
+  /// Open until here; every step in it starts this again.
+  expiresAt       DateTime
+  finishedAt      DateTime?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  challenger User             @relation("ShootoutChallenger", fields: [challengerId], references: [id], onDelete: Cascade)
+  invited    User?            @relation("ShootoutInvited", fields: [invitedId], references: [id], onDelete: Cascade)
+  friend     User?            @relation("ShootoutFriend", fields: [friendId], references: [id], onDelete: Cascade)
+  videos     ContentProject[]
+
+  @@index([challengerId, updatedAt])
+  @@index([friendId, updatedAt])
+  @@index([invitedId, status])
+  @@index([status, expiresAt])
+  @@map("shootouts")
 }
 
 model PredictionLeagueMember {

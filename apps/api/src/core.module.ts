@@ -17,6 +17,7 @@ import { PushService } from './modules/notifications/push.service';
 import { TelegramService } from './modules/telegram/telegram.service';
 import { PredictionNoticesService } from './modules/predictions/prediction-notices.service';
 import { PredictionsService } from './modules/predictions/predictions.service';
+import { ShootoutsService } from './modules/shootouts/shootouts.service';
 import { PostsService } from './modules/community/posts.service';
 import { ChallengesService } from './modules/challenges/challenges.service';
 import { StudioService } from './modules/studio/studio.service';
@@ -48,6 +49,7 @@ const shared = [
   GuestsService,
   PredictionsService,
   PredictionNoticesService,
+  ShootoutsService,
 ];
 
 /** Services shared by the HTTP app and the media worker. */

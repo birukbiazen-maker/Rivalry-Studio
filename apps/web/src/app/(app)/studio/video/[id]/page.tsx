@@ -40,11 +40,7 @@ import {
   type Scene,
   SIM_CAMERAS,
   simSoundCues,
-  SOUND_LEVEL,
-  SOUND_RATE,
   type SoundCue,
-  type SoundKind,
-  synthSound,
   type SimCamera,
   TRANSITIONS,
   type UpdateSceneInput,
@@ -72,6 +68,8 @@ import {
   type TalkTrack,
   VOICE_IDS,
   VOICES,
+  callFromMs,
+  wordsFromMs,
 } from '@sceneai/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -106,6 +104,7 @@ import { Badge, Card, ProgressBar, Skeleton } from '@/components/ui/primitives';
 import { ErrorState } from '@/components/ui/states';
 import { withNext } from '@/lib/next-path';
 import { FriendSettings } from '@/components/friend-fan';
+import { playCues } from '@/lib/sim-sound';
 import { clubColour, FanCard, FanPortrait, fillBox } from '@/components/my-fan';
 import { useMyVoice } from '@/components/my-voice';
 import { useGuest } from '@/components/guest';
@@ -253,8 +252,8 @@ function SimPlayer({ project, scene, talk, chant, t, W, H, badgeBottom = 0 }: { 
   const parts = useMemo(() => simPlaylist(sim, scene.durationMs, next, talk, chant), [sim, scene.durationMs, next, talk, chant]);
   const svg = useMemo(
     () =>
-      fillBox(simFrameSvg(simPartAt(parts, t).scene, simPartAt(parts, t).t, W, H, brand, project.id, { heroNumber: project.settings.heroNumber, celebration: project.settings.celebration, fan: project.fan, friend: project.friend?.fan, camera: sim.camera, badgeBottom, banner: bannerOf(project) })),
-    [parts, sim.camera, t, W, H, badgeBottom, brand, project.id, project.settings.heroNumber, project.settings.celebration, project.fan, project.friend?.fan, project.banner?.url],
+      fillBox(simFrameSvg(simPartAt(parts, t).scene, simPartAt(parts, t).t, W, H, brand, project.id, { heroNumber: project.settings.heroNumber, celebration: project.settings.celebration, fan: project.fan, friend: project.friend?.fan, names: project.names, camera: sim.camera, badgeBottom, banner: bannerOf(project) })),
+    [parts, sim.camera, t, W, H, badgeBottom, brand, project.id, project.settings.heroNumber, project.settings.celebration, project.fan, project.friend?.fan, project.names, project.banner?.url],
   );
   return <div role="img" aria-label={scene.visualPrompt} className="size-full" dangerouslySetInnerHTML={{ __html: svg }} />;
 }
@@ -289,21 +288,6 @@ function ClipPlayer({ scene, t, playing, W, H, badgeBottom, language }: { scene:
 
 /* -------------------------------------------------------------- sound */
 
-let audio: AudioContext | null = null;
-const soundCache = new Map<string, AudioBuffer>();
-/** One synthesised sound as an audio buffer (the murmur for a given length). */
-function soundBuffer(ctx: AudioContext, kind: SoundKind, dur = 3) {
-  const key = kind === 'murmur' ? `murmur:${dur.toFixed(1)}` : kind;
-  let buf = soundCache.get(key);
-  if (!buf) {
-    const samples = synthSound(kind, SOUND_RATE, dur);
-    buf = ctx.createBuffer(1, samples.length, SOUND_RATE);
-    buf.getChannelData(0).set(samples);
-    soundCache.set(key, buf);
-  }
-  return buf;
-}
-
 /**
  * Plays a scene's sound effects from `from` seconds into it, exactly as the render
  * places them. Returns a function that stops them (pause, next scene).
@@ -315,38 +299,7 @@ function playSceneSound({ scene, talk, chant, next, matchday, volume, from }: { 
   // A chant over a picture or on the pitch is heard, not seen.
   if (chant && !(scene.simulation && isChantScene(scene.simulation.moment))) cues.push(...chantCues(chant, scene.durationMs / 1000));
   if (matchday && !scene.simulation && !scene.clip) cues.push({ t: 0.03, kind: 'pop', gain: 1 }); // a picture's sticker pops in
-  if (!cues.length || typeof window === 'undefined' || !('AudioContext' in window)) return () => undefined;
-  audio ??= new AudioContext();
-  const ctx = audio;
-  void ctx.resume().catch(() => undefined);
-  const out = ctx.createGain();
-  out.gain.value = volume;
-  out.connect(ctx.destination);
-  const now = ctx.currentTime + 0.02;
-  const sources: AudioBufferSourceNode[] = [];
-  for (const c of cues) {
-    const remaining = c.kind === 'murmur' ? (c.dur ?? 0) - from : 1;
-    if ((c.kind !== 'murmur' && c.t < from - 0.05) || remaining <= 0) continue;
-    const src = ctx.createBufferSource();
-    src.buffer = c.kind === 'murmur' ? soundBuffer(ctx, 'murmur', c.dur) : soundBuffer(ctx, c.kind);
-    const g = ctx.createGain();
-    g.gain.value = c.gain * SOUND_LEVEL[c.kind];
-    src.connect(g).connect(out);
-    // A murmur already under way starts part-way through; everything else at its moment.
-    if (c.kind === 'murmur') src.start(now, Math.max(0, from - c.t));
-    else src.start(now + Math.max(0, c.t - from));
-    sources.push(src);
-  }
-  return () => {
-    for (const src of sources) {
-      try {
-        src.stop();
-      } catch {
-        // already finished
-      }
-    }
-    out.disconnect();
-  };
+  return playCues(cues, { volume, from });
 }
 
 function Animatic({ project, selected, onSelect }: { project: VideoProjectDto; selected: number; onSelect: (i: number) => void }) {
@@ -397,22 +350,36 @@ function Animatic({ project, selected, onSelect }: { project: VideoProjectDto; s
   // Where the preview is in the scene, for sounds that start now.
   const elapsedNow = useRef(0);
   elapsedNow.current = elapsed;
+  // A kick of a shootout: its caption and commentary wait for the ball, as in the render.
+  const wordsFrom = wordsFromMs(scene?.simulation, scene?.durationMs ?? 0);
+  const after = project.scenes[selected + 1];
+  const callFrom = wordsFrom && callFromMs(wordsFrom, scene?.voice?.durationMs ?? 0, (scene?.durationMs ?? 0) - 100, wordsFromMs(after?.simulation, after?.durationMs ?? 0));
   useEffect(() => {
-    voice.current?.pause();
     // From where the picture is, so lips and voice stay together after a pause. (An ended voice would start over.)
     const speed = chant?.speed ?? 1;
-    if (playing && s.voiceEnabled && scene?.voice && elapsedNow.current * speed < (scene.voice.durationMs ?? Infinity) - 50) {
+    const at = () => (elapsedNow.current - callFrom) * speed;
+    const begin = () => {
+      voice.current?.pause();
+      if (!playing || !s.voiceEnabled || !scene?.voice || at() >= (scene.voice.durationMs ?? Infinity) - 50) return;
       const a = new Audio(scene.voice.url);
       a.volume = Math.min(1, s.voiceVolume);
       a.playbackRate = speed;
-      a.currentTime = (elapsedNow.current * speed) / 1000;
+      a.currentTime = Math.max(0, at()) / 1000;
       // It took a moment to load: catch up with the picture.
-      a.addEventListener('playing', () => { if ((elapsedNow.current * speed) / 1000 - a.currentTime > (chant ? 0.05 : 0.12)) a.currentTime = (elapsedNow.current * speed) / 1000; }, { once: true });
+      a.addEventListener('playing', () => { if (at() / 1000 - a.currentTime > (chant ? 0.05 : 0.12)) a.currentTime = at() / 1000; }, { once: true });
       voice.current = a;
       void a.play().catch(() => undefined);
-    }
-    return () => voice.current?.pause();
-  }, [playing, selected, scene?.voice, chant?.speed, s.voiceEnabled, s.voiceVolume]);
+    };
+    const wait = playing ? callFrom - elapsedNow.current : 0;
+    if (wait <= 0) begin();
+    const timer = wait > 0 ? setTimeout(begin, wait) : undefined;
+    return () => {
+      clearTimeout(timer);
+      // The call of a kick may run on over the next run-up; everything else ends with its scene.
+      if (!callFrom) voice.current?.pause();
+    };
+  }, [playing, selected, scene?.voice, callFrom, chant?.speed, s.voiceEnabled, s.voiceVolume]);
+  useEffect(() => () => voice.current?.pause(), []);
 
   useEffect(() => {
     // A chant has its own beat: the music stops for it.
@@ -480,7 +447,7 @@ function Animatic({ project, selected, onSelect }: { project: VideoProjectDto; s
             return matchday ? <MatchdayStage project={project} scene={scene} motion={motion} picture={picture} /> : picture;
           })()}
           {/* A conversation shows its words in speech bubbles instead, a chant lights them up (as in the render). */}
-          {scene && !talk?.bubbles && !lit && <Caption text={scene.caption} s={s} matchday={matchday} />}
+          {scene && !talk?.bubbles && !lit && (elapsed >= wordsFrom || (!playing && !elapsed)) && <Caption text={scene.caption} s={s} matchday={matchday} />}
           {s.watermark && (
             <span className={cn('absolute right-[3%] text-[2.4cqw] font-black tracking-widest', matchday ? 'top-[3.4%] bg-ink px-[1cqw] py-[0.4cqw] text-white' : 'top-[3%] text-white/70')}>MADE WITH SceneAi</span>
           )}
@@ -514,14 +481,14 @@ function Animatic({ project, selected, onSelect }: { project: VideoProjectDto; s
 
 /** An animated scene's still in the timeline, drawn live too: it follows the fan, the number and the celebration at once. */
 function SimThumb({ project, scene }: { project: VideoProjectDto; scene: SceneView }) {
-  const { club, rivalClub, language, settings, fan } = project;
+  const { club, rivalClub, language, settings, fan, names } = project;
   const friend = project.friend?.fan;
-  const { moment, beat, camera } = scene.simulation!;
+  const { moment, beat, camera, shootout } = scene.simulation!;
   const svg = useMemo(() => {
     const [W, H] = FRAME_PX[settings.aspectRatio as keyof typeof FRAME_PX] ?? FRAME_PX['9:16'];
-    return fillBox(simFrameSvg(simSceneOf({ moment, beat }), posterT({ moment, beat }), W, H, lookBrand(club, rivalClub, language === 'am' ? 'am' : 'en'), project.id, { badge: false, heroNumber: settings.heroNumber, celebration: settings.celebration, camera, fan, friend, banner: bannerOf(project) }));
+    return fillBox(simFrameSvg(simSceneOf({ moment, beat, shootout }), posterT({ moment, beat, shootout }), W, H, lookBrand(club, rivalClub, language === 'am' ? 'am' : 'en'), project.id, { badge: false, heroNumber: settings.heroNumber, celebration: settings.celebration, camera, fan, friend, names, banner: bannerOf(project) }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [club, rivalClub, language, project.id, settings.aspectRatio, settings.heroNumber, settings.celebration, fan, friend, project.banner?.url, moment, beat, camera]);
+  }, [club, rivalClub, language, project.id, settings.aspectRatio, settings.heroNumber, settings.celebration, fan, friend, names, project.banner?.url, moment, beat, shootout, camera]);
   return <div aria-hidden="true" data-testid="scene-thumb" className="size-full" dangerouslySetInnerHTML={{ __html: svg }} />;
 }
 
@@ -573,13 +540,13 @@ function Timeline({ project, selected, onSelect, onReorder, onAdd, onMoment, bus
                 {s.simulation && (
                   <span className="absolute bottom-1.5 left-1.5 flex items-center gap-0.5 rounded bg-lime px-1 text-[10px] font-bold text-ink">
                     <Film className="size-3" aria-hidden="true" />
-                    <span className="max-sm:sr-only">{t.videoEditor.animated}</span>
+                    <span className={project.scenes.length > 5 ? 'sr-only' : 'max-sm:sr-only'}>{t.videoEditor.animated}</span>
                   </span>
                 )}
                 {s.clip && (
                   <span className="absolute bottom-1.5 left-1.5 flex items-center gap-0.5 rounded bg-sky-50 px-1 text-[10px] font-bold text-sky-700">
                     <Clapperboard className="size-3" aria-hidden="true" />
-                    <span className="max-sm:sr-only">{t.videoEditor.aiClip}</span>
+                    <span className={project.scenes.length > 5 ? 'sr-only' : 'max-sm:sr-only'}>{t.videoEditor.aiClip}</span>
                   </span>
                 )}
               </div>
@@ -728,13 +695,18 @@ function SceneInspector({ project, scene, index, onPatch, onMove, onDuplicate, o
             <Field label={t.videoEditor.animation} htmlFor="simanimation">
               <Select
                 id="simanimation"
-                value={`${scene.simulation.moment}:${scene.simulation.beat}`}
+                value={scene.simulation.shootout ? 'shootout' : `${scene.simulation.moment}:${scene.simulation.beat}`}
                 disabled={busy}
                 onChange={(e) => {
                   const [moment, beat] = e.target.value.split(':');
                   onAnimate({ moment: moment as AnimatedScene, beat: Number(beat) as 0 | 1 | 2 }, {});
                 }}
               >
+                {scene.simulation.shootout && (
+                  <option value="shootout" disabled>
+                    {t.videoEditor.shootout[scene.simulation.shootout.kind]}
+                  </option>
+                )}
                 <optgroup label={t.videoEditor.onPitch}>
                   {PITCH_MOMENTS.flatMap((m) =>
                     ([0, 1, 2] as const).map((b) => (
@@ -1261,7 +1233,7 @@ export default function VideoEditor() {
       apply(p);
       refreshEstimate();
       const sim = p.scenes.find((s) => s.id === sceneId)?.simulation;
-      if (sim) toast({ tone: 'success', title: t.videoEditor.animatedAs(isFanScene(sim.moment) ? t.videoEditor.fanScenes[sim.moment] : `${t.videoEditor.moments[sim.moment]} · ${t.videoEditor.beats[sim.beat]}`) });
+      if (sim) toast({ tone: 'success', title: t.videoEditor.animatedAs(sim.shootout ? t.videoEditor.shootout[sim.shootout.kind] : isFanScene(sim.moment) ? t.videoEditor.fanScenes[sim.moment] : `${t.videoEditor.moments[sim.moment]} · ${t.videoEditor.beats[sim.beat]}`) });
     },
     onError,
   });
@@ -1320,9 +1292,12 @@ export default function VideoEditor() {
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Button variant="ghost" size="sm" icon={<RefreshCw className="size-4" />} disabled={busy} onClick={() => setRewriteOpen(true)}>
-            {t.videoEditor.rewriteScript}
-          </Button>
+          {/* A shootout happened as it did: its words can be changed, not its script. */}
+          {!project.names && (
+            <Button variant="ghost" size="sm" icon={<RefreshCw className="size-4" />} disabled={busy} onClick={() => setRewriteOpen(true)}>
+              {t.videoEditor.rewriteScript}
+            </Button>
+          )}
           {estimate.data && (estimate.data.missingImages > 0 || estimate.data.missingVoices > 0) && (
             <Button variant="secondary" icon={<Wand2 className="size-4" />} loading={assets.isPending} disabled={busy} onClick={() => assets.mutate()}>
               {t.videoEditor.visualsVoice(estimate.data.assetCredits)}

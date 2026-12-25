@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { logger } from '../../common/logger';
 import { PrismaService } from '../../common/prisma.service';
 import { GuestsService } from '../auth/guests.service';
+import { ShootoutsService } from '../shootouts/shootouts.service';
 import { CreditsService } from '../billing/credits.service';
 import { ChallengesService } from '../challenges/challenges.service';
 import { FootballService } from '../football/football.service';
@@ -30,6 +31,7 @@ export class MaintenanceProcessor {
     private readonly push: PushService,
     private readonly voices: VoiceProfilesService,
     private readonly guests: GuestsService,
+    private readonly shootouts: ShootoutsService,
     private readonly telegram: TelegramService,
   ) {}
 
@@ -56,6 +58,7 @@ export class MaintenanceProcessor {
       case 'voice-cleanup':
         return this.voices.cleanup();
       case 'guest-sweep':
+        await this.shootouts.sweep();
         return this.guests.sweep();
     }
   }

@@ -92,7 +92,12 @@ export function chantCues(track: ChantTrack, length: number): SoundCue[] {
  */
 export function simSoundCues(scene: SimScene, length: number): SoundCue[] {
   const cues: SoundCue[] = [{ t: 0, kind: 'murmur', gain: 1, dur: length }];
-  if (scene.ball) cues.push(...ballCues(scene, scene.ball, length));
+  // In a shootout the strike and where the ball ends up are known: the net, or the keeper's gloves.
+  if (scene.shootout) {
+    const { at, net } = scene.shootout;
+    const strike = scene.ball?.[0]?.t ?? 0;
+    if (strike > 0) cues.push({ t: strike, kind: 'kick', gain: 1 }, { t: at, kind: net ? 'net' : 'thud', gain: 1 });
+  } else if (scene.ball) cues.push(...ballCues(scene, scene.ball, length));
 
   // The referee's whistle as the card goes up; VAR's verdict.
   for (const a of scene.actors) {

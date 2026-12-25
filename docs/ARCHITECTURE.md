@@ -31,6 +31,7 @@ The API and worker share one codebase and one `CoreModule` of services; they dif
 | `telegram` | Joining and messages through a bot: a gateway to Telegram (OpenID Connect and Bot API) or a labelled development stand-in, and the outbox that sends within Telegram's limits; the sign-in flow itself is in `auth` |
 | `users` | `/me`, onboarding, profile, preferences, follows, search, data export, account deletion (anonymise) |
 | `football` | Provider abstraction (API-Football, football-data.org, dev sample), sync into cache tables, fixtures/standings, **context facts with source + retrieval time** for AI grounding |
+| `shootouts` | Penalty shootouts between two fans, or a fan and a visitor: sealed picks, whose move it is, what each may see, link previews. The rules and the drawing are in `packages/shared` (`shootout.ts`, `shootout-scene.ts`), used by the API, the game and the renderer; `video/shootout-video.ts` turns a finished one into scenes |
 | `predictions` | Prediction leagues: guesses until kick-off, points and tables worked out from results in SQL, invitations by link, reminders and week results (worker, every 5 min), and what a script may say about whoever came last |
 | `ai` | Provider-independent interfaces and adapters: text (Claude / dev engine), image (OpenAI / procedural illustrator), speech (Azure / espeak-ng), video clips (none wired); resilience helpers |
 | `moderation` | Deterministic rules (EN + AM) + optional model classifier; `assertAllowed` used on every user and AI text surface |

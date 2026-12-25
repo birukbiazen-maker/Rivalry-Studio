@@ -22,7 +22,7 @@ export function FriendPicker({ value, onChange }: { value: UserSummaryDto | null
   const found = useQuery({ queryKey: ['my-followers', q], queryFn: () => api<UserSummaryDto[]>(`/me/followers?q=${encodeURIComponent(q)}`), placeholderData: (v) => v });
   if (!all.data) return null;
   return (
-    <fieldset className="space-y-2">
+    <fieldset className="min-w-0 space-y-2">
       <legend className="text-[13px] font-semibold text-ink-2">{t.banter.whoFor}</legend>
       {!all.data.length ? (
         <p className="text-[12.5px] text-ink-3">{t.banter.noFollowers}</p>

@@ -195,8 +195,10 @@ export function buildMatchdayAss(cues: CaptionCue[], s: VideoSettings, W: number
     const raw = amText || s.captionFont !== 'anton' ? c.text.trim() : c.text.trim().toUpperCase();
     const list = raw.split(/\s+/);
     const start = i === last && varShown ? c.startMs + VAR_MS : c.startMs;
+    // Faster when there is little time (a kick's caption): all of it is there for most of the cue.
+    const step = Math.min(140, Math.round(((c.endMs - start) * 0.35) / list.length));
     const body = list
-      .map((w, k) => `{\\alpha&HFF&\\t(${k * 140},${k * 140 + 40},\\alpha&H00&)${k === list.length - 1 ? `\\c${assColor(s.captionHighlight)}` : ''}}${escapeAss(w)}`)
+      .map((w, k) => `{\\alpha&HFF&\\t(${k * step},${k * step + 40},\\alpha&H00&)${k === list.length - 1 ? `\\c${assColor(s.captionHighlight)}` : ''}}${escapeAss(w)}`)
       .join(' ');
     ev(10, start, c.endMs, amText ? 'SlamAm' : 'Slam', `{\\fscx135\\fscy135\\t(0,170,\\fscx95\\fscy95)\\t(170,260,\\fscx100\\fscy100)}${body}`, marginV);
   });

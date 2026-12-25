@@ -5,7 +5,7 @@ import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
 import { defaultVideoSettings, lookBrand, stickerBox, videoSettingsSchema } from '@sceneai/shared';
 import { VAR_MS, buildBackground, buildMatchdayAss, buildSticker } from '../src/modules/render/look';
-import { buildFfmpegArgs, captionCues, layout } from '../src/modules/render/renderer';
+import { buildFfmpegArgs, captionCues, layout, voicePlacement } from '../src/modules/render/renderer';
 
 const club = (shortName: string, primaryColor: string, secondaryColor: string) => ({ shortName, primaryColor, secondaryColor });
 const SGE = club('SGE', '#F2B705', '#B3121B');
@@ -44,6 +44,29 @@ describe('matchday look: the script', () => {
     const sc = scenes(n);
     return { text: buildMatchdayAss(captionCues(sc), defaultVideoSettings(lang), 1080, 1920, true, brand, layout(sc)), sc };
   };
+
+  it('keeps the words of a shootout’s kick back until the ball is there, all of them for most of what is left', () => {
+    const kicks = [0, 1, 2].map(() => ({ durationMs: 2400, transition: 'cut', caption: 'Stood still. Caught it. Ice cold.', wordsFromMs: 1220 }));
+    const sc = [...kicks, { durationMs: 3400, transition: 'cut', caption: 'Settled.', wordsFromMs: 0 }];
+    const { entries, totalMs } = layout(sc);
+    const cues = captionCues(sc);
+    cues.slice(0, 3).forEach((c, i) => expect(c.startMs).toBe(entries[i]!.startMs + 1220));
+    expect(cues[3]!.startMs).toBeLessThan(entries[3]!.startMs + 100);
+    const text = buildMatchdayAss(cues, { ...defaultVideoSettings('en'), screenText: 'clean' }, 1080, 1920, false, lookBrand(SGE, BUN, 'en'), layout(sc));
+    const lastWord = [...text.split('\n').find((l) => l.includes('STOOD'))!.matchAll(/\\t\((\d+),\d+,\\alpha&H00&\)/g)].at(-1)![1];
+    expect(Number(lastWord)).toBeLessThan((cues[0]!.endMs - cues[0]!.startMs) * 0.35);
+
+    // The call: as the ball lands, over the next run-up, done before the next one starts.
+    const place = (i: number, ms: number) => voicePlacement(entries, i, ms, { from: sc[i]!.wordsFromMs, next: sc[i + 1]?.wordsFromMs ?? 0 });
+    expect(place(0, 1500)).toMatchObject({ inSceneMs: 1220, tempo: 1 });
+    expect(place(0, 1500).startMs + place(0, 1500).maxMs).toBeLessThan(place(1, 1500).startMs);
+    // Before the end, which has its own words from the start: sooner, but heard in full.
+    const before = place(2, 1500);
+    expect(before.inSceneMs).toBeLessThan(1220);
+    expect(before).toMatchObject({ tempo: 1 });
+    expect(before.startMs + 1500).toBeLessThanOrEqual(entries[3]!.startMs);
+    expect(place(3, 2500).startMs + place(3, 2500).maxMs).toBeLessThan(totalMs);
+  });
 
   it('in "clean" screen text keeps only the captions, the progress bars and the watermark', () => {
     const sc = Array.from({ length: 4 }, (_, i) => ({ imagePath: '', voicePath: null, voiceDurationMs: null, durationMs: 3000, motion: 'still', transition: i ? 'cut' : 'fade', caption: `Line ${i + 1}` }));

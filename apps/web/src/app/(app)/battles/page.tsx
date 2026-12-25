@@ -8,6 +8,7 @@ import { useState } from 'react';
 import { ChallengeCard } from '@/components/challenge-card';
 import { ClubCrest } from '@/components/club';
 import { PredictionsLink } from '@/components/predictions';
+import { ShootoutLink } from '@/components/shootout';
 import { CreateBattleDialog } from '@/components/create-battle-dialog';
 import { TrophyArt, VersusArt } from '@/components/illustrations';
 import { Button } from '@/components/ui/button';
@@ -108,7 +109,10 @@ export default function Battles() {
         </div>
       </div>
 
-      <PredictionsLink />
+      <div className="grid gap-3 md:grid-cols-2">
+        <ShootoutLink />
+        <PredictionsLink />
+      </div>
 
       <section>
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">

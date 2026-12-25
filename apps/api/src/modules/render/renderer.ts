@@ -4,7 +4,7 @@ import path from 'node:path';
 import type { Chant, SceneLine, Speaker, VideoSettings, VoiceSpeech } from '@sceneai/shared';
 import { env, paths } from '../../config/env';
 import { type CaptionCue, buildAss } from './ass';
-import { STICKER_MOTION_EXPR, stickerTilt } from '@sceneai/shared';
+import { callFromMs, STICKER_MOTION_EXPR, stickerTilt } from '@sceneai/shared';
 import { type LookBrand, buildMatchdayAss } from './look';
 
 export interface RenderScene {
@@ -26,6 +26,8 @@ export interface RenderScene {
   motion: string;
   transition: string;
   caption: string;
+  /** A kick of a shootout: its caption and voice-over wait this long, so they don't give it away (ms). */
+  wordsFromMs?: number;
   /** A conversation: who says what, and how the voice-over sounds over time (the mouths follow it). */
   talk?: { lines: SceneLine[]; speech: VoiceSpeech | null; bubbles: boolean; braids: Speaker[] } | null;
   /** A fan chant. `own`: its voice-over is the creator's own recording (else it is made to the drum's beat); `words`: they light up on the screen. */
@@ -71,13 +73,17 @@ export function layout(scenes: Pick<RenderScene, 'durationMs' | 'transition'>[])
 /**
  * Where a scene's voice-over plays: from `startMs` on the video's clock (`inSceneMs` on the
  * scene's own), at most `maxMs` long, `tempo` times its recorded speed. Each line is kept
- * inside its scene: long ones are sped up (max 1.5x), then cut with a fade.
+ * inside its scene: long ones are sped up (max 1.5x), then cut with a fade. `words` is where
+ * this scene's words and the next one's may start: a kick is called once the ball is there,
+ * and the call may run on until the next.
  */
-export function voicePlacement(entries: ReturnType<typeof layout>['entries'], i: number, voiceDurationMs: number | null) {
+export function voicePlacement(entries: ReturnType<typeof layout>['entries'], i: number, voiceDurationMs: number | null, words: { from: number; next: number } = { from: 0, next: 0 }) {
   const e = entries[i]!;
-  const inSceneMs = i === 0 ? 150 : e.transitionMs;
+  const base = i === 0 ? 150 : e.transitionMs;
+  const next = words.from ? words.next : 0;
+  const inSceneMs = words.from ? Math.max(base, callFromMs(words.from, voiceDurationMs ?? 0, e.endMs - e.startMs - 100, next)) : base;
   const startMs = e.startMs + inSceneMs;
-  const maxMs = Math.max(800, e.endMs - startMs - 200);
+  const maxMs = Math.max(800, e.endMs + next - startMs - (words.from ? 100 : 200));
   const tempo = voiceDurationMs && voiceDurationMs > maxMs ? Math.min(1.5, voiceDurationMs / maxMs) : 1;
   return { startMs, inSceneMs, maxMs, tempo };
 }
@@ -148,7 +154,7 @@ export function buildFfmpegArgs(plan: RenderPlan, assPath: string) {
     scenes.forEach((sc, i) => {
       if (sc.voicePath) {
         args.push('-i', sc.voicePath);
-        const { startMs, tempo, maxMs } = voicePlacement(entries, i, sc.voiceDurationMs);
+        const { startMs, tempo, maxMs } = voicePlacement(entries, i, sc.voiceDurationMs, { from: sc.wordsFromMs ?? 0, next: scenes[i + 1]?.wordsFromMs ?? 0 });
         voiceInputs.push({ idx: inputIdx++, startMs, tempo, maxMs });
       }
     });
@@ -277,10 +283,10 @@ export function buildFfmpegArgs(plan: RenderPlan, assPath: string) {
   return { args, totalMs };
 }
 
-export function captionCues(scenes: Pick<RenderScene, 'durationMs' | 'transition' | 'caption'>[]): CaptionCue[] {
+export function captionCues(scenes: Pick<RenderScene, 'durationMs' | 'transition' | 'caption' | 'wordsFromMs'>[]): CaptionCue[] {
   const { entries } = layout(scenes);
   return scenes.map((sc, i) => ({
-    startMs: entries[i]!.startMs + Math.round(entries[i]!.transitionMs / 2),
+    startMs: entries[i]!.startMs + (sc.wordsFromMs || Math.round(entries[i]!.transitionMs / 2)),
     endMs: entries[i]!.endMs - (i === scenes.length - 1 ? 0 : 120),
     text: sc.caption,
   }));

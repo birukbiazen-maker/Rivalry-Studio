@@ -40,6 +40,7 @@ _Last updated: 2026-12-25_
 | Match reminders and full-time messages, with a video idea for the result | Implemented & tested | with sample matches; real ones need the football data key |
 | Friend replies: answers linked to what they answer, videos made for a friend, the back-and-forth played as one | Implemented & tested | the comeback script with the dev text provider only |
 | Prediction leagues: guessing with friends, tables, reminders, the week's result, a video for whoever came last | Implemented & tested | with sample matches; real ones need the football data key; the script with the dev text provider only |
+| Penalty shootout: five kicks each against a friend or a visitor, sudden death, rematches, an animated video of it | Implemented & tested | not yet on real phones |
 | Script check: 60 test requests in both languages, measured and scored by a second AI, models compared in Admin; fans rate their scripts | Implemented & tested | with stand-in writers and judges only; **no real model has been scored**. The Amharic requests need a native speaker |
 | Notification emails | Implemented & tested | Transactional outbox on `notifications`, drained by the worker every minute with up to 5 attempts. Receipts and moderation notices go to every verified address; renders and battle results only when the user opts in; social activity stays in-app. Delivery via Resend **not integration-tested** |
 | Push notifications | Implemented & tested | Web Push (VAPID, no vendor account): service worker, per-device opt-in in Settings, push outbox drained by the worker every 10 s, subscriptions limited to real push services (SSRF guard), dead ones pruned. Tested: real encrypted/signed delivery to a local push endpoint (decrypted in tests), the full Settings → follow → worker → push-service chain in Chromium, and the service worker displaying a pushed notification. **Not tested through Google/Mozilla/Apple push services** (needs a real device) |
@@ -96,6 +97,20 @@ Which AI writes the best scripts for the money? Until now only a person reading 
 - The app and the check now share one script writer, so the check can't drift away from what fans get.
 - Found by the check itself: the development stand-in sometimes opened a match-result video with a conversation and left the score out. Fixed.
 - Checked with stand-in models that differ in quality and price, with judges that are right, partly wrong and useless, and in the browser on a phone and a desktop. **Not yet tried** with a real AI, which needs the text key.
+
+## Penalty shootout (2026-12-25)
+
+Two friends, five kicks each. One hides where they shoot and where they dive and sends a link; the other answers kick by kick and sees each one played out by both their cartoon fans. The result becomes an animated video either of them can share. A reason to come back between matches, and it needs no outside service.
+
+- **No luck in it.** Five spots; the keeper saves a shot only by going to exactly that spot. It ends as soon as one can't be caught. Level after five: the friend hides five more and the challenger answers. After ten each it can stay level.
+- **Nothing gives it away.** What someone has hidden never leaves the server before the other has answered it. The challenger is told that it is over, not how, and watches the kicks first.
+- **Without an account.** Whoever gets the link plays at once, with a name if they like. Signing up afterwards in the same browser puts the shootout into the account. A link is taken by the first person who plays; one sent to a follower is for that follower alone.
+- **Where it is:** Battles, the Create button, the menu on a desktop, and "Your turn" on the home page. Messages come in the app, by push and in Telegram; the "Battles & badges" switch in Settings turns them off.
+- **The video** is set up free from the real kicks: all of them, or those that mattered when the plan's length is too short, then the winner under confetti. Rendering costs the usual credits. Caption and commentary wait until the ball is there. Each of the two makes their own; both names are on the board, and someone who leaves the video or closes their account is no longer named. The words can be changed, the kicks can't.
+- **Just for fun:** no money, no prizes, no points or badges.
+- Limits: 20 open for each fan; one waits 14 days for the next step.
+- Found on the way: a voice-over could make a video longer than the plan allows, because the room left was counted as if every scene faded into the next. Fixed.
+- Checked with two fans and a visitor on 360-pixel phone screens and on a desktop, in both languages, by keyboard and with reduced motion, and with rendered videos in both languages. **Not yet tried** on real phones.
 
 ## Prediction league (2026-12-25)
 

@@ -25,7 +25,7 @@ export const ALLOW_UNONBOARDED = 'sceneai:allow-unonboarded';
 /** Route works without a session; `req.user` is still populated when present. */
 export const Public = () => SetMetadata(IS_PUBLIC, true);
 /** Open to guests too. Everything else answers them `signup_required`. */
-export const AllowGuest = () => SetMetadata(ALLOW_GUEST, true);
+export const AllowGuest = (allow = true) => SetMetadata(ALLOW_GUEST, allow);
 export const Roles = (...roles: Role[]) => SetMetadata(ROLES, roles);
 /** For machine-to-machine endpoints (payment webhooks) that authenticate by signature. */
 export const SkipCsrf = () => SetMetadata(SKIP_CSRF, true);

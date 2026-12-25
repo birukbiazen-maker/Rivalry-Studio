@@ -22,6 +22,7 @@ import { colourDistance, LOOK_COLOURS, type LookBrand } from './look';
 import { blinkSvg, bubbleSvg, type Expression, expressionAt, mouthSvg } from './sim-talk';
 import { chantExpression, chantWordsSvg } from './sim-chant';
 import { lineAt, type TalkTrack } from './talk';
+import { boxSvg, frontGoalSvg, shootoutHud, type ShootoutNames, type SimShootout } from './shootout-scene';
 import { BASE_LAYER, BOTTOM_COLOURS, fanHeadSvg, fanHeadTop, fanTop, type MyFan, neckScarfSvg, SKIN_TONES, skirtSvg } from './fan-look';
 
 const { ink: INK, lime: LIME, varOrange: VAR_ORANGE } = LOOK_COLOURS;
@@ -32,7 +33,9 @@ const SKINS = ['#8A5A3B', '#5C3A24', '#C8A27A', '#3B2417', '#A66E4A', '#6E4529']
 export type SimPose = 'stand' | 'crouch' | 'run' | 'walk' | 'windup' | 'kick' | 'handsOnHead' | 'celebrate' | 'dive' | 'slide' | 'fall' | 'knees' | 'jump' | 'kneeSlide' | 'point' | 'cardUp' | 'airplane' | 'shush' | 'dance'
   | 'sit' | 'sitTense' | 'sitCheer' | 'sitFacepalm' | 'facepalm' | 'drum' | 'flagWave' | 'scarfUp' | 'shrug' | 'sitTalk'
   // On a chant's beat: clapping overhead, a fist in the air, calling through a megaphone, holding it up while the crowd answers.
-  | 'clap' | 'fist' | 'call' | 'lead';
+  | 'clap' | 'fist' | 'call' | 'lead'
+  // A keeper in the big goal: full stretch along the ground, up into the corner, and standing tall in the middle.
+  | 'diveLow' | 'diveHigh' | 'block';
 export type SimFace = 'neutral' | 'happy' | 'shock' | 'smug' | 'despair';
 export type SimRole = 'hero' | 'villain' | 'heroKeeper' | 'villainKeeper' | 'referee';
 export type CrowdMood = 'idle' | 'cheer' | 'groan';
@@ -79,11 +82,13 @@ export interface BallKey {
   attach?: number;
   /** This key's point is this actor's feet at that moment: a kick starts there, or a pass arrives there. */
   feet?: number;
+  /** How big the ball is here (default 1): it shrinks on its way to a goal seen from behind the shooter. */
+  s?: number;
 }
 export interface SimEffect {
   /**
    * `text` shows words that read the same in every language (OLÉ!, 90+4'); `confetti`
-   * falls in the club's colours; `spray` bursts from (x, y) in `colour` (coffee,
+   * falls in the club's colours (`colour: 'villain'`: the rival's); `spray` bursts from (x, y) in `colour` (coffee,
    * popcorn), towards `dir` (+1 right, -1 left); `sound` is heard, not seen.
    */
   kind: 'burst' | 'question' | 'flash' | 'shake' | 'text' | 'note' | 'confetti' | 'spray' | 'sound';
@@ -136,6 +141,8 @@ export interface SimScene {
   talk?: TalkTrack;
   /** A fan chant: the drum, the claps, the mouths and everyone's arms keep its beat, and its words light up. */
   chant?: ChantTrack;
+  /** A penalty shootout: the goal from the front, with the board and the word that pops up. */
+  shootout?: SimShootout;
 }
 
 /* ------------------------------------------------------------------ poses */
@@ -160,6 +167,9 @@ const POSES = {
   celebrateA: P([[[-36, -180], [-50, -220]], [[36, -180], [50, -220]]], [[[-16, -30], [-28, 0]], [[16, -30], [28, 0]]], 0, -10),
   celebrateB: P([[[-44, -170], [-68, -194]], [[44, -170], [68, -194]]], [[[-14, -30], [-20, 0]], [[14, -30], [20, 0]]], 0, -10),
   dive: P([[[-12, -196], [-8, -232]], [[12, -196], [8, -232]]], [[[-8, -30], [-12, 0]], [[10, -34], [22, -6]]], 68, -40),
+  diveLow: P([[[-12, -196], [-8, -232]], [[12, -196], [8, -232]]], [[[-10, -32], [-18, -2]], [[10, -34], [22, -6]]], 80, 30),
+  diveHigh: P([[[-12, -196], [-8, -232]], [[12, -196], [8, -232]]], [[[-14, -34], [-26, -8]], [[10, -34], [14, -2]]], 52, -60),
+  block: P([[[-42, -116], [-13, -134]], [[42, -116], [13, -134]]], [[[-24, -34], [-28, 0]], [[24, -34], [28, 0]]], 0, 4),
   slide: P([[[-34, -112], [-50, -84]], [[30, -124], [46, -146]]], [[[-10, -30], [-30, -8]], [[22, -40], [10, 0]]], -64, 52),
   fall: P([[[-34, -170], [-30, -206]], [[34, -170], [50, -196]]], [[[-14, -30], [-32, -10]], [[14, -30], [30, -4]]], 72, 40),
   knees: P([[[-26, -112], [-18, -86]], [[26, -112], [18, -86]]], [[[-12, -30], [-44, -26]], [[12, -30], [-18, -26]]], 6, 30),
@@ -553,6 +563,7 @@ interface BallState {
   ground: number;
   spin: number;
   trail: Pt[];
+  size: number;
 }
 
 function footOf(st: ActorState, T: number): Pt {
@@ -568,7 +579,7 @@ function ballAt(keys: BallKey[], actors: SimActor[], T: number, phases: number[]
   };
   if (T <= keys[0]!.t) {
     const [x, y] = pos(keys[0]!, T);
-    return { x, y, ground: keys[0]!.ground ?? y + 10, spin: T * 300, trail: [] };
+    return { x, y, ground: keys[0]!.ground ?? y + 10, spin: T * (keys[0]!.attach !== undefined ? 300 : keys[0]!.s ? 0 : 300), trail: [], size: keys[0]!.s ?? 1 };
   }
   let i = 0;
   while (i < keys.length - 1 && keys[i + 1]!.t < T) i++;
@@ -576,7 +587,7 @@ function ballAt(keys: BallKey[], actors: SimActor[], T: number, phases: number[]
   const k1 = keys[i + 1];
   if (!k1 || k0.attach !== undefined) {
     const [x, y] = pos(k0, T);
-    return { x, y, ground: k0.attach !== undefined ? y + 10 : (k0.ground ?? y + 10), spin: T * (k0.attach !== undefined ? 400 : 0), trail: [] };
+    return { x, y, ground: k0.attach !== undefined ? y + 10 : (k0.ground ?? y + 10), spin: T * (k0.attach !== undefined ? 400 : 0), trail: [], size: k0.s ?? 1 };
   }
   const a = pos(k0, k0.t);
   const b = pos(k1, k1.t);
@@ -587,7 +598,7 @@ function ballAt(keys: BallKey[], actors: SimActor[], T: number, phases: number[]
   const g0 = k0.ground ?? a[1] + 10;
   const g1 = k1.ground ?? b[1] + 10;
   const trail = Array.from({ length: 12 }, (_, j) => bez((u * j) / 11));
-  return { x, y, ground: lerp(g0, g1, u), spin: u * 900, trail };
+  return { x, y, ground: lerp(g0, g1, u), spin: u * 900, trail, size: lerp(k0.s ?? 1, k1.s ?? 1, u) };
 }
 
 /* ----------------------------------------------------------------- frames */
@@ -636,6 +647,8 @@ export interface SimFrameOptions {
   fan?: MyFan | null;
   /** A friend's fan, who plays the lead on the rival's side (`rivalOf`), when they agreed to. */
   friend?: MyFan | null;
+  /** The two fans' names on a shootout's board. */
+  names?: ShootoutNames | null;
 }
 
 const CELEBRATION_POSE: Record<Exclude<Celebration, 'auto'>, SimPose> = { arms_up: 'celebrate', knee_slide: 'kneeSlide', airplane: 'airplane', shush: 'shush', dance: 'dance' };
@@ -735,6 +748,11 @@ export function simFrameSvg(authored: SimScene, T: number, W: number, H: number,
     villainKeeper: keeperKitFor([brand.home, brand.away]),
     referee: refereeKitFor([brand.home, brand.away, KEEPER]),
   };
+  // Two keepers take turns in a shootout: their club's shorts tell them apart.
+  if (scene.shootout) {
+    kits.heroKeeper = { ...kits.heroKeeper, shorts: brand.home };
+    kits.villainKeeper = { ...kits.villainKeeper, shorts: brand.away };
+  }
   // Team-mates wear different numbers (2–11; 1 is the keeper's). The fan's player wears their pick.
   const star = starOf(scene);
   const numbers = new Map<number, number>();
@@ -801,7 +819,7 @@ export function simFrameSvg(authored: SimScene, T: number, W: number, H: number,
 
   const parts: string[] = [];
   const setting = scene.setting ?? 'stadium';
-  if (setting === 'stadium') parts.push(standsSvg(brand.home, brand.away, crowdAt(scene.crowd, T), T, view), pitchSvg(view));
+  if (setting === 'stadium') parts.push(standsSvg(brand.home, brand.away, crowdAt(scene.crowd, T), T, view), scene.shootout ? boxSvg(view) : pitchSvg(view));
   else parts.push(settingSvg(setting, brand.home, brand.away, T, view, chant));
   // The fan's banner, in the background: over the stand, on a wall or screen, held up, across the street.
   const banner = safeBannerHref(typeof opts.banner === 'string' ? opts.banner : opts.banner?.href);
@@ -820,6 +838,7 @@ export function simFrameSvg(authored: SimScene, T: number, W: number, H: number,
   }
   if (scene.varScreen) parts.push(varSvg(brand.away, T, scene.varScreen.linesBy, scene.varScreen.verdictAt));
   if (scene.goal) parts.push(goalSvg(scene.goal[0], scene.goal[1]));
+  if (scene.shootout) parts.push(frontGoalSvg(scene.shootout.net, T - scene.shootout.at));
   if (scene.spot) parts.push(`<ellipse cx="${scene.spot[0]}" cy="${scene.spot[1]}" rx="10" ry="4" fill="#FFFFFF"/>`);
 
   // Actors and the ball, drawn back to front by ground position.
@@ -865,7 +884,7 @@ export function simFrameSvg(authored: SimScene, T: number, W: number, H: number,
     const height = Math.max(0, ball.ground - ball.y - 10);
     const shadow = `<ellipse cx="${ball.x.toFixed(1)}" cy="${ball.ground.toFixed(1)}" rx="${Math.max(6, 16 - height * 0.03).toFixed(1)}" ry="${Math.max(2, 5 - height * 0.01).toFixed(1)}" fill="${INK}" fill-opacity="${Math.max(0.08, 0.3 - height * 0.0006).toFixed(2)}"/>`;
     const trail = ball.trail.length > 1 ? `<polyline points="${ball.trail.map((p) => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ')}" fill="none" stroke="#FFFFFF" stroke-width="7" stroke-dasharray="4 18" stroke-linecap="round" stroke-opacity="0.85"/>` : '';
-    items.push({ y: ball.ground, svg: `${shadow}${trail}${drawBall(ball.x, ball.y, ball.spin)}` });
+    items.push({ y: ball.ground, svg: `${shadow}${trail}${drawBall(ball.x, ball.y, ball.spin, 17 * ball.size)}` });
   }
   items.sort((a, b) => a.y - b.y);
   parts.push(...items.map((i) => i.svg));
@@ -875,7 +894,8 @@ export function simFrameSvg(authored: SimScene, T: number, W: number, H: number,
   for (const e of scene.effects ?? []) {
     if (e.kind === 'shake' || e.kind === 'flash' || e.kind === 'sound' || T < e.t || T > e.t + e.dur) continue;
     if (e.kind === 'confetti') {
-      parts.push(confetti(T - e.t, [brand.home, LIME, '#FFFFFF', brand.home], h));
+      const club = e.colour === 'villain' ? brand.away : brand.home;
+      parts.push(confetti(T - e.t, [club, LIME, '#FFFFFF', club], h));
       continue;
     }
     if (e.kind === 'spray') {
@@ -927,6 +947,7 @@ export function simFrameSvg(authored: SimScene, T: number, W: number, H: number,
   })();
 
   const words = chant?.words ? chantWordsSvg(chant, T, { W, H, k }, brand.home) : '';
+  if (scene.shootout) hud.push(shootoutHud(scene.shootout, T, brand, opts.names));
 
   // The badge sits at the frame's bottom left (above whatever the caller keeps there).
   const badgeY = H - (opts.badgeBottom ?? 0) - S;

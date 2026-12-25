@@ -10,6 +10,7 @@ SceneAi is an AI-powered football entertainment platform for fans in Ethiopia an
 | **Video Studio** | Idea → AI script & storyboard → scene editor → animated scenes starring your own cartoon fan, talking characters, fan chants & voiceover → FFmpeg render (15–60 s, 9:16 / 1:1 / 16:9) |
 | **Community** | Ranked feed, comments, reactions, follows, club communities, reporting & moderation |
 | **Derby battles** | Score predictions and community-voted content battles with server-enforced windows, one vote per fan, points, badges, leaderboards |
+| **Penalty shootout** | Five kicks each against a friend, by a link that works without an account; it ends as an animated video |
 | **Monetization** | Plans, immutable credit ledger, Chapa (ETB) and Stripe (USD) adapters, admin pricing |
 
 ## Monorepo

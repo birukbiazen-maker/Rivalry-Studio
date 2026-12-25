@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { braidsFor, isChantScene, isTalkScene, rivalOf, simSceneOf, MY_VOICE, voiceSpeechSchema, type AspectRatio, dimensionsFor, type MusicTrack, type SceneSimulation, sceneSimulationSchema, type VideoSettings, videoSettingsSchema } from '@sceneai/shared';
+import { braidsFor, isChantScene, isTalkScene, rivalOf, simSceneOf, MY_VOICE, voiceSpeechSchema, type AspectRatio, dimensionsFor, type MusicTrack, type SceneSimulation, sceneSimulationSchema, type VideoSettings, videoSettingsSchema, wordsFromMs } from '@sceneai/shared';
 import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -151,7 +151,7 @@ export class RenderProcessor {
       const words = chantOf(row);
       const chant = words ? { chant: words, own: row.voice?.source === 'UPLOAD', speech: voiceSpeechSchema.nullable().catch(null).parse(row.voice?.speech ?? null), words: settings.speechBubbles } : null;
       const lit = !!chant?.words && sim.success && isChantScene(sim.data.moment);
-      scenes.push({ imagePath, voicePath, voiceDurationMs: row.voice?.durationMs ?? null, durationMs, motion: s.motion, transition: i === 0 ? 'fade' : s.transition, caption: talk?.bubbles || lit ? '' : s.caption, talk, chant });
+      scenes.push({ imagePath, voicePath, voiceDurationMs: row.voice?.durationMs ?? null, durationMs, motion: s.motion, transition: i === 0 ? 'fade' : s.transition, caption: talk?.bubbles || lit ? '' : s.caption, wordsFromMs: wordsFromMs(sim.data, durationMs), talk, chant });
     }
 
     // Stage 3 — compose with FFmpeg.
@@ -217,7 +217,8 @@ export class RenderProcessor {
       /* thumbnail is optional */
     }
     // Whether a friend's fan is in this video, for the post to name them. If they left while it was being made, it has to be made again before it can be posted.
-    const shown = !!friend && sims.some((s, i) => s && (scenes[i]!.talk || rivalOf(simSceneOf(s)) >= 0));
+    // (In a shootout their name is on the board, whoever plays for them.)
+    const shown = !!friend && sims.some((s, i) => s && (s.shootout || (friend.fan && (scenes[i]!.talk || rivalOf(simSceneOf(s)) >= 0))));
     await this.prisma.fanInvite.updateMany({ where: { liveProjectId: project.id }, data: { renderedAt: null } });
     const stillIn = !shown || (await this.prisma.fanInvite.updateMany({ where: { id: friend.inviteId, status: 'ACCEPTED' }, data: { renderedAt: new Date() } })).count > 0;
     await this.prisma.contentProject.update({ where: { id: project.id }, data: { status: stillIn ? 'RENDERED' : 'READY', outputAssetId: out.id, ...(thumbId ? { thumbnailAssetId: thumbId } : {}) } });
