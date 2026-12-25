@@ -337,8 +337,14 @@ model Fixture {
   minute      Int?
   homeScore   Int?
   awayScore   Int?
+  /// FINISHED without being played out (a walkover, points awarded): a result, but no final whistle.
+  awarded     Boolean       @default(false)
   venue       String?
   isSample    Boolean       @default(false)
+  /// The kick-off that the clubs' fans were reminded of; a match moved to another day gets a new reminder.
+  remindedFor  DateTime?
+  /// When every fan of the two clubs had been told the final score.
+  resultSentAt DateTime?
   retrievedAt DateTime
   createdAt   DateTime      @default(now())
   updatedAt   DateTime      @updatedAt

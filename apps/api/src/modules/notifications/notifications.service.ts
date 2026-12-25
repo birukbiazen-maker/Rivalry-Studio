@@ -37,9 +37,57 @@ const OPT_IN_EMAIL = new Set<NotifyInput['type']>(['render', 'challenge']);
 /** Pushed to the user's subscribed devices (reactions stay in-app: too noisy). */
 const PUSH_TYPES = new Set<NotifyInput['type']>(['render', 'challenge', 'badge', 'comment', 'follow', 'billing', 'moderation', 'match', 'fan']);
 
+/** What decides whether, how and in which language someone is told. */
+const recipientSelect = {
+  id: true,
+  emailVerifiedAt: true,
+  deletedAt: true,
+  preference: { select: { notifications: true, language: true } },
+  _count: { select: { pushSubscriptions: true } },
+} satisfies Prisma.UserSelect;
+type Recipient = Prisma.UserGetPayload<{ select: typeof recipientSelect }>;
+
+/** The notification as it is stored, or null when this person doesn't want it. */
+function rowFor(input: NotifyInput, recipient: Recipient) {
+  if (recipient.deletedAt) return null;
+  const settings = (recipient.preference?.notifications ?? {}) as Record<string, boolean>;
+  const prefKey = PREF_KEY[input.type];
+  if (prefKey && settings[prefKey] === false) return null;
+  // Written in the same transaction as the notification (an outbox); the worker sends it.
+  const email = !!recipient.emailVerifiedAt && (TRANSACTIONAL_EMAIL.has(input.type) || (OPT_IN_EMAIL.has(input.type) && settings.email === true));
+  const text = renderNotification(input.message, recipient.preference?.language ?? 'en');
+  return {
+    userId: recipient.id,
+    type: input.type,
+    title: text.title,
+    body: text.body,
+    href: input.href,
+    actorId: input.actorId ?? null,
+    dedupeKey: input.dedupeKey,
+    emailStatus: email ? 'PENDING' : null,
+    pushStatus: PUSH_TYPES.has(input.type) && recipient._count.pushSubscriptions > 0 && PushService.enabled() ? 'PENDING' : null,
+  } satisfies Prisma.NotificationCreateManyInput;
+}
+
 @Injectable()
 export class NotificationsService {
   constructor(private readonly prisma: PrismaService) {}
+
+  /**
+   * News for many people at once, in a few queries. Each needs a dedupeKey: whoever has been told
+   * already is skipped, so a run that broke off can simply be repeated.
+   */
+  async createMany(inputs: (NotifyInput & { dedupeKey: string })[]): Promise<number> {
+    if (!inputs.length) return 0;
+    const people = await this.prisma.user.findMany({ where: { id: { in: inputs.map((i) => i.userId) }, guest: false }, select: recipientSelect });
+    const byId = new Map(people.map((p) => [p.id, p]));
+    const data = inputs.flatMap((i) => {
+      const recipient = byId.get(i.userId);
+      const row = recipient && rowFor(i, recipient);
+      return row ? [row] : [];
+    });
+    return data.length ? (await this.prisma.notification.createMany({ data, skipDuplicates: true })).count : 0;
+  }
 
   async create(to: NotifyInput, tx?: Tx) {
     if (to.actorId && to.actorId === to.userId) return null;
@@ -47,31 +95,11 @@ export class NotificationsService {
     const owner = await ownerNow(db, to.userId);
     if (owner.guest) return null; // no account to read it in
     const input = { ...to, userId: owner.id };
-    const recipient = await db.user.findUnique({
-      where: { id: input.userId },
-      select: { emailVerifiedAt: true, deletedAt: true, preference: { select: { notifications: true, language: true } }, _count: { select: { pushSubscriptions: true } } },
-    });
-    if (!recipient || recipient.deletedAt) return null;
-    const settings = (recipient.preference?.notifications ?? {}) as Record<string, boolean>;
-    const prefKey = PREF_KEY[input.type];
-    if (prefKey && settings[prefKey] === false) return null;
-    // Written in the same transaction as the notification (an outbox); the worker sends it.
-    const email = !!recipient.emailVerifiedAt && (TRANSACTIONAL_EMAIL.has(input.type) || (OPT_IN_EMAIL.has(input.type) && settings.email === true));
-    const text = renderNotification(input.message, recipient.preference?.language ?? 'en');
+    const recipient = await db.user.findUnique({ where: { id: input.userId }, select: recipientSelect });
+    const data = recipient && rowFor(input, recipient);
+    if (!data) return null;
     try {
-      return await db.notification.create({
-        data: {
-          userId: input.userId,
-          type: input.type,
-          title: text.title,
-          body: text.body,
-          href: input.href,
-          actorId: input.actorId ?? null,
-          dedupeKey: input.dedupeKey,
-          emailStatus: email ? 'PENDING' : null,
-          pushStatus: PUSH_TYPES.has(input.type) && recipient._count.pushSubscriptions > 0 && PushService.enabled() ? 'PENDING' : null,
-        },
-      });
+      return await db.notification.create({ data });
     } catch (err) {
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') return null;
       if (tx) throw err;

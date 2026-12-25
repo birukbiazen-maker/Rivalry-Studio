@@ -54,7 +54,9 @@ Signing up sends the guest's id along with the confirmation; confirming the emai
 | POST/DELETE | `/users/:username/follow` | |
 
 ## Football — `/football` (public)
-`GET /leagues`, `/clubs?leagueId=`, `/clubs/:slug`, `/fixtures?clubId=&leagueId=&window=upcoming|recent|live|all&limit=`, `/fixtures/:id`, `/leagues/:id/standings`; `POST /sync` (admin). Responses carry `source { provider, label, retrievedAt, isSample, stale }` and `availability`.
+`GET /leagues`, `/clubs?leagueId=`, `/clubs/:slug`, `/fixtures?clubId=&leagueId=&window=upcoming|recent|live|all&limit=`, `/fixtures/:id`, `/leagues/:id/standings`; `POST /sync` (admin). Responses carry `source { provider, label, retrievedAt, isSample, stale }` and `availability`. A fixture with `awarded: true` has a result that was decided without playing it out (a walkover, points awarded).
+
+Fans are told about their club's matches by the worker (`match` notifications, switch `notifications.matchReminders`): in the hour before kick-off, and the score at full time. Both link to `/studio/video/new?fixture=<id>`.
 
 ## Studio — `/studio`
 | POST | `/ideas` | `generateIdeasSchema` → `GenerationResultDto` (daily quota) |

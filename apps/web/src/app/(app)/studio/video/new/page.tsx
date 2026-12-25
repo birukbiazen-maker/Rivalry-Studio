@@ -7,9 +7,11 @@ import {
   estimateVideoCredits,
   GUEST_KEEP_DAYS,
   sceneCountFor,
+  type FixtureDto,
   type FixturesResponse,
   HUMOR_STYLES,
   type HumorStyle,
+  isPlayed,
   type JobDto,
   type MeDto,
   VIDEO_DURATIONS,
@@ -18,7 +20,7 @@ import {
   type VideoProjectDto,
 } from '@sceneai/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, ArrowRight, Clapperboard, Coins, Lock, PenLine, Sparkles } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Clapperboard, Coins, Lock, PenLine, Sparkles, Timer } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useMemo, useState, useRef } from 'react';
@@ -38,9 +40,10 @@ import { FanCard } from '@/components/my-fan';
 import { ReplyingTo } from '@/components/replying-to';
 import { useJob } from '@/lib/use-job';
 import { useFormat, useT } from '@/i18n/provider';
+import { type MatchIdea, matchIdeas, scoreLine, sideOf } from '@/lib/matchday';
 import { pick } from '@/i18n/core';
 import { dict } from '@/i18n/dict';
-import { clubName, serverText } from '@/i18n/data';
+import { clubName, fixtureSides, serverText } from '@/i18n/data';
 
 const STEPS = ['idea', 'settings', 'review'] as const;
 /** What was filled in, kept (in this tab) while the creator goes off to design their fan. */
@@ -55,7 +58,8 @@ export default function NewVideoPage() {
 }
 
 interface Draft { idea: string; format: VideoFormat; fixtureId: string | null; durationSec: 15 | 30 | 45 | 60; language: 'en' | 'am'; aspect: AspectRatio; humor: HumorStyle; clubId: string; rivalId: string }
-interface Kept extends Draft { by: string; at: number; step?: number; reply?: string | null }
+/** `reply` and `fixture`: the post or the match in the page's address, which the draft was written for. */
+interface Kept extends Draft { by: string; at: number; step?: number; reply?: string | null; fixture?: string | null }
 /**
  * Without an account the draft is kept in the browser for a day, not just in this tab: signing
  * up goes through an email, which opens another one. Whoever signs up here picks it up.
@@ -86,7 +90,7 @@ function takeDraft(by: string): Kept | null {
   if (mine && mine.by === by && Date.now() - mine.at < KEEP_MS.tab) return mine;
   return before && before.by === VISITOR && Date.now() - before.at < KEEP_MS[VISITOR] ? before : null;
 }
-function keepDraft(by: string, d: Draft & Pick<Kept, 'step' | 'reply'>) {
+function keepDraft(by: string, d: Draft & Pick<Kept, 'step' | 'reply' | 'fixture'>) {
   try {
     (by === VISITOR ? localStorage : sessionStorage).setItem(DRAFT, JSON.stringify({ ...d, by, at: Date.now() }));
   } catch {
@@ -122,16 +126,19 @@ function NewVideo() {
   const [jobId, setJobId] = useState<string | null>(null);
   const [projectId, setProjectId] = useState<string | null>(null);
 
-  const replyTo = useSearchParams().get('reply');
+  const params = useSearchParams();
+  const replyTo = params.get('reply');
+  // From a match reminder, a full-time message or the home page: a video about this match.
+  const about = replyTo ? null : params.get('fixture');
   const answered = useRef(false);
   const started = useRef(false);
   useEffect(() => {
     if (started.current || !(fan || guest)) return;
     started.current = true;
     const draft = takeDraft(fan?.id ?? VISITOR);
-    // What was written before signing up belongs to the page it was written on.
-    if (draft && (draft.by !== VISITOR || (draft.reply ?? null) === replyTo)) {
-      answered.current = true; // an answer to a post keeps what they made of it
+    // What was written belongs to the page it was written on: another match starts afresh.
+    if (draft && (draft.reply ?? null) === replyTo && (draft.fixture ?? null) === about) {
+      answered.current = true; // an answer to a post, or a video about a match, keeps what they made of it
       setStep(draft.step ?? 1);
       setIdea(draft.idea);
       setFormat(draft.format);
@@ -147,11 +154,11 @@ function NewVideo() {
     setLanguage(fan?.language ?? fmt.locale);
     setClubId((v) => v || fan?.favoriteClub?.id || '');
     setRivalId((v) => v || fan?.rivalClubs[0]?.id || '');
-  }, [fan, guest, fmt.locale, replyTo]);
+  }, [fan, guest, fmt.locale, replyTo, about]);
   // Without an account, what is typed is kept as it is typed.
   useEffect(() => {
-    if (guest && started.current && !jobId && idea.trim()) keepDraft(VISITOR, { idea, format, fixtureId, durationSec, language, aspect, humor, clubId, rivalId, step, reply: replyTo });
-  }, [guest, jobId, replyTo, idea, format, fixtureId, durationSec, language, aspect, humor, clubId, rivalId, step]);
+    if (guest && started.current && !jobId && idea.trim()) keepDraft(VISITOR, { idea, format, fixtureId, durationSec, language, aspect, humor, clubId, rivalId, step, reply: replyTo, fixture: about });
+  }, [guest, jobId, replyTo, about, idea, format, fixtureId, durationSec, language, aspect, humor, clubId, rivalId, step]);
 
   // Answering a shared post: its rivalry from the other side, and an idea to start from.
   const reply = useReply(replyTo, guest ? null : fan);
@@ -165,7 +172,39 @@ function NewVideo() {
     setIdea((v) => v || words.replyIdea(reply.title));
   }, [reply, fan, fmt.locale]);
 
+  // A video about a match: both clubs, and an idea that fits how it went for the fan's own.
+  const opened = useQuery({ queryKey: ['fixture', about], queryFn: () => api<FixtureDto>(`/football/fixtures/${encodeURIComponent(about!)}`), enabled: !!about, retry: false }).data;
+  useEffect(() => {
+    if (!opened || answered.current || !(fan || guest)) return;
+    answered.current = true;
+    const mine = fan?.favoriteClub?.id;
+    const side = sideOf(opened, mine) ?? 'home';
+    const [ours, theirs] = side === 'home' ? [opened.homeClub, opened.awayClub] : [opened.awayClub, opened.homeClub];
+    setFixtureId(opened.id);
+    setClubId(ours?.id ?? '');
+    setRivalId(theirs?.id ?? '');
+    const first = ours && matchIdeas(opened, ours.id, fan?.language ?? fmt.locale)?.[0];
+    if (!first) return;
+    setIdea((v) => v || first.text);
+    setFormat(first.format);
+  }, [opened, fan, guest, fmt.locale]);
+
   const fixtures = useQuery({ queryKey: ['fixtures', 'video', clubId], queryFn: () => api<FixturesResponse>(`/football/fixtures?window=all&limit=6${clubId ? `&clubId=${clubId}` : ''}`), enabled: !!clubId });
+  const listed = fixtures.data?.fixtures ?? [];
+  const tied = fixtureId ? (listed.find((f) => f.id === fixtureId) ?? (opened?.id === fixtureId ? opened : null)) : null;
+  // The match they came for stays on offer, wherever it is in the list.
+  const offered = opened && !listed.some((f) => f.id === opened.id) ? [opened, ...listed] : listed;
+  const ideas = useMemo(() => (tied && clubId ? matchIdeas(tied, clubId, language) : null), [tied, clubId, language]);
+  // An idea of ours that they left as it was follows the match, the side and the language they choose.
+  const before = useRef<MatchIdea[] | null>(null);
+  useEffect(() => {
+    if (!ideas) return;
+    const now = ideas[before.current?.findIndex((i) => i.text === idea) ?? -1];
+    before.current = ideas;
+    if (!now || now.text === idea) return;
+    setIdea(now.text);
+    setFormat(now.format);
+  }, [ideas, idea]);
   const maxSeconds = billing.data?.plan.limits.maxVideoSeconds ?? 15;
   const estimate = useMemo(() => estimateVideoCredits(sceneCountFor(durationSec, format), durationSec, billing.data ? (billing.data.costs as never) : undefined), [durationSec, format, billing.data]);
   const club = clubs.data?.find((c) => c.id === clubId);
@@ -250,6 +289,15 @@ function NewVideo() {
           <div className="eyebrow text-pitch">{t.videoNew.stepOf(step + 1)}</div>
           <h1 className="display mt-1 text-[44px] text-ink sm:text-[52px]">{t.videoNew.stepTitles[STEPS[step]!]}</h1>
           {reply && <ReplyingTo reply={reply} />}
+          {tied && (
+            <p className="mt-2 flex items-start gap-1.5 text-[14px] font-semibold text-ink-2">
+              <Timer className="mt-0.5 size-4 shrink-0" aria-hidden />
+              <span>
+                {isPlayed(tied) ? t.videoNew.aboutResult(scoreLine(tied, fmt.locale)) : t.videoNew.aboutMatch(t.common.versus(fixtureSides(tied, fmt.locale).home, fixtureSides(tied, fmt.locale).away))}
+                {tied.source.isSample && <span className="font-medium text-ink-3"> · {t.home.sampleData}</span>}
+              </span>
+            </p>
+          )}
         </div>
         <div className="hidden w-48 sm:block">
           <ProgressBar value={((step + 1) / 3) * 100} label={t.videoNew.wizardStep} />
@@ -263,7 +311,7 @@ function NewVideo() {
               <Textarea
                 id="idea"
                 lang={language}
-                className={cn('min-h-28 text-[16px]', language === 'am' && 'am')}
+                className={cn('min-h-28 field-sizing-content text-[16px]', language === 'am' && 'am')}
                 value={idea}
                 maxLength={600}
                 onChange={(e) => setIdea(e.target.value)}
@@ -271,8 +319,17 @@ function NewVideo() {
               />
             </Field>
             <div className="mt-3 flex flex-wrap gap-2">
-              {[contentT.videoNew.suggestion1, contentT.videoNew.suggestion2, contentT.videoNew.suggestion3].map((s) => (
-                <button key={s} type="button" lang={language} onClick={() => setIdea(s)} className="rounded-full bg-chalk px-3 py-1.5 text-left text-[12.5px] font-semibold text-ink-2 ring-1 ring-line hover:ring-ink-3">
+              {(ideas ?? [contentT.videoNew.suggestion1, contentT.videoNew.suggestion2, contentT.videoNew.suggestion3].map((text) => ({ text, format: null }))).map(({ text: s, format: suits }) => (
+                <button
+                  key={s}
+                  type="button"
+                  lang={language}
+                  onClick={() => {
+                    setIdea(s);
+                    if (suits) setFormat(suits);
+                  }}
+                  className="rounded-2xl bg-chalk px-3 py-1.5 text-left text-[12.5px] font-semibold text-ink-2 ring-1 ring-line hover:ring-ink-3"
+                >
                   <PenLine className="mr-1 inline size-3.5" />
                   {s}
                 </button>
@@ -287,12 +344,12 @@ function NewVideo() {
               ))}
             </div>
           </div>
-          {fixtures.data?.availability === 'available' && fixtures.data.fixtures.length > 0 && (
+          {offered.length > 0 && (
             <div>
               <h2 className="mb-1 text-[15px] font-bold text-ink">{t.videoNew.tieToMatch}</h2>
               <p className="mb-3 text-[13px] text-ink-3">{t.videoNew.tieToMatchBody}</p>
               <div className="grid gap-2 sm:grid-cols-2">
-                {fixtures.data.fixtures.map((f) => (
+                {offered.map((f) => (
                   <button key={f.id} type="button" aria-pressed={fixtureId === f.id} onClick={() => setFixtureId(fixtureId === f.id ? null : f.id)} className={cn('rounded-2xl text-left transition', fixtureId === f.id && 'ring-2 ring-ink')}>
                     <FixtureCard f={f} compact />
                   </button>
@@ -397,7 +454,7 @@ function NewVideo() {
                 ))}
               </div>
             </div>
-            {fan && <FanCard me={fan} club={club} next={`/studio/video/new${replyTo ? `?reply=${encodeURIComponent(replyTo)}` : ''}`} onLeave={() => keepDraft(fan.id, { idea, format, fixtureId, durationSec, language, aspect, humor, clubId, rivalId })} />}
+            {fan && <FanCard me={fan} club={club} next={`/studio/video/new${replyTo ? `?reply=${encodeURIComponent(replyTo)}` : about ? `?fixture=${encodeURIComponent(about)}` : ''}`} onLeave={() => keepDraft(fan.id, { idea, format, fixtureId, durationSec, language, aspect, humor, clubId, rivalId, reply: replyTo, fixture: about })} />}
           </Card>
         </div>
       )}

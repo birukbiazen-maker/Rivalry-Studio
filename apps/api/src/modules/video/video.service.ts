@@ -44,7 +44,7 @@ import { PrismaService, type Tx } from '../../common/prisma.service';
 import { type ContentScene, type MediaAsset, Prisma } from '../../generated/prisma/client';
 import { CreditsService } from '../billing/credits.service';
 import { PlansService } from '../billing/plans.service';
-import { FootballService } from '../football/football.service';
+import { type ContextFact, FootballService, type PlayedMatch } from '../football/football.service';
 import { jobDto, JobsService } from '../jobs/jobs.service';
 import { MediaService } from '../media/media.service';
 import { ModerationService } from '../moderation/moderation.service';
@@ -153,7 +153,7 @@ export class VideoService {
     if (input.clubId && input.rivalClubId && input.clubId === input.rivalClubId) throw badRequest('Pick two different clubs.');
     const clubIds = [input.clubId, input.rivalClubId].filter((x): x is string => !!x);
     if (clubIds.length && (await this.prisma.club.count({ where: { id: { in: clubIds } } })) !== clubIds.length) throw badRequest('Unknown club.');
-    const facts = input.fixtureId ? await this.football.contextFacts(input.fixtureId) : [];
+    const { facts, played } = await this.matchContext(input.fixtureId, input.clubId);
     const cost = await this.plans.cost('video_storyboard');
     const settings: VideoSettings = { ...defaultVideoSettings(input.language, input.aspectRatio as '9:16' | '1:1' | '16:9'), watermark: !limits.watermarkRemoval, ...(await this.fanVoice(userId, input.language)) };
 
@@ -184,7 +184,7 @@ export class VideoService {
           type: 'STORYBOARD',
           status: 'QUEUED',
           idempotencyKey,
-          input: { ...input, facts } as unknown as Prisma.InputJsonValue,
+          input: { ...input, facts, played } as unknown as Prisma.InputJsonValue,
           creditsCharged: cost,
           stage: 'queued',
           message: 'Warming up the writers’ room…',
@@ -196,6 +196,13 @@ export class VideoService {
     await this.jobs.enqueueMedia(job.id);
     await this.audit.log({ actorId: userId, action: 'video.created', targetType: 'project', targetId: project.id, metadata: { durationSec: input.durationSec, language: input.language } });
     return { project: await this.dto(userId, project.id), job: jobDto(job) };
+  }
+
+  /** What the script may say of the match it is about, and how that went if it is over. */
+  private async matchContext(fixtureId: string | null, clubId: string | null): Promise<{ facts: ContextFact[]; played: PlayedMatch | null }> {
+    if (!fixtureId) return { facts: [], played: null };
+    const played = await this.football.played(fixtureId, clubId);
+    return { facts: await this.football.contextFacts(fixtureId), played };
   }
 
   /** Without an account someone makes one video. A script that never came doesn't count. */
@@ -222,7 +229,7 @@ export class VideoService {
     if (existing) return jobDto(existing);
     const p = await this.ownedVideo(userId, projectId);
     await this.assertNoActiveAssetJob(projectId);
-    const facts = p.fixtureId ? await this.football.contextFacts(p.fixtureId) : [];
+    const { facts, played } = await this.matchContext(p.fixtureId, p.clubId);
     const input = {
       idea: p.idea ?? p.title,
       format: p.videoFormat ?? 'football_comedy',
@@ -234,6 +241,7 @@ export class VideoService {
       rivalClubId: p.rivalClubId,
       fixtureId: p.fixtureId,
       facts,
+      played,
     };
     const cost = await this.plans.cost('video_storyboard');
     const job = await this.prisma.$transaction(async (tx) => {

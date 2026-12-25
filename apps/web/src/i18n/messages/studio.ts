@@ -160,6 +160,31 @@ export const videoNew = {
   suggestion1: ['A fan explains why this is finally our year — for the ninth year running', 'አንድ ደጋፊ ይህ ዓመት በመጨረሻ የእኛ ዓመት የሆነበትን ምክንያት ያስረዳል — ለዘጠነኛ ተከታታይ ዓመት'],
   suggestion2: ['The rival defence as an Addis minibus taxi: always room for one more', 'የተቀናቃኙ ተከላካይ መስመር እንደ አዲስ አበባ ሚኒባስ ታክሲ፦ ሁሌም ለአንድ ተጨማሪ ቦታ አለ'],
   suggestion3: ['Penalty shootout told like a soap-opera finale', 'የፍጹም ቅጣት ምት መለያ እንደ ቴሌኖቬላ የመጨረሻ ክፍል'],
+  /** Ideas for a video about a match: what was played (with the score) or will be, the opponent, our club. */
+  match: {
+    won: {
+      first: [(score: string, rival: string) => `Full time: ${score}! Our whole street dances all night, while the ${rival} fans suddenly remember they have to be up early.`, (score: string, rival: string) => `ጨዋታው አልቋል፦ ${score}! ሰፈራችን ሌሊቱን ሙሉ ሲጨፍር፣ የ${rival} ደጋፊዎች ግን ነገ በጠዋት መነሳት እንዳለባቸው ድንገት ትዝ ይላቸዋል።`],
+      chant: [(score: string, rival: string) => `${score}! We beat ${rival}, and our stand sings it all the way home.`, (score: string, rival: string) => `${score}! ${rival}ን አሸነፍን፤ ስታንዳችን እስከ ቤት ድረስ እየዘመረ ይሄዳል።`],
+      third: [(score: string, rival: string) => `Our neighbour, who supports ${rival}, tries to explain why ${score} was actually a very good result for them.`, (score: string, rival: string) => `አንድ የ${rival} ደጋፊ ${score} ለእነሱ ጥሩ ውጤት የሆነበትን ምክንያት ለማስረዳት ይሞክራል።`],
+    },
+    lost: {
+      first: [(score: string) => `${score}. We lost, but our fan has ten excuses: the grass, the ball, the wind and the neighbour’s cat.`, (score: string) => `${score}። ተሸነፍን፤ ደጋፊያችን ግን አሥር ሰበብ አለው፦ ሣሩ፣ ኳሱ፣ ነፋሱ እና የጎረቤት ድመት።`],
+      chant: [(score: string) => `${score}. We lost, but our stand is still singing: next week is ours!`, (score: string) => `${score}። ተሸነፍን፤ ስታንዳችን ግን አሁንም ይዘምራል፦ የሚቀጥለው ሳምንት የኛ ነው!`],
+      third: [(score: string, _rival: string, club: string) => `Our ${club} fan watches the last minutes of ${score} through their fingers, then calmly turns off the television and blames the remote.`, (score: string, _rival: string, club: string) => `የ${club} ደጋፊ የ${score} ጨዋታን የመጨረሻ ደቂቃዎች በጣቶች መካከል አጮልቆ ያያል፤ ከዚያም ቴሌቪዥኑን አጥፍቶ ጥፋቱን በሪሞቱ ላይ ያላክካል።`],
+    },
+    drawn: {
+      first: [(score: string, rival: string, club: string) => `${score}: fans of ${club} and ${rival} argue over coffee about who really won.`, (score: string, rival: string, club: string) => `${score}፦ የ${club} እና የ${rival} ደጋፊዎች ቡና እየጠጡ ማን በእውነት እንዳሸነፈ ይከራከራሉ።`],
+      chant: [(score: string) => `${score}. One point each, and both stands sing that they were the better team.`, (score: string) => `${score}። አንድ አንድ ነጥብ፤ ሁለቱም ስታንዶች ግን የተሻልነው እኛ ነን እያሉ ይዘምራሉ።`],
+      third: [(score: string) => `After ${score}, both sides celebrate as if they had just won the cup.`, (score: string) => `${score} ከተጠናቀቀ በኋላ ሁለቱም ወገኖች ዋንጫ እንዳነሡ ሆነው ይጨፍራሉ።`],
+    },
+    before: {
+      first: [(match: string) => `${match}: the whole city gets ready for kick-off, and our fans have been in their shirts since breakfast.`, (match: string) => `${match}፦ ከተማው በሙሉ ለጨዋታው ይዘጋጃል፤ ደጋፊዎቻችን ከቁርስ ጀምሮ ማሊያቸውን ለብሰዋል።`],
+      chant: [(match: string) => `Our stand warms up its voice before ${match}.`, (match: string) => `ከጨዋታው በፊት ስታንዳችን ድምፁን ያሟሙቃል፦ ${match}።`],
+      third: [(match: string, rival: string) => `${match}: the ${rival} fans have a very, very confident plan. Ours sip their buna and smile.`, (match: string, rival: string) => `${match}፦ የ${rival} ደጋፊዎች በጣም በጣም እርግጠኛ የሆነ ዕቅድ አላቸው። የኛዎቹ ግን ቡናቸውን እየጠጡ ፈገግ ይላሉ።`],
+    },
+  },
+  aboutMatch: [(match: string) => `About ${match}`, (match: string) => `ስለ ${match}`],
+  aboutResult: [(score: string) => `Full time: ${score}`, (score: string) => `ጨዋታው አልቋል፦ ${score}`],
   formatTitle: ['Format', 'ቅርጸት'],
   tieToMatch: ['Tie it to a match (optional)', 'ከጨዋታ ጋር ያያይዙት (አማራጭ)'],
   tieToMatchBody: ['The script may quote real match facts — always with the source shown.', 'ስክሪፕቱ እውነተኛ የጨዋታ መረጃዎችን ሊጠቅስ ይችላል — ሁልጊዜ ከምንጩ ጋር።'],

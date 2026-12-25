@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { DataSource, FixtureDto, FixturesResponse, LeagueDto, StandingRowDto } from '@sceneai/shared';
+import { type DataSource, type FixtureDto, type FixturesResponse, isPlayed, type LeagueDto, type MatchOutcome, matchResult, type StandingRowDto } from '@sceneai/shared';
 import { env, isProd } from '../../config/env';
 import { notFound } from '../../common/errors';
 import { logger } from '../../common/logger';
@@ -14,6 +14,8 @@ import { SampleFootballProvider } from './providers/sample.provider';
 import type { FootballProvider, LeagueRef } from './providers/types';
 
 const STALE_AFTER_MS = 30 * 60 * 1000;
+/** From kick-off to the end of the longest match: extra time, stoppages and a late start included. */
+export const LONGEST_MATCH_MS = 3.5 * 3600_000;
 const fixtureInclude = { league: true, homeClub: { include: clubInclude }, awayClub: { include: clubInclude } } satisfies Prisma.FixtureInclude;
 type FixtureRow = Fixture & { league: League; homeClub: ClubWithLeague | null; awayClub: ClubWithLeague | null };
 
@@ -76,6 +78,67 @@ export class FootballService {
     });
   }
 
+  /** One league's matches in a period, from the provider into the cache table; the error's text when that failed. */
+  private async syncFixtures(league: League, match: Awaited<ReturnType<FootballService['clubMatcher']>>, from: Date, to: Date): Promise<{ count: number; error: string | null }> {
+    const now = new Date();
+    let count = 0;
+    try {
+      for (const f of await this.provider.fixtures(this.leagueRef(league), from, to)) {
+        const home = match(f.homeExternalId, f.homeName);
+        const away = match(f.awayExternalId, f.awayName);
+        const data = {
+          leagueId: league.id,
+          homeClubId: home?.id ?? null,
+          awayClubId: away?.id ?? null,
+          homeName: home?.name ?? f.homeName,
+          awayName: away?.name ?? f.awayName,
+          kickoffAt: f.kickoffAt,
+          status: f.status,
+          minute: f.minute,
+          homeScore: f.homeScore,
+          awayScore: f.awayScore,
+          awarded: f.awarded ?? false,
+          venue: f.venue,
+          isSample: this.provider.isSample,
+          retrievedAt: now,
+        };
+        await this.prisma.fixture.upsert({
+          where: { provider_externalId: { provider: this.provider.name, externalId: f.externalId } },
+          create: { provider: this.provider.name, externalId: f.externalId, ...data },
+          update: data,
+        });
+        count++;
+      }
+      await this.recordSync(`fixtures:${league.slug}`, true, null);
+      return { count, error: null };
+    } catch (err) {
+      const error = (err as Error).message;
+      await this.recordSync(`fixtures:${league.slug}`, false, error.slice(0, 300));
+      logger.warn({ err, league: league.slug }, 'fixture sync failed');
+      return { count, error };
+    }
+  }
+
+  /**
+   * Between the full syncs: only the leagues with a match under way, and only today's matches (one
+   * request each), so the score is fresh and the final whistle is known within minutes.
+   */
+  async syncLive(now = new Date()): Promise<{ leagues: number; fixtures: number }> {
+    const leagues = await this.prisma.league.findMany({
+      where: {
+        active: true,
+        fixtures: { some: { provider: this.provider.name, kickoffAt: { lte: now, gte: new Date(now.getTime() - LONGEST_MATCH_MS) }, status: { in: ['SCHEDULED', 'LIVE', 'HALFTIME'] } } },
+      },
+    });
+    const playing = leagues.filter((l) => this.provider.supports(this.leagueRef(l)));
+    if (!playing.length) return { leagues: 0, fixtures: 0 };
+    const match = await this.clubMatcher();
+    let fixtures = 0;
+    // From the day the match began (it may end after midnight), to a day later: not every provider counts the last day.
+    for (const l of playing) fixtures += (await this.syncFixtures(l, match, new Date(now.getTime() - LONGEST_MATCH_MS), addDays(now, 1))).count;
+    return { leagues: playing.length, fixtures };
+  }
+
   /** Pulls fixtures (−7d…+21d) and standings for every supported league into the cache tables. */
   async sync(): Promise<{ fixtures: number; standings: number; errors: string[] }> {
     const leagues = await this.prisma.league.findMany({ where: { active: true } });
@@ -87,39 +150,9 @@ export class FootballService {
     for (const league of leagues) {
       const ref = this.leagueRef(league);
       if (!this.provider.supports(ref)) continue;
-      try {
-        const rows = await this.provider.fixtures(ref, addDays(now, -7), addDays(now, 21));
-        for (const f of rows) {
-          const home = match(f.homeExternalId, f.homeName);
-          const away = match(f.awayExternalId, f.awayName);
-          const data = {
-            leagueId: league.id,
-            homeClubId: home?.id ?? null,
-            awayClubId: away?.id ?? null,
-            homeName: home?.name ?? f.homeName,
-            awayName: away?.name ?? f.awayName,
-            kickoffAt: f.kickoffAt,
-            status: f.status,
-            minute: f.minute,
-            homeScore: f.homeScore,
-            awayScore: f.awayScore,
-            venue: f.venue,
-            isSample: this.provider.isSample,
-            retrievedAt: now,
-          };
-          await this.prisma.fixture.upsert({
-            where: { provider_externalId: { provider: this.provider.name, externalId: f.externalId } },
-            create: { provider: this.provider.name, externalId: f.externalId, ...data },
-            update: data,
-          });
-          fixtures++;
-        }
-        await this.recordSync(`fixtures:${league.slug}`, true, null);
-      } catch (err) {
-        errors.push(`${league.slug} fixtures: ${(err as Error).message}`);
-        await this.recordSync(`fixtures:${league.slug}`, false, (err as Error).message.slice(0, 300));
-        logger.warn({ err, league: league.slug }, 'fixture sync failed');
-      }
+      const matches = await this.syncFixtures(league, match, addDays(now, -7), addDays(now, 21));
+      fixtures += matches.count;
+      if (matches.error) errors.push(`${league.slug} fixtures: ${matches.error}`);
       try {
         const table = await this.provider.standings(ref);
         const season = ref.season;
@@ -181,6 +214,7 @@ export class FootballService {
       awayName: f.awayName,
       homeScore: f.homeScore,
       awayScore: f.awayScore,
+      awarded: f.awarded,
       venue: f.venue,
       source: {
         provider: f.provider,
@@ -278,6 +312,21 @@ export class FootballService {
     };
   }
 
+  /** The match, if it has been played to the end; null before that. */
+  async played(fixtureId: string, clubId: string | null): Promise<PlayedMatch | null> {
+    const f = await this.prisma.fixture.findUnique({ where: { id: fixtureId }, include: fixtureInclude });
+    if (!f || !isPlayed(f)) return null;
+    const side = clubId && clubId === f.homeClubId ? 'home' : clubId && clubId === f.awayClubId ? 'away' : null;
+    return {
+      home: { name: f.homeName, nameAm: f.homeClub?.nameAm ?? null },
+      away: { name: f.awayName, nameAm: f.awayClub?.nameAm ?? null },
+      homeScore: f.homeScore,
+      awayScore: f.awayScore,
+      outcome: side ? matchResult(f, side)!.outcome : null,
+      factId: 'F2',
+    };
+  }
+
   /**
    * Verified facts the AI may reference. Every fact carries its source and
    * retrieval time; anything not in this list must be treated as fiction.
@@ -290,7 +339,7 @@ export class FootballService {
     const kickoff = f.kickoffAt.toLocaleString('en-GB', { timeZone: 'Africa/Addis_Ababa', weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
     const facts: ContextFact[] = [{ id: 'F1', text: `${f.homeName} vs ${f.awayName} (${f.league.name}), kick-off ${kickoff} Addis Ababa time${f.venue ? ` at ${f.venue}` : ''}`, source: src, retrievedAt: at }];
     if (f.status === 'FINISHED' && f.homeScore != null && f.awayScore != null) {
-      facts.push({ id: 'F2', text: `Full time: ${f.homeName} ${f.homeScore}–${f.awayScore} ${f.awayName}`, source: src, retrievedAt: at });
+      facts.push({ id: 'F2', text: `${f.awarded ? 'Result awarded, not played out' : 'Full time'}: ${f.homeName} ${f.homeScore}–${f.awayScore} ${f.awayName}`, source: src, retrievedAt: at });
     } else if ((f.status === 'LIVE' || f.status === 'HALFTIME') && f.homeScore != null) {
       facts.push({ id: 'F2', text: `${f.status === 'HALFTIME' ? 'Half time' : `Live, ${f.minute ?? '?'}'`}: ${f.homeName} ${f.homeScore}–${f.awayScore} ${f.awayName}`, source: src, retrievedAt: at });
     }
@@ -301,6 +350,18 @@ export class FootballService {
       facts.push({ id: `F${facts.length + 1}`, text: `${s.teamName} are ${ordinal(s.position)} in the ${f.league.name} table with ${s.points} points from ${s.played} games`, source: src, retrievedAt: s.retrievedAt.toISOString() });
     return facts;
   }
+}
+
+/** What a script needs to know of a match that was played: the score, and how it went for the fan's club. */
+export interface PlayedMatch {
+  home: { name: string; nameAm: string | null };
+  away: { name: string; nameAm: string | null };
+  homeScore: number;
+  awayScore: number;
+  /** Null when the fan's club wasn't playing. */
+  outcome: MatchOutcome | null;
+  /** The fact (see contextFacts) that states the result. */
+  factId: string;
 }
 
 function ordinal(n: number) {

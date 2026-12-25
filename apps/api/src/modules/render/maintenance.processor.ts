@@ -5,6 +5,7 @@ import { GuestsService } from '../auth/guests.service';
 import { CreditsService } from '../billing/credits.service';
 import { ChallengesService } from '../challenges/challenges.service';
 import { FootballService } from '../football/football.service';
+import { MatchNoticesService } from '../football/match-notices.service';
 import { JobsService } from '../jobs/jobs.service';
 import { getQueues, type MaintenanceJobName } from '../jobs/queues';
 import { EmailOutboxService } from '../notifications/email-outbox.service';
@@ -18,6 +19,7 @@ export class MaintenanceProcessor {
   constructor(
     private readonly prisma: PrismaService,
     private readonly football: FootballService,
+    private readonly matches: MatchNoticesService,
     private readonly challenges: ChallengesService,
     private readonly credits: CreditsService,
     private readonly jobs: JobsService,
@@ -31,6 +33,10 @@ export class MaintenanceProcessor {
     switch (name) {
       case 'football-sync':
         return this.football.sync();
+      case 'live-scores':
+        return this.football.syncLive();
+      case 'match-notices':
+        return this.matches.tick();
       case 'challenge-tick':
         return this.challenges.tick();
       case 'reap-stale-jobs':

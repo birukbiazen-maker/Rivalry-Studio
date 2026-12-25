@@ -91,7 +91,6 @@ export class StudioService {
         });
 
     try {
-      const factIds = new Set(facts.map((f) => f.id));
       let accepted: GenerationResultDto['ideas'] = [];
       let usage = { inputTokens: 0, outputTokens: 0, costMicrosUsd: 0 };
       let info = this.text.info;
@@ -122,7 +121,7 @@ export class StudioService {
         );
         info = res.info;
         usage = { inputTokens: usage.inputTokens + res.usage.inputTokens, outputTokens: usage.outputTokens + res.usage.outputTokens, costMicrosUsd: usage.costMicrosUsd + res.usage.costMicrosUsd };
-        const outcome = await validateIdeas(res.data.ideas, { language: input.language, factIds, moderation: this.moderation });
+        const outcome = await validateIdeas(res.data.ideas, { language: input.language, facts, brief: customNote, moderation: this.moderation });
         if (outcome.rejected.length) logger.info({ rejected: outcome.rejected.map((r) => r.reason) }, 'ideas rejected by validation');
         metrics.inc('ai_ideas_rejected_total', { reason: 'validation' }, outcome.rejected.length);
         accepted = outcome.accepted.map((idea, i) => ({ id: `${job.id}-${pass}-${i}`, ...idea }));

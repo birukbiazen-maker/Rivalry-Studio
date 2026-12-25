@@ -51,6 +51,7 @@ export const common = {
   sampleDataDev: ['Sample data (development only)', 'የናሙና መረጃ (ለሙከራ ብቻ)'],
   points: [(n: number) => `${n.toLocaleString()} pts`, (n: number) => `${n.toLocaleString()} ነጥብ`],
   level: [(n: number) => `Lv ${n}`, (n: number) => `ደረጃ ${n}`],
+  versus: [(home: string, away: string) => `${home} v ${away}`, (home: string, away: string) => `${home} ከ${away}`],
   vs: ['vs', 'ከ'],
   language: { en: ['English', 'እንግሊዝኛ'], am: ['Amharic', 'አማርኛ'] },
 } as const;

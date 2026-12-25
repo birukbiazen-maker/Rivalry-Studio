@@ -36,7 +36,7 @@ function Media({ post }: { post: PostDto }) {
         {playing ? (
           <video src={p.output.url} poster={p.thumbnail?.url} controls autoPlay playsInline className="size-full object-contain" />
         ) : (
-          <button type="button" onClick={() => setPlaying(true)} className="group absolute inset-0" aria-label={t.post.playVideo(p.title)}>
+          <button type="button" onClick={() => setPlaying(true)} className="group absolute inset-0" aria-label={`${t.post.playVideo(p.title)}${p.durationSec ? `, ${p.durationSec}s` : ''}`}>
             {p.thumbnail && (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={p.thumbnail.url} alt="" className="size-full object-cover" loading="lazy" />

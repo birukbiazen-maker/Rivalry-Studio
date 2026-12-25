@@ -7,6 +7,7 @@ import { AiModule } from './modules/ai/ai.module';
 import { CreditsService } from './modules/billing/credits.service';
 import { PlansService } from './modules/billing/plans.service';
 import { FootballService } from './modules/football/football.service';
+import { MatchNoticesService } from './modules/football/match-notices.service';
 import { GamificationService } from './modules/gamification/gamification.service';
 import { JobsService } from './modules/jobs/jobs.service';
 import { MediaService } from './modules/media/media.service';
@@ -33,6 +34,7 @@ const shared = [
   CreditsService,
   JobsService,
   FootballService,
+  MatchNoticesService,
   PostsService,
   ChallengesService,
   StudioService,

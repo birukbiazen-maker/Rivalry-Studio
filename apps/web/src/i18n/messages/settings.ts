@@ -29,7 +29,7 @@ export const settings = {
     follows: { label: ['New followers', 'አዲስ ተከታዮች'], description: ['When a fan follows you', 'አንድ ደጋፊ ሲከተልዎ'] },
     challenges: { label: ['Battles & badges', 'ፍልሚያዎችና ባጆች'], description: ['Results, badges and battle updates', 'ውጤቶች፣ ባጆችና የፍልሚያ መረጃዎች'] },
     renders: { label: ['Video renders', 'የቪዲዮ ሥራዎች'], description: ['When your video is ready or fails', 'ቪዲዮዎ ሲዘጋጅ ወይም ሳይሳካ ሲቀር'] },
-    matchReminders: { label: ['Match reminders', 'የጨዋታ ማስታወሻዎች'], description: ['Before your club plays', 'ክለብዎ ከመጫወቱ በፊት'] },
+    matchReminders: { label: ['Matches', 'ጨዋታዎች'], description: ['An hour before your club plays, and the score at full time', 'ክለብዎ ከመጫወቱ አንድ ሰዓት በፊት፣ ጨዋታው ሲያልቅም ውጤቱን'] },
   },
   emailMe: ['Also email me', 'በኢሜይልም ላኩልኝ'],
   emailMeBody: [
