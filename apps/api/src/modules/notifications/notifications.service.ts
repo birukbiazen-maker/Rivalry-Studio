@@ -12,7 +12,7 @@ import { type NotificationMessage, renderNotification } from './messages';
 
 export interface NotifyInput {
   userId: string;
-  type: 'comment' | 'reaction' | 'follow' | 'challenge' | 'render' | 'billing' | 'moderation' | 'badge' | 'match' | 'fan' | 'reply';
+  type: 'comment' | 'reaction' | 'follow' | 'challenge' | 'render' | 'billing' | 'moderation' | 'badge' | 'match' | 'fan' | 'reply' | 'league';
   /** Text rendered in the recipient's language (see messages.ts). */
   message: NotificationMessage;
   href?: string;
@@ -30,6 +30,7 @@ const PREF_KEY: Partial<Record<NotifyInput['type'], string>> = {
   render: 'renders',
   match: 'matchReminders',
   reply: 'replies',
+  league: 'predictions',
 };
 
 /** Account notices emailed to any verified address, regardless of the email opt-in. */
@@ -37,7 +38,7 @@ const TRANSACTIONAL_EMAIL = new Set<NotifyInput['type']>(['billing', 'moderation
 /** Notices emailed only when the user turned on email notifications. Social activity stays in-app. */
 const OPT_IN_EMAIL = new Set<NotifyInput['type']>(['render', 'challenge']);
 /** Pushed to the user's subscribed devices (reactions stay in-app: too noisy). */
-const PUSH_TYPES = new Set<NotifyInput['type']>(['render', 'challenge', 'badge', 'comment', 'follow', 'billing', 'moderation', 'match', 'fan', 'reply']);
+const PUSH_TYPES = new Set<NotifyInput['type']>(['render', 'challenge', 'badge', 'comment', 'follow', 'billing', 'moderation', 'match', 'fan', 'reply', 'league']);
 /** Sent to the user's Telegram: news from people and about their videos. A badge isn't worth a message. */
 const TELEGRAM_TYPES = new Set<NotifyInput['type']>([...PUSH_TYPES].filter((t) => t !== 'badge'));
 

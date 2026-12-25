@@ -99,6 +99,10 @@ export const battles = {
   noBattlesSoon: ['Check back soon — battles appear here before they open.', 'በቅርቡ ይመለሱ — ፍልሚያዎች ከመከፈታቸው በፊት እዚህ ይታያሉ።'],
   rankings: ['Fan rankings', 'የደጋፊዎች ደረጃ'],
   leaderboard: ['Leaderboard', 'የደረጃ ሰንጠረዥ'],
+  points: [
+    'Points: post +10 · reaction received +1 · battle entry +15 · vote +2 · exact score +50 · right result +20 · battle prizes split 100/60/30%.',
+    'ነጥቦች፦ ልጥፍ +10 · የተገኘ ምላሽ +1 · የፍልሚያ ተሳትፎ +15 · ድምፅ +2 · ትክክለኛ ውጤት +50 · አሸናፊውን ማወቅ +20 · የፍልሚያ ሽልማት 100/60/30% ይከፋፈላል።',
+  ],
   period: ['Period', 'ጊዜ'],
   thisWeek: ['This week', 'በዚህ ሳምንት'],
   thisMonth: ['This month', 'በዚህ ወር'],

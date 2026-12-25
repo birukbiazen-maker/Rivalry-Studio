@@ -11,6 +11,7 @@ import { getQueues, type MaintenanceJobName } from '../jobs/queues';
 import { EmailOutboxService } from '../notifications/email-outbox.service';
 import { PushService } from '../notifications/push.service';
 import { TelegramService } from '../telegram/telegram.service';
+import { PredictionNoticesService } from '../predictions/prediction-notices.service';
 import { VoiceProfilesService } from '../voice/voice-profiles.service';
 
 const STALE_MS = 20 * 60 * 1000;
@@ -21,6 +22,7 @@ export class MaintenanceProcessor {
     private readonly prisma: PrismaService,
     private readonly football: FootballService,
     private readonly matches: MatchNoticesService,
+    private readonly predictions: PredictionNoticesService,
     private readonly challenges: ChallengesService,
     private readonly credits: CreditsService,
     private readonly jobs: JobsService,
@@ -39,6 +41,8 @@ export class MaintenanceProcessor {
         return this.football.syncLive();
       case 'match-notices':
         return this.matches.tick();
+      case 'prediction-notices':
+        return this.predictions.tick();
       case 'challenge-tick':
         return this.challenges.tick();
       case 'reap-stale-jobs':

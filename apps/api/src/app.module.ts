@@ -25,6 +25,7 @@ import { JobsController } from './modules/jobs/jobs.controller';
 import { MediaController } from './modules/media/media.controller';
 import { NotificationsController } from './modules/notifications/notifications.controller';
 import { PushController } from './modules/notifications/push.controller';
+import { PredictionsController } from './modules/predictions/predictions.controller';
 import { StudioController } from './modules/studio/studio.controller';
 import { VoiceController } from './modules/voice/voice.controller';
 import { UsersController } from './modules/users/users.controller';
@@ -42,6 +43,7 @@ import { VideoService } from './modules/video/video.service';
     ...(env.TELEGRAM_PROVIDER === 'dev' && !isProd ? [DevTelegramController] : []),
     UsersController,
     FanInvitesController,
+    PredictionsController,
     VoiceController,
     FootballController,
     MediaController,

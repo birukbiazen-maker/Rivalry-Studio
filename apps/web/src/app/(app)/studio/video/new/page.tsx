@@ -14,6 +14,7 @@ import {
   isPlayed,
   type JobDto,
   type MeDto,
+  type TeaseDto,
   VIDEO_DURATIONS,
   VIDEO_FORMATS,
   type VideoFormat,
@@ -29,7 +30,7 @@ import { FixtureCard } from '@/components/fixture-card';
 import { ClapperArt } from '@/components/illustrations';
 import { Button, ButtonLink } from '@/components/ui/button';
 import { ChoiceCard, Field, Segmented, Select, Textarea } from '@/components/ui/form';
-import { Badge, Card, ProgressBar } from '@/components/ui/primitives';
+import { Badge, Card, ProgressBar, Skeleton } from '@/components/ui/primitives';
 import { errorMessage, useToast } from '@/components/ui/toast';
 import { api, ApiError, newKey } from '@/lib/api';
 import { cn } from '@/lib/cn';
@@ -40,7 +41,7 @@ import { FanCard } from '@/components/my-fan';
 import { ReplyingTo } from '@/components/replying-to';
 import { useJob } from '@/lib/use-job';
 import { useFormat, useT } from '@/i18n/provider';
-import { type MatchIdea, matchIdeas, scoreLine, sideOf } from '@/lib/matchday';
+import { guessLines, type MatchIdea, matchIdeas, scoreLine, sideOf, teaseIdeas } from '@/lib/matchday';
 import { pick } from '@/i18n/core';
 import { dict } from '@/i18n/dict';
 import { clubName, fixtureSides, serverText } from '@/i18n/data';
@@ -58,8 +59,8 @@ export default function NewVideoPage() {
 }
 
 interface Draft { idea: string; format: VideoFormat; fixtureId: string | null; durationSec: 15 | 30 | 45 | 60; language: 'en' | 'am'; aspect: AspectRatio; humor: HumorStyle; clubId: string; rivalId: string }
-/** `reply` and `fixture`: the post or the match in the page's address, which the draft was written for. */
-interface Kept extends Draft { by: string; at: number; step?: number; reply?: string | null; fixture?: string | null }
+/** `reply`, `fixture` and `tease`: the post, the match or the friend in the page's address, which the draft was written for. */
+interface Kept extends Draft { by: string; at: number; step?: number; reply?: string | null; fixture?: string | null; tease?: string | null }
 /**
  * Without an account the draft is kept in the browser for a day, not just in this tab: signing
  * up goes through an email, which opens another one. Whoever signs up here picks it up.
@@ -90,7 +91,7 @@ function takeDraft(by: string): Kept | null {
   if (mine && mine.by === by && Date.now() - mine.at < KEEP_MS.tab) return mine;
   return before && before.by === VISITOR && Date.now() - before.at < KEEP_MS[VISITOR] ? before : null;
 }
-function keepDraft(by: string, d: Draft & Pick<Kept, 'step' | 'reply' | 'fixture'>) {
+function keepDraft(by: string, d: Draft & Pick<Kept, 'step' | 'reply' | 'fixture' | 'tease'>) {
   try {
     (by === VISITOR ? localStorage : sessionStorage).setItem(DRAFT, JSON.stringify({ ...d, by, at: Date.now() }));
   } catch {
@@ -130,6 +131,9 @@ function NewVideo() {
   const replyTo = params.get('reply');
   // From a match reminder, a full-time message or the home page: a video about this match.
   const about = replyTo ? null : params.get('fixture');
+  // From a prediction league: a video for the friend who came last.
+  const [leagueId, week, friendId] = replyTo || about ? [null, null, null] : [params.get('tease'), params.get('week'), params.get('friend')];
+  const teasing = leagueId && week && friendId ? new URLSearchParams({ tease: leagueId, week, friend: friendId }).toString() : null;
   const answered = useRef(false);
   const started = useRef(false);
   useEffect(() => {
@@ -137,7 +141,7 @@ function NewVideo() {
     started.current = true;
     const draft = takeDraft(fan?.id ?? VISITOR);
     // What was written belongs to the page it was written on: another match starts afresh.
-    if (draft && (draft.reply ?? null) === replyTo && (draft.fixture ?? null) === about) {
+    if (draft && (draft.reply ?? null) === replyTo && (draft.fixture ?? null) === about && (draft.tease ?? null) === teasing) {
       answered.current = true; // an answer to a post, or a video about a match, keeps what they made of it
       setStep(draft.step ?? 1);
       setIdea(draft.idea);
@@ -154,7 +158,7 @@ function NewVideo() {
     setLanguage(fan?.language ?? fmt.locale);
     setClubId((v) => v || fan?.favoriteClub?.id || '');
     setRivalId((v) => v || fan?.rivalClubs[0]?.id || '');
-  }, [fan, guest, fmt.locale, replyTo, about]);
+  }, [fan, guest, fmt.locale, replyTo, about, teasing]);
   // Without an account, what is typed is kept as it is typed.
   useEffect(() => {
     if (guest && started.current && !jobId && idea.trim()) keepDraft(VISITOR, { idea, format, fixtureId, durationSec, language, aspect, humor, clubId, rivalId, step, reply: replyTo, fixture: about });
@@ -189,12 +193,30 @@ function NewVideo() {
     setFormat(first.format);
   }, [opened, fan, guest, fmt.locale]);
 
+  // About a friend who came last: their club as the rival, and their guess to joke about.
+  const lost = useQuery({
+    queryKey: ['tease', teasing],
+    queryFn: () => api<TeaseDto>(`/predictions/leagues/${encodeURIComponent(leagueId!)}/tease?${new URLSearchParams({ week: week!, friendId: friendId! })}`),
+    enabled: !!teasing && !!fan,
+    retry: false,
+  });
+  const teased = lost.data;
+  useEffect(() => {
+    if (!teased || answered.current || !fan) return;
+    answered.current = true;
+    const theirs = teased.friend.favoriteClub?.id;
+    if (theirs && theirs !== fan.favoriteClub?.id) setRivalId(theirs);
+    const first = teaseIdeas(teased, fan.language)[0]!;
+    setIdea((v) => v || first.text);
+    setFormat(first.format);
+  }, [teased, fan]);
+
   const fixtures = useQuery({ queryKey: ['fixtures', 'video', clubId], queryFn: () => api<FixturesResponse>(`/football/fixtures?window=all&limit=6${clubId ? `&clubId=${clubId}` : ''}`), enabled: !!clubId });
   const listed = fixtures.data?.fixtures ?? [];
   const tied = fixtureId ? (listed.find((f) => f.id === fixtureId) ?? (opened?.id === fixtureId ? opened : null)) : null;
   // The match they came for stays on offer, wherever it is in the list.
   const offered = opened && !listed.some((f) => f.id === opened.id) ? [opened, ...listed] : listed;
-  const ideas = useMemo(() => (tied && clubId ? matchIdeas(tied, clubId, language) : null), [tied, clubId, language]);
+  const ideas = useMemo(() => (teased ? teaseIdeas(teased, language) : tied && clubId ? matchIdeas(tied, clubId, language) : null), [teased, tied, clubId, language]);
   // An idea of ours that they left as it was follows the match, the side and the language they choose.
   const before = useRef<MatchIdea[] | null>(null);
   useEffect(() => {
@@ -220,7 +242,7 @@ function NewVideo() {
       return api<{ project: VideoProjectDto; job: JobDto }>('/video/projects', {
         method: 'POST',
         idempotencyKey: newKey(),
-        body: { idea, format, durationSec, language, humorStyle: humor, aspectRatio: aspect, clubId: clubId || null, rivalClubId: rivalId || null, fixtureId, replyToId: reply?.answers?.id ?? null },
+        body: { idea, format, durationSec, language, humorStyle: humor, aspectRatio: aspect, clubId: clubId || null, rivalClubId: rivalId || null, fixtureId, replyToId: reply?.answers?.id ?? null, tease: teased ? { leagueId, week, friendId } : null },
       });
     },
     onSuccess: (r) => {
@@ -280,6 +302,21 @@ function NewVideo() {
     );
   }
 
+  // Someone else came last, they would rather not, or the week is long gone.
+  if (teasing && fan && (lost.isPending || lost.error)) {
+    return lost.isPending ? (
+      <Skeleton className="mx-auto h-72 max-w-4xl rounded-3xl" />
+    ) : (
+      <Card className="mx-auto max-w-md p-6 text-center">
+        <h1 className="display text-[34px] text-ink">{t.predictions.noVideo}</h1>
+        <p className="mt-2 text-[15px] text-ink-3">{errorMessage(lost.error)}</p>
+        <ButtonLink href="/predictions" variant="secondary" className="mt-5">
+          {t.predictions.allLeagues}
+        </ButtonLink>
+      </Card>
+    );
+  }
+
   const canNext = [idea.trim().length >= 8, durationSec <= maxSeconds && (!clubId || clubId !== rivalId), true][step];
 
   return (
@@ -289,6 +326,12 @@ function NewVideo() {
           <div className="eyebrow text-pitch">{t.videoNew.stepOf(step + 1)}</div>
           <h1 className="display mt-1 text-[44px] text-ink sm:text-[52px]">{t.videoNew.stepTitles[STEPS[step]!]}</h1>
           {reply && <ReplyingTo post={reply.post} />}
+          {teased && (
+            <p className="mt-2 text-[14px] text-ink-2 [overflow-wrap:anywhere]">
+              <span className="block font-semibold">{t.predictions.about(teased.friend.displayName, teased.league)}</span>
+              {teased.worst && <span className="text-ink-3">{t.predictions.guessed(...guessLines(teased.worst, fmt.locale)).replaceAll('–', '\u2060–\u2060')}</span>}
+            </p>
+          )}
           {tied && (
             <p className="mt-2 flex items-start gap-1.5 text-[14px] font-semibold text-ink-2">
               <Timer className="mt-0.5 size-4 shrink-0" aria-hidden />
@@ -344,7 +387,7 @@ function NewVideo() {
               ))}
             </div>
           </div>
-          {offered.length > 0 && (
+          {!teased && offered.length > 0 && (
             <div>
               <h2 className="mb-1 text-[15px] font-bold text-ink">{t.videoNew.tieToMatch}</h2>
               <p className="mb-3 text-[13px] text-ink-3">{t.videoNew.tieToMatchBody}</p>
@@ -454,7 +497,7 @@ function NewVideo() {
                 ))}
               </div>
             </div>
-            {fan && <FanCard me={fan} club={club} next={`/studio/video/new${replyTo ? `?reply=${encodeURIComponent(replyTo)}` : about ? `?fixture=${encodeURIComponent(about)}` : ''}`} onLeave={() => keepDraft(fan.id, { idea, format, fixtureId, durationSec, language, aspect, humor, clubId, rivalId, reply: replyTo, fixture: about })} />}
+            {fan && <FanCard me={fan} club={club} next={`/studio/video/new${replyTo ? `?reply=${encodeURIComponent(replyTo)}` : about ? `?fixture=${encodeURIComponent(about)}` : teasing ? `?${teasing}` : ''}`} onLeave={() => keepDraft(fan.id, { idea, format, fixtureId, durationSec, language, aspect, humor, clubId, rivalId, reply: replyTo, fixture: about, tease: teasing })} />}
           </Card>
         </div>
       )}

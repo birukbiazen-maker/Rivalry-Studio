@@ -36,6 +36,7 @@ import {
 } from './constants';
 import { CHANT_MAX_MS, chantMs } from './chant';
 import { safeNextPath } from './links';
+import { isWeek, MAX_LEAGUE_NAME, MAX_PREDICTED_GOALS } from './predictions';
 
 const id = z.string().min(1).max(64);
 const tuple = <T extends readonly [string, ...string[]]>(v: T) => z.enum(v);
@@ -150,6 +151,8 @@ export const notificationSettingsSchema = z.object({
   matchReminders: z.boolean(),
   /** A friend made something for them, or answered theirs. */
   replies: z.boolean(),
+  /** Prediction leagues: guess before kick-off, the week's result, a new member. */
+  predictions: z.boolean(),
   email: z.boolean(),
 });
 export type NotificationSettings = z.infer<typeof notificationSettingsSchema>;
@@ -391,6 +394,16 @@ export const videoSettingsSchema = z.object({
 export const videoSettingsPatchSchema = z.object(videoSettingsFields).partial();
 export type VideoSettings = z.infer<typeof videoSettingsSchema>;
 
+/** Prediction leagues. */
+export const leagueNameSchema = z.string().trim().min(2, 'Give your league a name').max(MAX_LEAGUE_NAME);
+export const createPredictionLeagueSchema = z.object({ name: leagueNameSchema, competitionId: id });
+export type CreatePredictionLeagueInput = z.infer<typeof createPredictionLeagueSchema>;
+const goals = z.number().int().min(0).max(MAX_PREDICTED_GOALS);
+export const guessSchema = z.object({ homeScore: goals, awayScore: goals });
+export const weekSchema = z.string().refine(isWeek, 'Unknown week');
+export const teaseSchema = z.object({ leagueId: id, week: weekSchema, friendId: id });
+export type TeaseInput = z.infer<typeof teaseSchema>;
+
 export const createVideoProjectSchema = z.object({
   idea: z.string().trim().min(8, 'Give the AI a little more to work with').max(600),
   format: z.enum(VIDEO_FORMATS),
@@ -403,6 +416,8 @@ export const createVideoProjectSchema = z.object({
   fixtureId: id.nullable(),
   /** The post it is made to answer. */
   replyToId: id.nullable().optional(),
+  /** About a friend who came last in a prediction league: which one, in which week, and who. */
+  tease: teaseSchema.nullable().optional(),
 });
 export type CreateVideoProjectInput = z.infer<typeof createVideoProjectSchema>;
 

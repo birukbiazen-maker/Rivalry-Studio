@@ -37,6 +37,7 @@ _Last updated: 2026-12-25_
 | Notifications (in-app) | Implemented & tested | |
 | Match reminders and full-time messages, with a video idea for the result | Implemented & tested | with sample matches; real ones need the football data key |
 | Friend replies: answers linked to what they answer, videos made for a friend, the back-and-forth played as one | Implemented & tested | the comeback script with the dev text provider only |
+| Prediction leagues: guessing with friends, tables, reminders, the week's result, a video for whoever came last | Implemented & tested | with sample matches; real ones need the football data key; the script with the dev text provider only |
 | Notification emails | Implemented & tested | Transactional outbox on `notifications`, drained by the worker every minute with up to 5 attempts. Receipts and moderation notices go to every verified address; renders and battle results only when the user opts in; social activity stays in-app. Delivery via Resend **not integration-tested** |
 | Push notifications | Implemented & tested | Web Push (VAPID, no vendor account): service worker, per-device opt-in in Settings, push outbox drained by the worker every 10 s, subscriptions limited to real push services (SSRF guard), dead ones pruned. Tested: real encrypted/signed delivery to a local push endpoint (decrypted in tests), the full Settings → follow → worker → push-service chain in Chromium, and the service worker displaying a pushed notification. **Not tested through Google/Mozilla/Apple push services** (needs a real device) |
 | Terms of service | Draft | `/terms`, linked from sign-up, landing and Settings; needs counsel review like the privacy notice |
@@ -60,6 +61,20 @@ _Last updated: 2026-12-25_
 | Content Security Policy | Implemented & tested | nonce + `'strict-dynamic'` per request; 5 Playwright checks on dev and production builds |
 | Docker images & compose | Implemented & tested in CI | the `docker` job builds both images, migrates and seeds inside the API image, boots the stack (Postgres, Redis, moto S3, API, worker, web) and smoke-tests API readiness, the web→API rewrite, FFmpeg/libass, espeak-ng and worker start. Not tested on a production host |
 | CI pipeline | Implemented | GitHub Actions: `test` (typecheck, unit + integration tests on Postgres/Redis, web build), `e2e` (Playwright against API, worker and a production web build) and `docker` (image builds + compose smoke test) |
+
+## Prediction league (2026-12-25)
+
+Friends guess the scores of a football league's matches every week, and a table shows who knows football. Whoever comes last may get a video about it, made by one of the others.
+
+- **Starting one** takes a name and a football league. Friends join with a link, which shows who asks, how it works and what joining means before they say yes; it works for people without an account too. Up to 50 in a league, 20 leagues for each fan.
+- **Guessing** is tapping + and − until kick-off; it saves itself. One guess counts in all of a fan's leagues. 3 points for the exact score, 1 for the right result. Nobody sees another's guess before the match has started.
+- **A week** runs from Tuesday to Monday, Addis Ababa time, so a weekend's matches and a Monday one belong together. Points are worked out from the results each time, never stored, so a corrected score corrects the table. Matches from before someone joined, postponed ones and ones decided without playing don't count.
+- **Messages**, in the app, by push and in Telegram: about three hours before the first match that is still to guess (at most twice a week, never when everything is guessed), and how the week went once its last match is over. One switch in Settings turns them off.
+- **The video.** Those who guessed and did better can make one for whoever came last, for two weeks. The form starts with the friend's real guess and the real result; the script may state only those. When posted, it goes to that friend, who can answer. **Anyone can switch off videos about themselves**, league by league, and the join page says so before they join.
+- **Just for fun:** no money, no entry fee, no prizes, and the pages say so. Adding any would make it gambling in the eyes of the law; ask a lawyer first.
+- The owner of a league can rename it, change its link, take someone out or delete it. When the owner leaves, whoever has been in it longest takes over.
+- The demo content has such a league, with a finished week of sample matches.
+- Checked with two fans on 360-pixel phone screens, and on a desktop, in both languages. **Not yet tried** with real matches or on real phones.
 
 ## Telegram sign-in (2026-12-25)
 

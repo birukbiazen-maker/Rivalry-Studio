@@ -31,6 +31,7 @@ export const settings = {
     challenges: { label: ['Battles & badges', 'ፍልሚያዎችና ባጆች'], description: ['Results, badges and battle updates', 'ውጤቶች፣ ባጆችና የፍልሚያ መረጃዎች'] },
     renders: { label: ['Video renders', 'የቪዲዮ ሥራዎች'], description: ['When your video is ready or fails', 'ቪዲዮዎ ሲዘጋጅ ወይም ሳይሳካ ሲቀር'] },
     matchReminders: { label: ['Matches', 'ጨዋታዎች'], description: ['An hour before your club plays, and the score at full time', 'ክለብዎ ከመጫወቱ አንድ ሰዓት በፊት፣ ጨዋታው ሲያልቅም ውጤቱን'] },
+    predictions: { label: ['Prediction leagues', 'የግምት ሊጎች'], description: ['Before the matches you haven’t guessed, and how the week went', 'ላልገመቷቸው ጨዋታዎች ማስታወሻ፣ የሳምንቱንም ውጤት'] },
   },
   emailMe: ['Also email me', 'በኢሜይልም ላኩልኝ'],
   emailMeBody: [

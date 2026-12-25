@@ -423,7 +423,7 @@ export class AuthService {
 }
 
 export function defaultNotificationSettings() {
-  return { comments: true, reactions: true, follows: true, challenges: true, renders: true, matchReminders: true, replies: true, email: false };
+  return { comments: true, reactions: true, follows: true, challenges: true, renders: true, matchReminders: true, replies: true, predictions: true, email: false };
 }
 
 function sha256(value: string) {

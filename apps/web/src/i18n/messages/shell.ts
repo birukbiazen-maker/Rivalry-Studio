@@ -4,6 +4,7 @@ export const nav = {
   home: ['Home', 'መነሻ'],
   explore: ['Explore', 'ያስሱ'],
   battles: ['Battles', 'ፍልሚያዎች'],
+  predictions: ['Predictions', 'ግምቶች'],
   communities: ['Communities', 'ማህበረሰቦች'],
   profile: ['Profile', 'መገለጫ'],
   creations: ['My creations', 'ሥራዎቼ'],
@@ -17,7 +18,7 @@ export const nav = {
 export const shell = {
   cantReach: ['We couldn’t reach SceneAi.', 'ከSceneAi ጋር መገናኘት አልቻልንም።'],
   notificationsUnread: [(n: number) => `Notifications, ${n} unread`, (n: number) => `ማሳወቂያዎች፣ ${n} ያልተነበቡ`],
-  creditsManage: [(n: number) => `${n} credits — manage plan`, (n: number) => `${n} ክሬዲት — ዕቅድ ያስተዳድሩ`],
+  creditsManage: [(n: string) => `${n} credits — manage plan`, (n: string) => `${n} ክሬዲት — ዕቅድ ያስተዳድሩ`],
   createTitle: ['What are we making?', 'ምን እንፍጠር?'],
   createDescription: ['Pick a format — you can switch any time.', 'ቅርጸት ይምረጡ — በማንኛውም ጊዜ መቀየር ይችላሉ።'],
   createBanterTitle: ['Banter & memes', 'ቀልዶችና ሚሞች'],

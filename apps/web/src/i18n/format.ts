@@ -34,6 +34,22 @@ export function shortDate(iso: string | Date, locale: Locale) {
   return new Date(iso).toLocaleDateString(tag(locale), { timeZone: TZ, day: 'numeric', month: 'short', year: 'numeric' });
 }
 
+/** "22 Dec – 28 Dec" */
+export function dayRange(from: string, to: string, locale: Locale) {
+  const day = (iso: string) => new Date(iso).toLocaleDateString(tag(locale), { timeZone: TZ, day: 'numeric', month: 'short' });
+  return `${day(from)} – ${day(to)}`;
+}
+
+/** "Saturday 26 December" */
+export function fullDay(iso: string, locale: Locale) {
+  return new Date(iso).toLocaleDateString(tag(locale), { timeZone: TZ, weekday: 'long', day: 'numeric', month: 'long' });
+}
+
+/** "Sat 17:30" */
+export function dayAndTime(iso: string, locale: Locale) {
+  return new Date(iso).toLocaleString(tag(locale), { timeZone: TZ, weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+}
+
 export function countdown(iso: string, locale: Locale, now = Date.now()) {
   const ms = new Date(iso).getTime() - now;
   const am = locale === 'am';

@@ -38,6 +38,7 @@ import {
 } from '@sceneai/shared';
 import { AuditService } from '../../common/audit.service';
 import { VIDEO_CLIP_PROVIDER, type VideoClipProvider } from '../ai/types';
+import { PredictionsService } from '../predictions/predictions.service';
 import { VoiceProfilesService } from '../voice/voice-profiles.service';
 import { AppError, badRequest, conflict, notFound, signupRequired } from '../../common/errors';
 import { PrismaService, type Tx } from '../../common/prisma.service';
@@ -78,6 +79,7 @@ export class VideoService {
     @Inject(VIDEO_CLIP_PROVIDER) private readonly clips: VideoClipProvider,
     private readonly voices: VoiceProfilesService,
     private readonly invites: FanInvitesService,
+    private readonly predictions: PredictionsService,
   ) {}
 
   private async ownedVideo(userId: string, id: string) {
@@ -154,8 +156,11 @@ export class VideoService {
     if (input.clubId && input.rivalClubId && input.clubId === input.rivalClubId) throw badRequest('Pick two different clubs.');
     const clubIds = [input.clubId, input.rivalClubId].filter((x): x is string => !!x);
     if (clubIds.length && (await this.prisma.club.count({ where: { id: { in: clubIds } } })) !== clubIds.length) throw badRequest('Unknown club.');
-    const { facts, played } = await this.matchContext(input.fixtureId, input.clubId);
-    const replyToId = await answerable(this.prisma, input.replyToId, userId);
+    // One about a friend who came last is about their guesses: no other match, and no post to answer.
+    const tease = input.tease ? await this.predictions.tease(userId, input.tease) : null;
+    const fixtureId = tease ? null : input.fixtureId;
+    const { facts, played } = tease ? { facts: tease.facts, played: null } : await this.matchContext(fixtureId, input.clubId);
+    const replyToId = tease ? null : await answerable(this.prisma, input.replyToId, userId);
     const answering = await answeredPost(this.prisma, replyToId);
     const cost = await this.plans.cost('video_storyboard');
     const settings: VideoSettings = { ...defaultVideoSettings(input.language, input.aspectRatio as '9:16' | '1:1' | '16:9'), watermark: !limits.watermarkRemoval, ...(await this.fanVoice(userId, input.language)) };
@@ -171,11 +176,14 @@ export class VideoService {
           humorStyle: input.humorStyle,
           clubId: input.clubId,
           rivalClubId: input.rivalClubId,
-          fixtureId: input.fixtureId,
+          fixtureId,
           videoFormat: input.format,
           durationSec: input.durationSec,
           idea: input.idea,
           replyToId,
+          teaseLeagueId: input.tease?.leagueId,
+          teaseWeek: input.tease?.week,
+          teaseFriendId: input.tease?.friendId,
           settings: settings as unknown as Prisma.InputJsonValue,
           status: 'GENERATING',
           factSources: facts.map((f) => ({ label: `${f.text} — ${f.source}`, retrievedAt: f.retrievedAt })) as unknown as Prisma.InputJsonValue,
@@ -188,7 +196,7 @@ export class VideoService {
           type: 'STORYBOARD',
           status: 'QUEUED',
           idempotencyKey,
-          input: { ...input, facts, played, answering } as unknown as Prisma.InputJsonValue,
+          input: { ...input, fixtureId, facts, played, answering, teased: tease?.friend ?? null } as unknown as Prisma.InputJsonValue,
           creditsCharged: cost,
           stage: 'queued',
           message: 'Warming up the writers’ room…',
@@ -233,7 +241,8 @@ export class VideoService {
     if (existing) return jobDto(existing);
     const p = await this.ownedVideo(userId, projectId);
     await this.assertNoActiveAssetJob(projectId);
-    const { facts, played } = await this.matchContext(p.fixtureId, p.clubId);
+    const tease = p.teaseFriendId ? await this.predictions.tease(userId, { leagueId: p.teaseLeagueId ?? '', week: p.teaseWeek!, friendId: p.teaseFriendId }, { anyTime: true }) : null;
+    const { facts, played } = tease ? { facts: tease.facts, played: null } : await this.matchContext(p.fixtureId, p.clubId);
     const input = {
       idea: p.idea ?? p.title,
       format: p.videoFormat ?? 'football_comedy',
@@ -247,6 +256,7 @@ export class VideoService {
       facts,
       played,
       answering: await answeredPost(this.prisma, p.replyToId),
+      teased: tease?.friend ?? null,
     };
     const cost = await this.plans.cost('video_storyboard');
     const job = await this.prisma.$transaction(async (tx) => {

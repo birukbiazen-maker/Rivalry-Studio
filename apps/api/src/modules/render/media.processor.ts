@@ -47,6 +47,7 @@ import { chantVoice, chantWordsToSay, CROWD_VOICES } from './chant-voice';
 import { joinLines, voiceSamples } from './dialogue';
 import { CreditsService } from '../billing/credits.service';
 import { PlansService } from '../billing/plans.service';
+import type { TeasedFriend } from '../predictions/tease';
 import type { AnsweredPost } from '../community/post-refs';
 import type { ContextFact, PlayedMatch } from '../football/football.service';
 import { JobsService } from '../jobs/jobs.service';
@@ -374,7 +375,7 @@ export class MediaProcessor {
   }
 
   private async storyboard(job: GenerationJob) {
-    const input = job.input as unknown as CreateVideoProjectInput & { facts: ContextFact[]; played?: PlayedMatch | null; answering?: AnsweredPost | null };
+    const input = job.input as unknown as CreateVideoProjectInput & { facts: ContextFact[]; played?: PlayedMatch | null; answering?: AnsweredPost | null; teased?: TeasedFriend | null };
     const project = await this.prisma.contentProject.findUniqueOrThrow({ where: { id: job.projectId! }, include: { club: true, rivalClub: true } });
     const sceneCount = sceneCountFor(input.durationSec, input.format);
     const factIds = new Set(input.facts.map((f) => f.id));
@@ -394,6 +395,7 @@ export class MediaProcessor {
         facts: input.facts.map((f) => ({ id: f.id, text: f.text })),
         played: input.played ?? null,
         answering: input.answering ?? null,
+        teased: input.teased ?? null,
         sceneCount,
         variation: Date.now() + pass,
       };

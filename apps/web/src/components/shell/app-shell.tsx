@@ -1,7 +1,7 @@
 'use client';
 
 import type { MeDto } from '@sceneai/shared';
-import { Bell, Clapperboard, Coins, Compass, FolderOpen, Home, ImagePlus, type LucideIcon, Plus, Settings, Shield, Sparkles, Swords, Users, CreditCard, UserRoundPen } from 'lucide-react';
+import { Bell, Clapperboard, Coins, Compass, FolderOpen, Home, ImagePlus, type LucideIcon, Plus, Settings, Shield, Sparkles, Swords, Target, Users, CreditCard, UserRoundPen } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { type ReactNode, useEffect, useState } from 'react';
@@ -30,6 +30,7 @@ const PRIMARY: NavItem[] = [
   { href: '/home', label: 'home', icon: Home },
   { href: '/explore', label: 'explore', icon: Compass },
   { href: '/battles', label: 'battles', icon: Swords, match: (p) => p.startsWith('/battles') },
+  { href: '/predictions', label: 'predictions', icon: Target, match: (p) => p.startsWith('/predictions') },
   { href: '/communities', label: 'communities', icon: Users, match: (p) => p.startsWith('/communities') || p.startsWith('/c/') },
 ];
 
@@ -92,10 +93,12 @@ function SideLink({ item, pathname, badge }: { item: NavItem; pathname: string; 
 
 function CreditPill({ me }: { me: MeDto }) {
   const t = useT();
+  // Said exactly as shown ("3,060"): voice control finds a button by the words on it.
+  const credits = me.credits.toLocaleString();
   return (
-    <Link href="/billing" className="inline-flex items-center gap-1.5 rounded-full bg-paper py-1.5 pl-2 pr-3 text-[13px] font-bold text-ink ring-1 ring-line hover:ring-ink-3" aria-label={t.shell.creditsManage(me.credits)}>
+    <Link href="/billing" className="inline-flex items-center gap-1.5 rounded-full bg-paper py-1.5 pl-2 pr-3 text-[13px] font-bold text-ink ring-1 ring-line hover:ring-ink-3" aria-label={t.shell.creditsManage(credits)}>
       <Coins className="size-4 text-gold" />
-      <span className="tabular">{me.credits.toLocaleString()}</span>
+      <span className="tabular">{credits}</span>
     </Link>
   );
 }

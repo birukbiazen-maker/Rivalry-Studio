@@ -10,6 +10,7 @@ import { ClubCrest } from '@/components/club';
 import { FixtureCard } from '@/components/fixture-card';
 import { MegaphoneArt } from '@/components/illustrations';
 import { PostCard } from '@/components/post-card';
+import { PredictionsCard } from '@/components/predictions';
 import { YourTurn } from '@/components/your-turn';
 import { Button, ButtonLink } from '@/components/ui/button';
 import { Segmented } from '@/components/ui/form';
@@ -204,6 +205,7 @@ export default function HomePage() {
       <div className="min-w-0 space-y-6">
         <MatchdayHero />
         <YourTurn />
+        <PredictionsCard />
         <div className="flex items-center justify-between gap-3">
           <Segmented
             ariaLabel={t.home.feed}

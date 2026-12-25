@@ -90,6 +90,10 @@ model User {
   challengesCreated Challenge[]
   voiceProfiles VoiceProfile[]
   fanParts      FanInvite[]
+  predictions   Prediction[]
+  predictionLeagues PredictionLeagueMember[]
+  ownedPredictionLeagues PredictionLeague[]
+  videosAboutMe ContentProject[] @relation("TeasedFriend")
 
   @@index([createdAt])
   @@index([guest, createdAt])
@@ -300,10 +304,13 @@ model League {
   externalIds Json    @default("{}")
   active      Boolean @default(true)
   sortOrder   Int     @default(0)
+  /// The part of the week ("2026-12-22:weekend") whose first match fans were reminded to guess.
+  guessRemindedFor String?
 
   clubs     Club[]
   fixtures  Fixture[]
   standings Standing[]
+  predictionLeagues PredictionLeague[]
 
   @@map("leagues")
 }
@@ -377,6 +384,7 @@ model Fixture {
   posts      Post[]
   challenges Challenge[]
   projects   ContentProject[]
+  predictions Prediction[]
 
   @@unique([provider, externalId])
   @@index([kickoffAt])
@@ -655,6 +663,10 @@ model ContentProject {
   isFictional        Boolean       @default(true)
   /// The post it is being made to answer; posting it links the two.
   replyToId          String?
+  /// A video about the friend who came last in a prediction league, in the week named by its Tuesday.
+  teaseLeagueId      String?
+  teaseWeek          String?
+  teaseFriendId      String?
   sourceGenerationId String?
   createdAt          DateTime      @default(now())
   updatedAt          DateTime      @updatedAt
@@ -672,6 +684,8 @@ model ContentProject {
   posts     Post[]
   replyTo   Post?          @relation("ProjectAnswers", fields: [replyToId], references: [id], onDelete: SetNull)
   fanInvites FanInvite[]
+  teaseLeague PredictionLeague? @relation(fields: [teaseLeagueId], references: [id], onDelete: SetNull)
+  teaseFriend User?          @relation("TeasedFriend", fields: [teaseFriendId], references: [id], onDelete: SetNull)
 
   @@index([ownerId, updatedAt])
   @@index([clubId])
@@ -918,6 +932,64 @@ model ChallengeEntry {
   @@unique([challengeId, postId])
   @@index([challengeId, voteCount])
   @@map("challenge_entries")
+}
+
+/* ================================================== prediction leagues */
+
+/// Friends who guess the scores of one football league's matches against each other.
+model PredictionLeague {
+  id            String   @id @default(cuid())
+  name          String
+  /// The invitation link's secret: whoever has it can join. A new one closes the old.
+  token         String   @unique
+  competitionId String
+  ownerId       String
+  /// The latest week whose result its members were told.
+  toldWeek      String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  competition League                   @relation(fields: [competitionId], references: [id])
+  owner       User                     @relation(fields: [ownerId], references: [id])
+  members     PredictionLeagueMember[]
+  videos      ContentProject[]
+
+  @@index([competitionId, toldWeek])
+  @@index([ownerId])
+  @@map("prediction_leagues")
+}
+
+model PredictionLeagueMember {
+  leagueId String
+  userId   String
+  /// Only matches from here on count for them.
+  joinedAt DateTime @default(now())
+  /// Others may make a video about them when they come last.
+  teasing  Boolean  @default(true)
+
+  league PredictionLeague @relation(fields: [leagueId], references: [id], onDelete: Cascade)
+  user   User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([leagueId, userId])
+  @@index([userId])
+  @@map("prediction_league_members")
+}
+
+/// A fan's guess of a match, the same one in all their prediction leagues. Its points are worked out from the match's result whenever they are shown, so a corrected score corrects them.
+model Prediction {
+  userId    String
+  fixtureId String
+  homeScore Int
+  awayScore Int
+  /// When it was last changed. One changed after kick-off doesn't count.
+  guessedAt DateTime @default(now())
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  fixture Fixture @relation(fields: [fixtureId], references: [id], onDelete: Cascade)
+
+  @@id([userId, fixtureId])
+  @@index([fixtureId])
+  @@map("predictions")
 }
 
 model Vote {

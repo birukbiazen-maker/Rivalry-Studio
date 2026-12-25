@@ -110,6 +110,24 @@ Fans are told about their club's matches by the worker (`match` notifications, s
 
 **Friend replies:** `POST /studio/projects` and `POST /video/projects` accept `replyToId`, the post the creation is made to answer; projects return it as `replyTo` `{ id, title, kind, author }` (`null` once that post can't be seen). `POST /posts` links the post to it unless `asReply: false`, or, when it answers nothing, takes `sendToId`: a fan who follows the author (403 `not_a_follower` otherwise). Posts carry `replyTo`, `replyCount`, `sentTo` (only for the author and that fan, `null` for everyone else) and `forYou` (the viewer's turn to answer). `GET /posts/:id/banter` (public) → `{ line, at, cut, others }`: the back-and-forth in order, where this post is in it, whether something before it can't be shown, and up to 12 other answers to this post. `GET /posts/turns` → up to three posts of the last seven days waiting for the signed-in fan's answer; `POST /posts/:id/pass` takes one off that list. `GET /me/followers?q=` finds the followers something can be sent to. The other fan is told by a `reply` notification (switch `notifications.replies`).
 
+**Prediction leagues — `/predictions`** (signed in, not for guests). A week is named by its Tuesday (`2026-12-22`) and runs to Monday, Addis Ababa time.
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/` | `PredictionsOverviewDto`: my leagues with my place, how many matches are left to guess and when the first starts, and the football leagues one can be started for |
+| GET | `/matches?week=` | The week's matches in all my leagues, with my guess and its points |
+| PUT | `/matches/:fixtureId` | `{ homeScore, awayScore }`, 0–15. 409 `guess_closed` from kick-off, `match_off` when postponed or cancelled |
+| POST | `/leagues` | `{ name, competitionId }` → `PredictionLeagueDto`. 409 `too_many_leagues` (20) |
+| GET | `/leagues/:id?week=` | Members only (404 otherwise): the week's matches, everyone's guesses once a match has started, the week's table and the whole one, and the last finished week's result |
+| PATCH, DELETE | `/leagues/:id` | Whoever runs it: `{ name }`, or gone for everyone |
+| POST | `/leagues/:id/link` | Whoever runs it: a new link; the old one stops working |
+| POST | `/leagues/:id/leave` | Whoever has been in it longest takes over from an owner; the last one out closes it |
+| DELETE | `/leagues/:id/members/:userId` | Whoever runs it; also changes the link |
+| PUT | `/leagues/:id/teasing` | `{ teasing }`: whether others may make a video about me |
+| GET | `/leagues/:id/tease?week&friendId` | What a video about whoever came last can start from: their points, mine and the guess that went most wrong. 409 `no_tease` unless the week is over (at most two weeks ago), they came last, I did better, and they don't mind |
+
+`GET /prediction-invites/:token` (public) → `LeagueInviteDto`; 410 `league_closed` once the link has changed. `POST /prediction-invites/:token/join` → `{ leagueId }`, 409 `league_full` (50). `GET /prediction-invites/:token/preview` and `/preview.jpg` (public) are what other apps show for the link. `POST /video/projects` accepts `tease: { leagueId, week, friendId }`; the project then carries `about`, its script may state only the real points, guess and result, and posting it sends it to that friend, who needn't follow the author (409 `tease_ended` if they left the league or switched such videos off meanwhile). Members are told by `league` notifications (switch `notifications.predictions`).
+
 ## Battles
 `GET/POST /challenges` · `GET /challenges/:slug` · `GET/POST /challenges/:slug/entries` · `POST /challenges/:slug/votes` · `POST /challenges/:slug/cancel` (staff) · `GET /leaderboards?period=week|month|all&clubId=`.
 
