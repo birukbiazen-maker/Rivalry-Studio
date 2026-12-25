@@ -21,3 +21,4 @@ export * from './talk-scripts';
 export * from './chant';
 export * from './chant-scripts';
 export * from './fan-look';
+export * from './predictions';

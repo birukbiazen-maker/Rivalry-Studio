@@ -22,6 +22,7 @@ import { MediaService } from '../media/media.service';
 import { ModerationService } from '../moderation/moderation.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { Semaphore } from '../ai/resilience';
+import { mayTease } from '../predictions/tease';
 import { userSummary, userSummaryInclude } from '../users/user.mapper';
 import { PREVIEW, previewJpeg } from './post-preview';
 import { postRef, postRefSelect, VISIBLE_POST } from './post-refs';
@@ -186,6 +187,7 @@ export class PostsService {
     const mod = await this.moderation.assertAllowed(input.body, { surface: 'post' });
     let projectClubId: string | null = null;
     let answersId: string | null = null;
+    let teasedId: string | null = null;
     if (input.projectId) {
       const project = await this.prisma.contentProject.findUnique({ where: { id: input.projectId } });
       if (!project || project.deletedAt || project.ownerId !== userId) throw notFound('That creation');
@@ -193,10 +195,17 @@ export class PostsService {
       if (project.status === 'DRAFT' || project.status === 'GENERATING' || project.status === 'FAILED') throw badRequest('That creation is not ready to publish yet.');
       projectClubId = project.clubId;
       if (input.asReply !== false) answersId = project.replyToId;
+      // About a friend who came last in a prediction league: it goes to them, and only while they are fine with it.
+      if (project.teaseFriendId) {
+        if (!(await mayTease(this.prisma, { leagueId: project.teaseLeagueId, userId, friendId: project.teaseFriendId })))
+          throw new AppError(409, 'tease_ended', 'This video is about a friend who has left the league or no longer wants videos about them, so it can’t be posted here.');
+        teasedId = project.teaseFriendId;
+      }
     }
     // What it answers, if that can still be seen. (Nobody answers themselves: a video made as a visitor may turn out to answer their own.)
     const answered = answersId ? await this.prisma.post.findFirst({ where: { id: answersId, ...this.visible(), authorId: { not: userId } }, select: { id: true, authorId: true } }) : null;
-    if (input.sendToId && !answered) await this.assertMaySendTo(userId, input.sendToId);
+    if (input.sendToId && !teasedId && !answered) await this.assertMaySendTo(userId, input.sendToId);
+    const sendToId = teasedId ?? input.sendToId ?? null;
     if (input.communityId) {
       const member = await this.prisma.communityMember.findUnique({ where: { communityId_userId: { communityId: input.communityId, userId } } });
       if (!member) throw forbidden('Join the community before posting in it.');
@@ -205,7 +214,7 @@ export class PostsService {
 
     const post = await this.prisma.$transaction(async (tx) => {
       // Whose turn it is: the fan it answers, the friend it is sent to, or the friend whose fan is in it.
-      const star = answered || input.sendToId || !input.projectId ? null : await tx.fanInvite.findFirst({ where: { ...postInclude.project.include.fanInvites.where, projectId: input.projectId }, select: { friendId: true } });
+      const star = answered || sendToId || !input.projectId ? null : await tx.fanInvite.findFirst({ where: { ...postInclude.project.include.fanInvites.where, projectId: input.projectId }, select: { friendId: true } });
       const p = await tx.post.create({
         data: {
           authorId: userId,
@@ -215,7 +224,7 @@ export class PostsService {
           communityId: input.communityId ?? null,
           fixtureId: input.fixtureId ?? null,
           replyToId: answered?.id ?? null,
-          forUserId: answered?.authorId ?? input.sendToId ?? star?.friendId ?? null,
+          forUserId: answered?.authorId ?? sendToId ?? star?.friendId ?? null,
         },
         include: postInclude,
       });
@@ -232,7 +241,7 @@ export class PostsService {
     await this.audit.log({ actorId: userId, action: 'post.created', targetType: 'post', targetId: post.id });
     this.candidateCache = null; // the author should see their post in For you straight away
     // The fan it answers, or the friend it was made for, hears of it (once for each creation, however often it is posted).
-    const told = answered ? { key: 'banter_answer' as const, userId: answered.authorId } : input.sendToId ? { key: 'banter_sent' as const, userId: input.sendToId } : null;
+    const told = answered ? { key: 'banter_answer' as const, userId: answered.authorId } : sendToId ? { key: 'banter_sent' as const, userId: sendToId } : null;
     if (told)
       await this.notifications.create({
         userId: told.userId,

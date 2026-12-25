@@ -22,7 +22,19 @@ export type NotificationMessage =
   | { key: 'challenge_result'; challenge: string; rank: number | null; points: number }
   | ({ key: 'match_soon'; kickoffAt: Date } & MatchSides)
   /** For a fan of one of the two clubs: how it went for theirs, and whether the other one is a rival they named. */
-  | ({ key: 'match_over'; homeScore: number; awayScore: number; outcome: MatchOutcome; rival: boolean } & MatchSides);
+  | ({ key: 'match_over'; homeScore: number; awayScore: number; outcome: MatchOutcome; rival: boolean } & MatchSides)
+  /** For a member of a prediction league who hasn't guessed: how many matches, and the first of them. */
+  | ({ key: 'guess_soon'; missing: number; kickoffAt: Date } & MatchSides)
+  /** A week in a prediction league is over. `video`: one about whoever came last can be made (or, for them, may be on its way). */
+  | { key: 'league_week'; league: string; place: 'first' | 'between' | 'last' | 'level'; rank: number; points: number; winner: Placed | null; loser: Placed | null; video: boolean; sample: boolean }
+  | { key: 'league_joined'; actor: string; league: string };
+
+/** Whoever finished in one place: one name, and how many more share it. */
+interface Placed {
+  name: string;
+  others: number;
+  points: number;
+}
 
 interface MatchSides {
   home: { name: string; nameAm: string | null };
@@ -37,6 +49,10 @@ export type Lang = 'en' | 'am';
 const club = (c: MatchSides['home'], lang: Lang) => (lang === 'am' && c.nameAm ? c.nameAm : c.name);
 const clock = (d: Date) => d.toLocaleTimeString('en-GB', { timeZone: 'Africa/Addis_Ababa', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 const sampleNote = (sample: boolean, lang: Lang) => (sample ? (lang === 'am' ? ' (የናሙና መረጃ)' : ' (sample data)') : '');
+
+const weekday = (d: Date, lang: Lang) => d.toLocaleDateString(lang === 'am' ? 'am-ET' : 'en-GB', { timeZone: 'Africa/Addis_Ababa', weekday: 'long' });
+const points = (n: number, lang: Lang) => (lang === 'am' ? `${n} ነጥብ` : `${n} ${n === 1 ? 'point' : 'points'}`);
+const placed = (p: Placed, lang: Lang) => (p.others ? (lang === 'am' ? `${p.name} እና ሌሎች ${p.others}` : `${p.name} and ${p.others} more`) : p.name);
 
 const AT_FULL_TIME: Record<MatchOutcome, Record<Lang, { any: string; rival: string }>> = {
   won: {
@@ -131,6 +147,37 @@ export function renderNotification(m: NotificationMessage, lang: Lang): { title:
       const score = `${club(m.home, lang)} ${m.homeScore}–${m.awayScore} ${club(m.away, lang)}`;
       return { title: am ? `ጨዋታው አልቋል፦ ${score}` : `Full time: ${score}`, body: AT_FULL_TIME[m.outcome][lang][m.rival ? 'rival' : 'any'] + sampleNote(m.sample, lang) };
     }
+    case 'guess_soon': {
+      const match = am ? `${club(m.home, lang)} ከ${club(m.away, lang)}` : `${club(m.home, lang)} v ${club(m.away, lang)}`;
+      const when = `${weekday(m.kickoffAt, lang)} ${clock(m.kickoffAt)}`;
+      return {
+        title: am ? (m.missing === 1 ? 'አንድ ያልገመቱት ጨዋታ አለ' : `${m.missing} ያልገመቷቸው ጨዋታዎች አሉ`) : m.missing === 1 ? '1 match left to guess' : `${m.missing} matches left to guess`,
+        body: (am ? `${m.missing === 1 ? 'ጨዋታው' : 'የመጀመሪያው'}፦ ${match}፣ ${when} (በአዲስ አበባ ሰዓት)። ከፊሽካው በፊት ይገምቱ።` : `${m.missing === 1 ? 'It is' : 'The first is'} ${match}, ${when} Addis Ababa time. Guess before the whistle.`) + sampleNote(m.sample, lang),
+      };
+    }
+    case 'league_week': {
+      const mine = points(m.points, lang);
+      const winner = m.winner && (am ? `${placed(m.winner, lang)} በ${points(m.winner.points, lang)} አሸንፈዋል` : `${placed(m.winner, lang)} won with ${points(m.winner.points, lang)}`);
+      const loser = m.loser && (am ? `${placed(m.loser, lang)} በ${points(m.loser.points, lang)} መጨረሻ ወጥተዋል` : `${placed(m.loser, lang)} came last with ${points(m.loser.points, lang)}`);
+      const text = {
+        first: {
+          title: am ? `የሳምንቱ አሸናፊ እርስዎ ነዎት፦ ${m.league}` : `You won the week in ${m.league}!`,
+          body: am ? `${mine} አግኝተዋል። ${loser}።${m.video ? ' ቪዲዮ ይስሩላቸው!' : ''}` : `You got ${mine}. ${loser}.${m.video ? ' Make them a video!' : ''}`,
+        },
+        between: {
+          title: am ? `በዚህ ሳምንት ${m.rank}ኛ ወጥተዋል፦ ${m.league}` : `You came #${m.rank} this week in ${m.league}`,
+          body: am ? `${mine} አግኝተዋል። ${winner}። ${loser}።${m.video ? ' ቪዲዮ ይስሩላቸው!' : ''}` : `You got ${mine}. ${winner}. ${loser}.${m.video ? ' Make them a video!' : ''}`,
+        },
+        last: {
+          title: am ? `በዚህ ሳምንት መጨረሻ ወጥተዋል፦ ${m.league}` : `You came last this week in ${m.league}`,
+          body: am ? `${mine} አግኝተዋል። ${winner}። ${m.video ? 'ይዘጋጁ፣ ስለእርስዎ ቪዲዮ ሊመጣ ይችላል!' : 'በሚቀጥለው ሳምንት አዲስ ዕድል አለ።'}` : `You got ${mine}. ${winner}. ${m.video ? 'Get ready, a video about it may be on its way!' : 'Next week is a new chance.'}`,
+        },
+        level: { title: am ? `በዚህ ሳምንት ሁሉም እኩል ነው፦ ${m.league}` : `All level this week in ${m.league}`, body: am ? `ሁሉም ${mine} አግኝቷል።` : `Everyone got ${mine}.` },
+      }[m.place];
+      return { title: text.title, body: text.body + sampleNote(m.sample, lang) };
+    }
+    case 'league_joined':
+      return { title: am ? `${m.actor} የግምት ሊግዎን ተቀላቅለዋል` : `${m.actor} joined your prediction league`, body: m.league };
   }
 }
 

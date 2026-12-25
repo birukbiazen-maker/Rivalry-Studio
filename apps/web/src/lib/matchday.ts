@@ -1,4 +1,4 @@
-import { type FixtureDto, isPlayed, matchResult, type VideoFormat } from '@sceneai/shared';
+import { type FixtureDto, isPlayed, matchResult, type TeaseDto, type VideoFormat } from '@sceneai/shared';
 import type { Locale } from '@/i18n/core';
 import { pick } from '@/i18n/core';
 import { dict } from '@/i18n/dict';
@@ -50,4 +50,21 @@ export function matchIdeas(f: FixtureDto, clubId: string, language: Locale): Mat
   const what = mood === 'before' ? pick(dict, language).common.versus(home, away) : scoreLine(f, language);
   const words = pick(dict, language).videoNew.match[mood];
   return [words.first, words.chant, words.third].map((say, i) => ({ text: say(what, rival, club), format: FORMATS[mood][i]! }));
+}
+
+/** A guess and how the match ended: "Arsenal 3–0 Chelsea", "0–2". */
+export function guessLines({ fixture: f, guess }: NonNullable<TeaseDto['worst']>, locale: Locale): [string, string] {
+  const { home, away } = fixtureSides(f, locale);
+  return [`${home} ${guess.homeScore}–${guess.awayScore} ${away}`, `${f.homeScore}–${f.awayScore}`];
+}
+
+/** Three ideas for a video for the friend who came last in a prediction league, in the video's language. */
+export function teaseIdeas(t: TeaseDto, language: Locale): MatchIdea[] {
+  const words = pick(dict, language).predictions.ideas;
+  const name = t.friend.displayName;
+  return [
+    { text: t.worst ? words.guess(name, ...guessLines(t.worst, language)) : words.noGuess(name), format: 'derby_roast' },
+    { text: words.news(name), format: 'character_episode' },
+    { text: words.chant(name), format: 'fan_chant' },
+  ];
 }

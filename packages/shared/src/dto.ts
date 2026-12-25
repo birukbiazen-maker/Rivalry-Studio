@@ -190,6 +190,8 @@ export interface ProjectDto {
   publishedPostId: string | null;
   /** The post it is made to answer, while that can be answered. */
   replyTo: PostRefDto | null;
+  /** The friend it is about, who came last in a prediction league, while it can be sent to them. */
+  about: UserSummaryDto | null;
   createdAt: ISODate;
   updatedAt: ISODate;
 }
@@ -485,4 +487,121 @@ export interface ApiErrorBody {
   code: string;
   message: string;
   details?: unknown;
+}
+
+/* ---------------------------------------------------- prediction leagues */
+
+/** A football league whose matches can be guessed. */
+export interface CompetitionDto {
+  id: string;
+  name: string;
+}
+
+/** A prediction league in the list of those a fan is in. */
+export interface PredictionLeagueCardDto {
+  id: string;
+  name: string;
+  competition: CompetitionDto;
+  members: number;
+  owner: boolean;
+  /** The fan's place in the whole table; null before anything has counted. */
+  me: { rank: number; points: number } | null;
+}
+
+export interface PredictionsOverviewDto {
+  leagues: PredictionLeagueCardDto[];
+  /** This week's matches they can still guess and haven't, and when the first of them kicks off. */
+  toGuess: number;
+  nextKickoffAt: ISODate | null;
+  competitions: CompetitionDto[];
+}
+
+export interface PredictionWeekDto {
+  /** Its Tuesday, "2026-12-22". */
+  week: string;
+  /** Its first and last day, for reading. */
+  from: ISODate;
+  to: ISODate;
+  /** All its matches have been played (or won't be). */
+  over: boolean;
+  previous: string | null;
+  next: string | null;
+}
+
+export interface MemberGuessDto {
+  user: UserSummaryDto;
+  homeScore: number;
+  awayScore: number;
+  points: number | null;
+}
+
+export interface PredictionMatchDto {
+  fixture: FixtureDto;
+  /** It can still be guessed. */
+  open: boolean;
+  guess: { homeScore: number; awayScore: number } | null;
+  /** What the guess earned; null until the match has been played, or when it doesn't count. */
+  points: number | null;
+  /** In a league, once the match has started: what everyone said, best first. */
+  guesses: MemberGuessDto[] | null;
+}
+
+export interface PredictionMatchesDto {
+  week: PredictionWeekDto;
+  matches: PredictionMatchDto[];
+}
+
+export interface PredictionRowDto {
+  user: UserSummaryDto;
+  /** Null for someone who guessed nothing that has counted. */
+  rank: number | null;
+  points: number;
+  exact: number;
+  right: number;
+  guesses: number;
+  owner: boolean;
+}
+
+/** How a finished week went. */
+export interface PredictionResultDto {
+  week: string;
+  first: { user: UserSummaryDto; points: number }[];
+  /** `video`: the viewer can make a video about them. */
+  last: { user: UserSummaryDto; points: number; video: boolean }[];
+}
+
+export interface PredictionLeagueDto extends PredictionLeagueCardDto {
+  /** The secret of its invitation link. */
+  token: string;
+  ownerName: string;
+  week: PredictionWeekDto;
+  matches: PredictionMatchDto[];
+  /** This week's table, and the one over all weeks. */
+  weekTable: PredictionRowDto[];
+  table: PredictionRowDto[];
+  /** The shown week's result when it is over; while the current one is on, last week's. */
+  result: PredictionResultDto | null;
+  /** The viewer lets others make videos about them coming last. */
+  teasing: boolean;
+}
+
+/** An invitation to a prediction league, for whoever has the link. */
+export interface LeagueInviteDto {
+  name: string;
+  competition: CompetitionDto;
+  from: UserSummaryDto;
+  members: number;
+  full: boolean;
+  /** For a member: the league itself. */
+  leagueId: string | null;
+}
+
+/** What a video about whoever came last starts from. */
+export interface TeaseDto {
+  league: string;
+  friend: UserSummaryDto;
+  myPoints: number;
+  theirPoints: number;
+  /** The guess that went most wrong. */
+  worst: { fixture: FixtureDto; guess: { homeScore: number; awayScore: number } } | null;
 }

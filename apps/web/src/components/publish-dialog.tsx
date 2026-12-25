@@ -15,7 +15,8 @@ import { useT } from '@/i18n/provider';
 /**
  * Publishes a saved creation to the feed. `ensureProject` lets callers save
  * (or re-save) the project first and return its id. A creation made to answer a post
- * (`replyTo`) is posted as its answer; any other can be for a friend.
+ * (`replyTo`) is posted as its answer, one about a friend (`about`) goes to them; any other can be
+ * for a friend.
  */
 export function PublishDialog({
   open,
@@ -25,6 +26,7 @@ export function PublishDialog({
   language,
   fixtureId,
   replyTo,
+  about,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
@@ -33,6 +35,8 @@ export function PublishDialog({
   language: 'en' | 'am';
   fixtureId?: string | null;
   replyTo?: PostRefDto | null;
+  /** The friend it is about, who came last in a prediction league: it goes to them. */
+  about?: UserSummaryDto | null;
 }) {
   const toast = useToast();
   const t = useT();
@@ -50,7 +54,7 @@ export function PublishDialog({
   const m = useMutation({
     mutationFn: async () => {
       const projectId = await ensureProject();
-      return api<PostDto>('/posts', { method: 'POST', body: { body, projectId, communityId: communityId || null, fixtureId: fixtureId ?? null, language, asReply, sendToId: answered ? null : (friend?.id ?? null) } });
+      return api<PostDto>('/posts', { method: 'POST', body: { body, projectId, communityId: communityId || null, fixtureId: fixtureId ?? null, language, asReply, sendToId: answered || about ? null : (friend?.id ?? null) } });
     },
     onSuccess: (post) => {
       qc.invalidateQueries({ queryKey: ['feed'] });
@@ -89,7 +93,13 @@ export function PublishDialog({
         <Field label={t.publish.caption} htmlFor="publish-body" hint={`${body.length}/1000`}>
           <Textarea id="publish-body" lang={language} className={language === 'am' ? 'am' : ''} value={body} maxLength={1000} onChange={(e) => setBody(e.target.value)} placeholder={t.publish.captionPlaceholder} />
         </Field>
-        {!answered && <FriendPicker value={friend} onChange={setFriend} />}
+        {about && (
+          <div className="rounded-2xl bg-lime-50 p-3.5 ring-1 ring-lime">
+            <p className="text-[14px] font-semibold text-ink [overflow-wrap:anywhere]">{t.predictions.goesTo(about.displayName)}</p>
+            <p className="mt-1 text-[12.5px] text-ink-3">{t.predictions.goesToBody}</p>
+          </div>
+        )}
+        {!answered && !about && <FriendPicker value={friend} onChange={setFriend} />}
         <Field label={t.publish.inCommunity} htmlFor="publish-community" optional hint={communities.data && !communities.data.length ? t.publish.joinToPost : undefined}>
           <Select id="publish-community" value={communityId} onChange={(e) => setCommunityId(e.target.value)}>
             <option value="">{t.publish.publicOnly}</option>

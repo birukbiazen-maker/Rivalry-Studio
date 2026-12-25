@@ -205,7 +205,7 @@ export default function Creations() {
           </>
         }
       />
-      {publishing && <PublishDialog open onOpenChange={(o) => !o && setPublishing(null)} ensureProject={async () => publishing.id} defaultBody={publishing.kind === 'TEXT' ? (publishing.body ?? '') : ''} language={publishing.language} fixtureId={publishing.fixtureId} replyTo={publishing.replyTo} />}
+      {publishing && <PublishDialog open onOpenChange={(o) => !o && setPublishing(null)} ensureProject={async () => publishing.id} defaultBody={publishing.kind === 'TEXT' ? (publishing.body ?? '') : ''} language={publishing.language} fixtureId={publishing.fixtureId} replyTo={publishing.replyTo} about={publishing.about} />}
       <Dialog open={!!sharing} onOpenChange={(o) => !o && setSharing(null)} size="sm" title={t.common.share} description={sharing?.title}>
         {sharing && <ShareFileButton load={creationFile(sharing.id)} name={sharing.id} kind={sharing.kind} title={sharing.title} size="lg" variant="primary" className="mb-4 w-full" />}
       </Dialog>

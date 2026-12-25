@@ -239,7 +239,7 @@ describe('a video about the match', () => {
     const played = (await app.get(FootballService).played(f.id, await clubId(prisma, 'tottenham-hotspur')))!;
     const club = (name: string) => ({ name, nameAm: null, shortName: name.slice(0, 3), nickname: null, nicknameAm: null, stadium: null });
     for (const outcome of ['lost', 'won'] as const) {
-      const input: StoryboardInput = { idea: 'After the match', format: 'derby_roast', durationSec: 60, language: 'en', humorStyle: 'funny', club: club('Spurs'), rival: club('Arsenal'), facts: [], played: { ...played, outcome }, answering: null, sceneCount: 12, variation: 1 };
+      const input: StoryboardInput = { idea: 'After the match', format: 'derby_roast', durationSec: 60, language: 'en', humorStyle: 'funny', club: club('Spurs'), rival: club('Arsenal'), facts: [], played: { ...played, outcome }, answering: null, teased: null, sceneCount: 12, variation: 1 };
       const res = await new DevTextProvider().generate({ task: 'storyboard', system: '', prompt: '', schema: aiStoryboardSchema, input, maxTokens: 1, effort: 'low' });
       expect(res.data.factRefs).toEqual([played.factId]);
       const beats = res.data.scenes.map((s) => s.caption);

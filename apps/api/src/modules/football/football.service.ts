@@ -139,8 +139,8 @@ export class FootballService {
     return { leagues: playing.length, fixtures };
   }
 
-  /** Pulls fixtures (−7d…+21d) and standings for every supported league into the cache tables. */
-  async sync(): Promise<{ fixtures: number; standings: number; errors: string[] }> {
+  /** Pulls fixtures (−7d…+21d, or from further back) and standings for every supported league into the cache tables. */
+  async sync(daysBack = 7): Promise<{ fixtures: number; standings: number; errors: string[] }> {
     const leagues = await this.prisma.league.findMany({ where: { active: true } });
     const match = await this.clubMatcher();
     const now = new Date();
@@ -150,7 +150,7 @@ export class FootballService {
     for (const league of leagues) {
       const ref = this.leagueRef(league);
       if (!this.provider.supports(ref)) continue;
-      const matches = await this.syncFixtures(league, match, addDays(now, -7), addDays(now, 21));
+      const matches = await this.syncFixtures(league, match, addDays(now, -daysBack), addDays(now, 21));
       fixtures += matches.count;
       if (matches.error) errors.push(`${league.slug} fixtures: ${matches.error}`);
       try {

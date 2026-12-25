@@ -5,6 +5,7 @@ import { type Conversation, conversationFor, CONVERSATIONS_EACH } from '../../vi
 import { FAN_SCENE_TEXT, MOMENT_BEATS, momentFromText } from '../../video/moments';
 import type { AnsweredPost } from '../../community/post-refs';
 import type { PlayedMatch } from '../../football/football.service';
+import type { TeasedFriend } from '../../predictions/tease';
 import type { StructuredRequest, StructuredResult, TextProvider } from '../types';
 
 /**
@@ -51,6 +52,8 @@ export interface StoryboardInput {
   played: PlayedMatch | null;
   /** The post it answers, if it is a reply. */
   answering: AnsweredPost | null;
+  /** The friend it is for, who came last in a prediction league. */
+  teased: TeasedFriend | null;
   sceneCount: number;
   variation: number;
 }
@@ -233,6 +236,31 @@ function comeback(a: AnsweredPost, lang: Language) {
   };
 }
 
+/** How a video for the friend who came last goes: their points, their worst guess, and a dare. */
+function lastPlace(t: TeasedFriend, lang: Language) {
+  const am = lang === 'am';
+  const pts = (n: number) => (am ? `${n} ነጥብ` : `${n} ${n === 1 ? 'point' : 'points'}`);
+  const w = t.worst;
+  const [home, away] = w ? (am ? [w.home.nameAm ?? w.home.name, w.away.nameAm ?? w.away.name] : [w.home.name, w.away.name]) : ['', ''];
+  return {
+    opening: {
+      narration: am ? `${t.friend}፣ የግምት ውጤቱ ወጥቷል! በዚህ ሳምንት በ${pts(t.theirPoints)} መጨረሻ ወጥተዋል። ${t.me} ${pts(t.myPoints)} አግኝተዋል።` : `${t.friend}, the results are in. You came last this week, with ${pts(t.theirPoints)}. ${t.me} got ${pts(t.myPoints)}. We need to talk.`,
+      caption: am ? `መጨረሻ፦ ${t.friend}` : `LAST PLACE: ${t.friend}`,
+      visual: 'A cartoon league table on a café wall, the bottom row glowing red, everybody in the room pointing at it',
+    },
+    guess: w && {
+      narration: am ? `${home} ከ${away} ${w.guess[0]} ለ ${w.guess[1]} ይሆናል ብለው ነበር። ያለቀው ግን ${w.result[0]} ለ ${w.result[1]} ነው። ይህን የነገርዎት የቡና ሲኒ ነው?` : `You said ${home} ${w.guess[0]}, ${away} ${w.guess[1]}. It ended ${w.result[0]}, ${w.result[1]}. Who told you that, the coffee cup?`,
+      caption: am ? `ግምት ${w.guess[0]}–${w.guess[1]}፣ ውጤት ${w.result[0]}–${w.result[1]}` : `GUESS ${w.guess[0]}–${w.guess[1]}, REAL ${w.result[0]}–${w.result[1]}`,
+      visual: 'A cartoon fan staring deep into a coffee cup like a fortune teller, a football spinning in the steam',
+    },
+    ending: {
+      narration: am ? `${t.friend}፣ በሚቀጥለው ሳምንት አዲስ ዕድል አለ። ይገምቱ፣ ሲኒውን ግን ይተዉት!` : `New week, new matches, ${t.friend}. Guess again. Just leave the coffee cup out of it.`,
+      caption: am ? 'እንደገና ይገምቱ!' : 'GUESS AGAIN!',
+      visual: 'Two rival fans laughing together in front of an empty scoreboard with two question marks',
+    },
+  };
+}
+
 /** The fans' reaction that suits each moment: a goal sends the street out, a rival blunder sets the room off. */
 const REACTION: Record<PitchMoment, FanScene[]> = {
   penalty_miss: ['sofa_scream', 'pundit_desk'],
@@ -259,7 +287,8 @@ function buildStoryboard(input: StoryboardInput): AiStoryboard {
   const club = input.club ?? { name: lang === 'am' ? 'የኛ ቡድን' : 'Our club', nameAm: 'የኛ ቡድን', shortName: 'US', nickname: null, nicknameAm: null, stadium: null };
   const rival = input.rival ?? { name: lang === 'am' ? 'ተቀናቃኙ' : 'The Rivals', nameAm: 'ተቀናቃኙ', shortName: 'THEM', nickname: null, nicknameAm: null, stadium: null };
   // After the match the first scene is its score, and only a winner may laugh at the rival's excuses.
-  const beats = input.played ? [finalScore(input.played, lang), ...SCENE_BEATS[lang].slice(1).filter((b) => !b.caption.match(EXCUSES) || input.played!.outcome === 'won')] : input.answering ? [comeback(input.answering, lang), ...SCENE_BEATS[lang].slice(1)] : SCENE_BEATS[lang];
+  const tease = input.teased && lastPlace(input.teased, lang);
+  const beats = tease ? [tease.opening, ...SCENE_BEATS[lang].slice(1, -1), tease.ending] : input.played ? [finalScore(input.played, lang), ...SCENE_BEATS[lang].slice(1).filter((b) => !b.caption.match(EXCUSES) || input.played!.outcome === 'won')] : input.answering ? [comeback(input.answering, lang), ...SCENE_BEATS[lang].slice(1)] : SCENE_BEATS[lang];
   const rand = seeded(`${input.idea}|${input.variation}|${input.format}`);
   const middle = pick(rand, beats.slice(1, -1), Math.max(0, input.sceneCount - 2)).sort((a, b) => beats.indexOf(a) - beats.indexOf(b));
   const chosen = [beats[0]!, ...middle, beats[beats.length - 1]!].slice(0, input.sceneCount);
@@ -292,6 +321,12 @@ function buildStoryboard(input: StoryboardInput): AiStoryboard {
     // The other scenes are narrated: a chant and a conversation would crowd each other out of a short video.
     at.length = 0;
   }
+  // The friend's worst guess has a scene of its own: the first one free after the opening. Their scenes are told, not talked over.
+  const guessAt = tease?.guess ? chosen.findIndex((_, i) => i > 0 && i !== action && !sung.has(i)) : -1;
+  if (tease) {
+    if (guessAt > 0) chosen[guessAt] = tease.guess!;
+    at.splice(0, at.length, ...at.filter((i) => ![0, guessAt, last].includes(i)));
+  }
   const chats = new Map<number, { place: TalkScene } & Conversation>();
   // What each may take: the video, less the action and a few seconds for every narrated scene.
   const room = (input.durationSec * 1000 - 5300 - (chosen.length - 1 - at.length) * 3500) / Math.max(1, at.length);
@@ -302,12 +337,12 @@ function buildStoryboard(input: StoryboardInput): AiStoryboard {
     chats.set(i, { place, ...(input.durationSec > 15 && fits ? fits : conversationFor(place, lang, names, nth, true)) });
   });
   return {
-    title: lang === 'am' ? `${nameOf(club, lang)} ከ${nameOf(rival, lang)}፦ የደርቢ ታሪክ` : `${club.name} vs ${rival.name}: A Derby Tale`,
+    title: tease ? (lang === 'am' ? `${input.teased!.friend}፣ ማውራት አለብን` : `${input.teased!.friend}, we need to talk`) : lang === 'am' ? `${nameOf(club, lang)} ከ${nameOf(rival, lang)}፦ የደርቢ ታሪክ` : `${club.name} vs ${rival.name}: A Derby Tale`,
     logline: input.idea.slice(0, 240),
     scenes: chosen.map((b, i) => {
       const chat = chats.get(i);
       const song = sung.get(i);
-      const authored = i === action ? strike : i === reactionAt ? reaction! : null;
+      const authored = i === action ? strike : i === reactionAt && !tease ? reaction! : null;
       return {
         narration: song ? chantText(song.chant) : chat ? linesText(chat.lines) : authored ? authored.narration[lang] : sub(b.narration),
         caption: (song ? song.caption : chat ? chat.caption : authored ? authored.caption[lang] : sub(b.caption)).slice(0, 160),
@@ -321,7 +356,7 @@ function buildStoryboard(input: StoryboardInput): AiStoryboard {
         chant: song ? { lines: song.chant.lines, pace: song.chant.pace } : null,
       };
     }),
-    factRefs: input.played ? [input.played.factId] : [],
+    factRefs: input.teased ? input.teased.factIds.slice(0, guessAt > 0 ? 2 : 1) : input.played ? [input.played.factId] : [],
   };
 }
 

@@ -60,6 +60,7 @@ async function main() {
   await q.maintenance.upsertJobScheduler('football-sync', { every: 10 * 60_000 }, { name: 'football-sync' });
   await q.maintenance.upsertJobScheduler('live-scores', { every: 2 * 60_000 }, { name: 'live-scores' });
   await q.maintenance.upsertJobScheduler('match-notices', { every: 60_000 }, { name: 'match-notices' });
+  await q.maintenance.upsertJobScheduler('prediction-notices', { every: 5 * 60_000 }, { name: 'prediction-notices' });
   await q.maintenance.upsertJobScheduler('challenge-tick', { every: 60_000 }, { name: 'challenge-tick' });
   await q.maintenance.upsertJobScheduler('reap-stale-jobs', { every: 5 * 60_000 }, { name: 'reap-stale-jobs' });
   await q.maintenance.upsertJobScheduler('send-emails', { every: 60_000 }, { name: 'send-emails' });

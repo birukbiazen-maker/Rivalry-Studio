@@ -150,7 +150,7 @@ export default function RenderPage() {
           <p className="mt-6 rounded-2xl bg-chalk p-4 text-[13px] text-ink-3">{guest ? t.guest.stays(GUEST_KEEP_DAYS) : t.renderPage.canLeave}</p>
         </Card>
       )}
-      {!guest && <PublishDialog open={publishing} onOpenChange={setPublishing} ensureProject={async () => id} defaultBody={project.data?.logline ?? ''} language={project.data?.language ?? 'en'} fixtureId={project.data?.fixtureId} replyTo={project.data?.replyTo} />}
+      {!guest && <PublishDialog open={publishing} onOpenChange={setPublishing} ensureProject={async () => id} defaultBody={project.data?.logline ?? ''} language={project.data?.language ?? 'en'} fixtureId={project.data?.fixtureId} replyTo={project.data?.replyTo} about={project.data?.about} />}
     </div>
   );
 }

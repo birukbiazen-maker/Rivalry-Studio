@@ -4,6 +4,7 @@ export const nav = {
   home: ['Home', 'መነሻ'],
   explore: ['Explore', 'ያስሱ'],
   battles: ['Battles', 'ፍልሚያዎች'],
+  predictions: ['Predictions', 'ግምቶች'],
   communities: ['Communities', 'ማህበረሰቦች'],
   profile: ['Profile', 'መገለጫ'],
   creations: ['My creations', 'ሥራዎቼ'],

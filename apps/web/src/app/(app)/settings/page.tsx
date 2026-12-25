@@ -38,7 +38,7 @@ function Section({ id, title, description, children }: { id: string; title: stri
   );
 }
 
-const NOTIF = ['replies', 'comments', 'reactions', 'follows', 'challenges', 'renders', 'matchReminders'] as const;
+const NOTIF = ['replies', 'comments', 'reactions', 'follows', 'challenges', 'renders', 'matchReminders', 'predictions'] as const;
 
 export default function SettingsPage() {
   const me = useMe();

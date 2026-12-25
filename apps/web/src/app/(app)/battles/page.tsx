@@ -7,6 +7,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { ChallengeCard } from '@/components/challenge-card';
 import { ClubCrest } from '@/components/club';
+import { PredictionsLink } from '@/components/predictions';
 import { CreateBattleDialog } from '@/components/create-battle-dialog';
 import { TrophyArt, VersusArt } from '@/components/illustrations';
 import { Button } from '@/components/ui/button';
@@ -108,6 +109,8 @@ export default function Battles() {
         </div>
       </div>
 
+      <PredictionsLink />
+
       <section>
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <Segmented
@@ -147,7 +150,7 @@ export default function Battles() {
 
       <Leaderboard />
       <p className="flex items-center gap-2 text-[12.5px] text-ink-4">
-        <Trophy className="size-4" /> Points: post +10 · reaction received +1 · battle entry +15 · vote +2 · exact score +50 · right result +20 · battle prizes split 100/60/30%.
+        <Trophy className="size-4" /> {t.battles.points}
       </p>
       <CreateBattleDialog open={creating} onOpenChange={setCreating} />
     </div>

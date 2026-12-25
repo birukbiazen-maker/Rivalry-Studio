@@ -1,7 +1,7 @@
 'use client';
 
 import type { MeDto } from '@sceneai/shared';
-import { Bell, Clapperboard, Coins, Compass, FolderOpen, Home, ImagePlus, type LucideIcon, Plus, Settings, Shield, Sparkles, Swords, Users, CreditCard, UserRoundPen } from 'lucide-react';
+import { Bell, Clapperboard, Coins, Compass, FolderOpen, Home, ImagePlus, type LucideIcon, Plus, Settings, Shield, Sparkles, Swords, Target, Users, CreditCard, UserRoundPen } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { type ReactNode, useEffect, useState } from 'react';
@@ -30,6 +30,7 @@ const PRIMARY: NavItem[] = [
   { href: '/home', label: 'home', icon: Home },
   { href: '/explore', label: 'explore', icon: Compass },
   { href: '/battles', label: 'battles', icon: Swords, match: (p) => p.startsWith('/battles') },
+  { href: '/predictions', label: 'predictions', icon: Target, match: (p) => p.startsWith('/predictions') },
   { href: '/communities', label: 'communities', icon: Users, match: (p) => p.startsWith('/communities') || p.startsWith('/c/') },
 ];
 

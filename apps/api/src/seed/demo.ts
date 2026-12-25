@@ -1,5 +1,6 @@
 import { DEFAULT_MEME_SPEC, type MemeSpec } from '@sceneai/shared';
 import type { INestApplicationContext } from '@nestjs/common';
+import { randomBytes } from 'node:crypto';
 import { PrismaService } from '../common/prisma.service';
 import { isProd } from '../config/env';
 import { hashPassword } from '../modules/auth/password';
@@ -69,6 +70,7 @@ export async function seedDemo(app: INestApplicationContext) {
   const prisma = app.get(PrismaService);
   if (await prisma.user.findUnique({ where: { username: 'dawit_gunner' } })) {
     await renameOldDemoAccounts(prisma);
+    await seedDemoLeague(prisma);
     return { skipped: true };
   }
 
@@ -80,7 +82,7 @@ export async function seedDemo(app: INestApplicationContext) {
   const football = app.get(FootballService);
   const credits = app.get(CreditsService);
 
-  await football.sync();
+  await football.sync(14); // so the demo league has a whole week behind it, whatever day it is
   const clubs = Object.fromEntries((await prisma.club.findMany()).map((c) => [c.slug, c]));
   const free = await prisma.plan.findUniqueOrThrow({ where: { code: 'free' } });
   const creator = await prisma.plan.findUniqueOrThrow({ where: { code: 'creator' } });
@@ -278,5 +280,36 @@ export async function seedDemo(app: INestApplicationContext) {
       prizePoints: 150,
     },
   );
+  await seedDemoLeague(prisma);
   return { skipped: false, users: FANS.length };
+}
+
+/**
+ * A prediction league among four of the demo fans, with guesses on the sample matches: one who knows
+ * football, two who sometimes do, and one who always picks the wrong side. Runs at every seeding: new
+ * matches get their guesses, and nobody's own are touched.
+ */
+export async function seedDemoLeague(prisma: PrismaService) {
+  const name = 'Bole Café Experts';
+  const names = ['dawit_gunner', 'betty_blues', 'selam_bunna', 'hanna_kop'];
+  const fans = names.map(async (username) => (await prisma.user.findUnique({ where: { username }, select: { id: true } }))?.id);
+  const ids = (await Promise.all(fans)).filter((id) => id !== undefined);
+  const competition = await prisma.league.findUnique({ where: { slug: 'premier-league' }, select: { id: true } });
+  if (ids.length < names.length || !competition) return;
+  const before = new Date(Date.now() - 21 * 86400_000);
+  if (!(await prisma.predictionLeague.count({ where: { ownerId: ids[0], name } }))) {
+    await prisma.predictionLeague.create({
+      data: { name, token: randomBytes(18).toString('base64url'), competitionId: competition.id, ownerId: ids[0]!, createdAt: before, members: { create: ids.map((userId) => ({ userId, joinedAt: before })) } },
+    });
+  }
+  const fixtures = await prisma.fixture.findMany({ where: { leagueId: competition.id, isSample: true, kickoffAt: { gt: before, lt: new Date(Date.now() + 5 * 86400_000) } }, orderBy: { kickoffAt: 'asc' } });
+  await prisma.prediction.createMany({
+    skipDuplicates: true,
+    data: fixtures.flatMap((f, i) => {
+      const [home, away] = [f.homeScore ?? 1 + (i % 2), f.awayScore ?? i % 3];
+      const homeAhead = home > away;
+      const guesses = [i % 3 ? [home, away] : [home + 1, away + 1], i % 2 ? [home + 1, away + 1] : [1, 1], i % 3 ? [2, 0] : [home, away], homeAhead ? [0, 3] : [3, 0]];
+      return guesses.map(([homeScore, awayScore], who) => ({ userId: ids[who]!, fixtureId: f.id, homeScore: homeScore!, awayScore: awayScore!, guessedAt: new Date(Math.min(f.kickoffAt.getTime() - 3 * 3600_000, Date.now())) }));
+    }),
+  });
 }

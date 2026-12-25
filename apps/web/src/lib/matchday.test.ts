@@ -1,6 +1,7 @@
-import { scoresIn, type ClubDto, type FixtureDto } from '@sceneai/shared';
+import { scoresIn, type ClubDto, type FixtureDto, type TeaseDto } from '@sceneai/shared';
 import { describe, expect, it } from 'vitest';
-import { heroMatch, matchIdeas } from './matchday';
+import { dayRange } from '@/i18n/format';
+import { heroMatch, matchIdeas, teaseIdeas } from './matchday';
 
 const club = (id: string, name: string, nameAm: string) => ({ id, name, nameAm }) as ClubDto;
 const now = Date.parse('2026-12-26T20:00:00Z');
@@ -58,4 +59,23 @@ describe('ideas for a video about a match', () => {
     expect(matchIdeas(fixture(), 'somebody-else', 'en')).toBeNull();
     expect(matchIdeas(fixture(), '', 'en')).toBeNull();
   });
+});
+
+describe('ideas for whoever came last in a prediction league', () => {
+  const tease = (worst: TeaseDto['worst']) => ({ league: 'Office', friend: { displayName: 'Sara' }, myPoints: 5, theirPoints: 0, worst }) as TeaseDto;
+
+  it('state the guess they made and how the match ended, and no other score', () => {
+    const [guess, ...others] = teaseIdeas(tease({ fixture: fixture(), guess: { homeScore: 0, awayScore: 3 } }), 'en');
+    expect(guess).toEqual({ text: 'Sara guessed Arsenal 0–3 Spurs. It ended 2–1. Even the coffee cup is laughing.', format: 'derby_roast' });
+    expect(teaseIdeas(tease({ fixture: fixture(), guess: { homeScore: 0, awayScore: 3 } }), 'am')[0]!.text).toContain('አርሰናል 0–3 ስፐርስ');
+    for (const i of [...others, ...teaseIdeas(tease(null), 'en'), ...teaseIdeas(tease(null), 'am')]) {
+      expect(i.text).toContain('Sara');
+      expect(scoresIn(i.text)).toEqual([]);
+    }
+  });
+});
+
+it('a week is named by its days in Addis Ababa', () => {
+  // Tuesday 00:00 to Monday 23:59 there, which is still the day before in London.
+  expect(dayRange('2026-12-21T21:00:00.000Z', '2026-12-28T20:59:59.999Z', 'en')).toBe('22 Dec – 28 Dec');
 });

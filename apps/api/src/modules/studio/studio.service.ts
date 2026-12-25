@@ -24,6 +24,8 @@ import { ProviderError, TEXT_PROVIDER, type TextProvider } from '../ai/types';
 import { CreditsService } from '../billing/credits.service';
 import { PlansService } from '../billing/plans.service';
 import { answerable, postRef, postRefSelect } from '../community/post-refs';
+import { mayTease } from '../predictions/tease';
+import { userSummary, userSummaryInclude } from '../users/user.mapper';
 import { clubDto, clubInclude } from '../football/club.mapper';
 import { type ContextFact, FootballService } from '../football/football.service';
 import { jobDto, JobsService } from '../jobs/jobs.service';
@@ -44,6 +46,7 @@ export const projectInclude = {
   output: true,
   posts: { where: { deletedAt: null }, select: { id: true }, take: 1 },
   replyTo: { select: postRefSelect },
+  teaseFriend: { include: userSummaryInclude },
 } satisfies Prisma.ContentProjectInclude;
 type ProjectRow = Prisma.ContentProjectGetPayload<{ include: typeof projectInclude }>;
 
@@ -206,6 +209,7 @@ export class StudioService {
       factSources: (p.factSources as { label: string; retrievedAt: string | null }[]) ?? [],
       publishedPostId: p.posts[0]?.id ?? null,
       replyTo: p.replyTo?.authorId === p.ownerId ? null : await postRef(p.replyTo, this.media),
+      about: p.teaseFriend && (await mayTease(this.prisma, { leagueId: p.teaseLeagueId, userId: p.ownerId, friendId: p.teaseFriendId })) ? await userSummary(p.teaseFriend, this.media) : null,
       createdAt: p.createdAt.toISOString(),
       updatedAt: p.updatedAt.toISOString(),
     };
