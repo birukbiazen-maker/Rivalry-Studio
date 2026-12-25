@@ -114,7 +114,8 @@ test('a visitor takes up a shootout from its link, wins it, and makes the video 
   // Signed up in the same browser, it is in their account, and the video is one tap away.
   await freshFan(visitor, { club: 'chelsea', rival: 'arsenal', language: 'en' });
   await visitor.goto(link);
-  await expect(visitor.getByText('This shootout is in your account now')).toBeVisible();
+  // Exactly: screen readers get it too, as "Notification …", for a moment.
+  await expect(visitor.getByText('This shootout is in your account now', { exact: true })).toBeVisible();
   await visitor.getByRole('button', { name: 'Make the video' }).click();
   await expect(visitor).toHaveURL(/\/studio\/video\/\w+$/);
   await expect(visitor.getByLabel('Video title')).toHaveValue('Penalty shootout 3–0');
