@@ -55,7 +55,7 @@ describe('SceneAi Studio — ideas', () => {
 
   it('grounds fixture context in sourced facts', async () => {
     const { a } = await fan(app, prisma);
-    const fx = await prisma.fixture.findFirstOrThrow({ where: { provider: 'sample' } });
+    const fx = await prisma.fixture.findFirstOrThrow({ where: { isSample: true } });
     const res = await a.post('/api/studio/ideas', await ideasBody('en', { kind: 'fixture', fixtureId: fx.id })).set('Idempotency-Key', `ideas-fx-${Date.now()}`);
     expect(res.status).toBe(201);
     expect(res.body.facts[0]).toMatchObject({ id: 'F1', source: 'Sample data (development only)' });
