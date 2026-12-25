@@ -43,7 +43,7 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { userSummary, userSummaryInclude, type UserWithSummary } from '../users/user.mapper';
 import { leaguePreviewJpeg } from './league-preview';
 import { hasNextWeek, type MemberTally, tallies, weekState } from './tallies';
-import { mayTease, type TeasedFriend } from './tease';
+import { mayTease, pointsFact, type TeasedFriend, worstGuessFact } from './tease';
 
 const fixtureInclude = { league: true, homeClub: { include: clubInclude }, awayClub: { include: clubInclude } } satisfies Prisma.FixtureInclude;
 type FixtureRow = Prisma.FixtureGetPayload<{ include: typeof fixtureInclude }>;
@@ -481,11 +481,11 @@ export class PredictionsService {
     const { from, to } = weekRange(t.week);
     const day = (d: Date) => d.toLocaleDateString('en-GB', { timeZone: 'Africa/Addis_Ababa', day: 'numeric', month: 'long' });
     const facts: ContextFact[] = [
-      { id: 'L1', text: `Prediction league "${plain(league.name)}", ${day(from)} to ${day(new Date(to.getTime() - 1))}: ${mine} got ${me.points} points, ${them} came last with ${theirs.points}`, source, retrievedAt: now.toISOString() },
+      { id: 'L1', text: pointsFact({ league: plain(league.name), days: `${day(from)} to ${day(new Date(to.getTime() - 1))}`, me: mine, myPoints: me.points, friend: them, theirPoints: theirs.points }), source, retrievedAt: now.toISOString() },
     ];
     if (worst) {
       const f = worst.fixture;
-      facts.push({ id: 'L2', text: `${them} guessed ${f.homeName} ${worst.homeScore}–${worst.awayScore} ${f.awayName}; the match ended ${f.homeName} ${f.homeScore}–${f.awayScore} ${f.awayName}`, source: `${source}${f.isSample ? ', sample data (development only)' : ''}`, retrievedAt: f.retrievedAt.toISOString() });
+      facts.push({ id: 'L2', text: worstGuessFact({ friend: them, home: f.homeName, away: f.awayName, guess: [worst.homeScore, worst.awayScore], result: [f.homeScore!, f.awayScore!] }), source: `${source}${f.isSample ? ', sample data (development only)' : ''}`, retrievedAt: f.retrievedAt.toISOString() });
     }
     return {
       facts,

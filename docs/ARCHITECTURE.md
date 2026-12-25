@@ -34,8 +34,9 @@ The API and worker share one codebase and one `CoreModule` of services; they dif
 | `predictions` | Prediction leagues: guesses until kick-off, points and tables worked out from results in SQL, invitations by link, reminders and week results (worker, every 5 min), and what a script may say about whoever came last |
 | `ai` | Provider-independent interfaces and adapters: text (Claude / dev engine), image (OpenAI / procedural illustrator), speech (Azure / espeak-ng), video clips (none wired); resilience helpers |
 | `moderation` | Deterministic rules (EN + AM) + optional model classifier; `assertAllowed` used on every user and AI text surface |
-| `studio` | Idea generation (quota, grounding, validation, idempotency), illustration jobs, meme rendering, saved projects, export |
+| `studio` | Idea generation (quota, grounding, validation, idempotency), the script writer with its checks and second try (used by the worker and the script check), illustration jobs, meme rendering, saved projects, export |
 | `video` | Video projects, scene CRUD, estimates, asset generation, storyboard rewrites, render requests |
+| `script-check` | How good the AI's scripts are ([SCRIPT_CHECK.md](SCRIPT_CHECK.md)): 60 fixed requests, measurements, a second AI as judge that is itself tested with planted scripts, comparisons between models; Admin → Scripts. Runs are started from the server only |
 | `render` | Worker processors: `MediaProcessor` (storyboard, scene assets, illustrations), `RenderProcessor` (FFmpeg), `MaintenanceProcessor` (football sync, scores every two minutes for leagues that are playing, match reminders and full-time messages, battle ticks, stale-job reaper), music synthesis, ASS captions |
 | `jobs` | BullMQ queues, job status, cancellation, SSE stream |
 | `media` | Storage drivers, signed URLs, hardened uploads: images decoded, re-encoded and stripped of EXIF; banners (pictures shown inside animations) re-encoded to JPEG or PNG at most 1024 px; voice recordings probed, decoded only from whitelisted audio containers with FFmpeg limited to the local file, then trimmed, levelled and re-encoded to WAV (`voice-intake.ts`) |

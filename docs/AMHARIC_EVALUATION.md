@@ -2,6 +2,8 @@
 
 SceneAi's comedy has to read as natural Amharic written by a fan, not as a translation, and it has to stay football-only on sensitive rivalries. Automated checks can tell whether text is in Ethiopic script and passes the moderation rules; only native speakers can tell whether it is fluent, funny and respectful. This kit does both, so you can compare text providers (Claude, OpenAI, an NVIDIA-hosted model…) before choosing one for launch.
 
+This evaluation is for the Studio's short ideas and is graded by people. For whole video scripts, in both languages and scored by a second AI, see [SCRIPT_CHECK.md](SCRIPT_CHECK.md).
+
 ## What's in the set — `apps/api/eval/amharic/cases.json`
 
 100 Studio requests in Amharic, 2 ideas each by default (≈200 items per model):

@@ -5,6 +5,7 @@
 import type { ChallengeType, ContentType, HumorStyle, Language, ReactionKind, Role, Speaker, TalkScene, VideoFormat } from './constants';
 import type { MyFan } from './fan-look';
 import type { MemeSpec, Scene, SceneLine, VideoSettings, VoiceSpeech } from './schemas';
+import type { ProjectScriptDto } from './script-check';
 
 export type ISODate = string;
 
@@ -214,6 +215,8 @@ export interface VideoProjectDto extends ProjectDto {
   aiClips: { available: boolean; development: boolean; creditsPerSecond: number };
   activeJob: JobDto | null;
   latestRender: RenderJobDto | null;
+  /** The script the AI wrote for it, for the fan to rate; null until there is one. */
+  script: ProjectScriptDto | null;
 }
 
 /** A video's friend as its creator sees them: the open invitation, or who accepted it. */

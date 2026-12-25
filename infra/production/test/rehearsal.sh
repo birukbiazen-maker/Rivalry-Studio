@@ -191,6 +191,12 @@ sceneai admin owner@example.com
 api "$jar" POST /auth/login '{"email":"owner@example.com","password":"Derby-day-2026"}' > /dev/null
 has "the owner can open Admin" "$(api "$jar" GET /admin/stats)" '"providers"'
 
+part "Script check"
+out=$(sceneai script-check --limit 6 --label rehearsal) || bad "$out"
+has "the AI writes test scripts" "$out" "stand-in writes 6 scripts"
+has "a judge that reads nothing is not believed" "$out" "Its scores in this language say nothing"
+has "Admin shows the run" "$(api "$jar" GET /admin/script-check)" '"label":"rehearsal"'
+
 part "Backup and restore"
 out=$(sceneai backup)
 echo "$out"

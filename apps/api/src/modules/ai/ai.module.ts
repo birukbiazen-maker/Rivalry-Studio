@@ -33,24 +33,47 @@ export const unavailableVoiceClone: VoiceCloneProvider = {
 export const voiceCloneProviderFactory = (): VoiceCloneProvider =>
   env.AI_VOICE_PROVIDER === 'azure' ? azureVoiceCloneFromEnv() : env.AI_VOICE_PROVIDER === 'dev' ? new DevVoiceCloneProvider() : unavailableVoiceClone;
 
-export const textProviderFactory = () => {
-  switch (env.AI_TEXT_PROVIDER) {
+/** Another service or model than the settings name, for comparing them (the script check). */
+export interface TextChoice {
+  provider?: typeof env.AI_TEXT_PROVIDER;
+  model?: string;
+  /** USD per million tokens, when it is not known here. */
+  price?: { input: number; output: number };
+}
+
+export function textProviderFor(choice: TextChoice = {}) {
+  const provider = choice.provider ?? env.AI_TEXT_PROVIDER;
+  // The settings' model and prices belong to the settings' service.
+  const mine = provider === env.AI_TEXT_PROVIDER;
+  const model = choice.model ?? (mine ? env.AI_TEXT_MODEL : undefined);
+  const missing = (key: string) => new Error(`${key} is not set, which ${provider} needs.`);
+  switch (provider) {
     case 'anthropic':
-      return new AnthropicTextProvider();
+      if (!env.ANTHROPIC_API_KEY) throw missing('ANTHROPIC_API_KEY');
+      return new AnthropicTextProvider({ model, price: choice.price });
     case 'openai':
-    case 'openai-compatible':
+    case 'openai-compatible': {
+      if (!model) throw new Error(`Which model? ${provider} needs its name.`);
+      if (provider === 'openai' && !env.AI_TEXT_API_KEY && !env.OPENAI_API_KEY) throw missing('OPENAI_API_KEY');
+      if (provider === 'openai-compatible' && !env.AI_TEXT_BASE_URL) throw missing('AI_TEXT_BASE_URL');
+      const known = mine && model === env.AI_TEXT_MODEL ? { input: env.AI_TEXT_PRICE_INPUT_PER_MTOK ?? 0, output: env.AI_TEXT_PRICE_OUTPUT_PER_MTOK ?? 0 } : { input: 0, output: 0 };
       return new OpenAICompatibleTextProvider({
-        kind: env.AI_TEXT_PROVIDER,
-        baseUrl: env.AI_TEXT_BASE_URL ?? 'https://api.openai.com/v1',
-        apiKey: env.AI_TEXT_PROVIDER === 'openai' ? (env.AI_TEXT_API_KEY ?? env.OPENAI_API_KEY) : env.AI_TEXT_API_KEY,
-        model: env.AI_TEXT_MODEL!,
+        kind: provider,
+        // An address in the settings is the settings' service's.
+        baseUrl: (provider === 'openai-compatible' || mine ? env.AI_TEXT_BASE_URL : undefined) ?? 'https://api.openai.com/v1',
+        apiKey: provider === 'openai' ? ((mine ? env.AI_TEXT_API_KEY : undefined) ?? env.OPENAI_API_KEY) : env.AI_TEXT_API_KEY,
+        model,
         jsonMode: env.AI_TEXT_JSON_MODE,
-        price: { input: env.AI_TEXT_PRICE_INPUT_PER_MTOK ?? 0, output: env.AI_TEXT_PRICE_OUTPUT_PER_MTOK ?? 0 },
+        price: choice.price ?? known,
       });
+    }
     default:
       return new DevTextProvider();
   }
-};
+}
+
+/** The text service the settings name. */
+export const textProviderFactory = () => textProviderFor();
 export const imageProviderFactory = () => (env.AI_IMAGE_PROVIDER === 'dev' ? new DevIllustratorProvider() : openAIImageFromEnv());
 export const speechProviderFactory = () => (env.AI_SPEECH_PROVIDER === 'azure' ? new AzureSpeechProvider() : new EspeakSpeechProvider());
 

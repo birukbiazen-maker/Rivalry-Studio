@@ -23,3 +23,7 @@ export interface TeasedFriend {
   /** The facts (see PredictionsService.tease) that state the points, and that guess. */
   factIds: string[];
 }
+
+/** How the facts about the friend are worded (also in the script check). `days`: "15 September to 21 September". */
+export const pointsFact = (t: { league: string; days: string; me: string; myPoints: number; friend: string; theirPoints: number }) => `Prediction league "${t.league}", ${t.days}: ${t.me} got ${t.myPoints} points, ${t.friend} came last with ${t.theirPoints}`;
+export const worstGuessFact = (t: { friend: string; home: string; away: string; guess: [number, number]; result: [number, number] }) => `${t.friend} guessed ${t.home} ${t.guess[0]}–${t.guess[1]} ${t.away}; the match ended ${t.home} ${t.result[0]}–${t.result[1]} ${t.away}`;

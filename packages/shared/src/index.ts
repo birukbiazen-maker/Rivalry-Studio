@@ -22,3 +22,4 @@ export * from './chant';
 export * from './chant-scripts';
 export * from './fan-look';
 export * from './predictions';
+export * from './script-check';

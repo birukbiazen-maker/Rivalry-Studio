@@ -84,6 +84,6 @@ See [docs/PROGRESS.md](docs/PROGRESS.md) for what is fully implemented, what is 
 
 ## Documents
 
-[Architecture](docs/ARCHITECTURE.md) · [PRD](docs/PRD.md) · [Implementation plan](docs/IMPLEMENTATION_PLAN.md) · [Database schema](docs/DATABASE_SCHEMA.md) · [API](docs/API_SPECIFICATION.md) · [AI orchestration](docs/AI_ORCHESTRATION.md) · [Design system](docs/DESIGN_SYSTEM.md) · [Environment setup](docs/ENVIRONMENT_SETUP.md) · [Testing](docs/TESTING.md) · [Monitoring](docs/MONITORING.md) · [Scaling](docs/SCALING.md) · [Localization](docs/LOCALIZATION.md) · [Progress](docs/PROGRESS.md) · [Release readiness](docs/RELEASE_READINESS.md)
+[Architecture](docs/ARCHITECTURE.md) · [PRD](docs/PRD.md) · [Implementation plan](docs/IMPLEMENTATION_PLAN.md) · [Database schema](docs/DATABASE_SCHEMA.md) · [API](docs/API_SPECIFICATION.md) · [AI orchestration](docs/AI_ORCHESTRATION.md) · [Design system](docs/DESIGN_SYSTEM.md) · [Environment setup](docs/ENVIRONMENT_SETUP.md) · [Testing](docs/TESTING.md) · [Script check](docs/SCRIPT_CHECK.md) · [Monitoring](docs/MONITORING.md) · [Scaling](docs/SCALING.md) · [Localization](docs/LOCALIZATION.md) · [Progress](docs/PROGRESS.md) · [Release readiness](docs/RELEASE_READINESS.md)
 
 > SceneAi is an independent fan platform, not affiliated with the Premier League, the Ethiopian Football Federation or any club. Crests are generated artwork; AI jokes are fiction, not statements of fact.

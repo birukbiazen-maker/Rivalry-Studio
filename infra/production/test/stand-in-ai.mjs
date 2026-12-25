@@ -19,6 +19,8 @@ const answers = {
     hashtags: ['derby'],
     factRefs: [],
   },
+  // The same scores for every script, so the script check must find that this judge can't be believed.
+  judge: { why: 'A stand-in read nothing.', bestLine: '', problems: [], funny: 4, natural: 4, onBrief: 4, story: 4, respectful: true, madeUpFacts: false },
 };
 
 createServer((req, res) => {

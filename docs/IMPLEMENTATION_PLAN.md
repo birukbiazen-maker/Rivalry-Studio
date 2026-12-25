@@ -21,6 +21,7 @@
 | 16 Friend replies | Answers linked to the post they answer; videos made for a friend; "Your turn"; the back-and-forth played as one; comeback scripts | Done (2026-12-25) |
 | 17 Telegram | Joining and signing in with one tap, without an email or a password; messages in Telegram; connecting it to an existing account | Done (2026-12-25); needs the owner's bot and domain |
 | 18 Prediction league | Leagues of friends who guess the scores each week; tables; reminders and the week's result; a video for whoever came last | Done (2026-12-25); needs the football data key for real matches |
+| 19 Script check | An AI writes 60 test scripts in both languages, a second AI scores them, models compared in Admin; fans rate their own scripts | Done (2026-12-25); needs the AI text key for real scores |
 
 ## Feature dependency map
 

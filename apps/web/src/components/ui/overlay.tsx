@@ -8,7 +8,8 @@ import type { ReactNode } from 'react';
 import { cn } from '@/lib/cn';
 import { useT } from '@/i18n/provider';
 
-export function Dialog({ open, onOpenChange, title, description, children, footer, size = 'md' }: { open: boolean; onOpenChange: (o: boolean) => void; title: ReactNode; description?: ReactNode; children?: ReactNode; footer?: ReactNode; size?: 'sm' | 'md' | 'lg' }) {
+/** `reading`: a long text with nothing to press in it, so the text itself takes the focus and scrolls with the arrow keys. */
+export function Dialog({ open, onOpenChange, title, description, children, footer, size = 'md', reading }: { open: boolean; onOpenChange: (o: boolean) => void; title: ReactNode; description?: ReactNode; children?: ReactNode; footer?: ReactNode; size?: 'sm' | 'md' | 'lg'; reading?: boolean }) {
   const closeLabel = useT().common.close;
   return (
     <RDialog.Root open={open} onOpenChange={onOpenChange}>
@@ -33,7 +34,7 @@ export function Dialog({ open, onOpenChange, title, description, children, foote
               <X className="size-5" />
             </RDialog.Close>
           </div>
-          <div className="overflow-y-auto px-6 pb-2">{children}</div>
+          <div className="overflow-y-auto px-6 pb-2" tabIndex={reading ? 0 : undefined}>{children}</div>
           {footer && <div className="safe-bottom flex flex-col-reverse gap-2 border-t border-line px-6 pt-4 sm:flex-row sm:justify-end">{footer}</div>}
         </RDialog.Content>
       </RDialog.Portal>
