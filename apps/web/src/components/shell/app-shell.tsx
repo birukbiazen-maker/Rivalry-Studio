@@ -93,10 +93,12 @@ function SideLink({ item, pathname, badge }: { item: NavItem; pathname: string; 
 
 function CreditPill({ me }: { me: MeDto }) {
   const t = useT();
+  // Said exactly as shown ("3,060"): voice control finds a button by the words on it.
+  const credits = me.credits.toLocaleString();
   return (
-    <Link href="/billing" className="inline-flex items-center gap-1.5 rounded-full bg-paper py-1.5 pl-2 pr-3 text-[13px] font-bold text-ink ring-1 ring-line hover:ring-ink-3" aria-label={t.shell.creditsManage(me.credits)}>
+    <Link href="/billing" className="inline-flex items-center gap-1.5 rounded-full bg-paper py-1.5 pl-2 pr-3 text-[13px] font-bold text-ink ring-1 ring-line hover:ring-ink-3" aria-label={t.shell.creditsManage(credits)}>
       <Coins className="size-4 text-gold" />
-      <span className="tabular">{me.credits.toLocaleString()}</span>
+      <span className="tabular">{credits}</span>
     </Link>
   );
 }

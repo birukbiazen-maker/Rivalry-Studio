@@ -137,11 +137,11 @@ test('whoever came last gets a video about their guess', async ({ browser }) => 
   test.skip(!result && !process.env.CI, 'Seed the demo content again: its last guesses are too old.');
   const last = result!.last[0]!;
   expect(last.user.displayName).toBe('Hanna Girma');
-  // Enough credits, however often this has run.
+  // Enough credits, however often this has run; and over a thousand, which is shown with a comma.
   const me = await get<{ id: string }>(page, '/me');
   const admin = await phone(browser);
   await signIn(admin, 'admin@sceneai.local');
-  const topUp = await admin.request.post('/api/admin/credits', { headers: H, data: { userId: me.id, amount: 60, reason: 'End-to-end test of the prediction league' } });
+  const topUp = await admin.request.post('/api/admin/credits', { headers: H, data: { userId: me.id, amount: 1000, reason: 'End-to-end test of the prediction league' } });
   expect(topUp.ok(), await topUp.text()).toBe(true);
 
   await page.goto(`/predictions/${id}`);
