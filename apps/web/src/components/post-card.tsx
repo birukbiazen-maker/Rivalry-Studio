@@ -2,7 +2,7 @@
 
 import { containsEthiopic, type PostDto, REACTION_KINDS, type ReactionKind } from '@sceneai/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Flag, Flame, Goal, Handshake, Laugh, type LucideIcon, MessageCircle, MoreHorizontal, Play, Share2, Snowflake, Sparkles, Trash2 } from 'lucide-react';
+import { Flag, Flame, Goal, Handshake, Laugh, type LucideIcon, MessageCircle, MoreHorizontal, Play, Reply, Share2, Snowflake, Sparkles, Trash2 } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
 import { api } from '@/lib/api';
@@ -184,6 +184,14 @@ export function PostCard({ post: initial, onDeleted, linkToDetail = true }: { po
         </div>
       )}
 
+      {post.replyTo && (
+        <Link href={`/p/${post.replyTo.id}`} className="mt-3 inline-flex max-w-full items-start gap-1.5 text-[13.5px] font-semibold text-ink-2 hover:underline">
+          <Reply className="mt-0.5 size-4 shrink-0 text-pitch" aria-hidden />
+          <span className="line-clamp-2">{t.banter.answering(post.replyTo.author.displayName, post.replyTo.title)}</span>
+        </Link>
+      )}
+      {post.sentTo && <p className="mt-3 text-[13px] text-ink-3">{post.isMine ? t.banter.sentTo(post.sentTo.displayName) : t.banter.madeForYou(post.author.displayName)}</p>}
+
       {post.body && (
         <p lang={am ? 'am' : 'en'} className={cn('mt-3 whitespace-pre-line text-[15.5px] leading-relaxed text-ink', am && 'am text-[16px]')}>
           {post.body}
@@ -213,6 +221,12 @@ export function PostCard({ post: initial, onDeleted, linkToDetail = true }: { po
       <footer className="mt-4 flex flex-wrap items-center justify-between gap-3">
         <ReactionBar post={post} onChange={setPost} />
         <div className="flex items-center gap-1">
+          {post.replyCount > 0 && (
+            <Link href={`/p/${post.id}#banter`} className="inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 text-[13px] font-semibold text-ink-3 hover:bg-chalk hover:text-ink">
+              <Reply className="size-4" aria-hidden />
+              {t.banter.answers(post.replyCount)}
+            </Link>
+          )}
           <Link href={`/p/${post.id}#comments`} className="inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 text-[13px] font-semibold text-ink-3 hover:bg-chalk hover:text-ink">
             <MessageCircle className="size-4" />
             <span className="tabular">{post.commentCount}</span>

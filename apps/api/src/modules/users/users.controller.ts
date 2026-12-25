@@ -42,6 +42,12 @@ export class UsersController {
     return this.users.updatePreferences(user.id, body);
   }
 
+  /** Who the signed-in fan can send something to: the people who follow them. */
+  @Get('me/followers')
+  myFollowers(@CurrentUser() user: AuthUser, @Query('q') q = '') {
+    return this.users.myFollowers(user.id, String(q));
+  }
+
   /** The signed-in person's own cartoon fan. Someone else's design is shown only to a friend whose video they joined (FanInvitesController). */
   @RateLimit({ key: 'my-fan', limit: 120, windowSec: 3600 })
   @Put('me/fan')

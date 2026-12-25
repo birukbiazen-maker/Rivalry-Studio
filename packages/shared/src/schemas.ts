@@ -118,6 +118,8 @@ export const notificationSettingsSchema = z.object({
   challenges: z.boolean(),
   renders: z.boolean(),
   matchReminders: z.boolean(),
+  /** A friend made something for them, or answered theirs. */
+  replies: z.boolean(),
   email: z.boolean(),
 });
 export type NotificationSettings = z.infer<typeof notificationSettingsSchema>;
@@ -211,6 +213,8 @@ export const saveTextProjectSchema = z.object({
   humorStyle: humorStyleSchema.nullable(),
   meme: memeSpecSchema.nullable(),
   sourceGenerationId: id.nullable(),
+  /** The post it is made to answer. Left out when saving again: stays as it was. */
+  replyToId: id.nullable().optional(),
 });
 export type SaveTextProjectInput = z.infer<typeof saveTextProjectSchema>;
 
@@ -367,6 +371,8 @@ export const createVideoProjectSchema = z.object({
   clubId: id.nullable(),
   rivalClubId: id.nullable(),
   fixtureId: id.nullable(),
+  /** The post it is made to answer. */
+  replyToId: id.nullable().optional(),
 });
 export type CreateVideoProjectInput = z.infer<typeof createVideoProjectSchema>;
 
@@ -453,6 +459,10 @@ export const createPostSchema = z
     communityId: id.nullable().optional(),
     fixtureId: id.nullable().optional(),
     language: languageSchema,
+    /** A creation made to answer a post is posted as its answer, unless this is false. */
+    asReply: z.boolean().optional(),
+    /** A friend it is for: someone who follows the author. They are told, and it is their turn. */
+    sendToId: id.nullable().optional(),
   })
   .refine((v) => v.body.length > 0 || !!v.projectId, { message: 'Write something or attach a creation' });
 export type CreatePostInput = z.infer<typeof createPostSchema>;

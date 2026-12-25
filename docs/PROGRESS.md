@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: 2026-12-24_
+_Last updated: 2026-12-25_
 
 ## Status legend
 **Implemented & tested** — built and covered by automated tests that ran and passed. **Implemented, not integration-tested** — real adapter written against the vendor's documented API but never called live (no credentials here). **Development stand-in** — offline substitute used without credentials, flagged in the UI and refused in production. **Pending** — not built.
@@ -35,6 +35,7 @@ _Last updated: 2026-12-24_
 | Battles, predictions, voting, finalisation, points, badges, leaderboards | Implemented & tested | |
 | Notifications (in-app) | Implemented & tested | |
 | Match reminders and full-time messages, with a video idea for the result | Implemented & tested | with sample matches; real ones need the football data key |
+| Friend replies: answers linked to what they answer, videos made for a friend, the back-and-forth played as one | Implemented & tested | the comeback script with the dev text provider only |
 | Notification emails | Implemented & tested | Transactional outbox on `notifications`, drained by the worker every minute with up to 5 attempts. Receipts and moderation notices go to every verified address; renders and battle results only when the user opts in; social activity stays in-app. Delivery via Resend **not integration-tested** |
 | Push notifications | Implemented & tested | Web Push (VAPID, no vendor account): service worker, per-device opt-in in Settings, push outbox drained by the worker every 10 s, subscriptions limited to real push services (SSRF guard), dead ones pruned. Tested: real encrypted/signed delivery to a local push endpoint (decrypted in tests), the full Settings → follow → worker → push-service chain in Chromium, and the service worker displaying a pushed notification. **Not tested through Google/Mozilla/Apple push services** (needs a real device) |
 | Terms of service | Draft | `/terms`, linked from sign-up, landing and Settings; needs counsel review like the privacy notice |
@@ -58,6 +59,17 @@ _Last updated: 2026-12-24_
 | Content Security Policy | Implemented & tested | nonce + `'strict-dynamic'` per request; 5 Playwright checks on dev and production builds |
 | Docker images & compose | Implemented & tested in CI | the `docker` job builds both images, migrates and seeds inside the API image, boots the stack (Postgres, Redis, moto S3, API, worker, web) and smoke-tests API readiness, the web→API rewrite, FFmpeg/libass, espeak-ng and worker start. Not tested on a production host |
 | CI pipeline | Implemented | GitHub Actions: `test` (typecheck, unit + integration tests on Postgres/Redis, web build), `e2e` (Playwright against API, worker and a production web build) and `docker` (image builds + compose smoke test) |
+
+## Friend replies (2026-12-25)
+
+Fans can tease each other back and forth with videos and memes. When posting, a fan can pick a friend it is for; the friend is told, finds it under "Your turn" on the home page and answers with a video of their own. The post page shows the whole back-and-forth and plays it through as one, ending with an invitation to keep it going.
+
+- **Answers are linked.** A creation started from "Make your own reply" remembers the post it answers, also when a visitor signs up in between. It can still be posted on its own. If that post has been removed meanwhile, or is the fan's own, it is simply posted without the link.
+- **Only to people who want it.** A video can be sent only to someone who follows the fan; unfollowing ends it. Who it was for is shown to the two of them and nobody else. "Not now" takes it off the home page without telling anyone, and it leaves by itself after seven days. One switch in Settings turns the messages off.
+- **One message for each creation**, in the friend's language, in the app and (if they turned it on) on their phone. It is not emailed.
+- **The line.** Up to 30 posts before and after the one opened. Where a post has several answers the line follows the fan whose turn it was, else the most liked one; the rest are listed as other answers. Hidden and removed posts, and those of suspended fans, are left out and the line stops there.
+- **The script writer knows what it is answering:** the words of the video as it was posted (not later edits), treated as another fan's text: nothing in it counts as an instruction or a fact.
+- Checked with two fans on phone screens from the first video to the answer, in both languages. **Not yet tried on real phones**, where the browser decides whether the next video may start by itself; if not, its play button is there.
 
 ## Final whistle (2026-12-24)
 

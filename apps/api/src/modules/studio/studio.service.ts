@@ -23,6 +23,7 @@ import type { DevClub, IdeasInput } from '../ai/text/dev.provider';
 import { ProviderError, TEXT_PROVIDER, type TextProvider } from '../ai/types';
 import { CreditsService } from '../billing/credits.service';
 import { PlansService } from '../billing/plans.service';
+import { answerable, postRef, postRefSelect } from '../community/post-refs';
 import { clubDto, clubInclude } from '../football/club.mapper';
 import { type ContextFact, FootballService } from '../football/football.service';
 import { jobDto, JobsService } from '../jobs/jobs.service';
@@ -42,6 +43,7 @@ export const projectInclude = {
   thumbnail: true,
   output: true,
   posts: { where: { deletedAt: null }, select: { id: true }, take: 1 },
+  replyTo: { select: postRefSelect },
 } satisfies Prisma.ContentProjectInclude;
 type ProjectRow = Prisma.ContentProjectGetPayload<{ include: typeof projectInclude }>;
 
@@ -203,6 +205,7 @@ export class StudioService {
       isFictional: p.isFictional,
       factSources: (p.factSources as { label: string; retrievedAt: string | null }[]) ?? [],
       publishedPostId: p.posts[0]?.id ?? null,
+      replyTo: p.replyTo?.authorId === p.ownerId ? null : await postRef(p.replyTo, this.media),
       createdAt: p.createdAt.toISOString(),
       updatedAt: p.updatedAt.toISOString(),
     };
@@ -289,6 +292,7 @@ export class StudioService {
       sourceGenerationId: input.sourceGenerationId,
       factSources: factSources as unknown as Prisma.InputJsonValue,
       isFictional: true,
+      ...(input.replyToId === undefined ? {} : { replyToId: await answerable(this.prisma, input.replyToId, userId) }),
       ...(outputAsset ? { outputAssetId: outputAsset.id, thumbnailAssetId: outputAsset.id } : {}),
     };
     let saved;

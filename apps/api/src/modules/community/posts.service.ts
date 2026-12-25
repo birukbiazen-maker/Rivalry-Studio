@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import {
+  type BanterDto,
   type CommentDto,
   type CreatePostInput,
   type MemeSpec,
@@ -11,7 +12,7 @@ import {
   type ReportInput,
 } from '@sceneai/shared';
 import { AuditService } from '../../common/audit.service';
-import { badRequest, conflict, forbidden, notFound } from '../../common/errors';
+import { AppError, badRequest, conflict, forbidden, notFound } from '../../common/errors';
 import { PrismaService } from '../../common/prisma.service';
 import { randomBytes } from 'node:crypto';
 import { RedisService } from '../../common/redis.service';
@@ -23,6 +24,7 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { Semaphore } from '../ai/resilience';
 import { userSummary, userSummaryInclude } from '../users/user.mapper';
 import { PREVIEW, previewJpeg } from './post-preview';
+import { postRef, postRefSelect, VISIBLE_POST } from './post-refs';
 
 export const postInclude = {
   author: { include: userSummaryInclude },
@@ -36,6 +38,8 @@ export const postInclude = {
   },
   community: { select: { id: true, slug: true, name: true } },
   fixture: { select: { id: true, homeName: true, awayName: true, kickoffAt: true, status: true, homeClubId: true, awayClubId: true } },
+  replyTo: { select: postRefSelect },
+  forUser: { include: userSummaryInclude },
 } satisfies Prisma.PostInclude;
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
 export type PostRow = Prisma.PostGetPayload<{ include: typeof postInclude }>;
@@ -79,6 +83,12 @@ interface Snapshot {
 }
 
 const AUTO_HIDE_REPORTS = 3;
+/** A back-and-forth is shown up to this many posts before and after the one opened. */
+const LINE_REACH = 30;
+const OTHER_ANSWERS = 12;
+/** How long a post waits under "Your turn", and how many are shown. */
+const TURN_DAYS = 7;
+const TURNS_SHOWN = 3;
 
 interface Viewer {
   id: string;
@@ -105,15 +115,16 @@ export class PostsService {
   }
 
   /**
-   * Builds many post DTOs with two queries in total (reaction counts and the
-   * viewer's own reactions), instead of two per post.
+   * Builds many post DTOs with three queries in total (reaction counts, the
+   * viewer's own reactions, how many answers), instead of three per post.
    */
   async dtoMany(rows: PostRow[], viewerId: string | null, reasons?: Map<string, string | null>): Promise<PostDto[]> {
     if (!rows.length) return [];
     const ids = rows.map((r) => r.id);
-    const [grouped, mine] = await Promise.all([
+    const [grouped, mine, answers] = await Promise.all([
       this.prisma.reaction.groupBy({ by: ['postId', 'kind'], where: { postId: { in: ids } }, _count: true }),
       viewerId ? this.prisma.reaction.findMany({ where: { userId: viewerId, postId: { in: ids } }, select: { postId: true, kind: true } }) : Promise.resolve([]),
+      this.prisma.post.groupBy({ by: ['replyToId'], where: { replyToId: { in: ids }, ...VISIBLE_POST }, _count: true }),
     ]);
     const counts = new Map<string, Record<ReactionKind, number>>();
     for (const id of ids) counts.set(id, Object.fromEntries(REACTION_KINDS.map((k) => [k, 0])) as Record<ReactionKind, number>);
@@ -121,6 +132,7 @@ export class PostsService {
       const c = counts.get(g.postId);
       if (c && g.kind in c) c[g.kind as ReactionKind] = g._count;
     }
+    const answerCount = new Map(answers.map((a) => [a.replyToId, a._count]));
     const myKind = new Map(mine.map((m) => [m.postId, m.kind as ReactionKind]));
     return Promise.all(
       rows.map(async (p) => ({
@@ -150,6 +162,11 @@ export class PostsService {
         myReaction: myKind.get(p.id) ?? null,
         commentCount: p.commentCount,
         shareCount: p.shareCount,
+        replyTo: await postRef(p.replyTo, this.media),
+        replyCount: answerCount.get(p.id) ?? 0,
+        // Who it is for stays between the two of them.
+        sentTo: p.forUser && !p.replyToId && !p.forUser.deletedAt && viewerId && [p.authorId, p.forUserId].includes(viewerId) ? await userSummary(p.forUser, this.media) : null,
+        forYou: !!viewerId && viewerId === p.forUserId,
         createdAt: p.createdAt.toISOString(),
         isMine: viewerId === p.authorId,
         reason: reasons?.get(p.id) ?? null,
@@ -162,19 +179,24 @@ export class PostsService {
   private readonly drawing = new Semaphore(2);
 
   private visible(): Prisma.PostWhereInput {
-    return { deletedAt: null, status: 'PUBLISHED', author: { deletedAt: null, suspendedAt: null } };
+    return VISIBLE_POST;
   }
 
   async create(userId: string, input: CreatePostInput): Promise<PostDto> {
     const mod = await this.moderation.assertAllowed(input.body, { surface: 'post' });
     let projectClubId: string | null = null;
+    let answersId: string | null = null;
     if (input.projectId) {
       const project = await this.prisma.contentProject.findUnique({ where: { id: input.projectId } });
       if (!project || project.deletedAt || project.ownerId !== userId) throw notFound('That creation');
       if (project.kind === 'VIDEO' && project.status !== 'RENDERED') throw badRequest('Render your video before publishing it.');
       if (project.status === 'DRAFT' || project.status === 'GENERATING' || project.status === 'FAILED') throw badRequest('That creation is not ready to publish yet.');
       projectClubId = project.clubId;
+      if (input.asReply !== false) answersId = project.replyToId;
     }
+    // What it answers, if that can still be seen. (Nobody answers themselves: a video made as a visitor may turn out to answer their own.)
+    const answered = answersId ? await this.prisma.post.findFirst({ where: { id: answersId, ...this.visible(), authorId: { not: userId } }, select: { id: true, authorId: true } }) : null;
+    if (input.sendToId && !answered) await this.assertMaySendTo(userId, input.sendToId);
     if (input.communityId) {
       const member = await this.prisma.communityMember.findUnique({ where: { communityId_userId: { communityId: input.communityId, userId } } });
       if (!member) throw forbidden('Join the community before posting in it.');
@@ -182,8 +204,19 @@ export class PostsService {
     if (input.fixtureId && !(await this.prisma.fixture.findUnique({ where: { id: input.fixtureId } }))) throw badRequest('Unknown match.');
 
     const post = await this.prisma.$transaction(async (tx) => {
+      // Whose turn it is: the fan it answers, the friend it is sent to, or the friend whose fan is in it.
+      const star = answered || input.sendToId || !input.projectId ? null : await tx.fanInvite.findFirst({ where: { ...postInclude.project.include.fanInvites.where, projectId: input.projectId }, select: { friendId: true } });
       const p = await tx.post.create({
-        data: { authorId: userId, body: input.body, language: input.language as Language, projectId: input.projectId ?? null, communityId: input.communityId ?? null, fixtureId: input.fixtureId ?? null },
+        data: {
+          authorId: userId,
+          body: input.body,
+          language: input.language as Language,
+          projectId: input.projectId ?? null,
+          communityId: input.communityId ?? null,
+          fixtureId: input.fixtureId ?? null,
+          replyToId: answered?.id ?? null,
+          forUserId: answered?.authorId ?? input.sendToId ?? star?.friendId ?? null,
+        },
         include: postInclude,
       });
       if (input.communityId) await tx.community.update({ where: { id: input.communityId }, data: { postCount: { increment: 1 } } });
@@ -198,9 +231,20 @@ export class PostsService {
     await this.gamification.afterPublish(userId);
     await this.audit.log({ actorId: userId, action: 'post.created', targetType: 'post', targetId: post.id });
     this.candidateCache = null; // the author should see their post in For you straight away
+    // The fan it answers, or the friend it was made for, hears of it (once for each creation, however often it is posted).
+    const told = answered ? { key: 'banter_answer' as const, userId: answered.authorId } : input.sendToId ? { key: 'banter_sent' as const, userId: input.sendToId } : null;
+    if (told)
+      await this.notifications.create({
+        userId: told.userId,
+        type: 'reply',
+        message: { key: told.key, actor: post.author.displayName, kind: post.project?.kind ?? 'TEXT', title: post.project?.title ?? clip(post.body, 120) },
+        href: `/p/${post.id}`,
+        actorId: userId,
+        dedupeKey: `${told.key}:${answered?.id ?? told.userId}:${post.projectId ?? post.id}`,
+      });
     // A friend whose fan is in the video hears where it went.
     const friend = post.project?.fanInvites[0]?.friend;
-    if (friend) await this.notifications.create({ userId: friend.id, type: 'fan', message: { key: 'fan_posted', actor: post.author.displayName, title: post.project!.title }, href: `/p/${post.id}`, actorId: userId, dedupeKey: `fan-posted:${post.id}` });
+    if (friend && friend.id !== told?.userId) await this.notifications.create({ userId: friend.id, type: 'fan', message: { key: 'fan_posted', actor: post.author.displayName, title: post.project!.title }, href: `/p/${post.id}`, actorId: userId, dedupeKey: `fan-posted:${post.id}` });
     return this.dto(post, userId);
   }
 
@@ -208,6 +252,68 @@ export class PostsService {
     const p = await this.prisma.post.findFirst({ where: { id, ...this.visible() }, include: postInclude });
     if (!p) throw notFound('That post');
     return this.dto(p, viewerId);
+  }
+
+  /** Only someone who follows the author can be sent something: following is how they said they want to hear from them, and unfollowing ends it. */
+  private async assertMaySendTo(userId: string, friendId: string) {
+    const follow = await this.prisma.follow.findFirst({ where: { followerId: friendId, followingId: userId, follower: { deletedAt: null, suspendedAt: null, guest: false } }, select: { followerId: true } });
+    if (!follow) throw new AppError(403, 'not_a_follower', 'You can only send it to someone who follows you.');
+  }
+
+  /* ------------------------------------------------------- back and forth */
+
+  /**
+   * The exchange a post is part of. Upwards: what it answers, and what that answered. Downwards, one
+   * answer at a time: the one from the fan whose turn it was, else the most liked. Hidden and removed
+   * posts are left out, and the line stops there.
+   */
+  async banter(id: string, viewerId: string | null): Promise<BanterDto> {
+    const seen = (p: string) => Prisma.raw(`${p}.status = 'PUBLISHED' AND ${p}."deletedAt" IS NULL AND EXISTS (SELECT 1 FROM users u WHERE u.id = ${p}."authorId" AND u."deletedAt" IS NULL AND u."suspendedAt" IS NULL)`);
+    const [up, down] = await Promise.all([
+      this.prisma.$queryRaw<{ id: string; replyToId: string | null }[]>`
+        WITH RECURSIVE up AS (
+          SELECT p.id, p."replyToId", 0 AS depth FROM posts p WHERE p.id = ${id} AND ${seen('p')}
+          UNION ALL
+          SELECT q.id, q."replyToId", up.depth + 1 FROM up JOIN posts q ON q.id = up."replyToId" WHERE up.depth < ${LINE_REACH} AND ${seen('q')}
+        ) SELECT id, "replyToId" FROM up ORDER BY depth DESC`,
+      this.prisma.$queryRaw<{ id: string }[]>`
+        WITH RECURSIVE down AS (
+          SELECT p.id, p."authorId", p."forUserId" AS turn, 0 AS depth FROM posts p WHERE p.id = ${id}
+          UNION ALL
+          SELECT r.id, r."authorId", down."authorId", down.depth + 1 FROM down CROSS JOIN LATERAL (
+            SELECT q.id, q."authorId" FROM posts q WHERE q."replyToId" = down.id AND ${seen('q')}
+            ORDER BY (q."authorId" IS NOT DISTINCT FROM down.turn) DESC, q."reactionCount" DESC, q."createdAt", q.id LIMIT 1
+          ) r WHERE down.depth < ${LINE_REACH}
+        ) SELECT id FROM down WHERE depth > 0 ORDER BY depth`,
+    ]);
+    if (!up.length) throw notFound('That post');
+    const ids = [...up.map((r) => r.id), ...down.map((r) => r.id)];
+    const [inLine, others] = await Promise.all([
+      this.prisma.post.findMany({ where: { id: { in: ids }, ...this.visible() }, include: postInclude }),
+      this.prisma.post.findMany({ where: { replyToId: id, id: { notIn: ids }, ...this.visible() }, include: postInclude, orderBy: [{ reactionCount: 'desc' }, { createdAt: 'asc' }], take: OTHER_ANSWERS }),
+    ]);
+    const byId = new Map(inLine.map((r) => [r.id, r]));
+    const line = ids.map((x) => byId.get(x)).filter((r): r is PostRow => !!r);
+    const dtos = await this.dtoMany([...line, ...others], viewerId);
+    return { line: dtos.slice(0, line.length), at: Math.max(0, line.findIndex((r) => r.id === id)), cut: !!up[0]!.replyToId, others: dtos.slice(line.length) };
+  }
+
+  /** What friends made for this person, or answered them with, that they haven't answered (or waved away) yet. */
+  async turns(userId: string): Promise<PostDto[]> {
+    const rows = await this.prisma.post.findMany({
+      where: { forUserId: userId, turnPassedAt: null, createdAt: { gte: new Date(Date.now() - TURN_DAYS * 86400000) }, ...this.visible(), replies: { none: { authorId: userId, deletedAt: null } } },
+      include: postInclude,
+      orderBy: { createdAt: 'desc' },
+      take: TURNS_SHOWN,
+    });
+    return this.dtoMany(rows, userId);
+  }
+
+  /** "Not now". */
+  async pass(userId: string, id: string) {
+    const { count } = await this.prisma.post.updateMany({ where: { id, forUserId: userId }, data: { turnPassedAt: new Date() } });
+    if (!count) throw notFound('That post');
+    return { ok: true };
   }
 
   async remove(userId: string, role: string, id: string) {

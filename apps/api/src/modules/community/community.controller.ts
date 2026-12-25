@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, Post, Query, Res } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, Post, Query, Res } from '@nestjs/common';
 import type { Response } from 'express';
 import {
   createCommentSchema,
@@ -43,6 +43,25 @@ export class CommunityController {
   @Get('posts/search')
   search(@OptionalUser() user: AuthUser | null, @Query('q') q = '') {
     return this.posts.search(String(q), user?.id ?? null);
+  }
+
+  /** What friends made for the signed-in fan that they haven't answered yet. */
+  @Get('posts/turns')
+  turns(@CurrentUser() user: AuthUser) {
+    return this.posts.turns(user.id);
+  }
+
+  /** The back-and-forth a post is part of. */
+  @Public()
+  @Get('posts/:id/banter')
+  banter(@OptionalUser() user: AuthUser | null, @Param('id') id: string) {
+    return this.posts.banter(id, user?.id ?? null);
+  }
+
+  @HttpCode(200)
+  @Post('posts/:id/pass')
+  pass(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.posts.pass(user.id, id);
   }
 
   @Public()

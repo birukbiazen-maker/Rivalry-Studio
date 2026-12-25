@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto';
-import { type AiIdea, type AiStoryboard, CHANT_SCENES, type ChantScene, chantText, type ContentType, type FanScene, type HumorStyle, isTalkScene, type Language, linesText, PITCH_MOMENTS, type PitchMoment, TALK_SCENES, talkMs, type TalkScene, TRANSITION_MS, type VideoFormat } from '@sceneai/shared';
+import { type AiIdea, type AiStoryboard, CHANT_SCENES, type ChantScene, chantText, containsEthiopic, type ContentType, type FanScene, type HumorStyle, isTalkScene, type Language, linesText, PITCH_MOMENTS, type PitchMoment, scoresIn, TALK_SCENES, talkMs, type TalkScene, TRANSITION_MS, type VideoFormat } from '@sceneai/shared';
 import { chantFor } from '../../video/chants';
 import { type Conversation, conversationFor, CONVERSATIONS_EACH } from '../../video/conversations';
 import { FAN_SCENE_TEXT, MOMENT_BEATS, momentFromText } from '../../video/moments';
+import type { AnsweredPost } from '../../community/post-refs';
 import type { PlayedMatch } from '../../football/football.service';
 import type { StructuredRequest, StructuredResult, TextProvider } from '../types';
 
@@ -48,6 +49,8 @@ export interface StoryboardInput {
   facts: { id: string; text: string }[];
   /** The match it is about, if that is over. */
   played: PlayedMatch | null;
+  /** The post it answers, if it is a reply. */
+  answering: AnsweredPost | null;
   sceneCount: number;
   variation: number;
 }
@@ -220,6 +223,16 @@ function finalScore(m: PlayedMatch, lang: Language) {
   };
 }
 
+/** How an answer to another fan's post opens: with its title, when that is in the same script and claims no score. */
+function comeback(a: AnsweredPost, lang: Language) {
+  const title = a.title && containsEthiopic(a.title) === (lang === 'am') && !scoresIn(a.title).length ? a.title : null;
+  return {
+    narration: lang === 'am' ? (title ? `“${title}” ብለውናል። እሺ፣ መልሳችን ይኸውና!` : 'ስለ እኛ ተናግረዋል። እሺ፣ መልሳችን ይኸውና!') : title ? `They said “${title}”. Cute. Here is our answer.` : 'They had something to say about us. Cute. Here is our answer.',
+    caption: lang === 'am' ? 'መልሳችን' : 'OUR ANSWER',
+    visual: 'A fan in {clubColors} colours holding up a phone with a giant reply arrow behind them',
+  };
+}
+
 /** The fans' reaction that suits each moment: a goal sends the street out, a rival blunder sets the room off. */
 const REACTION: Record<PitchMoment, FanScene[]> = {
   penalty_miss: ['sofa_scream', 'pundit_desk'],
@@ -246,7 +259,7 @@ function buildStoryboard(input: StoryboardInput): AiStoryboard {
   const club = input.club ?? { name: lang === 'am' ? 'የኛ ቡድን' : 'Our club', nameAm: 'የኛ ቡድን', shortName: 'US', nickname: null, nicknameAm: null, stadium: null };
   const rival = input.rival ?? { name: lang === 'am' ? 'ተቀናቃኙ' : 'The Rivals', nameAm: 'ተቀናቃኙ', shortName: 'THEM', nickname: null, nicknameAm: null, stadium: null };
   // After the match the first scene is its score, and only a winner may laugh at the rival's excuses.
-  const beats = input.played ? [finalScore(input.played, lang), ...SCENE_BEATS[lang].slice(1).filter((b) => !b.caption.match(EXCUSES) || input.played!.outcome === 'won')] : SCENE_BEATS[lang];
+  const beats = input.played ? [finalScore(input.played, lang), ...SCENE_BEATS[lang].slice(1).filter((b) => !b.caption.match(EXCUSES) || input.played!.outcome === 'won')] : input.answering ? [comeback(input.answering, lang), ...SCENE_BEATS[lang].slice(1)] : SCENE_BEATS[lang];
   const rand = seeded(`${input.idea}|${input.variation}|${input.format}`);
   const middle = pick(rand, beats.slice(1, -1), Math.max(0, input.sceneCount - 2)).sort((a, b) => beats.indexOf(a) - beats.indexOf(b));
   const chosen = [beats[0]!, ...middle, beats[beats.length - 1]!].slice(0, input.sceneCount);

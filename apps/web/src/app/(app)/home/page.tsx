@@ -10,6 +10,7 @@ import { ClubCrest } from '@/components/club';
 import { FixtureCard } from '@/components/fixture-card';
 import { MegaphoneArt } from '@/components/illustrations';
 import { PostCard } from '@/components/post-card';
+import { YourTurn } from '@/components/your-turn';
 import { Button, ButtonLink } from '@/components/ui/button';
 import { Segmented } from '@/components/ui/form';
 import { Avatar, Card, Skeleton } from '@/components/ui/primitives';
@@ -202,6 +203,7 @@ export default function HomePage() {
     <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_320px]">
       <div className="min-w-0 space-y-6">
         <MatchdayHero />
+        <YourTurn />
         <div className="flex items-center justify-between gap-3">
           <Segmented
             ariaLabel={t.home.feed}

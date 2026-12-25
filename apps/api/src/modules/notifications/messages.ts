@@ -11,6 +11,8 @@ export type NotificationMessage =
   | { key: 'follow'; actor: string }
   /** A friend's fan joined, or left, the reader's video; or a video with the reader's fan was posted. */
   | { key: 'fan_joined' | 'fan_left' | 'fan_posted'; actor: string; title: string }
+  /** A friend made something for the reader, or answered them with it. */
+  | { key: 'banter_sent' | 'banter_answer'; actor: string; kind: 'TEXT' | 'MEME' | 'IMAGE' | 'VIDEO'; title: string }
   | { key: 'credits_added'; amount: number; reason: string }
   | { key: 'moderation'; suspended: boolean }
   | { key: 'badge'; code: string; name: string; description: string }
@@ -66,6 +68,24 @@ export function renderNotification(m: NotificationMessage, lang: Lang): { title:
       return { title: am ? `${m.actor} ደጋፊያቸውን ከቪዲዮዎ አውጥተዋል` : `${m.actor} took their fan out of your video`, body: m.title };
     case 'fan_posted':
       return { title: am ? `${m.actor} ደጋፊዎ ያለበትን ቪዲዮ ለጥፈዋል` : `${m.actor} posted a video with your fan in it`, body: m.title };
+    case 'banter_sent': {
+      const what = {
+        VIDEO: am ? `${m.actor} ለእርስዎ ቪዲዮ ሰርተዋል` : `${m.actor} made a video for you`,
+        MEME: am ? `${m.actor} ለእርስዎ ሚም ሰርተዋል` : `${m.actor} made a meme for you`,
+        IMAGE: am ? `${m.actor} ለእርስዎ ምስል ሰርተዋል` : `${m.actor} made a picture for you`,
+        TEXT: am ? `${m.actor} ለእርስዎ ልጥፍ ጽፈዋል` : `${m.actor} wrote something for you`,
+      }[m.kind];
+      return { title: what, body: am ? `“${m.title}”። አሁን ተራው የእርስዎ ነው።` : `“${m.title}”. Your turn!` };
+    }
+    case 'banter_answer': {
+      const what = {
+        VIDEO: am ? `${m.actor} በቪዲዮ መልስ ሰጥተውዎታል` : `${m.actor} answered you with a video`,
+        MEME: am ? `${m.actor} በሚም መልስ ሰጥተውዎታል` : `${m.actor} answered you with a meme`,
+        IMAGE: am ? `${m.actor} በምስል መልስ ሰጥተውዎታል` : `${m.actor} answered you with a picture`,
+        TEXT: am ? `${m.actor} መልስ ሰጥተውዎታል` : `${m.actor} answered you`,
+      }[m.kind];
+      return { title: what, body: am ? `“${m.title}”። አሁን ተራው የእርስዎ ነው።` : `“${m.title}”. Your turn!` };
+    }
     case 'credits_added':
       return { title: am ? `${m.amount} ክሬዲት ወደ መለያዎ ተጨምሯል` : `${m.amount} credits added to your account`, body: m.reason };
     case 'moderation':

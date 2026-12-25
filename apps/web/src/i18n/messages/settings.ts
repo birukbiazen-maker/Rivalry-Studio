@@ -26,6 +26,7 @@ export const settings = {
   notif: {
     comments: { label: ['Comments', 'አስተያየቶች'], description: ['When someone comments on your posts', 'አንድ ሰው በልጥፎችዎ ላይ አስተያየት ሲሰጥ'] },
     reactions: { label: ['Reactions', 'ምላሾች'], description: ['When someone reacts to your posts', 'አንድ ሰው ለልጥፎችዎ ምላሽ ሲሰጥ'] },
+    replies: { label: ['Your turn', 'ተራው የእርስዎ ሲሆን'], description: ['When a friend makes something for you or answers you', 'ጓደኛዎ ለእርስዎ ሲሠሩ ወይም መልስ ሲሰጡዎት'] },
     follows: { label: ['New followers', 'አዲስ ተከታዮች'], description: ['When a fan follows you', 'አንድ ደጋፊ ሲከተልዎ'] },
     challenges: { label: ['Battles & badges', 'ፍልሚያዎችና ባጆች'], description: ['Results, badges and battle updates', 'ውጤቶች፣ ባጆችና የፍልሚያ መረጃዎች'] },
     renders: { label: ['Video renders', 'የቪዲዮ ሥራዎች'], description: ['When your video is ready or fails', 'ቪዲዮዎ ሲዘጋጅ ወይም ሳይሳካ ሲቀር'] },

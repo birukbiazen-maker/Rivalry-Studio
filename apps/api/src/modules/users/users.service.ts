@@ -246,6 +246,18 @@ export class UsersService {
     return Promise.all(rows.filter((r) => !r.deletedAt).map((r) => userSummary(r, this.media)));
   }
 
+  /** The fans who follow this person, newest first, for choosing who something is for. */
+  async myFollowers(userId: string, q: string): Promise<UserSummaryDto[]> {
+    const term = q.trim().slice(0, 40);
+    const rows = await this.prisma.follow.findMany({
+      where: { followingId: userId, follower: { guest: false, deletedAt: null, suspendedAt: null, ...(term ? { OR: [{ username: { contains: term.toLowerCase() } }, { displayName: { contains: term, mode: 'insensitive' } }] } : {}) } },
+      include: { follower: { include: userSummaryInclude } },
+      orderBy: { createdAt: 'desc' },
+      take: 12,
+    });
+    return Promise.all(rows.map((r) => userSummary(r.follower, this.media)));
+  }
+
   /** The one video a guest is making. */
   private async guestVideo(guestId: string) {
     return (await this.prisma.contentProject.findFirst({ where: { ownerId: guestId, deletedAt: null, status: { not: 'FAILED' } }, orderBy: { createdAt: 'desc' }, select: { id: true } }))?.id ?? null;
@@ -265,7 +277,7 @@ export class UsersService {
 
   /** Portable copy of the user's personal data (privacy right of access). */
   async exportData(userId: string) {
-    const [user, posts, comments, projects, ledger, payments, fanParts] = await Promise.all([
+    const [user, posts, comments, projects, ledger, payments, fanParts, madeForMe] = await Promise.all([
       this.prisma.user.findUniqueOrThrow({ where: { id: userId }, include: { preference: true, rivalClubs: true } }),
       this.prisma.post.findMany({ where: { authorId: userId } }),
       this.prisma.comment.findMany({ where: { authorId: userId } }),
@@ -273,11 +285,12 @@ export class UsersService {
       this.prisma.creditLedger.findMany({ where: { userId } }),
       this.prisma.paymentTransaction.findMany({ where: { userId }, select: { id: true, provider: true, status: true, amountCents: true, currency: true, description: true, createdAt: true } }),
       this.prisma.fanInvite.findMany({ where: { friendId: userId }, select: { status: true, acceptedAt: true, endedAt: true, project: { select: { title: true, owner: { select: { username: true } } } } } }),
+      this.prisma.post.findMany({ where: { forUserId: userId, deletedAt: null }, select: { id: true, createdAt: true, turnPassedAt: true, author: { select: { username: true } } } }),
     ]);
     const { passwordHash: _omit, ...safeUser } = user;
     await this.audit.log({ actorId: userId, action: 'user.data_exported', targetType: 'user', targetId: userId });
     const voice = await this.prisma.voiceProfile.findUnique({ where: { activeUserId: userId }, select: { status: true, language: true, speakerName: true, companyName: true, consentText: true, createdAt: true } });
-    return { exportedAt: new Date().toISOString(), user: safeUser, savedVoice: voice, posts, comments, projects, creditLedger: ledger, payments, friendsVideosMyFanWasIn: fanParts };
+    return { exportedAt: new Date().toISOString(), user: safeUser, savedVoice: voice, posts, comments, projects, creditLedger: ledger, payments, friendsVideosMyFanWasIn: fanParts, postsMadeForMe: madeForMe };
   }
 
   /**
@@ -310,6 +323,7 @@ export class UsersService {
       });
       await tx.session.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: now } });
       await tx.post.updateMany({ where: { authorId: userId, deletedAt: null }, data: { deletedAt: now, status: 'REMOVED' } });
+      await tx.post.updateMany({ where: { forUserId: userId }, data: { forUserId: null } });
       await tx.comment.updateMany({ where: { authorId: userId, deletedAt: null }, data: { deletedAt: now, status: 'REMOVED', body: '' } });
       await tx.contentProject.updateMany({ where: { ownerId: userId, deletedAt: null }, data: { deletedAt: now } });
       await tx.follow.deleteMany({ where: { OR: [{ followerId: userId }, { followingId: userId }] } });

@@ -159,6 +159,8 @@ export interface ProjectDto {
   isFictional: boolean;
   factSources: { label: string; retrievedAt: ISODate | null }[];
   publishedPostId: string | null;
+  /** The post it is made to answer, while that can be answered. */
+  replyTo: PostRefDto | null;
   createdAt: ISODate;
   updatedAt: ISODate;
 }
@@ -285,6 +287,15 @@ export interface RenderJobDto extends JobDto {
   resolution: number;
 }
 
+/** A post as another one refers to it: what it answers. */
+export interface PostRefDto {
+  id: string;
+  /** The creation's title, or the start of what was written. */
+  title: string;
+  kind: ProjectDto['kind'];
+  author: UserSummaryDto;
+}
+
 export interface PostDto {
   id: string;
   author: UserSummaryDto;
@@ -297,9 +308,28 @@ export interface PostDto {
   myReaction: ReactionKind | null;
   commentCount: number;
   shareCount: number;
+  /** The post it answers, while that can be seen. */
+  replyTo: PostRefDto | null;
+  replyCount: number;
+  /** The friend it was made for: only its author and that friend get to see this. */
+  sentTo: UserSummaryDto | null;
+  /** Made for the viewer, or an answer to them: their turn. */
+  forYou: boolean;
   createdAt: ISODate;
   isMine: boolean;
   reason?: string | null;
+}
+
+/** A post in its back-and-forth: what it answers, and the answers to it. */
+export interface BanterDto {
+  /** The exchange this post is part of, first to last; just the post itself when nobody has answered. */
+  line: PostDto[];
+  /** Where in the line the post is. */
+  at: number;
+  /** An earlier part was removed, so the line starts after it. */
+  cut: boolean;
+  /** Other fans' answers to this post, the most liked first. */
+  others: PostDto[];
 }
 
 /** What a link to a post shows in other apps. */
