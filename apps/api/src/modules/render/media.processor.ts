@@ -267,7 +267,7 @@ export class AssetGenerator {
 }
 
 /** Jobs whose own code leaves the closing of a stopped job to the worker. */
-const MASHUP_JOBS = new Set(['SOURCE_PREPARE', 'MASHUP_PLAN', 'MASHUP_VOICES']);
+const MASHUP_JOBS = new Set(['SOURCE_PREPARE', 'MASHUP_PLAN', 'MASHUP_EDIT', 'MASHUP_VOICES']);
 
 @Injectable()
 export class MediaProcessor {
@@ -325,6 +325,9 @@ export class MediaProcessor {
           break;
         case 'MASHUP_PLAN':
           await this.mashups.plan(job);
+          break;
+        case 'MASHUP_EDIT':
+          await this.mashups.copilot(job);
           break;
         case 'MASHUP_VOICES':
           await this.mashups.speak(job, this.assets);

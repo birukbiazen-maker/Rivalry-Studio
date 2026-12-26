@@ -1,7 +1,8 @@
 import { isSaid, linePlaces, sayMs, styleOf } from './commentary';
 import { AGAIN_LINES, CATEGORY_LINES, CHAOS_ENDINGS, CHAOS_LINES, OPPOSITE_PAIRS, RECORDING_LINES, SIMILAR_PAIRS } from './mashup-captions';
-import { type ComedyLevel, type LineSpeaker, MAX_CLIP_CAPTION, type Moment, type RecordingRole, type StoryRole } from './mashup';
-import { ARC_MODE, PAIR_ARCS } from './mashup-formats';
+import type { Language, Transition } from './constants';
+import { type ComedyLevel, type LineSpeaker, MAX_CLIP_CAPTION, type Moment, type MomentCategory, type RecordingRole, type StoryRole } from './mashup';
+import { ARC_MODE, FORMAT_WORDS, PAIR_ARCS } from './mashup-formats';
 import { CATEGORY_SAY, ROASTS, STYLE_LINES, VERDICTS } from './mashup-lines';
 import { isKnown } from './mashup-moments';
 import type { Slot, Story } from './mashup-slots';
@@ -107,27 +108,37 @@ export function writeCaptions(slots: Slot[], own: OwnTake[], st: Story): void {
 
 const SAY_FIRST: StoryRole[] = ['punchline', 'twist', 'hook', 'setup', 'build', 'reaction', 'intro', 'outro'];
 /** Ready-made lines are chosen to be said without hurry, and to leave the match some air; in an argument nobody waits. */
-const CALM = { tempo: 1.12, share: 0.75 };
-const HEATED = { tempo: 1.33, share: 1 };
+export const CALM = { tempo: 1.12, share: 0.75 };
+export const HEATED = { tempo: 1.33, share: 1 };
+
+/**
+ * Whether everything can be said that `lengths` holds (ms per clip; null: nobody speaks; for the
+ * creator's own clips, how long they talk): unhurried enough, and done before the creator starts.
+ */
+export function lineRoom(clips: { durationMs: number; transition: Transition; own?: boolean }[], room: { tempo: number; share: number } = CALM): (lengths: (number | null)[]) => boolean {
+  const { entries, totalMs } = computeTimeline(clips.map((s, i) => ({ id: String(i), durationMs: s.durationMs, transition: i === 0 ? ('cut' as const) : s.transition })));
+  return (all) => {
+    const talk = all.reduce((sum: number, ms, i) => sum + (ms === null || clips[i]!.own ? 0 : ms), 0);
+    // The creator starts talking as their clip starts: whoever is before them must be done by then.
+    const done = (i: number, from: number) => entries.every((e, k) => k <= i || !clips[k]!.own || from + all[i]! <= e.startMs + 100);
+    return talk <= totalMs * room.share && linePlaces(entries, all).every((p, i) => !p || clips[i]!.own || (p.tempo <= room.tempo && done(i, p.startMs)));
+  };
+}
 
 /** Gives the commentators their lines: an opening, a last word, and between them whatever there is time for. Nobody talks over the creator. */
 export function writeLines(slots: (Slot & { durationMs: number })[], st: Story): void {
   const { input, r } = st;
   const voices = input.voices ?? 'none';
   if (voices === 'none') return;
-  const { entries, totalMs } = computeTimeline(slots.map((s, i) => ({ id: String(i), durationMs: s.durationMs, transition: i === 0 ? ('cut' as const) : s.transition })));
   const taken = slots.map((s) => (s.own ? s.durationMs : null));
   const used = new Set<string>();
   const style = input.style ?? 'sarcastic';
   const lines = STYLE_LINES[input.language];
-  const room = st.format?.arc === 'roast_battle' ? HEATED : CALM;
+  const roomFor = lineRoom(slots, st.format?.arc === 'roast_battle' ? HEATED : CALM);
   const fits = (put: [number, string][]) => {
     const all = [...taken];
     for (const [i, line] of put) all[i] = sayMs(line);
-    const talk = all.reduce((sum: number, ms, i) => sum + (ms === null || slots[i]!.own ? 0 : ms), 0);
-    // The creator starts talking as their clip starts: whoever is before them must be done by then.
-    const done = (i: number, from: number) => entries.every((e, k) => k <= i || !slots[k]!.own || from + all[i]! <= e.startMs + 100);
-    return talk <= totalMs * room.share && linePlaces(entries, all).every((p, i) => !p || slots[i]!.own || (p.tempo <= room.tempo && done(i, p.startMs)));
+    return roomFor(all);
   };
   const say = (i: number, line: string, by: LineSpeaker) => {
     Object.assign(slots[i]!, { say: line, by });
@@ -175,6 +186,34 @@ export function writeLines(slots: (Slot & { durationMs: number })[], st: Story):
     // What happened, if somebody said so; otherwise something that is always true.
     if (!(isKnown(m) && put(i, speaker(i), CATEGORY_SAY[input.language][m.category] ?? []))) put(i, speaker(i), of(i).any);
   }
+}
+
+interface Ready {
+  /** From which comedy level it is written. */
+  level: ComedyLevel;
+  /** The kind of moment it is about; null: it fits anything. */
+  about: MomentCategory | null;
+}
+let ready: Map<string, Ready> | null = null;
+/** What the app wrote by itself, so that it can be written again: a creator's (or an AI's) own words are left alone. Null: not ours. */
+export function readyMade(text: string): Ready | null {
+  if (!ready) {
+    const all = new Map<string, Ready>();
+    const put = (t: string, level: ComedyLevel = 1, about: MomentCategory | null = null) => t && !all.has(t) && all.set(t, { level, about });
+    for (const lang of Object.keys(FORMAT_WORDS) as Language[]) {
+      for (const [level, a, b] of [...OPPOSITE_PAIRS[lang], ...SIMILAR_PAIRS[lang]]) [a, b].forEach((t) => put(t, level));
+      for (const [level, t] of [...CHAOS_LINES[lang], ...CHAOS_ENDINGS[lang], ...Object.values(RECORDING_LINES[lang]).flat()]) put(t, level);
+      for (const [category, lines] of Object.entries(CATEGORY_LINES[lang])) for (const [level, t] of lines) put(t, level, category as MomentCategory);
+      for (const w of Object.values(FORMAT_WORDS[lang])) [...w.first, ...w.second, w.opening, w.ending].forEach((t) => put(t));
+      AGAIN_LINES[lang].forEach((t) => put(t));
+      for (const l of Object.values(STYLE_LINES[lang])) [...l.opening, ...l.any, ...l.ending].forEach((t) => put(t));
+      for (const t of [...ROASTS[lang].flat(), ...VERDICTS[lang]]) put(t);
+      for (const [category, lines] of Object.entries(CATEGORY_SAY[lang])) for (const t of lines) put(t, 1, category as MomentCategory);
+    }
+    ready = all;
+  }
+  // "Round 2" and "Number 3" are the format's word and a count.
+  return ready.get(text) ?? ready.get(text.replace(/\s*\d+$/, '')) ?? (/^\d+$/.test(text) ? { level: 1, about: null } : null);
 }
 
 /** The lines of a timeline as they will be said, `null` where nobody speaks. `known`: how long a spoken line really is. */

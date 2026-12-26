@@ -45,9 +45,9 @@ export class SourcesService {
     @Inject(TRANSCRIBE_PROVIDER) private readonly transcriber: TranscribeProvider,
   ) {}
 
-  /** What helps the analysis here: an AI that watches, one that writes down what is said. */
+  /** What helps here: an AI that watches, one that writes down what is said, one that writes. */
   get ai() {
-    return { watches: !!this.text.sees, listens: this.transcriber.available };
+    return { watches: !!this.text.sees, listens: this.transcriber.available, writes: !this.text.info.isDevelopment };
   }
 
   /** The user's own videos kept here, and those on their way, in bytes. */

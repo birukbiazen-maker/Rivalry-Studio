@@ -23,6 +23,7 @@ import { findMoments, measure, recordingMoments } from './analysis/signals';
 import { type KnownMoment, watchMoments, wordsIn } from './analysis/watch';
 import type { AssetGenerator } from '../render/media.processor';
 import type { SpokenLine } from './commentary';
+import { CopilotService } from './copilot.service';
 import { MashupsService } from './mashups.service';
 import { writePlan } from './plan-writer';
 import { signalsRow } from './rows';
@@ -51,6 +52,7 @@ export class MashupProcessor {
     private readonly plans: PlansService,
     private readonly moderation: ModerationService,
     private readonly mashups: MashupsService,
+    private readonly assistant: CopilotService,
     @Inject(TEXT_PROVIDER) private readonly text: TextProvider,
     @Inject(TRANSCRIBE_PROVIDER) private readonly transcriber: TranscribeProvider,
   ) {}
@@ -220,6 +222,26 @@ export class MashupProcessor {
       await this.jobs.updateGeneration(job.id, { stage: 'voiceover', progress: 10 + Math.round((i / count) * 85), message: `Recording line ${i + 1} of ${count}…` });
     });
     await this.jobs.updateGeneration(job.id, { status: 'SUCCEEDED', progress: 100, stage: 'done', message: 'The commentary is ready', output: { lines: made }, ...(provider ? { provider } : {}), costMicrosUsd: cost, finishedAt: new Date() });
+  }
+
+  /** MASHUP_EDIT: a request to the copilot. Only an AI's work that changed something is paid for. */
+  async copilot(job: GenerationJob) {
+    const { info, usage, changed } = await this.assistant.work(
+      job,
+      (progress, message) => this.jobs.updateGeneration(job.id, { stage: 'edit', progress, message }).then(() => undefined),
+      () => this.checkCancelled(job.id),
+    );
+    if (!info || !changed) await this.credits.refundCharge(`gen:${job.id}`, info ? 'nothing was changed' : 'no AI was needed');
+    await this.jobs.updateGeneration(job.id, {
+      status: 'SUCCEEDED',
+      progress: 100,
+      stage: 'done',
+      message: 'Done',
+      output: { changed, writer: info ? 'ai' : 'rules' },
+      ...(info ? { provider: info.name, model: info.model } : {}),
+      ...usage,
+      finishedAt: new Date(),
+    });
   }
 
   /** MASHUP_PLAN: the clips, their order and their words, in place of the timeline. */

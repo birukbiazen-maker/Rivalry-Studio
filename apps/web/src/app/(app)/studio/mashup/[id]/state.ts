@@ -60,7 +60,7 @@ export const asClip = (c: TimelineClipInput): TimelineClip => ({ ...c, id: `new-
 /**
  * The timeline being edited: changes show at once, can be undone, and are saved together a
  * moment later. A newer timeline from the server (another tab, a new plan, a video removed)
- * takes its place.
+ * takes its place; one from the copilot is one step more to go back.
  */
 export function useTimeline(mashup: MashupDto) {
   const qc = useQueryClient();
@@ -80,6 +80,8 @@ export function useTimeline(mashup: MashupDto) {
     ids: new Map<string, string>(),
     timer: undefined as ReturnType<typeof setTimeout> | undefined,
     running: null as Promise<boolean> | null,
+    /** The last thing the copilot said: a newer one tells that a new timeline is its work. */
+    heard: mashup.copilot.messages.at(-1)?.id,
     /** What the last change was part of, so that one drag is one step back. */
     gesture: { name: '', at: 0 },
   }).current;
@@ -89,17 +91,21 @@ export function useTimeline(mashup: MashupDto) {
     show(next);
     setSteps({ undo: at.past.length, redo: at.future.length });
   };
-  const adopt = useCallback((m: Pick<MashupDto, 'clips' | 'timelineVersion'>) => {
+  /** `keep`: the way back to what was there stays open. */
+  const adopt = useCallback((m: Pick<MashupDto, 'clips' | 'timelineVersion'>, keep = false) => {
     clearTimeout(at.timer);
-    Object.assign(at, { version: m.timelineVersion, saved: m.clips, past: [], future: [] });
-    at.ids.clear();
+    Object.assign(at, { version: m.timelineVersion, saved: m.clips, past: keep ? [...at.past.slice(-KEEP_UNDOS), at.clips] : [], future: [], gesture: { name: '', at: 0 } });
+    if (!keep) at.ids.clear();
     put(m.clips);
     setSaveState('saved');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   // While our own save is on its way, a refresh may already show what it did: that isn't news.
   useEffect(() => {
-    if (!at.running && mashup.timelineVersion > at.version) adopt(mashup);
+    if (at.running) return;
+    const heard = mashup.copilot.messages.at(-1)?.id;
+    if (mashup.timelineVersion > at.version) adopt(mashup, heard !== at.heard);
+    at.heard = heard;
   }, [mashup, adopt, at]);
 
   const save = useCallback(async (): Promise<boolean> => {
@@ -116,7 +122,8 @@ export function useTimeline(mashup: MashupDto) {
         const res = await api<TimelineDto>(`/mashups/${id}/timeline`, { method: 'PUT', body: { version: at.version, clips: sending.map((c) => ({ ...c, id: at.ids.get(c.id) ?? c.id })) } });
         sending.forEach((c, i) => at.ids.set(c.id, res.clips[i]!.id));
         Object.assign(at, { version: res.version, saved: sending });
-        qc.setQueryData<MashupDto>(mashupKey(id), (m) => m && { ...m, clips: res.clips, voices: res.voices, timelineVersion: res.version });
+        // What the copilot did before this can't be taken back past it.
+        qc.setQueryData<MashupDto>(mashupKey(id), (m) => m && { ...m, clips: res.clips, voices: res.voices, timelineVersion: res.version, copilot: { ...m.copilot, messages: m.copilot.messages.map((x) => (x.canUndo ? { ...x, canUndo: false } : x)) } });
         setSaveState(at.clips === sending ? 'saved' : 'waiting');
         return true;
       } catch (e) {

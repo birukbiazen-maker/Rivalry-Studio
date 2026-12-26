@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { ASPECT_RATIO_KEYS, CAPTION_FONT_KEYS, CAPTION_POSITIONS, type Language, MAX_CAPTION_SIZE, MUSIC_TRACK_KEYS, TRANSITIONS } from './constants';
 import type { JobDto, MediaRef, ProjectDto, RenderJobDto } from './dto';
+import type { CopilotDto } from './mashup-copilot';
 import { type VideoSettings, videoSettingsPatchSchema } from './schemas';
 import type { SoundCue, SoundKind } from './sound';
 import { TRANSITION_MS } from './video';
@@ -396,11 +397,13 @@ export interface MashupDto extends ProjectDto {
   voices: VoiceLineDto[];
   /** Lines being spoken, or the last try if it failed. */
   voiceJob: JobDto | null;
+  /** The conversation with the copilot. */
+  copilot: CopilotDto;
   latestRender: RenderJobDto | null;
   limits: { sources: number; sourceSeconds: number; sourceBytes: number; videoSeconds: number; storageBytes: number; storageUsed: number };
   costs: { analysis: number; plan: number; renderPer15s: number; voice: number };
-  /** What helps the analysis on this server. */
-  ai: { watches: boolean; listens: boolean };
+  /** What helps on this server: an AI that watches, one that writes down what is said, one that writes. */
+  ai: { watches: boolean; listens: boolean; writes: boolean };
 }
 
 /** A line of the timeline that has its voice: how it sounds. */
