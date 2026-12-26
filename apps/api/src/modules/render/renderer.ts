@@ -1,9 +1,9 @@
 import { spawn } from 'node:child_process';
 import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import type { Chant, SceneLine, Speaker, VideoSettings, VoiceSpeech } from '@sceneai/shared';
+import type { CaptionLook, Chant, SceneLine, Speaker, VideoSettings, VoiceSpeech } from '@sceneai/shared';
 import { env, paths } from '../../config/env';
-import { type CaptionCue, buildAss } from './ass';
+import { type CaptionCue, buildAss, type SaidCue } from './ass';
 import { callFromMs, STICKER_MOTION_EXPR, stickerTilt } from '@sceneai/shared';
 import { type LookBrand, buildMatchdayAss } from './look';
 
@@ -26,6 +26,8 @@ export interface RenderScene {
   motion: string;
   transition: string;
   caption: string;
+  /** How a mashup clip's caption is written. */
+  look?: CaptionLook;
   /** A kick of a shootout: its caption and voice-over wait this long, so they don't give it away (ms). */
   wordsFromMs?: number;
   /** A conversation: who says what, and how the voice-over sounds over time (the mouths follow it). */
@@ -46,6 +48,9 @@ export interface RenderPlan {
   beatTrack?: string | null;
   /** The own sound of a mashup's clips, already in place (stereo WAV): the music makes way for it, more gently than for a voice. */
   clipTrack?: string | null;
+  /** What is said over a mashup's clips, already in place (stereo WAV), and its words for the subtitles. */
+  sayTrack?: string | null;
+  said?: SaidCue[];
   workDir: string;
   outPath: string;
   watermark: boolean;
@@ -176,6 +181,11 @@ export function buildFfmpegArgs(plan: RenderPlan, assPath: string) {
     args.push('-i', plan.beatTrack);
     beatIdx = inputIdx++;
   }
+  let sayIdx: number | null = null;
+  if (plan.sayTrack) {
+    args.push('-i', plan.sayTrack);
+    sayIdx = inputIdx++;
+  }
   let clipIdx: number | null = null;
   if (plan.clipTrack) {
     args.push('-i', plan.clipTrack);
@@ -247,6 +257,10 @@ export function buildFfmpegArgs(plan: RenderPlan, assPath: string) {
     );
     return `[vo${k}]`;
   });
+  if (sayIdx !== null) {
+    filters.push(`[${sayIdx}:a]aresample=44100,aformat=channel_layouts=stereo,volume=${s.voiceVolume.toFixed(2)}[said]`);
+    voiceLabels.push('[said]');
+  }
   if (clipIdx !== null) {
     filters.push(`[${clipIdx}:a]aresample=44100,aformat=channel_layouts=stereo[own]`);
     voiceLabels.push('[own]');
@@ -266,7 +280,7 @@ export function buildFfmpegArgs(plan: RenderPlan, assPath: string) {
   const mixed = beatIdx === null ? 'aout' : 'amain';
   if (voiceLabels.length && bed) {
     filters.push('[vox]asplit=2[vox1][vox2]');
-    filters.push(`[mus][vox1]sidechaincompress=${clipIdx !== null && !voiceInputs.length ? 'threshold=0.09:ratio=3:attack=30:release=500' : 'threshold=0.04:ratio=6:attack=15:release=350'}[duck]`);
+    filters.push(`[mus][vox1]sidechaincompress=${clipIdx !== null && !voiceInputs.length && sayIdx === null ? 'threshold=0.09:ratio=3:attack=30:release=500' : 'threshold=0.04:ratio=6:attack=15:release=350'}[duck]`);
     filters.push(`[duck][vox2]amix=inputs=2:normalize=0:duration=first,atrim=0:${totalSec}[${mixed}]`);
   } else if (voiceLabels.length) {
     filters.push(`[vox]atrim=0:${totalSec}[${mixed}]`);
@@ -294,12 +308,13 @@ export function buildFfmpegArgs(plan: RenderPlan, assPath: string) {
   return { args, totalMs };
 }
 
-export function captionCues(scenes: Pick<RenderScene, 'durationMs' | 'transition' | 'caption' | 'wordsFromMs'>[]): CaptionCue[] {
+export function captionCues(scenes: Pick<RenderScene, 'durationMs' | 'transition' | 'caption' | 'wordsFromMs' | 'look'>[]): CaptionCue[] {
   const { entries } = layout(scenes);
   return scenes.map((sc, i) => ({
     startMs: entries[i]!.startMs + (sc.wordsFromMs || Math.round(entries[i]!.transitionMs / 2)),
     endMs: entries[i]!.endMs - (i === scenes.length - 1 ? 0 : 120),
     text: sc.caption,
+    look: sc.look,
   }));
 }
 
@@ -315,7 +330,7 @@ export async function render(plan: RenderPlan, onProgress: (fraction: number) =>
   const script =
     plan.settings.look === 'matchday' && plan.brand
       ? buildMatchdayAss(cues, plan.settings, plan.width, plan.height, plan.watermark, plan.brand, layout(plan.scenes), !!plan.aiVoice, !plan.scenes.at(-1)?.talk && !plan.scenes.at(-1)?.chant)
-      : buildAss(cues, plan.settings, plan.width, plan.height, plan.watermark, plan.aiVoice ?? null);
+      : buildAss(cues, plan.settings, plan.width, plan.height, plan.watermark, plan.aiVoice ?? null, plan.settings.captionsEnabled ? plan.said : []);
   await writeFile(assPath, script, 'utf8');
   const { args, totalMs } = buildFfmpegArgs(plan, assPath);
   const proc = spawn(env.FFMPEG_PATH, args, { stdio: ['ignore', 'pipe', 'pipe'] });

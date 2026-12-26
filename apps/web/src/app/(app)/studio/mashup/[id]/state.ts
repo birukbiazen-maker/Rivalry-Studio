@@ -116,7 +116,7 @@ export function useTimeline(mashup: MashupDto) {
         const res = await api<TimelineDto>(`/mashups/${id}/timeline`, { method: 'PUT', body: { version: at.version, clips: sending.map((c) => ({ ...c, id: at.ids.get(c.id) ?? c.id })) } });
         sending.forEach((c, i) => at.ids.set(c.id, res.clips[i]!.id));
         Object.assign(at, { version: res.version, saved: sending });
-        qc.setQueryData<MashupDto>(mashupKey(id), (m) => m && { ...m, clips: res.clips, timelineVersion: res.version });
+        qc.setQueryData<MashupDto>(mashupKey(id), (m) => m && { ...m, clips: res.clips, voices: res.voices, timelineVersion: res.version });
         setSaveState(at.clips === sending ? 'saved' : 'waiting');
         return true;
       } catch (e) {
@@ -179,7 +179,7 @@ export function useTimeline(mashup: MashupDto) {
     };
   }, [at, save]);
 
-  return { clips, change, undo: () => step('past', 'future'), redo: () => step('future', 'past'), canUndo: steps.undo > 0, canRedo: steps.redo > 0, saveState, save };
+  return { clips, change, undo: () => step('past', 'future'), redo: () => step('future', 'past'), canUndo: steps.undo > 0, canRedo: steps.redo > 0, saveState, save, serverId: (clipId: string) => at.ids.get(clipId) ?? clipId };
 }
 
 /* ------------------------------------------------ choices and settings */
@@ -203,7 +203,7 @@ export function useChoices(mashup: MashupDto, onError: (e: unknown) => void) {
     at.waiting = {};
     at.running = api<MashupDto>(`/mashups/${id}`, { method: 'PATCH', body })
       .then((m) => {
-        qc.setQueryData<MashupDto>(mashupKey(id), (now) => now && { ...now, settings: m.settings, choices: m.choices });
+        qc.setQueryData<MashupDto>(mashupKey(id), (now) => now && { ...now, settings: m.settings, choices: m.choices, voices: m.voices });
         // What was changed since is still ahead of the server.
         setAhead(at.waiting);
       })

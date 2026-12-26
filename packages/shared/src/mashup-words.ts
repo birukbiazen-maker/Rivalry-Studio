@@ -1,0 +1,182 @@
+import { isSaid, linePlaces, sayMs, styleOf } from './commentary';
+import { AGAIN_LINES, CATEGORY_LINES, CHAOS_ENDINGS, CHAOS_LINES, OPPOSITE_PAIRS, RECORDING_LINES, SIMILAR_PAIRS } from './mashup-captions';
+import { type ComedyLevel, type LineSpeaker, MAX_CLIP_CAPTION, type Moment, type RecordingRole, type StoryRole } from './mashup';
+import { ARC_MODE, PAIR_ARCS } from './mashup-formats';
+import { CATEGORY_SAY, ROASTS, STYLE_LINES, VERDICTS } from './mashup-lines';
+import { isKnown } from './mashup-moments';
+import type { Slot, Story } from './mashup-slots';
+import { computeTimeline } from './video';
+
+/** What is written on the clips and said over them when no AI writes: the format's words and the ready-made lines. */
+
+export type OwnTake = { m: Moment; role: RecordingRole };
+
+/** Hands out each caption once, sharp ones only at their comedy level. */
+function captioner({ input, format, r }: Story) {
+  const { language, comedy } = input;
+  const used = new Set<string>();
+  const draw = <T extends readonly [ComedyLevel, string, ...string[]]>(list: readonly T[] | undefined): T | null => {
+    const left = (list ?? []).filter((x) => x[0] <= comedy && !used.has(x[1]));
+    if (!left.length) return null;
+    // Prefer the level asked for over milder ones.
+    const best = left.filter((x) => x[0] === comedy);
+    const from = best.length && r() < 0.65 ? best : left;
+    const one = from[Math.floor(r() * from.length)]!;
+    used.add(one[1]);
+    return one;
+  };
+  const mode = format ? ARC_MODE[format.arc] : input.mode;
+  return {
+    pair: () => {
+      const p = draw(mode === 'opposite' ? OPPOSITE_PAIRS[language] : SIMILAR_PAIRS[language]);
+      return p ? ([p[1], p[2]] as const) : null;
+    },
+    about: (m: Moment) => (isKnown(m) ? (draw(CATEGORY_LINES[language][m.category])?.[1] ?? null) : null),
+    chaos: () => draw(CHAOS_LINES[language])?.[1] ?? '',
+    ending: () => draw(CHAOS_ENDINGS[language])?.[1] ?? '',
+    recording: (role: RecordingRole) => draw(RECORDING_LINES[language][role])?.[1] ?? '',
+  };
+}
+type Captioner = ReturnType<typeof captioner>;
+
+/** Words that were said, short enough to read as a caption. */
+const spoken = (m: Moment) => (m.transcript.trim().length <= MAX_CLIP_CAPTION ? m.transcript.trim() : '');
+const inTurn = (words: string[], i: number) => words[i % Math.max(1, words.length)] ?? '';
+
+function modeCaptions(film: Slot[], write: Captioner, st: Story) {
+  if (st.input.mode === 'chaotic') {
+    film.forEach((s, i) => {
+      const last = i === film.length - 1;
+      if (s.reason === 'running_joke') return;
+      // Not every clip talks: at the light level every other one is left alone.
+      s.caption = write.about(s.m) ?? (last ? write.ending() : st.input.comedy > 1 || i % 2 === 0 ? write.chaos() : '');
+    });
+    return;
+  }
+  const ids = [...new Set(film.map((s) => s.pair))];
+  ids.forEach((id, i) => {
+    const [a, b] = film.filter((s) => s.pair === id);
+    const p = write.pair();
+    if (p && a && b) [a.caption, b.caption] = p;
+    // The last word goes to what is known about the last clip.
+    if (b && i === ids.length - 1) b.caption = (st.input.comedy >= 2 ? write.about(b.m) : null) ?? b.caption;
+  });
+}
+
+function formatCaptions(film: Slot[], write: Captioner, st: Story) {
+  const { arc, words } = st.format!;
+  const clips = film.filter((s) => !s.extra);
+  const ids = [...new Set(clips.map((s) => s.pair))];
+  clips.forEach((s, i) => {
+    const pair = ids.indexOf(s.pair);
+    const mates = clips.filter((x) => x.pair === s.pair);
+    const [starts, ends] = [s === mates[0], s === mates.at(-1)];
+    if (arc === 'countdown') s.caption = words.first.length ? `${inTurn(words.first, 0)} ${clips.length - i}` : `${clips.length - i}`;
+    else if (arc === 'escalation') s.caption = i === 0 && words.opening ? words.opening : (words.second[words.opening ? i - 1 : i] ?? write.about(s.m) ?? '');
+    else if (arc === 'roast_battle') {
+      if (s.pair === undefined) s.caption = words.ending || write.ending();
+      else s.caption = starts ? `${inTurn(words.first, pair)} ${ids.filter((x) => x !== undefined).length > 1 ? pair + 1 : ''}`.trim() : inTurn(words.second, pair);
+    } else if (arc === 'meanwhile') s.caption = s.reason === 'meanwhile' ? inTurn(words.first, pair) || write.chaos() : (write.about(s.m) ?? '');
+    else if (arc === 'setup_punchline') s.caption = ends ? (write.about(s.m) ?? '') : '';
+    else s.caption = starts ? inTurn(words.first, pair) : ends ? inTurn(words.second, pair) : '';
+  });
+  // A pair without its words gets ready-made ones.
+  if (PAIR_ARCS.includes(arc) && !words.first.length && !words.second.length && arc !== 'roast_battle')
+    for (const id of ids) {
+      const mates = clips.filter((x) => x.pair === id);
+      const p = write.pair();
+      if (p && mates.length > 1) [mates[0]!.caption, mates.at(-1)!.caption] = p;
+    }
+  // The opening and the last word go where nothing is written, or on a repeat made for them.
+  const [first, last] = [film[0]!, film.at(-1)!];
+  if (words.opening && (!first.caption || first.extra)) first.caption = words.opening;
+  if (words.ending && (!last.caption || last.extra)) last.caption = words.ending;
+  for (const s of film) if (s.caption) s.look = st.format!.look;
+}
+
+export function writeCaptions(slots: Slot[], own: OwnTake[], st: Story): void {
+  const write = captioner(st);
+  const role = new Map(own.map((o) => [o.m.id, o.role]));
+  const film = slots.filter((s) => !s.own);
+  if (film.length && new Set(film.map((s) => s.m.id)).size === 1) {
+    // One moment: shown, then shown again slowly.
+    [film[0]!.caption, film.at(-1)!.caption] = AGAIN_LINES[st.input.language];
+  } else if (film.length) (st.format ? formatCaptions : modeCaptions)(film, write, st);
+  for (const s of slots) if (s.own) s.caption = spoken(s.m) || write.recording(role.get(s.m.id) ?? 'reaction');
+}
+
+const SAY_FIRST: StoryRole[] = ['punchline', 'twist', 'hook', 'setup', 'build', 'reaction', 'intro', 'outro'];
+/** Ready-made lines are chosen to be said without hurry, and to leave the match some air; in an argument nobody waits. */
+const CALM = { tempo: 1.12, share: 0.75 };
+const HEATED = { tempo: 1.33, share: 1 };
+
+/** Gives the commentators their lines: an opening, a last word, and between them whatever there is time for. Nobody talks over the creator. */
+export function writeLines(slots: (Slot & { durationMs: number })[], st: Story): void {
+  const { input, r } = st;
+  const voices = input.voices ?? 'none';
+  if (voices === 'none') return;
+  const { entries, totalMs } = computeTimeline(slots.map((s, i) => ({ id: String(i), durationMs: s.durationMs, transition: i === 0 ? ('cut' as const) : s.transition })));
+  const taken = slots.map((s) => (s.own ? s.durationMs : null));
+  const used = new Set<string>();
+  const style = input.style ?? 'sarcastic';
+  const lines = STYLE_LINES[input.language];
+  const room = st.format?.arc === 'roast_battle' ? HEATED : CALM;
+  const fits = (put: [number, string][]) => {
+    const all = [...taken];
+    for (const [i, line] of put) all[i] = sayMs(line);
+    const talk = all.reduce((sum: number, ms, i) => sum + (ms === null || slots[i]!.own ? 0 : ms), 0);
+    // The creator starts talking as their clip starts: whoever is before them must be done by then.
+    const done = (i: number, from: number) => entries.every((e, k) => k <= i || !slots[k]!.own || from + all[i]! <= e.startMs + 100);
+    return talk <= totalMs * room.share && linePlaces(entries, all).every((p, i) => !p || slots[i]!.own || (p.tempo <= room.tempo && done(i, p.startMs)));
+  };
+  const say = (i: number, line: string, by: LineSpeaker) => {
+    Object.assign(slots[i]!, { say: line, by });
+    taken[i] = sayMs(line);
+    used.add(line);
+  };
+  const any = <T>(list: T[]) => list[Math.floor(r() * list.length)];
+  const put = (i: number, by: LineSpeaker, from: string[]) => {
+    const line = any(from.filter((l) => !used.has(l) && fits([[i, l]])));
+    if (line) say(i, line, by);
+    return !!line;
+  };
+  const film = slots.flatMap((s, i) => (s.own ? [] : [i]));
+  const last = film.at(-1);
+  if (last === undefined) return;
+
+  if (st.format?.arc === 'roast_battle') {
+    put(last, 'a', VERDICTS[input.language]);
+    const by: LineSpeaker = voices === 'two' ? 'b' : 'a';
+    const rounds = [...new Set(film.map((i) => slots[i]!.pair))].flatMap((id) => {
+      const [first, second] = film.filter((i) => slots[i]!.pair === id && !slots[i]!.extra);
+      return id === undefined || first === undefined || second === undefined ? [] : [{ first, second }];
+    });
+    const words = lines[styleOf('a', style)].any;
+    const short = words.reduce((x, y) => (sayMs(y) < sayMs(x) ? y : x));
+    rounds.forEach(({ first, second }, k) => {
+      slots[second]!.by = by;
+      // An answer may run on over the next round, but not so far that nobody can open that one.
+      const later = rounds.slice(k + 1).map((r): [number, string] => [r.first, short]);
+      const fitting = (rest: [number, string][]) => any(ROASTS[input.language].filter(([a, b]) => !used.has(a) && fits([[first, a], [second, b], ...rest])));
+      const roast = fitting(later) ?? (put(first, 'a', words) ? undefined : fitting([]));
+      if (!roast) return;
+      say(first, roast[0], 'a');
+      say(second, roast[1], by);
+    });
+    return;
+  }
+  const speaker = (i: number): LineSpeaker => (voices === 'two' && film.indexOf(i) % 2 === 1 ? 'b' : 'a');
+  const of = (i: number) => lines[styleOf(speaker(i), style)];
+  put(last, speaker(last), of(last).ending);
+  if (film[0] !== last) put(film[0]!, speaker(film[0]!), of(film[0]!).opening);
+  const rest = film.filter((i) => !slots[i]!.say && !slots[i]!.extra).sort((a, b) => SAY_FIRST.indexOf(slots[a]!.role) - SAY_FIRST.indexOf(slots[b]!.role));
+  for (const i of rest) {
+    const { m } = slots[i]!;
+    // What happened, if somebody said so; otherwise something that is always true.
+    if (!(isKnown(m) && put(i, speaker(i), CATEGORY_SAY[input.language][m.category] ?? []))) put(i, speaker(i), of(i).any);
+  }
+}
+
+/** The lines of a timeline as they will be said, `null` where nobody speaks. `known`: how long a spoken line really is. */
+export const lineLengths = (clips: { say: string; by: LineSpeaker }[], known: (by: LineSpeaker, text: string) => number | undefined = () => undefined): (number | null)[] =>
+  clips.map((c) => (isSaid(c.say) ? (known(c.by, c.say) ?? sayMs(c.say)) : null));

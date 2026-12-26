@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { ASPECT_RATIO_KEYS, CAPTION_FONT_KEYS, CAPTION_POSITIONS, type Language, MAX_CAPTION_SIZE, MUSIC_TRACK_KEYS, TRANSITIONS } from './constants';
 import type { JobDto, MediaRef, ProjectDto, RenderJobDto } from './dto';
-import type { VideoSettings } from './schemas';
+import { type VideoSettings, videoSettingsPatchSchema } from './schemas';
 import type { SoundCue, SoundKind } from './sound';
 import { TRANSITION_MS } from './video';
 
@@ -86,6 +86,10 @@ export interface MomentSignals {
   cuts: number;
 }
 
+/** A place in a source's own picture: 0,0 its top left corner, 1,1 its bottom right. */
+export const spotSchema = z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) }).strict();
+export type Spot = z.infer<typeof spotSchema>;
+
 /** A stretch of a source worth cutting out. */
 export interface Moment {
   id: string;
@@ -94,6 +98,8 @@ export interface Moment {
   endMs: number;
   /** The heart of it (the loudest, busiest point): a shorter cut stays around this. */
   peakMs: number;
+  /** Where in the picture it happens, at its heart; null when nothing stands out. */
+  focus: Spot | null;
   category: MomentCategory;
   emotion: Emotion;
   description: string;
@@ -125,8 +131,21 @@ export type ComedyLevel = (typeof COMEDY_LEVELS)[number];
 export const STORY_ROLES = ['intro', 'hook', 'setup', 'build', 'twist', 'reaction', 'punchline', 'outro'] as const;
 export type StoryRole = (typeof STORY_ROLES)[number];
 
-export const CLIP_EFFECTS = ['none', 'zoom', 'freeze'] as const;
+/**
+ * What the picture does: a slow push in, a sudden one on the big moment, slow motion as it
+ * happens, a jolt, or holding the last picture.
+ */
+export const CLIP_EFFECTS = ['none', 'zoom', 'punch', 'slowmo', 'shake', 'freeze'] as const;
 export type ClipEffect = (typeof CLIP_EFFECTS)[number];
+/** Drawn on the picture around, or pointing at, the clip's spot. */
+export const CLIP_MARKS = ['none', 'circle', 'arrow'] as const;
+export type ClipMark = (typeof CLIP_MARKS)[number];
+/** How a caption is written: like the video's others, as a meme across the top, or shouted. */
+export const CAPTION_LOOKS = ['plain', 'meme', 'shout'] as const;
+export type CaptionLook = (typeof CAPTION_LOOKS)[number];
+/** Who says a clip's line: the commentator, or the one who answers. */
+export const LINE_SPEAKERS = ['a', 'b'] as const;
+export type LineSpeaker = (typeof LINE_SPEAKERS)[number];
 export const CLIP_SPEEDS = [0.5, 0.75, 1, 1.5, 2] as const;
 export const CLIP_FITS = ['fill', 'fit'] as const;
 export type ClipFit = (typeof CLIP_FITS)[number];
@@ -141,6 +160,8 @@ export const MAX_CLIP_MS = 20_000;
 /** How long a frozen last frame holds; it is part of the clip's length. */
 export const FREEZE_MS = 800;
 export const MAX_CLIP_CAPTION = 90;
+/** The longest line somebody says over a clip. */
+export const MAX_SAY = 160;
 
 const id = z.string().min(1).max(64);
 /** One clip on the timeline: which part of which source, for how long, and how. */
@@ -163,26 +184,51 @@ export const timelineClipSchema = z
     volume: z.number().min(0).max(1.5),
     fit: z.enum(CLIP_FITS),
     role: z.enum(STORY_ROLES).nullable(),
+    /** Where to look: the frame, the zooms and the mark go there. Null: the middle. */
+    spot: spotSchema.nullable().default(null),
+    mark: z.enum(CLIP_MARKS).default('none'),
+    /** An instant replay: the picture says so. */
+    replay: z.boolean().default(false),
+    look: z.enum(CAPTION_LOOKS).default('plain'),
+    /** Said over the clip by a commentator, and by which one. */
+    say: z.string().trim().max(MAX_SAY).default(''),
+    by: z.enum(LINE_SPEAKERS).default('a'),
   })
   .strict();
 export type TimelineClipInput = z.infer<typeof timelineClipSchema>;
 export type TimelineClip = TimelineClipInput & { id: string };
+/** A clip with nothing done to it. */
+export const PLAIN_CLIP = { caption: '', transition: 'cut', speed: 1, effect: 'none', sound: 'none', volume: 1, fit: 'fill', role: null, spot: null, mark: 'none', replay: false, look: 'plain', say: '', by: 'a' } as const satisfies Partial<TimelineClipInput>;
 
 type Timed = Pick<TimelineClipInput, 'durationMs' | 'speed' | 'effect'>;
 /** How long a clip's picture moves before it freezes. */
 export const movingMs = (c: Pick<Timed, 'durationMs' | 'effect'>) => (c.effect === 'freeze' ? Math.max(200, c.durationMs - FREEZE_MS) : c.durationMs);
+/** Slow motion: after this share of the clip, at this share of its speed. */
+export const SLOWMO = { after: 0.45, rate: 0.4 } as const;
+/** How fast a clip goes through its source on the whole. */
+export const paceOf = (c: Pick<Timed, 'speed' | 'effect'>) => c.speed * (c.effect === 'slowmo' ? SLOWMO.after + (1 - SLOWMO.after) * SLOWMO.rate : 1);
+/** How fast it goes `atMs` into the clip. */
+export const speedAt = (c: Timed, atMs: number) => c.speed * (c.effect === 'slowmo' && atMs >= movingMs(c) * SLOWMO.after ? SLOWMO.rate : 1);
 /** How much of its source a clip uses up. */
-export const sourceSpanMs = (c: Timed) => Math.round(movingMs(c) * c.speed);
+export const sourceSpanMs = (c: Timed) => Math.round(movingMs(c) * paceOf(c));
 /** Where in its source a clip is, `atMs` into the clip. */
-export const sourceAtMs = (c: Timed & { fromMs: number }, atMs: number) => c.fromMs + Math.min(sourceSpanMs(c), Math.max(0, atMs) * c.speed);
+export const sourceAtMs = (c: Timed & { fromMs: number }, atMs: number) => {
+  const at = Math.max(0, atMs);
+  const quick = c.effect === 'slowmo' ? Math.min(at, movingMs(c) * SLOWMO.after) : at;
+  return c.fromMs + Math.min(sourceSpanMs(c), (quick + (at - quick) * SLOWMO.rate) * c.speed);
+};
+/** How long a clip can run on `spanMs` of its source. */
+export const lengthOnMs = (c: Pick<Timed, 'speed' | 'effect'>, spanMs: number) => Math.floor(spanMs / paceOf(c)) + (c.effect === 'freeze' ? FREEZE_MS : 0);
 
 /** Where a video is edited: a mashup of the creator's own footage has its own editor. */
 export const editorPath = (p: { id: string; mashup: boolean }) => (p.mashup ? `/studio/mashup/${p.id}` : `/studio/video/${p.id}`);
 
-/** How far a zooming clip pushes in by its end. */
-export const ZOOM_BY = 0.3;
-/** When a clip's sound effect plays: as it starts, or as its picture freezes. */
-export const clipSoundAtMs = (c: Pick<Timed, 'durationMs' | 'effect'>) => (c.effect === 'freeze' ? movingMs(c) : 40);
+/** The big moment of a clip with a sudden zoom or a jolt, as a share of its length. */
+export const HIT_AT = 0.55;
+export const hitAtMs = (c: Pick<Timed, 'durationMs' | 'effect'>) => Math.round(movingMs(c) * HIT_AT);
+/** When a clip's sound effect plays: as it starts, or as its effect strikes. */
+export const clipSoundAtMs = (c: Pick<Timed, 'durationMs' | 'effect'>) =>
+  c.effect === 'freeze' ? movingMs(c) : c.effect === 'punch' || c.effect === 'shake' ? hitAtMs(c) : c.effect === 'slowmo' ? Math.round(movingMs(c) * SLOWMO.after) : 40;
 /** The clips' sound effects on the video's clock; `startsMs`: where each clip starts. */
 export function clipCues(clips: Pick<TimelineClipInput, 'durationMs' | 'effect' | 'sound'>[], startsMs: number[]): SoundCue[] {
   return clips.flatMap((c, i) => (c.sound === 'none' ? [] : [{ t: (startsMs[i]! + clipSoundAtMs(c)) / 1000, kind: c.sound, gain: 0.8 }]));
@@ -194,8 +240,7 @@ export function clampClip<T extends Timed & { fromMs: number }>(clip: T, sourceM
   if (clip.fromMs + span <= sourceMs) return clip;
   const fromMs = Math.max(0, sourceMs - span);
   if (fromMs + span <= sourceMs) return { ...clip, fromMs };
-  const moving = Math.floor(sourceMs / clip.speed);
-  return { ...clip, fromMs, durationMs: Math.max(MIN_CLIP_MS, moving + (clip.effect === 'freeze' ? FREEZE_MS : 0)) };
+  return { ...clip, fromMs, durationMs: Math.max(MIN_CLIP_MS, lengthOnMs(clip, sourceMs)) };
 }
 
 /** What is wrong with a timeline, or null. `lengths`: each source's length. */
@@ -210,14 +255,26 @@ export function timelineProblem(clips: TimelineClipInput[], lengths: Map<string,
   return null;
 }
 
+/** How the commentator talks. */
+export const COMMENTARY_STYLES = ['deadpan', 'hype', 'sarcastic', 'elder'] as const;
+export type CommentaryStyle = (typeof COMMENTARY_STYLES)[number];
+/** Nobody talks over the clips, one commentator, or two who answer each other. */
+export const VOICE_PLANS = ['none', 'one', 'two'] as const;
+export type VoicePlan = (typeof VOICE_PLANS)[number];
+
 /** The mashup's own choices; how it looks and sounds is in its video settings. */
-export const mashupChoicesSchema = z.object({
+const choiceFields = {
   mode: z.enum(MASHUP_MODES),
   comedy: z.union([z.literal(1), z.literal(2), z.literal(3)]),
   targetSec: z.number().int().min(6).max(60),
-});
+  /** A ready-made comedy format (`FORMAT_KEYS`), or `own:<id>` for one the creator saved. Null: just the mode. */
+  format: z.string().max(80).nullable(),
+  voices: z.enum(VOICE_PLANS),
+  style: z.enum(COMMENTARY_STYLES),
+};
+export const mashupChoicesSchema = z.object({ ...choiceFields, format: choiceFields.format.default(null), voices: choiceFields.voices.default('none'), style: choiceFields.style.default('sarcastic') });
 export type MashupChoices = z.infer<typeof mashupChoicesSchema>;
-export const DEFAULT_CHOICES: MashupChoices = { mode: 'similar', comedy: 2, targetSec: 15 };
+export const DEFAULT_CHOICES: MashupChoices = { mode: 'similar', comedy: 2, targetSec: 15, format: null, voices: 'none', style: 'sarcastic' };
 
 export const createMashupSchema = z.object({
   title: z.string().trim().max(80).optional(),
@@ -232,7 +289,7 @@ export type CreateMashupInput = z.infer<typeof createMashupSchema>;
  */
 export const mashupCaptionSize = (aspectRatio: string, language: Language) => Math.round((aspectRatio === '16:9' ? 84 : 150) * (language === 'am' ? 0.8 : 1));
 
-/** The video settings a mashup uses: no narrator, players or looks here. */
+/** The video settings a mashup uses: no players or looks here. */
 export const mashupSettingsPatchSchema = z
   .object({
     aspectRatio: z.enum(ASPECT_RATIO_KEYS as [string, ...string[]]),
@@ -245,12 +302,16 @@ export const mashupSettingsPatchSchema = z
     captionPosition: z.enum(CAPTION_POSITIONS),
     captionSize: z.number().int().min(36).max(MAX_CAPTION_SIZE),
     watermark: z.boolean(),
+    voiceEnabled: z.boolean(),
+    voiceId: videoSettingsPatchSchema.shape.voiceId,
+    rivalVoiceId: videoSettingsPatchSchema.shape.rivalVoiceId,
+    voiceVolume: z.number().min(0).max(1.5),
   })
   .partial()
   .strict();
 export type MashupSettings = z.infer<typeof mashupSettingsPatchSchema>;
 export const updateMashupSchema = z
-  .object({ title: z.string().trim().min(1).max(80), choices: mashupChoicesSchema.partial(), settings: mashupSettingsPatchSchema })
+  .object({ title: z.string().trim().min(1).max(80), choices: z.object(choiceFields).partial(), settings: mashupSettingsPatchSchema })
   .partial()
   .strict();
 export type UpdateMashupInput = z.infer<typeof updateMashupSchema>;
@@ -331,11 +392,23 @@ export interface MashupDto extends ProjectDto {
   storyline: string | null;
   /** The plan being made, or the last one if it failed. */
   planJob: JobDto | null;
+  /** The timeline's lines that have been spoken, in the voices chosen now. */
+  voices: VoiceLineDto[];
+  /** Lines being spoken, or the last try if it failed. */
+  voiceJob: JobDto | null;
   latestRender: RenderJobDto | null;
   limits: { sources: number; sourceSeconds: number; sourceBytes: number; videoSeconds: number; storageBytes: number; storageUsed: number };
-  costs: { analysis: number; plan: number; renderPer15s: number };
+  costs: { analysis: number; plan: number; renderPer15s: number; voice: number };
   /** What helps the analysis on this server. */
   ai: { watches: boolean; listens: boolean };
+}
+
+/** A line of the timeline that has its voice: how it sounds. */
+export interface VoiceLineDto {
+  by: LineSpeaker;
+  text: string;
+  audio: MediaRef;
+  durationMs: number;
 }
 
 /** A new source, and the mashup it is in: its file can be sent. */
@@ -348,6 +421,7 @@ export interface SourceCreatedDto {
 export interface TimelineDto {
   version: number;
   clips: TimelineClip[];
+  voices: VoiceLineDto[];
 }
 
 /** How long the clips run together, the way `computeTimeline` lays them out. */

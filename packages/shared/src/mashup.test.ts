@@ -1,16 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { ethiopicRatio } from './text';
 import {
-  clampClip, clipsTotalMs, MASHUP_MODES, type MashupMode, MAX_CLIP_CAPTION, MIN_CLIP_MS, type Moment, type MomentCategory, sourceAtMs, sourceSpanMs, timelineClipSchema, timelineProblem, uploadExtension, youtubeId,
+  clampClip, clipsTotalMs, MASHUP_MODES, type MashupMode, MAX_CLIP_CAPTION, MIN_CLIP_MS, type Moment, type MomentCategory, PLAIN_CLIP, sourceAtMs, sourceSpanMs, timelineClipSchema, timelineProblem, uploadExtension, youtubeId,
 } from './mashup';
 import { AGAIN_LINES, CATEGORY_LINES, CHAOS_ENDINGS, CHAOS_LINES, OPPOSITE_PAIRS, RECORDING_LINES, SIMILAR_PAIRS } from './mashup-captions';
-import { alternatives, contrast, type PlanInput, planMashup, type PlanSource, similarity, windowIn } from './mashup-plan';
+import { contrast, similarity, windowIn } from './mashup-moments';
+import { alternatives, planMashup } from './mashup-plan';
+import type { PlanInput, PlanSource } from './mashup-slots';
 
 let n = 0;
 const moment = (sourceId: string, over: Partial<Moment> = {}, signals: Partial<Moment['signals']> = {}): Moment => {
   const at = 5000 + n++ * 6000;
   return {
-    id: `m${n}`, sourceId, startMs: at, endMs: at + 5000, peakMs: at + 3000, category: 'other', emotion: 'unknown', description: '', tags: [], participants: [], transcript: '',
+    id: `m${n}`, sourceId, startMs: at, endMs: at + 5000, peakMs: at + 3000, focus: null, category: 'other', emotion: 'unknown', description: '', tags: [], participants: [], transcript: '',
     comedy: 50, confidence: 40, evidence: 'signals', hidden: false, ...over, signals: { loudness: 0.5, motion: 0.5, pitch: 0.5, burst: 0.3, cuts: 0, ...signals },
   };
 };
@@ -57,7 +59,7 @@ describe('clips on the timeline', () => {
     expect(clampClip(clip, 10_000)).toEqual(clip);
     expect(clampClip(clip, 4500)).toEqual({ ...clip, fromMs: 500 });
     expect(clampClip(clip, 3000)).toEqual({ ...clip, fromMs: 0, durationMs: 3000 });
-    const c = { sourceId: 'a', momentId: null, caption: '', transition: 'cut', sound: 'none', volume: 1, fit: 'fill', role: null, ...clip } as const;
+    const c = { ...PLAIN_CLIP, sourceId: 'a', momentId: null, ...clip };
     expect(timelineProblem([c], new Map([['a', 5000]]))).toBeNull();
     expect(timelineProblem([c], new Map([['a', 4000]]))).toBe('outside_source');
     expect(timelineProblem([c], new Map([['b', 9000]]))).toBe('unknown_source');

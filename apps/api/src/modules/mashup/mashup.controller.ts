@@ -5,6 +5,8 @@ import {
   attachFileSchema,
   type CreateMashupInput,
   createMashupSchema,
+  type SaveFormatInput,
+  saveFormatSchema,
   type SaveTimelineInput,
   saveTimelineSchema,
   type StartUploadInput,
@@ -23,9 +25,11 @@ import { RateLimit } from '../../common/rate-limit';
 import { zod } from '../../common/zod.pipe';
 import { type AuthUser, CurrentUser } from '../auth/auth.decorators';
 import { idemKey } from '../studio/studio.controller';
+import { FormatsService } from './formats.service';
 import { MashupsService } from './mashups.service';
 import { SourcesService } from './sources.service';
 
+const speakSchema = z.object({ clipIds: z.array(z.string().max(64)).min(1).max(30).optional() }).strict();
 const orderSchema = z.object({ sourceIds: z.array(z.string().max(64)).max(20) });
 
 /** The bytes of one part. Read here, once we know who is sending them, and never more than a part holds. */
@@ -160,9 +164,44 @@ export class MashupController {
     return this.mashups.saveTimeline(user.id, id, body);
   }
 
+  /** Has the commentators' lines spoken: all that aren't yet, or only those of the clips named. */
+  @RateLimit({ key: 'mashup-voices', limit: 60, windowSec: 600 })
+  @Post(':id/voices')
+  speak(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body(zod(speakSchema)) body: z.infer<typeof speakSchema>, @Headers('idempotency-key') key?: string) {
+    return this.mashups.speak(user.id, id, idemKey(key), body.clipIds);
+  }
+
   @RateLimit({ key: 'video-render', limit: 10, windowSec: 600 })
   @Post(':id/render')
   render(@CurrentUser() user: AuthUser, @Param('id') id: string, @Headers('idempotency-key') key?: string) {
     return this.mashups.render(user.id, id, idemKey(key));
+  }
+}
+
+/** A creator's own comedy formats. */
+@Controller('mashup-formats')
+export class MashupFormatsController {
+  constructor(private readonly formats: FormatsService) {}
+
+  @Get()
+  list(@CurrentUser() user: AuthUser) {
+    return this.formats.list(user.id);
+  }
+
+  @RateLimit({ key: 'mashup-formats', limit: 60, windowSec: 600 })
+  @Post()
+  create(@CurrentUser() user: AuthUser, @Body(zod(saveFormatSchema)) body: SaveFormatInput) {
+    return this.formats.create(user.id, body);
+  }
+
+  @RateLimit({ key: 'mashup-formats', limit: 60, windowSec: 600 })
+  @Put(':id')
+  update(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body(zod(saveFormatSchema)) body: SaveFormatInput) {
+    return this.formats.update(user.id, id, body);
+  }
+
+  @Delete(':id')
+  remove(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.formats.remove(user.id, id);
   }
 }

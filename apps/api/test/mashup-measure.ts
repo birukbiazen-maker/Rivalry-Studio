@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { layout } from '../src/modules/render/renderer';
+import { computeTimeline } from '@sceneai/shared';
 
 /** Looks at and listens to a rendered file, to check it against the timeline it was made from. */
 
@@ -12,7 +12,7 @@ export function streams(file: string) {
 
 /** Where each clip starts in the finished video, in seconds. */
 export function layoutStarts(clips: { durationMs: number; transition: string }[]) {
-  const { entries, totalMs } = layout(clips as never);
+  const { entries, totalMs } = computeTimeline(clips as never);
   return { starts: entries.map((e) => e.startMs / 1000), total: totalMs / 1000 };
 }
 

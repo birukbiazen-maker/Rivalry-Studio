@@ -1,4 +1,4 @@
-import { MIN_CLIP_MS, type Moment, MOMENT_MAX_MS, MOMENT_MIN_MS, type MomentSignals, type RecordingRole } from '@sceneai/shared';
+import { MIN_CLIP_MS, type Moment, MOMENT_MAX_MS, MOMENT_MIN_MS, type MomentSignals, type RecordingRole, type Spot } from '@sceneai/shared';
 import { SIGNAL } from './prepare';
 
 /**
@@ -10,7 +10,7 @@ import { SIGNAL } from './prepare';
  */
 
 /** The found moments of one source, before anyone says what they show. */
-export type FoundMoment = Pick<Moment, 'startMs' | 'endMs' | 'peakMs' | 'category' | 'emotion' | 'comedy' | 'confidence' | 'signals' | 'evidence'>;
+export type FoundMoment = Pick<Moment, 'startMs' | 'endMs' | 'peakMs' | 'focus' | 'category' | 'emotion' | 'comedy' | 'confidence' | 'signals' | 'evidence'>;
 
 /** Everything is measured in steps this long. */
 export const STEP_MS = 1000 / SIGNAL.fps;
@@ -25,7 +25,13 @@ export interface Tracks {
   pitch: number[];
   /** Where the camera changes, in ms. */
   cuts: number[];
+  /** Per step: how much more than the rest of the picture each part of it moves (`GRID` parts, row by row). */
+  where: Float32Array[];
 }
+
+/** The picture in parts, for where things move. */
+const CELL = 4;
+const GRID = { across: SIGNAL.width / CELL, down: SIGNAL.height / CELL };
 
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
 const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
@@ -48,6 +54,7 @@ export function measure(frames: Buffer, sound: Int16Array, durationMs: number): 
   const moved: number[] = [];
   const pitch: number[] = [];
   const jump: number[] = [];
+  const where: Float32Array[] = [];
   let before: Float32Array | null = null;
   let colours: Float32Array | null = null;
   for (let f = 0; f < steps; f++) {
@@ -64,13 +71,22 @@ export function measure(frames: Buffer, sound: Int16Array, durationMs: number): 
     }
     let diff = 0;
     let shift = 0;
+    const parts = new Float32Array(GRID.across * GRID.down);
     if (before && colours) {
-      for (let i = 0; i < px; i++) diff += Math.abs(luma[i]! - before[i]!);
+      for (let i = 0; i < px; i++) {
+        const d = Math.abs(luma[i]! - before[i]!);
+        diff += d;
+        parts[Math.floor(i / SIGNAL.width / CELL) * GRID.across + Math.floor((i % SIGNAL.width) / CELL)]! += d / (CELL * CELL * 255);
+      }
+      // A camera that follows the ball moves everything: only what moves more than most counts.
+      const usual = [...parts].sort((a, b) => a - b)[Math.floor(parts.length * 0.6)]!;
+      parts.forEach((v, i) => (parts[i] = Math.max(0, v - usual * 1.3 - 0.008)));
       for (let i = 0; i < 64; i++) shift += Math.abs(histogram[i]! - colours[i]!);
     }
     moved.push(diff / px / 255);
     jump.push(shift / 2);
     pitch.push(grass / px);
+    where.push(parts);
     [before, colours] = [luma, histogram];
   }
   // A camera change: the picture's colours jump and everything in it moves at once, far more than around it.
@@ -81,6 +97,7 @@ export function measure(frames: Buffer, sound: Int16Array, durationMs: number): 
   });
   const cutStep = new Set(cuts.map((c) => Math.round(c / STEP_MS)));
   // Movement within a shot only: a cut is not action.
+  for (const i of cutStep) where[i]?.fill(0);
   const still = moved.map((m, i) => (cutStep.has(i) ? (moved[i - 1] ?? 0) : m));
 
   const n = Math.round((SIGNAL.rate * STEP_MS) / 1000);
@@ -93,7 +110,7 @@ export function measure(frames: Buffer, sound: Int16Array, durationMs: number): 
   const level = smooth(db, 1);
   // Louder than the second and a half before it.
   const rise = level.map((x, i) => Math.max(0, x - mean(level.slice(Math.max(0, i - 8), Math.max(1, i - 1)))));
-  return { loudness: spread(level, 12), motion: spread(smooth(still, 1), 0.04), burst: rise.map((x) => clamp01(x / 18)), pitch, cuts };
+  return { loudness: spread(level, 12), motion: spread(smooth(still, 1), 0.04), burst: rise.map((x) => clamp01(x / 18)), pitch, cuts, where };
 }
 
 const steps = (t: Tracks, from: number, to: number) => [Math.max(0, Math.floor(from / STEP_MS)), Math.max(1, Math.ceil(to / STEP_MS))] as const;
@@ -109,11 +126,29 @@ export function signalsOf(t: Tracks, from: number, to: number): MomentSignals {
   return { loudness: r(top(t.loudness)), motion: r(top(t.motion)), pitch: r(mean(t.pitch.slice(a, b))), burst: r(Math.max(0, ...t.burst.slice(a, b))), cuts: r(t.cuts.filter((c) => c > from && c < to).length / Math.max(1, (to - from) / 1000)) };
 }
 
+/** How far from its middle (in shares of the picture) movement may lie to still count as being in one place. */
+const ONE_PLACE = 0.2;
+/** Where the action is around a moment's heart: the middle of what moves, or null when it moves everywhere or hardly at all. */
+export function focusOf(t: Tracks, startMs: number, endMs: number, peakMs: number): Spot | null {
+  const [a, b] = steps(t, Math.max(startMs, peakMs - 700), Math.min(endMs, peakMs + 700));
+  const sum = new Float32Array(GRID.across * GRID.down);
+  for (const parts of t.where.slice(a, b)) parts.forEach((v, i) => (sum[i]! += v));
+  // Squared: a few parts that move a lot say more than many that move a little.
+  const weights = [...sum].map((v) => v * v);
+  const total = weights.reduce((x, y) => x + y, 0);
+  if (Math.max(...sum) < 0.06) return null;
+  const at = (i: number) => ({ x: ((i % GRID.across) + 0.5) / GRID.across, y: (Math.floor(i / GRID.across) + 0.5) / GRID.down });
+  const middle = weights.reduce((p, w, i) => ({ x: p.x + (at(i).x * w) / total, y: p.y + (at(i).y * w) / total }), { x: 0, y: 0 });
+  const away = Math.sqrt(weights.reduce((d, w, i) => d + (((at(i).x - middle.x) ** 2 + (at(i).y - middle.y) ** 2) * w) / total, 0));
+  const r = (v: number) => Math.round(v * 1000) / 1000;
+  return away <= ONE_PLACE ? { x: r(middle.x), y: r(middle.y) } : null;
+}
+
 /** A guess from the measurements alone, kept modest: loud, sudden or oddly quiet after a roar. */
 const guess = (s: MomentSignals, afterPeak: boolean) => Math.round(Math.min(70, 28 + 18 * s.loudness + 16 * s.burst + 8 * s.motion + (afterPeak ? 14 * (1 - s.pitch) : 0)));
 const measured = (t: Tracks, startMs: number, endMs: number, peakMs: number, afterPeak = false): FoundMoment => {
   const signals = signalsOf(t, startMs, endMs);
-  return { startMs, endMs, peakMs, category: 'other', emotion: 'unknown', comedy: guess(signals, afterPeak), confidence: 30, signals, evidence: 'signals' };
+  return { startMs, endMs, peakMs, focus: focusOf(t, startMs, endMs, peakMs), category: 'other', emotion: 'unknown', comedy: guess(signals, afterPeak), confidence: 30, signals, evidence: 'signals' };
 };
 
 /** Where a moment starts and ends: about two seconds before its peak and one and a half after, on a camera change if one is near. */
@@ -181,7 +216,7 @@ export function recordingMoments(t: Tracks, durationMs: number, role: RecordingR
     const part = t.loudness.slice(a, b);
     const peak = Math.min(endMs, Math.max(startMs, Math.round((a + part.indexOf(Math.max(...part)) + 0.5) * STEP_MS)));
     const signals = signalsOf(t, startMs, endMs);
-    return { startMs, endMs, peakMs: peak, category: ROLE_CATEGORY[role], emotion: 'unknown', comedy: guess(signals, true), confidence: 90, signals, evidence: 'creator' };
+    return { startMs, endMs, peakMs: peak, focus: null, category: ROLE_CATEGORY[role], emotion: 'unknown', comedy: guess(signals, true), confidence: 90, signals, evidence: 'creator' };
   };
   const heard = t.loudness.map((l) => l > 0.3);
   if (!heard.some(Boolean)) return [own(0, Math.min(durationMs, MOMENT_MAX_MS))];

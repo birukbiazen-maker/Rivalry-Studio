@@ -1,3 +1,4 @@
+import type { Delivery } from '@sceneai/shared';
 import type { ZodType } from 'zod';
 
 /** Development stand-ins are always flagged so the UI can say so. */
@@ -71,6 +72,8 @@ export interface SpeechRequest {
   text: string;
   language: 'en' | 'am';
   voiceId: string;
+  /** Set for a commentator's line: `…` in its text is a pause, `*word*` is leaned on, and this is how it is said. */
+  delivery?: Delivery;
   signal?: AbortSignal;
 }
 
@@ -141,7 +144,7 @@ export interface VoiceCloneProvider {
   create(req: VoiceCloneRequest): Promise<{ externalId: string }>;
   /** Deletes everything the service holds for this voice. Succeeds when there is nothing left. */
   remove(id: string): Promise<void>;
-  synthesize(req: { externalId: string; text: string; language: 'en' | 'am'; signal?: AbortSignal }): Promise<SpeechResult>;
+  synthesize(req: { externalId: string; text: string; language: 'en' | 'am'; delivery?: Delivery; signal?: AbortSignal }): Promise<SpeechResult>;
 }
 
 /** What was said, and when. */

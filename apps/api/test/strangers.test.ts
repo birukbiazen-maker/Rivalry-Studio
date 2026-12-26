@@ -1,5 +1,6 @@
 import type { INestApplication, INestApplicationContext } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import { recipeOf } from '@sceneai/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { PrismaService } from '../src/common/prisma.service';
 import { MediaProcessor } from '../src/modules/render/media.processor';
@@ -44,6 +45,7 @@ beforeAll(async () => {
   const mashup = await owner.a.post('/api/mashups', { language: 'en', aspectRatio: '9:16' }).expect(201);
   const source = await owner.a.post(`/api/mashups/${mashup.body.id}/sources`, { type: 'upload', name: 'derby.mp4', bytes: 1000, role: null, rights: true }).expect(201);
   const moment = await prisma.sourceMoment.create({ data: { sourceId: source.body.sourceId, startMs: 0, endMs: 2000, peakMs: 1000, category: 'other', emotion: 'unknown', signals: {}, comedy: 50, confidence: 30, evidence: 'signals' } });
+  const format = await owner.a.post('/api/mashup-formats', { name: 'My own way', recipe: recipeOf('worst', 'en') }).expect(201);
   const comment = await owner.a.post(`/api/posts/${post.body.id}/comments`, { body: 'Buna!' }).expect(201);
   ids = {
     '/api/video/projects/': video.body.project.id,
@@ -54,6 +56,7 @@ beforeAll(async () => {
     '/api/predictions/leagues/': league.id,
     '/api/posts/': post.body.id,
     '/api/mashups/': mashup.body.id,
+    '/api/mashup-formats/': format.body.id,
     ':sid': source.body.sourceId,
     ':mid': moment.id,
     '/api/comments/': comment.body.id,
@@ -88,6 +91,7 @@ const BODIES: Record<string, object> = {
   'patch /api/mashups/:id/sources/:sid': { title: 'Mine now' },
   'patch /api/mashups/:id/moments/:mid': { hidden: true },
   'put /api/mashups/:id/timeline': { version: 0, clips: [] },
+  'put /api/mashup-formats/:id': { name: 'Mine now', recipe: recipeOf('fails', 'en') },
 };
 
 describe('someone else’s things', () => {
@@ -125,10 +129,14 @@ describe('someone else’s things', () => {
     expect(tried).toContain('post /api/video/shootouts/:token');
     expect(tried).toContain('put /api/mashups/:id/sources/:sid/parts/:n');
     expect(tried).toContain('put /api/mashups/:id/timeline');
+    expect(tried).toContain('post /api/mashups/:id/voices');
+    expect(tried).toContain('put /api/mashup-formats/:id');
+    expect(tried).toContain('delete /api/mashup-formats/:id');
     // And nothing happened to them.
     const after = await Promise.all(watched.map(async (p) => (await owner.a.get(p + ids[p]).expect(200)).body.updatedAt ?? null));
     expect(after).toEqual(before);
     expect((await owner.a.get(`/api/mashups/${ids['/api/mashups/']}`).expect(200)).body.sources).toEqual([expect.objectContaining({ id: ids[':sid'], title: 'derby', status: 'uploading' })]);
+    expect((await owner.a.get('/api/mashup-formats').expect(200)).body).toEqual([expect.objectContaining({ id: ids['/api/mashup-formats/'], name: 'My own way' })]);
     expect((await owner.a.get(`/api/jobs/${ids['/api/jobs/']}`).expect(200)).body.status).toBe('SUCCEEDED');
   });
 

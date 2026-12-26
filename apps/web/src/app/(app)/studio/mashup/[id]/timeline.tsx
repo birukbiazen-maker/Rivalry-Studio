@@ -1,12 +1,15 @@
 'use client';
 
-import { computeTimeline, formatDuration, type MashupSourceDto, MAX_CLIPS, type MomentDto, moveTo, type TimelineClip, trimEnd, trimStart } from '@sceneai/shared';
-import { GripVertical, Plus, Redo2, Snowflake, Undo2, Volume2, VolumeX, ZoomIn } from 'lucide-react';
+import { type ClipEffect, computeTimeline, formatDuration, type MashupSourceDto, MAX_CLIPS, type MomentDto, moveTo, type TimelineClip, trimEnd, trimStart } from '@sceneai/shared';
+import { Crosshair, GripVertical, type LucideIcon, Mic, Plus, Redo2, Rewind, Snowflake, Timer, UserRound, Undo2, Vibrate, Volume2, VolumeX, ZoomIn } from 'lucide-react';
 import { type PointerEvent as Pointer, type RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import { Button, IconButton } from '@/components/ui/button';
 import { cn } from '@/lib/cn';
 import { useT } from '@/i18n/provider';
+import type { Spoken } from './speech';
 import { type Clock, useClock } from './state';
+
+const EFFECT_ICONS: Record<ClipEffect, LucideIcon | null> = { none: null, zoom: ZoomIn, punch: ZoomIn, slowmo: Timer, shake: Vibrate, freeze: Snowflake };
 
 /** Pixels for a second of video, and the narrowest a clip is drawn: enough to read and to grab. */
 const PER_SECOND = 40;
@@ -23,14 +26,18 @@ export function SourceMark({ index, className }: { index: number; className?: st
   );
 }
 
-export function TimelineTrack({ clips, sources, moments, selected, onSelect, onChange, onAdd, clock, playing, undo, disabled }: {
+export function TimelineTrack({ clips, sources, moments, spoken, selected, onSelect, onChange, onAdd, onReact, clock, playing, undo, disabled }: {
   clips: TimelineClip[];
   sources: Map<string, MashupSourceDto>;
   moments: Map<string, MomentDto>;
+  /** What is said over the clips. */
+  spoken: Spoken[];
   selected: string | null;
   onSelect: (id: string, at?: 'start' | 'end') => void;
   onChange: (next: TimelineClip[], gesture?: string) => void;
   onAdd: () => void;
+  /** Finds places for the creator's own reactions; null without recordings. */
+  onReact: (() => void) | null;
   clock: Clock;
   playing: boolean;
   undo: { undo: () => void; redo: () => void; canUndo: boolean; canRedo: boolean };
@@ -160,6 +167,11 @@ export function TimelineTrack({ clips, sources, moments, selected, onSelect, onC
           <IconButton label={t.redo} size="sm" onClick={undo.redo} disabled={!undo.canRedo || disabled}>
             <Redo2 className="size-4" />
           </IconButton>
+          {onReact && (
+            <Button size="sm" variant="secondary" icon={<UserRound className="size-4" />} onClick={onReact} disabled={disabled || clips.length >= MAX_CLIPS}>
+              {t.addReaction}
+            </Button>
+          )}
           <Button size="sm" variant="secondary" icon={<Plus className="size-4" />} onClick={onAdd} disabled={disabled || clips.length >= MAX_CLIPS}>
             {t.addClip}
           </Button>
@@ -172,6 +184,8 @@ export function TimelineTrack({ clips, sources, moments, selected, onSelect, onC
             const moment = c.momentId ? moments.get(c.momentId) : undefined;
             const on = c.id === selected;
             const dragged = drag?.id === c.id;
+            const EffectIcon = EFFECT_ICONS[c.effect];
+            const line = spoken.find((l) => l.clipId === c.id);
             const from = drag ? clips.findIndex((x) => x.id === drag.id) : -1;
             // The others make room where the dragged clip would land.
             const shift = !drag || dragged ? 0 : i > from && i <= drag.to ? -(widths[from]! + GAP) : i < from && i >= drag.to ? widths[from]! + GAP : 0;
@@ -212,8 +226,9 @@ export function TimelineTrack({ clips, sources, moments, selected, onSelect, onC
                     )}
                     <SourceMark index={src?.order ?? 0} className={cn('absolute top-1.5', on ? 'left-4' : 'left-1.5')} />
                     <span className={cn('absolute bottom-1.5 flex items-center gap-1 rounded bg-ink/85 px-1 text-[10px] font-bold text-chalk', on ? 'right-4' : 'right-1.5')}>
-                      {c.effect === 'zoom' && <ZoomIn className="size-3" aria-hidden />}
-                      {c.effect === 'freeze' && <Snowflake className="size-3" aria-hidden />}
+                      {c.replay && <Rewind className="size-3" aria-hidden />}
+                      {EffectIcon && <EffectIcon className="size-3" aria-hidden />}
+                      {c.mark !== 'none' && <Crosshair className="size-3" aria-hidden />}
                       {c.sound !== 'none' && <Volume2 className="size-3" aria-hidden />}
                       {c.volume === 0 && <VolumeX className="size-3" aria-hidden />}
                       {c.speed !== 1 && <span>{c.speed}×</span>}
@@ -223,6 +238,16 @@ export function TimelineTrack({ clips, sources, moments, selected, onSelect, onC
                   <span className="block bg-paper px-2 py-1">
                     <span className="block truncate text-[11px] font-semibold text-ink-2">{c.caption || '—'}</span>
                     <span className="block truncate text-[10px] text-ink-3">{c.role ? t.story[c.role] : (src?.title ?? '')}</span>
+                    {spoken.length > 0 && (
+                      <span className={cn('mt-0.5 flex h-[18px] items-center gap-1 rounded px-1 text-[10px] font-semibold', line && (line.place.over ? 'bg-danger-50 text-danger' : line.by === 'b' ? 'bg-ink text-chalk' : 'bg-lime-soft text-ink'))} data-testid={line && 'line'} data-spoken={line && !!line.voice}>
+                        {line && (
+                          <>
+                            <Mic className={cn('size-3 shrink-0', !line.voice && 'opacity-45')} aria-hidden />
+                            <span className="truncate">{line.text}</span>
+                          </>
+                        )}
+                      </span>
+                    )}
                   </span>
                 </button>
                 <span onPointerDown={(e) => startDrag(e, c.id)} title={t.grip(i + 1)} aria-hidden className={cn('absolute top-1 grid size-7 cursor-grab touch-none place-items-center rounded-lg bg-ink/60 text-chalk active:cursor-grabbing', on ? 'right-4' : 'right-1')}>

@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { braidsFor, editorPath, isChantScene, isTalkScene, rivalOf, simSceneOf, MY_VOICE, voiceSpeechSchema, type AspectRatio, dimensionsFor, type MusicTrack, type SceneSimulation, sceneSimulationSchema, type TimelineClip, type VideoSettings, videoSettingsSchema, wordsFromMs } from '@sceneai/shared';
+import { braidsFor, editorPath, isChantScene, isTalkScene, type CommentaryStyle, rivalOf, timelineClipSchema, simSceneOf, MY_VOICE, voiceSpeechSchema, type AspectRatio, dimensionsFor, type MusicTrack, type SceneSimulation, sceneSimulationSchema, type TimelineClip, type VideoSettings, videoSettingsSchema, wordsFromMs } from '@sceneai/shared';
 import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -11,7 +11,8 @@ import { ProviderError } from '../ai/types';
 import { CreditsService } from '../billing/credits.service';
 import { GamificationService } from '../gamification/gamification.service';
 import { JobsService } from '../jobs/jobs.service';
-import { composeMashup } from '../mashup/compose';
+import { lineId, spokenLines } from '../mashup/commentary';
+import { type ClipSource, composeMashup, type SaidLine } from '../mashup/compose';
 import { MediaService } from '../media/media.service';
 import { lookBrand } from './look';
 import { chantOf, linesOf } from '../video/animate';
@@ -26,7 +27,7 @@ interface Snapshot {
   settings: VideoSettings;
   scenes: { id: string; order: number; durationMs: number; caption: string; narration: string; motion: string; transition: string; visualPrompt: string }[];
   /** A mashup's timeline as it was when the render was asked for. */
-  mashup?: { clips: TimelineClip[] };
+  mashup?: { clips: TimelineClip[]; style?: CommentaryStyle };
 }
 
 class RenderCancelled extends Error {}
@@ -98,7 +99,7 @@ export class RenderProcessor {
     const snapshot = job.snapshot as unknown as Snapshot;
     const settings = videoSettingsSchema.parse(snapshot.settings);
     const project = await this.prisma.contentProject.findUniqueOrThrow({ where: { id: job.projectId }, include: { club: true, rivalClub: true } });
-    if (snapshot.mashup) return this.runMashup(job, project, settings, snapshot.mashup.clips, workDir);
+    if (snapshot.mashup) return this.runMashup(job, project, settings, snapshot.mashup, workDir);
     const order = snapshot.scenes.sort((a, b) => a.order - b.order);
 
     // Stage 1 — make sure every scene has its visual and voiceover.
@@ -195,20 +196,37 @@ export class RenderProcessor {
   }
 
   /** A mashup: its clips cut out of the creator's own videos, then the same final encode as every other video. */
-  private async runMashup(job: RenderJob, project: ContentProject, settings: VideoSettings, clips: TimelineClip[], workDir: string) {
+  private async runMashup(job: RenderJob, project: ContentProject, settings: VideoSettings, asked: NonNullable<Snapshot['mashup']>, workDir: string) {
+    // A render asked for before clips had spots and lines gets their plain values.
+    const clips = asked.clips.map((c) => ({ ...timelineClipSchema.parse(c), id: c.id }));
     const rows = await this.prisma.videoSource.findMany({ where: { id: { in: [...new Set(clips.map((c) => c.sourceId))] }, status: 'READY' }, include: { video: true } });
     if (clips.some((c) => !rows.find((r) => r.id === c.sourceId)?.video)) throw new ProviderError('source missing', 'render', false, 'A video used in this mashup was removed while the render was waiting. Please render again.');
     await this.jobs.updateRender(job.id, { stage: 'assets', progress: 5, message: 'Loading your videos…' });
-    const sources = new Map<string, { file: string; hasSound: boolean }>();
+    const sources = new Map<string, ClipSource>();
     for (const [i, r] of rows.entries()) {
       const file = path.join(workDir, `source${i}.mp4`);
       await this.media.downloadTo(r.video!, file);
-      sources.set(r.id, { file, hasSound: r.hasSound });
+      sources.set(r.id, { file, width: r.width ?? r.video!.width!, height: r.height ?? r.video!.height!, hasSound: r.hasSound });
     }
     const { width, height } = dimensionsFor(settings.aspectRatio as AspectRatio, job.resolution === 720 ? 720 : 1080);
+    // What is said over the clips; what nobody has spoken yet is spoken now.
+    const spoken = settings.voiceEnabled ? await spokenLines(this.prisma, project, settings, asked.style ?? 'sarcastic', clips) : [];
+    const { recorded } = await this.assets.commentary(project, spoken, async (i, count) => {
+      if (await this.cancelled(job.id)) throw new RenderCancelled();
+      await this.jobs.updateRender(job.id, { stage: 'assets', progress: 7, message: `Recording line ${i + 1} of ${count}…` });
+    });
+    const voices = new Map<string, SaidLine>();
+    for (const [i, line] of spoken.entries()) {
+      const asset = recorded.get(line.key)!;
+      const file = path.join(workDir, `line${i}`);
+      await this.media.downloadTo(asset, file);
+      voices.set(lineId(line.by, line.text), { file, durationMs: asset.durationMs ?? 0 });
+    }
     const cut = await composeMashup({
       clips,
       sources,
+      lines: clips.map((c) => voices.get(lineId(c.by, c.say)) ?? null),
+      language: project.language,
       W: width,
       H: height,
       dir: workDir,
@@ -219,7 +237,7 @@ export class RenderProcessor {
       },
     });
     if (await this.cancelled(job.id)) throw new RenderCancelled();
-    const made = await this.encode(job, { scenes: cut.scenes, settings, width, height, musicPath: await musicFile(settings.musicTrack as MusicTrack), soundTrack: cut.effectsTrack, clipTrack: cut.clipTrack, workDir, watermark: settings.watermark });
+    const made = await this.encode(job, { scenes: cut.scenes, settings, width, height, musicPath: await musicFile(settings.musicTrack as MusicTrack), soundTrack: cut.effectsTrack, clipTrack: cut.clipTrack, sayTrack: cut.sayTrack, said: cut.said, workDir, watermark: settings.watermark, aiVoice: spoken.some((l) => l.voiceId === MY_VOICE) ? project.language : null });
     await this.publish(job, project, made, 'RENDERED');
   }
 

@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_CLIP_CAPTION, MAX_CLIP_MS, MIN_CLIP_MS, type TimelineClip, timelineProblem } from './mashup';
+import { MAX_CLIP_CAPTION, MAX_CLIP_MS, MIN_CLIP_MS, PLAIN_CLIP, type TimelineClip, timelineProblem } from './mashup';
 import { captionIdeas, clipEndMs, clipOfMoment, clipOfSource, moveTo, restyle, slip, swapMoment, trimEnd, trimStart } from './mashup-edit';
 
 const SOURCE = 20_000;
-const clip = (o: Partial<TimelineClip> = {}): TimelineClip => ({ id: 'c', sourceId: 's', momentId: 'm', fromMs: 5000, durationMs: 3000, caption: 'Hello', transition: 'cut', speed: 1, effect: 'none', sound: 'none', volume: 1, fit: 'fill', role: 'setup', ...o });
+const clip = (o: Partial<TimelineClip> = {}): TimelineClip => ({ ...PLAIN_CLIP, id: 'c', sourceId: 's', momentId: 'm', fromMs: 5000, durationMs: 3000, caption: 'Hello', role: 'setup', ...o });
 const fits = (c: TimelineClip) => expect(timelineProblem([c], new Map([['s', SOURCE]]))).toBeNull();
 
 describe('trimming', () => {
@@ -51,7 +51,7 @@ describe('speed and effect', () => {
 });
 
 describe('clips of a moment', () => {
-  const m = { id: 'x', sourceId: 's', startMs: 8000, endMs: 14_000, peakMs: 11_000 };
+  const m = { id: 'x', sourceId: 's', startMs: 8000, endMs: 14_000, peakMs: 11_000, focus: null };
   it('sit around its heart, inside the source', () => {
     const c = clipOfMoment(m, SOURCE);
     expect(c).toMatchObject({ momentId: 'x', durationMs: 3500, fromMs: 8900, caption: '' });

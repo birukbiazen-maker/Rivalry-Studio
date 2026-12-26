@@ -1,5 +1,7 @@
 import { spawn } from 'node:child_process';
+import type { Delivery } from '@sceneai/shared';
 import { wavDurationMs } from '../speech/espeak.provider';
+import { lineSsml } from '../speech/ssml';
 import { ProviderError, type SpeechResult, type VoiceCloneProvider, type VoiceCloneRequest } from '../types';
 
 /**
@@ -18,9 +20,9 @@ export class DevVoiceCloneProvider implements VoiceCloneProvider {
 
   async remove() {}
 
-  synthesize(req: { externalId: string; text: string; language: 'en' | 'am'; signal?: AbortSignal }): Promise<SpeechResult> {
+  synthesize(req: { externalId: string; text: string; language: 'en' | 'am'; delivery?: Delivery; signal?: AbortSignal }): Promise<SpeechResult> {
     return new Promise((resolve, reject) => {
-      const proc = spawn('espeak-ng', ['-v', req.language === 'am' ? 'am+f5' : 'en-us+f5', '-p', '90', '-s', '165', '--stdout'], { signal: req.signal });
+      const proc = spawn('espeak-ng', [...(req.delivery ? ['-m'] : []), '-v', req.language === 'am' ? 'am+f5' : 'en-us+f5', '-p', '90', '-s', '165', '--stdout'], { signal: req.signal });
       const chunks: Buffer[] = [];
       proc.stdout.on('data', (c: Buffer) => chunks.push(c));
       proc.stderr.resume();
@@ -30,7 +32,7 @@ export class DevVoiceCloneProvider implements VoiceCloneProvider {
         const audio = Buffer.concat(chunks);
         resolve({ audio, mime: 'audio/wav', durationMs: wavDurationMs(audio), info: this.info, usage: { inputTokens: 0, outputTokens: 0, costMicrosUsd: 0 } });
       });
-      proc.stdin.end(req.text);
+      proc.stdin.end(req.delivery ? lineSsml(req.text, req.delivery) : req.text);
     });
   }
 }

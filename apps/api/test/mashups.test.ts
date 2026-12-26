@@ -307,7 +307,7 @@ describe('mashups: an AI that watches and listens', () => {
     const f = await fan(app, prisma);
     await grant(prisma, f.id, 50);
     const before = (await f.a.get('/api/me')).body.credits as number;
-    const spy = watching((ns) => ns.map((n) => ({ n, category: 'miss', emotion: 'despair', description: 'A shot goes far over the bar.', tags: ['Shot', 'over ', 'shot'], participants: [{ name: 'Abebe', source: 'speech' }, { name: 'Kebede', source: 'speech' }, { name: 'BEKELE 9', source: 'screen' }], comedy: 140, confidence: 88 })));
+    const spy = watching((ns) => ns.map((n) => ({ n, category: 'miss', emotion: 'despair', description: 'A shot goes far over the bar.', tags: ['Shot', 'over ', 'shot'], participants: [{ name: 'Abebe', source: 'speech' }, { name: 'Kebede', source: 'speech' }, { name: 'BEKELE 9', source: 'screen' }], comedy: 140, confidence: 88, place: n === 1 ? { x: 1.2, y: 0.25 } : null })));
     const listener = worker.get(TRANSCRIBE_PROVIDER) as { -readonly [K in keyof TranscribeProvider]: TranscribeProvider[K] };
     const silent = listener.available;
     Object.defineProperty(listener, 'available', { value: true, configurable: true });
@@ -320,6 +320,8 @@ describe('mashups: an AI that watches and listens', () => {
     const said = s.moments.find((m) => m.transcript)!;
     expect(said).toMatchObject({ category: 'miss', emotion: 'despair', evidence: 'ai', comedy: 100, confidence: 88, tags: ['shot', 'over'], transcript: 'Oh Abebe, what was that!', participants: ['Abebe', 'BEKELE 9'] });
     expect(s.moments.find((m) => !m.transcript)!.participants).toEqual(['BEKELE 9']);
+    // Where to look, inside the picture whatever the AI says.
+    expect(s.moments[0]!.focus).toEqual({ x: 1, y: 0.25 });
     expect((await f.a.get('/api/me')).body.credits).toBe(before - 4);
   });
 
@@ -454,20 +456,34 @@ describe('mashups: plan, timeline and render', () => {
     const real = text.info;
     Object.defineProperty(text, 'info', { value: { name: 'fake', model: 'fake-1', isDevelopment: false }, configurable: true });
     const usage = { inputTokens: 1, outputTokens: 1, costMicrosUsd: 1 };
-    const reply = (over: object) => ({ data: { storyline: 'He believed. The ball did not.', clips: [{ moment: 'm2', role: 'setup', caption: 'He believed', seconds: 2 }, { moment: 'm1', role: 'punchline', caption: 'The ball did not', seconds: 2.5 }], ...over }, info: text.info, usage });
+    const pick = (moment: string, role: string, caption: string, seconds: number, more: object = {}) => ({ moment, role, caption, seconds, say: '', by: 'a', replay: false, ...more });
+    const reply = (over: object) => ({ data: { storyline: 'He believed. The ball did not.', clips: [pick('m2', 'setup', 'He believed', 2), pick('m1', 'punchline', 'The ball did not', 2.5)], ...over }, info: text.info, usage });
     const spy = vi.spyOn(text, 'generate').mockResolvedValueOnce(reply({}) as never);
     try {
       const good = await plan(f.a, id);
       expect(good.storyline).toBe('He believed. The ball did not.');
       expect(good.clips.map((c) => [c.momentId, c.caption])).toEqual([[s.moments[1]!.id, 'He believed'], [s.moments[0]!.id, 'The ball did not']]);
       // An invented score, then a moment that isn't there: refused twice, so the app's own plan stands.
-      spy.mockResolvedValueOnce(reply({ clips: [{ moment: 'm1', role: 'setup', caption: 'It ended 4-0', seconds: 2 }, { moment: 'm2', role: 'punchline', caption: '', seconds: 2 }] }) as never);
-      spy.mockResolvedValueOnce(reply({ clips: [{ moment: 'm1', role: 'setup', caption: 'a', seconds: 2 }, { moment: 'm99', role: 'punchline', caption: '', seconds: 2 }] }) as never);
+      spy.mockResolvedValueOnce(reply({ clips: [pick('m1', 'setup', 'It ended 4-0', 2), pick('m2', 'punchline', '', 2)] }) as never);
+      spy.mockResolvedValueOnce(reply({ clips: [pick('m1', 'setup', 'a', 2), pick('m99', 'punchline', '', 2)] }) as never);
       const own = await plan(f.a, id);
       expect(own.storyline).toBeNull();
       expect(own.clips.length).toBeGreaterThanOrEqual(2);
       expect(JSON.stringify(own.clips)).not.toContain('4-0');
       expect(spy.mock.calls.at(-1)![0].prompt).toContain('names a score nobody gave');
+      // A format's story, with somebody talking: the writer hears about both, and its lines are kept.
+      await f.a.patch(`/api/mashups/${id}`, { choices: { format: 'worst', voices: 'one', style: 'elder' } }).expect(200);
+      spy.mockResolvedValueOnce(reply({ clips: [pick('m1', 'setup', 'Number 2', 2, { say: 'My child… I have *seen* things.' }), pick('m1', 'build', '', 2, { replay: true }), pick('m2', 'punchline', 'Number 1', 3, { by: 'b' })] }) as never);
+      const told = await plan(f.a, id);
+      expect(spy.mock.calls.at(-1)![0].prompt).toMatch(/A COUNTDOWN[\s\S]*One commentator[\s\S]*wise old fan/);
+      expect(told.clips.map((c) => [c.say, c.by, c.replay, c.speed, c.look])).toEqual([['My child… I have *seen* things.', 'a', false, 1, 'meme'], ['', 'a', true, 0.5, 'plain'], ['', 'a', false, 1, 'meme']]);
+      // Lines nobody asked for are refused, like anything else that breaks the rules.
+      await f.a.patch(`/api/mashups/${id}`, { choices: { voices: 'none' } }).expect(200);
+      const chatty = reply({ clips: [pick('m1', 'setup', 'a', 2, { say: 'Hello there' }), pick('m2', 'punchline', 'b', 2)] });
+      spy.mockResolvedValueOnce(chatty as never).mockResolvedValueOnce(chatty as never);
+      const quiet = await plan(f.a, id);
+      expect(spy.mock.calls.at(-1)![0].prompt).toContain('has lines although nobody speaks');
+      expect(quiet.clips.every((c) => !c.say)).toBe(true);
     } finally {
       Object.defineProperty(text, 'info', { value: real, configurable: true });
     }

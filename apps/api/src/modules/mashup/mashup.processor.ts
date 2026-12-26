@@ -21,8 +21,11 @@ import { ModerationService } from '../moderation/moderation.service';
 import { prepareVideo, speechMp3, stillAt, unusable } from './analysis/prepare';
 import { findMoments, measure, recordingMoments } from './analysis/signals';
 import { type KnownMoment, watchMoments, wordsIn } from './analysis/watch';
+import type { AssetGenerator } from '../render/media.processor';
+import type { SpokenLine } from './commentary';
 import { MashupsService } from './mashups.service';
 import { writePlan } from './plan-writer';
+import { signalsRow } from './rows';
 import { deleteParts, partKey } from './source-files';
 
 /** Runs `work` on every item, a few at a time. */
@@ -190,7 +193,7 @@ export class MashupProcessor {
         });
         if (!mine.count) throw new CancelledError('source gone');
         await tx.sourceMoment.deleteMany({ where: { sourceId: s.id } });
-        await tx.sourceMoment.createMany({ data: moments.map((m, i) => ({ ...m, signals: { ...m.signals }, sourceId: s.id, thumbnailAssetId: pictures[i]! })) });
+        await tx.sourceMoment.createMany({ data: moments.map(({ focus, ...m }, i) => ({ ...m, signals: signalsRow({ signals: m.signals, focus }), sourceId: s.id, thumbnailAssetId: pictures[i]! })) });
       });
     } catch (err) {
       for (const id of stored) await this.media.softDelete(id).catch(() => undefined);
@@ -206,6 +209,17 @@ export class MashupProcessor {
     if (!s) return;
     await this.prisma.videoSource.update({ where: { id: s.id }, data: { status: 'FAILED', error: message, ...(unusableFile ? { uploadId: null, parts: [] } : {}) } });
     if (unusableFile) await deleteParts(this.media.storage, s);
+  }
+
+  /** MASHUP_VOICES: the commentators' lines, spoken. Each is kept as it is made, so another try makes only what is missing. */
+  async speak(job: GenerationJob, assets: AssetGenerator) {
+    const { lines } = job.input as unknown as { lines: SpokenLine[] };
+    const project = await this.prisma.contentProject.findUniqueOrThrow({ where: { id: job.projectId! } });
+    const { made, cost, provider } = await assets.commentary(project, lines, async (i, count) => {
+      await this.checkCancelled(job.id);
+      await this.jobs.updateGeneration(job.id, { stage: 'voiceover', progress: 10 + Math.round((i / count) * 85), message: `Recording line ${i + 1} of ${count}…` });
+    });
+    await this.jobs.updateGeneration(job.id, { status: 'SUCCEEDED', progress: 100, stage: 'done', message: 'The commentary is ready', output: { lines: made }, ...(provider ? { provider } : {}), costMicrosUsd: cost, finishedAt: new Date() });
   }
 
   /** MASHUP_PLAN: the clips, their order and their words, in place of the timeline. */

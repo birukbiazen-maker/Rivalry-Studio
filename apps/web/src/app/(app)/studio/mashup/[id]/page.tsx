@@ -1,18 +1,25 @@
 'use client';
 
 import {
+  ARC_MODE,
   clipOfMoment,
   clipOfSource,
   clipsTotalMs,
   computeTimeline,
+  FORMATS,
+  hitAtMs,
+  isFormatKey,
   type JobDto,
+  markFromMs,
   type MashupDto,
   MAX_CLIPS,
   MIN_CLIPS,
   type MomentDto,
   moveTo,
   type RenderJobDto,
+  replayOf,
   type SourceCreatedDto,
+  suggested,
   swapMoment,
   type TimelineClip,
   type TimelineClipInput,
@@ -34,10 +41,12 @@ import { sendVideo, stopVideo } from '@/lib/video-uploads';
 import { useFormat, useT } from '@/i18n/provider';
 import { serverText } from '@/i18n/data';
 import { ClipInspector } from './clip-inspector';
+import { CommentaryBar } from './commentary';
 import { Direction } from './direction';
-import { MomentDialog, MomentPicker } from './moments';
+import { MomentDialog, MomentPicker, ReactionPicker, useReactions } from './moments';
 import { MashupPlayer } from './player';
 import { MashupSettingsPanel } from './settings';
+import { spokenOver, unspoken } from './speech';
 import { asClip, makeClock, mashupKey, takeMashup, useChoices, useTimeline } from './state';
 import { TimelineTrack } from './timeline';
 import { type VideoActions, Videos } from './videos';
@@ -45,7 +54,7 @@ import { type VideoActions, Videos } from './videos';
 const STEPS = ['videos', 'direction', 'edit'] as const;
 type Step = (typeof STEPS)[number];
 const ACTIVE = new Set(['QUEUED', 'RUNNING', 'CANCEL_REQUESTED']);
-const working = (m: MashupDto | undefined) => !!m && (m.sources.some((s) => s.status === 'preparing') || (!!m.planJob && ACTIVE.has(m.planJob.status)));
+const working = (m: MashupDto | undefined) => !!m && (m.sources.some((s) => s.status === 'preparing') || (!!m.planJob && ACTIVE.has(m.planJob.status)) || (!!m.voiceJob && ACTIVE.has(m.voiceJob.status)));
 
 export default function MashupPage() {
   const { id } = useParams<{ id: string }>();
@@ -92,6 +101,10 @@ function Editor({ mashup, refetch }: { mashup: MashupDto; refetch: () => void })
   const sources = useMemo(() => new Map(mashup.sources.map((s) => [s.id, s])), [mashup.sources]);
   const moments = useMemo(() => new Map(mashup.sources.flatMap((s) => s.moments.map((m) => [m.id, m] as const))), [mashup.sources]);
   const planning = !!mashup.planJob && ACTIVE.has(mashup.planJob.status);
+  const speaking = !!mashup.voiceJob && ACTIVE.has(mashup.voiceJob.status);
+  const spoken = useMemo(() => spokenOver(clips, mashup.voices, settings.voiceEnabled), [clips, mashup.voices, settings.voiceEnabled]);
+  const missing = settings.voiceEnabled ? unspoken(clips, mashup.voices) : 0;
+  const reactions = useReactions(clips, mashup.sources);
 
   /* ------------------------------------------------- watching and picking */
 
@@ -101,6 +114,9 @@ function Editor({ mashup, refetch }: { mashup: MashupDto; refetch: () => void })
   const [tab, setTab] = useState<'clip' | 'video'>('clip');
   const [openMoment, setOpenMoment] = useState<string | null>(null);
   const [picking, setPicking] = useState<{ index: number; replacing: boolean } | null>(null);
+  const [reacting, setReacting] = useState(false);
+  /** The clip whose spot to look at is being picked on the preview. */
+  const [aiming, setAiming] = useState<string | null>(null);
   const layout = useMemo(() => computeTimeline(clips), [clips]);
   const index = clips.findIndex((c) => c.id === selected);
   const clip = clips[index];
@@ -112,8 +128,13 @@ function Editor({ mashup, refetch }: { mashup: MashupDto; refetch: () => void })
     if (clock.get() > layout.totalMs) clock.jump(Math.max(0, layout.totalMs - 100));
   }, [layout, clock]);
   useEffect(() => {
-    if (step !== 'edit') setPlaying(false);
+    if (step === 'edit') return;
+    setPlaying(false);
+    setAiming(null);
   }, [step]);
+  useEffect(() => {
+    if (playing || aiming !== selected) setAiming(null);
+  }, [playing, selected, aiming]);
   // The clip being changed is the one to see, wherever it went.
   useEffect(() => {
     const e = layout.entries[index];
@@ -154,6 +175,20 @@ function Editor({ mashup, refetch }: { mashup: MashupDto; refetch: () => void })
     change((now) => now.map((c) => (c.id === next.id ? next : c)), gesture);
     // A change of length or place shows where it starts.
     setPlaying(false);
+  };
+
+  /** Shows a clip at the moment its effect or mark is on, `at` ms into it. */
+  const show = (clipId: string, at: number) => {
+    const { clips, layout } = latest.current;
+    const i = clips.findIndex((c) => c.id === clipId);
+    const e = layout.entries[i];
+    if (e) clock.jump(Math.max(e.startMs + e.overlapMs, Math.min(e.endMs - 40, e.startMs + at)));
+  };
+  const react = (stretch: MomentDto, after: number) => {
+    const long = sources.get(stretch.sourceId)?.durationMs;
+    if (!long) return;
+    insert({ ...clipOfMoment(stretch, long), role: 'reaction' }, after + 1);
+    toast({ tone: 'success', title: t.reacted });
   };
 
   /* ------------------------------------------------------ the server's part */
@@ -259,6 +294,22 @@ function Editor({ mashup, refetch }: { mashup: MashupDto; refetch: () => void })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [planning]);
 
+  const speak = useMutation({
+    mutationFn: async (clipIds?: string[]) => {
+      await sendChoices();
+      if (!(await timeline.save())) return null;
+      return api<JobDto>(`/mashups/${id}/voices`, { method: 'POST', body: { clipIds: clipIds?.map(timeline.serverId) }, idempotencyKey: newKey() });
+    },
+    onSuccess: (job) => job && qc.setQueryData<MashupDto>(mashupKey(id), (now) => now && { ...now, voiceJob: job }),
+    onError,
+  });
+  const wasSpeaking = useRef(speaking);
+  useEffect(() => {
+    if (wasSpeaking.current && !speaking) void me.refetch();
+    wasSpeaking.current = speaking;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [speaking]);
+
   const render = useMutation({
     mutationFn: async () => {
       setPlaying(false);
@@ -271,12 +322,18 @@ function Editor({ mashup, refetch }: { mashup: MashupDto; refetch: () => void })
   });
   const rendering = mashup.latestRender && ACTIVE.has(mashup.latestRender.status) ? mashup.latestRender : null;
 
+  // A ready-made format has its own idea of what goes well together.
+  const mode = isFormatKey(choices.format) ? ARC_MODE[FORMATS[choices.format].arc] : choices.mode;
   const totalMs = clipsTotalMs(clips);
-  const cost = Math.max(1, Math.ceil(totalMs / 15_000)) * mashup.costs.renderPer15s;
+  const cost = Math.max(1, Math.ceil(totalMs / 15_000)) * mashup.costs.renderPer15s + missing * mashup.costs.voice;
   const tooLong = totalMs > mashup.limits.videoSeconds * 1000;
   const tooFew = clips.length < MIN_CLIPS;
   const opened = openMoment ? (moments.get(openMoment) ?? null) : null;
   const canRemoveWatermark = !!me.data && me.data.plan.code !== 'free';
+  const premiumVoices = !!me.data && ['creator_pro', 'community'].includes(me.data.plan.code);
+  const long = clip ? (sources.get(clip.sourceId)?.durationMs ?? 0) : 0;
+  const moment = clip?.momentId ? moments.get(clip.momentId) : undefined;
+  const reaction = reactions.find((r) => r.index === index);
 
   return (
     <div className="mx-auto max-w-6xl pb-24">
@@ -337,7 +394,7 @@ function Editor({ mashup, refetch }: { mashup: MashupDto; refetch: () => void })
           )}
         </>
       )}
-      {step === 'direction' && <Direction mashup={mashup} choices={choices} hasClips={clips.length > 0} busy={planning} starting={plan.isPending} onChange={(c) => choose({ choices: c })} onMake={() => plan.mutate()} onByHand={() => go('edit')} />}
+      {step === 'direction' && <Direction mashup={mashup} choices={choices} hasClips={clips.length > 0} busy={planning} starting={plan.isPending} onChange={(c, s) => choose({ choices: c, ...(s ? { settings: s } : {}) })} onMake={() => plan.mutate()} onByHand={() => go('edit')} />}
 
       {step === 'edit' &&
         (clips.length === 0 ? (
@@ -357,7 +414,7 @@ function Editor({ mashup, refetch }: { mashup: MashupDto; refetch: () => void })
             }
           />
         ) : (
-          <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
+          <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
             <div className="min-w-0 space-y-5">
               {mashup.storyline && (
                 <p className="rounded-2xl bg-lime-soft px-4 py-3 text-[14px] text-ink">
@@ -367,20 +424,46 @@ function Editor({ mashup, refetch }: { mashup: MashupDto; refetch: () => void })
                   </span>
                 </p>
               )}
-              <MashupPlayer clips={clips} sources={sources} settings={settings} clock={clock} playing={playing} onPlaying={setPlaying} onStale={refetch} />
+              <MashupPlayer
+                clips={clips}
+                sources={sources}
+                settings={settings}
+                voices={mashup.voices}
+                language={mashup.language}
+                clock={clock}
+                playing={playing}
+                aim={
+                  clip && aiming === clip.id
+                    ? {
+                        clip,
+                        onSpot: (spot) => change((now) => now.map((c) => (c.id === clip.id ? { ...c, spot } : c)), `spot-${clip.id}`),
+                        onDone: () => {
+                          setAiming(null);
+                          show(clip.id, (clip.mark === 'none' ? hitAtMs(clip) : markFromMs(clip)) + 200);
+                          document.getElementById('clip-aim')?.focus({ preventScroll: true });
+                        },
+                      }
+                    : null
+                }
+                onPlaying={setPlaying}
+                onStale={refetch}
+              />
               <TimelineTrack
                 clips={clips}
                 sources={sources}
                 moments={moments}
+                spoken={spoken}
                 selected={selected}
                 onSelect={select}
                 onChange={change}
                 onAdd={() => setPicking({ index: index >= 0 ? index + 1 : clips.length, replacing: false })}
+                onReact={mashup.sources.some((s) => s.type === 'recording' && s.status === 'ready') ? () => setReacting(true) : null}
                 clock={clock}
                 playing={playing}
                 undo={timeline}
                 disabled={planning}
               />
+              <CommentaryBar mashup={mashup} spoken={spoken} missing={missing} busy={speaking} starting={speak.isPending} disabled={planning} onSpeak={() => speak.mutate(undefined)} />
               {(tooLong || tooFew) && (
                 <p role="alert" className="text-[13px] font-semibold text-danger">
                   {tooLong ? t.tooLong(mashup.limits.videoSeconds) : t.tooFew}
@@ -395,7 +478,7 @@ function Editor({ mashup, refetch }: { mashup: MashupDto; refetch: () => void })
             <Card className="h-fit p-5">
               <Segmented ariaLabel={t.steps.edit} size="sm" value={tab} onChange={setTab} options={[{ value: 'clip', label: t.clipTab }, { value: 'video', label: t.videoTab }]} className="mb-5" />
               {tab === 'video' ? (
-                <MashupSettingsPanel settings={settings} onChange={(s) => choose({ settings: s })} canRemoveWatermark={canRemoveWatermark} language={mashup.language} />
+                <MashupSettingsPanel settings={settings} style={choices.style} onChange={(s) => choose({ settings: s })} onStyle={(style) => choose({ choices: { style } })} canRemoveWatermark={canRemoveWatermark} premiumVoices={premiumVoices} language={mashup.language} />
               ) : clip ? (
                 <ClipInspector
                   key={clip.id}
@@ -403,18 +486,48 @@ function Editor({ mashup, refetch }: { mashup: MashupDto; refetch: () => void })
                   index={index}
                   count={clips.length}
                   source={sources.get(clip.sourceId)}
-                  moment={clip.momentId ? moments.get(clip.momentId) : undefined}
+                  moment={moment}
                   comedy={choices.comedy}
+                  style={choices.style}
+                  two={choices.voices === 'two'}
                   language={mashup.language}
                   disabled={planning}
                   onChange={edit}
-                  onMove={(by) => change(moveTo(clips, index, index + by))}
-                  onDuplicate={() => insert(clip, index + 1)}
-                  onDelete={() => {
-                    change(clips.filter((c) => c.id !== clip.id));
-                    setSelected(clips[index + 1]?.id ?? clips[index - 1]?.id ?? null);
+                  speech={{
+                    on: settings.voiceEnabled,
+                    line: spoken.find((l) => l.clipId === clip.id),
+                    cost: mashup.costs.voice,
+                    busy: speaking || speak.isPending,
+                    onSpeak: () => speak.mutate([clip.id]),
+                    onSwitchOn: () => choose({ settings: { voiceEnabled: true } }),
                   }}
-                  onSwap={() => setPicking({ index, replacing: true })}
+                  act={{
+                    move: (by) => change(moveTo(clips, index, index + by)),
+                    duplicate: () => insert(clip, index + 1),
+                    remove: () => {
+                      change(clips.filter((c) => c.id !== clip.id));
+                      setSelected(clips[index + 1]?.id ?? clips[index - 1]?.id ?? null);
+                    },
+                    swap: () => setPicking({ index, replacing: true }),
+                    suggest:
+                      moment && long
+                        ? () => {
+                            const next = suggested(clip, moment, long);
+                            edit(next);
+                            show(clip.id, hitAtMs(next) + 200);
+                            toast({ tone: 'info', title: t.suggested });
+                          }
+                        : null,
+                    replay: long && !clip.replay ? () => insert(replayOf(clip, moment ?? null, long), index + 1) : null,
+                    react: reaction ? () => react(reaction.stretch, index) : null,
+                    aim: () => {
+                      if (aiming) return setAiming(null);
+                      setPlaying(false);
+                      show(clip.id, hitAtMs(clip));
+                      setAiming(clip.id);
+                    },
+                    aiming: aiming === clip.id,
+                  }}
                 />
               ) : (
                 <p className="py-6 text-center text-[14px] text-ink-3">{t.pickClip}</p>
@@ -437,6 +550,18 @@ function Editor({ mashup, refetch }: { mashup: MashupDto; refetch: () => void })
               }
         }
       />
+      <ReactionPicker
+        open={reacting}
+        onClose={() => setReacting(false)}
+        places={reactions}
+        clips={clips}
+        sources={sources}
+        moments={moments}
+        onPut={(m, after) => {
+          setReacting(false);
+          react(m, after);
+        }}
+      />
       <MomentPicker
         open={!!picking}
         onClose={() => setPicking(null)}
@@ -444,7 +569,7 @@ function Editor({ mashup, refetch }: { mashup: MashupDto; refetch: () => void })
         index={picking?.index ?? 0}
         replacing={!!picking?.replacing}
         sources={mashup.sources}
-        mode={choices.mode}
+        mode={mode}
         onPick={(m) => {
           const long = sources.get(m.sourceId)?.durationMs;
           const at = picking!;

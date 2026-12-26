@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { type Language, MY_VOICE, type MyVoiceDto, VOICE_CONSENT_MS, VOICE_SAMPLE_MS, VOICE_TEST_TEXT, voiceConsentText } from '@sceneai/shared';
+import { type Delivery, type Language, MY_VOICE, type MyVoiceDto, VOICE_CONSENT_MS, VOICE_SAMPLE_MS, VOICE_TEST_TEXT, voiceConsentText } from '@sceneai/shared';
 import { randomUUID } from 'node:crypto';
 import { AuditService } from '../../common/audit.service';
 import { AppError, badRequest } from '../../common/errors';
@@ -141,10 +141,10 @@ export class VoiceProfilesService {
   }
 
   /** Speaks in the owner's saved voice. `ownerId` is always the project's owner: nobody else's voice can be asked for. */
-  async speak(ownerId: string, text: string, language: Language, signal?: AbortSignal): Promise<SpeechResult> {
+  async speak(ownerId: string, text: string, language: Language, signal?: AbortSignal, delivery?: Delivery): Promise<SpeechResult> {
     const p = await this.prisma.voiceProfile.findUnique({ where: { activeUserId: ownerId } });
     if (p?.status !== 'READY' || !p.externalVoiceId || p.provider !== this.clone.info.name) throw new ProviderError('no saved voice', 'worker', false, NOT_READY);
-    return this.clone.synthesize({ externalId: p.externalVoiceId, text, language, signal });
+    return this.clone.synthesize({ externalId: p.externalVoiceId, text, language, delivery, signal });
   }
 
   /** A fixed line in the saved voice, for its owner to hear in Settings. */

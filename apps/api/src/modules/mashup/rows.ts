@@ -1,4 +1,4 @@
-import { type Moment, type MomentSignals, type TimelineClip, timelineClipSchema } from '@sceneai/shared';
+import { type Moment, type MomentSignals, PLAIN_CLIP, spotSchema, type TimelineClip, timelineClipSchema } from '@sceneai/shared';
 import { z } from 'zod';
 import type { PrismaService, Tx } from '../../common/prisma.service';
 import type { ContentScene, Prisma, SourceMoment } from '../../generated/prisma/client';
@@ -6,6 +6,11 @@ import type { ContentScene, Prisma, SourceMoment } from '../../generated/prisma/
 /** Between the database's rows and the shapes the planner, the editor and the renderer share. */
 
 const signalsSchema = z.object({ loudness: z.number(), motion: z.number(), pitch: z.number(), burst: z.number(), cuts: z.number() }).catch({ loudness: 0.5, motion: 0.5, pitch: 0.5, burst: 0, cuts: 0 });
+/** Where a moment happens is kept beside its signals; moments found before that was looked for have none. */
+const focusSchema = z.object({ focus: spotSchema.nullable() }).catch({ focus: null });
+
+/** What was measured of a moment, as one column. */
+export const signalsRow = (m: Pick<Moment, 'signals' | 'focus'>) => ({ ...m.signals, focus: m.focus && { ...m.focus } }) satisfies Prisma.InputJsonValue;
 
 export function momentOf(m: SourceMoment): Moment {
   return {
@@ -14,6 +19,7 @@ export function momentOf(m: SourceMoment): Moment {
     startMs: m.startMs,
     endMs: m.endMs,
     peakMs: m.peakMs,
+    focus: focusSchema.parse(m.signals).focus,
     category: m.category as Moment['category'],
     emotion: m.emotion as Moment['emotion'],
     description: m.description,
@@ -28,8 +34,10 @@ export function momentOf(m: SourceMoment): Moment {
   };
 }
 
-const optionsSchema = timelineClipSchema.pick({ speed: true, effect: true, sound: true, volume: true, fit: true, role: true });
-const PLAIN: z.infer<typeof optionsSchema> = { speed: 1, effect: 'none', sound: 'none', volume: 1, fit: 'fill', role: null };
+// Clips saved before there were spots, marks and lines get their plain values.
+const optionsSchema = timelineClipSchema.pick({ speed: true, effect: true, sound: true, volume: true, fit: true, role: true, spot: true, mark: true, replay: true, look: true, by: true });
+type Options = z.infer<typeof optionsSchema>;
+const optionsOf = (c: Options): Options => ({ speed: c.speed, effect: c.effect, sound: c.sound, volume: c.volume, fit: c.fit, role: c.role, spot: c.spot && { x: c.spot.x, y: c.spot.y }, mark: c.mark, replay: c.replay, look: c.look, by: c.by });
 
 export function clipOf(s: ContentScene): TimelineClip {
   return {
@@ -39,8 +47,9 @@ export function clipOf(s: ContentScene): TimelineClip {
     fromMs: s.sourceFromMs!,
     durationMs: s.durationMs,
     caption: s.caption,
+    say: s.narration,
     transition: s.transition as TimelineClip['transition'],
-    ...optionsSchema.catch(PLAIN).parse(s.clipOptions),
+    ...optionsSchema.catch(optionsOf(PLAIN_CLIP)).parse(s.clipOptions),
   };
 }
 
@@ -53,9 +62,10 @@ export function clipRow(c: Omit<TimelineClip, 'id'>, order: number) {
     sourceFromMs: c.fromMs,
     durationMs: c.durationMs,
     caption: c.caption,
+    narration: c.say,
     transition: c.transition,
     motion: 'still',
-    clipOptions: { speed: c.speed, effect: c.effect, sound: c.sound, volume: c.volume, fit: c.fit, role: c.role } satisfies Prisma.InputJsonValue,
+    clipOptions: optionsOf(c) satisfies Prisma.InputJsonValue,
   };
 }
 

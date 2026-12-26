@@ -3,6 +3,7 @@ import { escapeXml } from '@sceneai/shared';
 import { Semaphore, withTimeout } from '../resilience';
 import { ProviderError, type SpeechProvider, type SpeechRequest, type SpeechResult } from '../types';
 import { wavDurationMs } from './espeak.provider';
+import { lineSsml } from './ssml';
 
 /** Neural voices with native Amharic (am-ET) support. */
 const VOICE_MAP: Record<string, { name: string; lang: string; style?: string }> = {
@@ -26,7 +27,7 @@ export class AzureSpeechProvider implements SpeechProvider {
 
   synthesize(req: SpeechRequest): Promise<SpeechResult> {
     const v = VOICE_MAP[req.voiceId] ?? VOICE_MAP[req.language === 'am' ? 'commentator_am' : 'commentator_en']!;
-    const inner = escapeXml(req.text);
+    const inner = req.delivery ? lineSsml(req.text, req.delivery) : escapeXml(req.text);
     const body = `<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xmlns:mstts="https://www.w3.org/2001/mstts" xml:lang="${v.lang}"><voice name="${v.name}">${v.style ? `<mstts:express-as style="${v.style}">${inner}</mstts:express-as>` : inner}</voice></speak>`;
     return this.gate.run(() =>
       withTimeout(45_000, async (signal) => {
