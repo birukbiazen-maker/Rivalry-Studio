@@ -108,6 +108,11 @@ export interface Prepared {
   sound: Int16Array;
 }
 
+/** Below this nobody can be heard, not even in a quiet room. */
+const SILENT_DB = -55;
+/** Whether a part of a video has any sound worth listening to. */
+export const isHeard = (sound: Int16Array, part: { startMs: number; endMs: number }) => (loudnessDb(sound.subarray(Math.floor((part.startMs / 1000) * SIGNAL.rate), Math.ceil((part.endMs / 1000) * SIGNAL.rate))) ?? -Infinity) > SILENT_DB;
+
 /** How loud the louder half of the sound is, in dB, by tenths of a second; null for silence. */
 export function loudnessDb(sound: Int16Array, rate: number = SIGNAL.rate): number | null {
   const n = Math.round(rate / 10);
@@ -184,8 +189,9 @@ export async function stillAt(video: string, ms: number, edge: number, out: stri
   await runFfmpeg(['-nostdin', '-ss', (Math.max(0, ms) / 1000).toFixed(3), '-i', video, '-frames:v', '1', '-vf', `scale=w='min(${edge},iw)':h='min(${edge},ih)':force_original_aspect_ratio=decrease:force_divisible_by=2:out_color_matrix=bt601`, '-q:v', '4', out], 30_000);
 }
 
-/** The prepared video's sound, small enough to send for writing down. */
-export async function speechMp3(video: string, out: string) {
-  await runFfmpeg(['-nostdin', '-i', video, '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'libmp3lame', '-b:a', '32k', out], 5 * 60_000);
+/** The sound of a prepared video, or of a part of it, small enough to send for writing down. */
+export async function speechMp3(video: string, out: string, part?: { startMs: number; endMs: number }) {
+  const cut = part ? ['-ss', (part.startMs / 1000).toFixed(3), '-t', ((part.endMs - part.startMs) / 1000).toFixed(3)] : [];
+  await runFfmpeg(['-nostdin', ...cut, '-i', video, '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'libmp3lame', '-b:a', '32k', out], 5 * 60_000);
   return readFile(out);
 }

@@ -226,11 +226,22 @@ describe('service checks', () => {
     vi.restoreAllMocks();
 
     Object.assign(env, { AI_TEXT_PROVIDER: 'anthropic', ANTHROPIC_API_KEY: 'claude-secret', AI_TRANSCRIBE_PROVIDER: 'openai', OPENAI_API_KEY: 'openai-secret', YOUTUBE_API_KEY: 'youtube-secret' });
-    calls = outside((url) => json(url.includes('/models/') ? { id: 'whisper-1' } : { items: [{ id: 'jNQXAC9IVRw' }] }));
-    expect(await one('clips')).toMatchObject({ status: 'ok', detail: expect.stringMatching(/looks at the pictures.*may use whisper-1.*YouTube key works/) });
-    expect(calls.map((c) => new URL(c).pathname)).toEqual(['/v1/models/whisper-1', '/youtube/v3/videos']);
+    calls = outside((url) => json(url.includes('/models/') ? { id: 'gpt-transcribe' } : { items: [{ id: 'jNQXAC9IVRw' }] }));
+    expect(await one('clips')).toMatchObject({ status: 'ok', detail: expect.stringMatching(/looks at the pictures.*may use gpt-transcribe for speech\. The YouTube key works/) });
+    expect(calls.map((c) => new URL(c).pathname)).toEqual(['/v1/models/gpt-transcribe', '/youtube/v3/videos']);
     vi.restoreAllMocks();
-    outside((url) => (url.includes('/models/') ? json({ id: 'whisper-1' }) : json({ error: { message: 'API key not valid: youtube-secret' } }, 400)));
+
+    // A model OpenAI is about to switch off: said while it works, and when it no longer does.
+    env.AI_TRANSCRIBE_MODEL = 'whisper-1';
+    outside((url) => json(url.includes('/models/') ? { id: 'whisper-1' } : { items: [{ id: 'jNQXAC9IVRw' }] }));
+    expect(await one('clips')).toMatchObject({ status: 'note', detail: expect.stringMatching(/may use whisper-1.*off on 26 February 2027: set AI_TRANSCRIBE_MODEL to gpt-transcribe/) });
+    vi.restoreAllMocks();
+    outside(() => json({ error: { message: "The model 'whisper-1' does not exist." } }, 404));
+    expect(await one('clips')).toMatchObject({ status: 'fail', detail: expect.stringMatching(/does not exist\. OpenAI switches.*set AI_TRANSCRIBE_MODEL to gpt-transcribe/) });
+    vi.restoreAllMocks();
+    env.AI_TRANSCRIBE_MODEL = undefined;
+
+    outside((url) => (url.includes('/models/') ? json({ id: 'gpt-transcribe' }) : json({ error: { message: 'API key not valid: youtube-secret' } }, 400)));
     const refused = await one('clips');
     expect(refused).toMatchObject({ status: 'fail', detail: expect.stringContaining('Check YOUTUBE_API_KEY') });
     expect(refused.detail).not.toContain('youtube-secret');

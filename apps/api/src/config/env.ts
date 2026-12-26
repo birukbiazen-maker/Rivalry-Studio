@@ -131,11 +131,11 @@ const schema = z
      * openai: OpenAI, with OPENAI_API_KEY; openai-compatible: any server with /audio/transcriptions.
      */
     AI_TRANSCRIBE_PROVIDER: z.enum(['none', 'openai', 'openai-compatible']).default('none'),
-    /** A model that returns timed segments (verbose_json). */
-    AI_TRANSCRIBE_MODEL: z.string().default('whisper-1'),
+    /** Blank: gpt-transcribe with openai, whisper-1 with openai-compatible. */
+    AI_TRANSCRIBE_MODEL: optional,
     AI_TRANSCRIBE_BASE_URL: optional.pipe(z.url().optional()),
     AI_TRANSCRIBE_API_KEY: optional,
-    /** USD per minute of sound, for cost accounting (whisper-1 is 0.006). */
+    /** USD per minute of sound, for cost accounting (gpt-transcribe is 0.0045). */
     AI_TRANSCRIBE_PRICE_PER_MINUTE: optionalPrice,
 
     /**

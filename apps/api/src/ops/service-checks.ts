@@ -3,6 +3,7 @@ import { createECDH, randomBytes, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 import { env } from '../config/env';
 import { imageProviderFactory, speechProviderFactory, textProviderFactory } from '../modules/ai/ai.module';
+import { transcribeSettings } from '../modules/ai/transcribe/openai.provider';
 import type { TextProvider } from '../modules/ai/types';
 import { FootballDataProvider } from '../modules/football/providers/football-data.provider';
 import { ApiFootballProvider } from '../modules/football/providers/api-football.provider';
@@ -266,11 +267,12 @@ const clips: Check = async () => {
   let sure = true;
   if (env.AI_TRANSCRIBE_PROVIDER === 'none') parts.push('Speech is not written down.');
   else {
-    const own = env.AI_TRANSCRIBE_PROVIDER === 'openai-compatible';
-    const m = await model(own ? env.AI_TRANSCRIBE_BASE_URL! : 'https://api.openai.com/v1', own ? env.AI_TRANSCRIBE_API_KEY : env.OPENAI_API_KEY, env.AI_TRANSCRIBE_MODEL);
-    if (m.state === 'no') return fail(`${env.AI_TRANSCRIBE_MODEL} can't write down speech: ${m.why}`);
-    sure = m.state === 'yes';
-    parts.push(sure ? `The key may use ${env.AI_TRANSCRIBE_MODEL} for speech.` : `${env.AI_TRANSCRIBE_MODEL} could not be looked up: add a video with speech to be sure.`);
+    const ears = transcribeSettings();
+    const m = await model(ears.baseUrl, ears.apiKey, ears.model);
+    const instead = ears.retires ? ` OpenAI switches ${ears.model} off on ${ears.retires}: set AI_TRANSCRIBE_MODEL to gpt-transcribe.` : '';
+    if (m.state === 'no') return fail(`${ears.model} can't write down speech: ${m.why.replace(/\.$/, '')}.${instead}`);
+    sure = m.state === 'yes' && !ears.retires;
+    parts.push(`${m.state === 'yes' ? `The key may use ${ears.model} for speech.` : `${ears.model} could not be looked up: add a video with speech to be sure.`}${instead}`);
   }
   // YouTube's very first video, which has been there since 2005.
   const id = 'jNQXAC9IVRw';
