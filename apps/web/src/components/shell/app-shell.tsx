@@ -1,7 +1,7 @@
 'use client';
 
 import type { MeDto } from '@sceneai/shared';
-import { Bell, Clapperboard, Coins, Compass, FolderOpen, Goal, Home, ImagePlus, type LucideIcon, Plus, Scissors, Settings, Shield, Sparkles, Swords, Target, Users, CreditCard, UserRoundPen } from 'lucide-react';
+import { Bell, Clapperboard, ChartColumn, Coins, Compass, FolderOpen, Goal, Home, ImagePlus, type LucideIcon, Plus, Scissors, Settings, Shield, Sparkles, Swords, Target, Users, CreditCard, UserRoundPen } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { type ReactNode, useEffect, useState } from 'react';
@@ -163,12 +163,13 @@ export function AppShell({ children }: { children: ReactNode }) {
   const secondary: NavItem[] = [
     { href: `/u/${user.username}`, label: 'profile', icon: Users, match: (p) => p === `/u/${user.username}` },
     { href: '/creations', label: 'creations', icon: FolderOpen },
+    { href: '/dashboard', label: 'dashboard', icon: ChartColumn },
     { href: '/notifications', label: 'notifications', icon: Bell },
     { href: '/billing', label: 'billing', icon: CreditCard },
     { href: '/settings', label: 'settings', icon: Settings },
     ...(user.role !== 'USER' ? [{ href: '/admin', label: 'admin' as const, icon: Shield }] : []),
   ];
-  const mobileTabs: (NavItem | 'create')[] = [PRIMARY[0]!, PRIMARY[1]!, 'create', PRIMARY[2]!, { href: `/u/${user.username}`, label: 'profile', icon: Users, match: (p: string) => p.startsWith('/u/') || p === '/settings' || p === '/billing' || p === '/creations' }];
+  const mobileTabs: (NavItem | 'create')[] = [PRIMARY[0]!, PRIMARY[1]!, 'create', PRIMARY[2]!, { href: `/u/${user.username}`, label: 'profile', icon: Users, match: (p: string) => p.startsWith('/u/') || p === '/settings' || p === '/billing' || p === '/creations' || p === '/dashboard' }];
 
   return (
     <div className="min-h-dvh lg:grid lg:grid-cols-[264px_1fr]">

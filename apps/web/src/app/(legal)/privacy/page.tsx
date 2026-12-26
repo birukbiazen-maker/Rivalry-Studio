@@ -22,6 +22,14 @@ export default function Privacy() {
       <p>If you rate a script the AI wrote for you, we keep your answer and use it to choose better AI models. Our team sees only how many fans liked the scripts of each AI, and why others did not. Tap the same answer again to take it back; it is also deleted with your account.</p>
       <h2>Your own videos</h2>
       <p>For a clip mashup we keep a copy of each video you upload or record, without its location and camera details, for as long as the mashup exists. The file you sent is deleted once the copy is made. Only you can see the videos; other people see the finished mashup if you post it. Where SceneAi has an AI look at videos, a few small pictures from each moment and the video’s title go to the AI service; where it has speech written down, the sound goes to the service that does that. We use them to describe what happens, never to recognise anyone by their face or voice. Remove a video, or delete the mashup, and its files are deleted.</p>
+      <h2>Posting elsewhere, and YouTube</h2>
+      <p>
+        We keep the words and the thumbnail you prepare for a video, which platform you took the file for and when, and the links of posts you add. Only you can see them, and SceneAi never posts to another platform for you. When you add a YouTube link, its public title, channel and picture, and where the service is set up for it the video’s length and its views, likes and comments, come from YouTube API Services. We ask with the video’s id only, never with anything about you, and delete the counts within 30 days unless they are read again. Google’s part is in the{' '}
+        <a href="https://www.google.com/policies/privacy" target="_blank" rel="noopener noreferrer">
+          Google Privacy Policy
+        </a>
+        . Removing the link, the video or your account deletes all this.
+      </p>
       <h2>Your saved voice</h2>
       <p>If you choose to save your voice (Settings → My voice), your two recordings and your name are sent to the voice service configured for SceneAi, which makes an AI copy of your voice. It is used only to speak your own scripts, and videos that use it are labelled. We delete the reading sample as soon as the copy is made, and keep the recording of you agreeing while the voice exists. Deleting your voice, or your account, deletes the recordings at once and tells the voice service to delete its copy.</p>
       <h2>Your cartoon fan</h2>

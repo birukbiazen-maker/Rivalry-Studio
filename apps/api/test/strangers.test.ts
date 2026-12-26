@@ -58,6 +58,7 @@ beforeAll(async () => {
     '/api/posts/': post.body.id,
     '/api/mashups/': mashup.body.id,
     '/api/mashup-formats/': format.body.id,
+    '/api/posting/': mashup.body.id,
     ':sid': source.body.sourceId,
     ':mid': moment.id,
     ':messageId': answer.id,
@@ -94,6 +95,11 @@ const BODIES: Record<string, object> = {
   'patch /api/mashups/:id/moments/:mid': { hidden: true },
   'post /api/mashups/:id/copilot': { action: 'funnier' },
   'put /api/mashups/:id/timeline': { version: 0, clips: [] },
+  'put /api/posting/:id': { title: 'Mine now', description: '', hashtags: [] },
+  'post /api/posting/:id/cover': { renderId: 'any', atMs: 0, headline: 'Mine now', look: 'shout', place: 'top' },
+  'post /api/posting/:id/exports': { renderId: 'any', to: 'file' },
+  'put /api/posting/:id/link': { renderId: 'any', url: 'https://youtu.be/dQw4w9WgXcQ' },
+  'post /api/posting/:id/unlink': { renderId: 'any', to: 'youtube' },
   'put /api/mashup-formats/:id': { name: 'Mine now', recipe: recipeOf('fails', 'en') },
 };
 
@@ -128,6 +134,7 @@ describe('someone else’s things', () => {
     expect(tried).toContain('post /api/video/projects/:id/render');
     expect(tried).toContain('get /api/studio/projects/:id/export');
     expect(tried).toContain('get /api/jobs/:id/events');
+    expect(tried).toContain('put /api/posting/:id');
     expect(tried).toContain('delete /api/posts/:id');
     expect(tried).toContain('post /api/video/shootouts/:token');
     expect(tried).toContain('put /api/mashups/:id/sources/:sid/parts/:n');

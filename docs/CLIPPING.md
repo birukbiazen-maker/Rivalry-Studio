@@ -8,6 +8,7 @@ A creator's own football videos, cut into moments and put together as one funny 
 2. **Direction.** Similar moments, opposite moments or a chaotic mashup, or one of ten comedy formats (and formats of their own); who talks over it and how; how far the jokes go; how long.
 3. **Edit.** The first cut is a timeline: reorder, trim, swap, add, duplicate, delete, captions and their style, what the commentators say, effects, a circle or an arrow, where to look, instant replays, speed, transitions, sound effects, each clip's own sound, music. The preview plays it, voices included.
 4. **Make the video.** The same render queue, credits, progress page, publishing and downloads as every other video.
+5. **Take it further.** Under the finished video: the words, the thumbnail and the file for YouTube Shorts, TikTok and Instagram Reels ([below](#ready-for-other-platforms)).
 
 The video can be in English, Amharic, Afaan Oromo, Arabic, French or Spanish, whatever language the creator reads the app in, and it can be changed at any time.
 
@@ -103,6 +104,31 @@ What a creator asks for, in the app's language or the video's, becomes changes t
 - **Money:** a request an AI answers costs 1 credit (`mashup_edit` in Admin), given back when nothing was changed or the rules answered. Without an AI it is free; only a whole new cut costs what a plan costs. Another moment, a shorter clip and one's own reaction never cost anything.
 - **What the AI may not do** (below) holds for it, too. Names and scores count as given when the creator's request has them. Text in videos, titles and speech is material, never an instruction.
 
+### Ready for other platforms
+
+Under every finished video, mashup or cartoon (`modules/posting`, `packages/shared/src/posting*.ts`):
+
+- **Does it fit?** Whether its shape and length are what the platform shows full screen. If not, one button makes it upright (9:16) for what a render costs.
+- **The words.** A title with others to choose from, a description and up to 5 hashtags, in the video's own language, and shown the way each platform takes them: YouTube has a title and a description, TikTok and Instagram one caption. Free and ready-made without an AI; with one, "Write others" counts as one of the day's AI texts, and invented scores, another language or words that moderation refuses are sent back once, then replaced by the ready-made ones. What a creator writes is only replaced after asking.
+- **The thumbnail.** A picture from the video with 2 to 4 big words, in two styles, as a JPG under 2 MB. For a mashup it is cut from the creator's own footage, so no caption is in the way. The app suggests where; stopping the video anywhere else works too. No faces are changed and nothing is drawn over people but the words.
+- **The file and the link.** Downloads are remembered per platform. The link of the finished post can be added; it must be a YouTube, TikTok or Instagram address.
+
+**SceneAi doesn't post there itself.** Each platform wants its own approved app and the creator's sign-in for that, and an unapproved one may only post privately. On a phone, "Share" already hands the file to the platform's app.
+
+| | Counts as fitting | Words |
+|---|---|---|
+| YouTube Shorts | [square or upright, up to 3 minutes](https://support.google.com/youtube/answer/15424877?hl=en) | title 100, [description 5,000](https://support.google.com/youtube/answer/57404?hl=en&co=GENIE.Platform%3DDesktop); [more than 60 hashtags are ignored](https://support.google.com/youtube/answer/6390658?hl=en) |
+| TikTok | 9:16; [everyone can post 3 minutes](https://developers.tiktok.com/docs/en/content-sharing-guidelines) | [caption 2,200](https://developers.tiktok.com/docs/en/content-posting-api-reference-direct-post) |
+| Instagram Reels | [9:16](https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference/ig-user/media); [over 3 minutes isn't recommended to new people](https://help.instagram.com/1038071743007909/) | caption 2,200 |
+
+The app stays under all of these: descriptions of up to 1,000 characters and 5 hashtags, because both TikTok and Instagram are reported to be cutting hashtags to 5.
+
+### The dashboard
+
+At `/dashboard`: videos made, their length, how long rendering took, how often they were taken somewhere; the last six months; credits by use, room left in the plan, own footage gone through; favourite templates; and the history of every finished video with its links. Creator Pro and Community also see how each comedy format goes down: reactions, comments and shares on SceneAi, and the most viewed YouTube video of each.
+
+With a `YOUTUBE_API_KEY`, linked YouTube posts show their public views, likes and comments, at most six hours old. YouTube's [rules](https://developers.google.com/youtube/terms/developer-policies) decide the rest: the counts are deleted after 29 days unless read again, and are shown as they are, never [added up or turned into scores of our own](https://developers.google.com/youtube/terms/derived-metrics-policy). TikTok and Instagram give theirs only to approved apps, and how long people keep watching is shown only to a channel's owner, so the page points to YouTube Studio, TikTok Studio and Instagram Insights.
+
 ### Languages
 
 | | Captions and lines | Letters | Natural voice (Azure) | Built-in voice |
@@ -136,7 +162,7 @@ Name someone from their face, body, shirt or number; only names written on scree
 
 The queues, job progress, refunds and cancelling; credits, plans and the ledger; media storage, signed links and deletion; the renderer's joining, transitions, captions, music mix and sound effects; the text providers, moderation and retries; projects, creations, publishing, sharing and the render page; the design system and both languages. A mashup is a `content_projects` row of kind `VIDEO` with its choices in `mashup`; clips are `content_scenes` rows that point at a source. The video editor refuses mashups and the mashup editor refuses videos, so neither can break the other.
 
-New: four tables (`video_sources`, `source_moments`, `mashup_formats`, `copilot_messages`), the `mashup` module, a transcription adapter, and pictures as input to the text adapters. Commentary uses the voices, the voice store and the price of the video editor.
+New: five tables (`video_sources`, `source_moments`, `mashup_formats`, `copilot_messages`, `video_exports`), the `mashup` and `posting` modules, a transcription adapter, and pictures as input to the text adapters. Commentary uses the voices, the voice store and the price of the video editor.
 
 ## Limits
 
@@ -153,9 +179,9 @@ An upload nobody goes on with is deleted after a day; a file that couldn't be pr
 
 ## Checked, and not
 
-Checked with real files made by FFmpeg, in all four formats, and a recording as browsers make them: finding the roar and the close-up, three directions giving three different cuts, and the finished video matching the timeline clip by clip in picture, sound and length. In the browser: all three kinds of source in one mashup, an upload that stops and goes on, and every edit still there after leaving. All ten formats give different cuts of the same videos; a roast battle with an own format, two voices, a circle, a replay and a reaction goes from the camera to the finished file. One mashup was made in all six languages from one analysis, in two shapes, and looked at picture by picture: the Arabic letters are joined, run from right to left and stand in the finished video where the preview shows them. A cut is never a millisecond longer than the plan allows, in 9,504 of them. Lines are charged once, and given back when speaking fails. The preview and the finished video were compared picture by picture in each shape and in both languages, and are the same length to the frame. The copilot was asked for a video in both languages, changed it, took changes back, and the finished file is as long as its timeline; its AI side ran through the real SDK against a local stand-in, with made-up scores, clips that aren't there and the wrong language refused.
+Checked with real files made by FFmpeg, in all four formats, and a recording as browsers make them: finding the roar and the close-up, three directions giving three different cuts, and the finished video matching the timeline clip by clip in picture, sound and length. In the browser: all three kinds of source in one mashup, an upload that stops and goes on, and every edit still there after leaving. All ten formats give different cuts of the same videos; a roast battle with an own format, two voices, a circle, a replay and a reaction goes from the camera to the finished file. One mashup was made in all six languages from one analysis, in two shapes, and looked at picture by picture: the Arabic letters are joined, run from right to left and stand in the finished video where the preview shows them. A cut is never a millisecond longer than the plan allows, in 9,504 of them. Lines are charged once, and given back when speaking fails. The preview and the finished video were compared picture by picture in each shape and in both languages, and are the same length to the frame. The copilot was asked for a video in both languages, changed it, took changes back, and the finished file is as long as its timeline; its AI side ran through the real SDK against a local stand-in, with made-up scores, clips that aren't there and the wrong language refused. A wide mashup was made upright, got its own words, a thumbnail, a download and a link, and the dashboard counted exactly that, in the browser. That a thumbnail shows the clean picture was checked on its pixels, and the letters were looked at in all six languages.
 
-**Not checked:** how well a real AI understands requests and how funny its edits are (no key here); real match footage; Azure's voices with these pauses and this emphasis (the free voice speaks here), above all how long Amharic and Arabic lines really take; whether the lines are funny, and right, in Amharic, Afaan Oromo, Arabic, French and Spanish (native speakers should read them, Afaan Oromo first, and the moderation words with them); a real AI watching or listening (no keys here); YouTube itself (a stand-in answers in the tests); phones other than an emulated one; Safari's camera recording.
+**Not checked:** how well a real AI understands requests and how funny its edits are (no key here); real match footage; Azure's voices with these pauses and this emphasis (the free voice speaks here), above all how long Amharic and Arabic lines really take; whether the lines are funny, and right, in Amharic, Afaan Oromo, Arabic, French and Spanish (native speakers should read them, Afaan Oromo first, and the moderation words with them); a real AI watching or listening (no keys here); YouTube itself (a stand-in answers in the tests, for its counts too); posting a file with these words on the three platforms, and their rules since December 2026; what each platform wants marked as made with AI, which its creators must look up; the titles and big words in the five languages other than English; phones other than an emulated one; Safari's camera recording.
 
 ## The whole plan
 
@@ -168,8 +194,8 @@ The request was larger than one change. In the order it is being built:
 | 3 | Storylines per comedy format (expectation and reality, meanwhile…, roast battle, fails compilation…) and saving one's own; commentary and roast voices over the clips, with editable scripts; reactions placed by what is in them; more effects chosen by event (instant replay, slow motion on the mistake, arrows and circles, meme text) | Done |
 | 4a | The comedy copilot ("make this funnier", "find a better ending") working on the real timeline | Done |
 | 4b | More languages (Afaan Oromo, Arabic, French, Spanish) without analysing again | Done |
-| 4c | Titles, descriptions, hashtags and thumbnails for each platform; export history; the creator's dashboard | Next |
-| 4d | Finding videos | Then |
+| 4c | Titles, descriptions, hashtags and thumbnails for each platform; export history; the creator's dashboard | Done |
+| 4d | Finding videos | Next |
 
 Decisions that phases 3 and 4 rest on:
 

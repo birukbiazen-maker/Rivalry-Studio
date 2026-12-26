@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { clipCues, framing, isSaid, labelFont, type LinePlace, linePlaces, lineTakesMs, markFromMs, markSvg, mixSoundTrack, movingMs, replaySvg, SLOWMO, sourceSpanMs, type TimelineClip, UNDER_VOICE, type VideoLanguage, wavBytes } from '@sceneai/shared';
+import { clipCues, framing, isSaid, labelFont, type LinePlace, linePlaces, lineTakesMs, markFromMs, markSvg, mixSoundTrack, movingMs, replaySvg, SLOWMO, sourceAtMs, sourceSpanMs, type TimelineClip, UNDER_VOICE, type VideoLanguage, wavBytes } from '@sceneai/shared';
 import { writeFile } from 'node:fs/promises';
 import { runFfmpeg } from '../media/ffmpeg';
 import { svgToPng } from '../media/raster';
@@ -100,6 +100,21 @@ export async function cutClip(o: { source: ClipSource; clip: Cut; /** A little m
   return heard ? o.sound : null;
 }
 
+// A straight cut is a crossfade of one frame: that frame comes on top, or every cut would shorten the video.
+const tailsOf = (clips: Pick<TimelineClip, 'transition'>[]) => clips.map((_, i) => (clips[i + 1]?.transition === 'cut' ? Math.round(1000 / FPS) : 0));
+/** When each clip starts and ends in the finished video. */
+export function clipTimes(clips: Pick<TimelineClip, 'durationMs' | 'transition'>[]) {
+  const tail = tailsOf(clips);
+  return layout(clips.map((c, i) => ({ durationMs: c.durationMs + tail[i]!, transition: i === 0 ? 'fade' : c.transition }))).entries;
+}
+
+/** One picture of a clip as the video frames it, without its caption, its effects or anything drawn on it. */
+export async function stillOf(o: { source: ClipSource; clip: Cut; /** In the clip. */ atMs: number; W: number; H: number; out: string }): Promise<void> {
+  const { filter } = frame(o.source, o.clip, o.W, o.H);
+  const at = Math.min(o.clip.fromMs + sourceSpanMs(o.clip) - 80, sourceAtMs(o.clip, o.atMs));
+  await runFfmpeg(['-nostdin', '-ss', s3(Math.max(0, at)), '-i', o.source.file, '-filter_complex', filter, '-map', '[f]', '-frames:v', '1', o.out], 30_000);
+}
+
 const mix = (count: number, name: string) => `${Array.from({ length: count }, (_, k) => `[${name}${k}]`).join('')}amix=inputs=${count}:normalize=0:dropout_transition=0`;
 const toWav = (totalMs: number, out: string) => ['-map', '[a]', '-t', s3(totalMs), '-ar', String(RATE), '-ac', '2', '-c:a', 'pcm_s16le', out];
 
@@ -168,8 +183,7 @@ export async function composeMashup(o: {
   soundEffects: boolean;
   beforeCut?: (index: number) => Promise<void>;
 }): Promise<MashupCut> {
-  // A straight cut is a crossfade of one frame: that frame comes on top, or every cut would shorten the video.
-  const tail = o.clips.map((_, i) => (o.clips[i + 1]?.transition === 'cut' ? Math.round(1000 / FPS) : 0));
+  const tail = tailsOf(o.clips);
   const scenes: RenderScene[] = o.clips.map((c, i) => ({ kind: 'clip', imagePath: path.join(o.dir, `cut${i}.mp4`), voicePath: null, voiceDurationMs: null, durationMs: c.durationMs + tail[i]!, motion: 'still', transition: i === 0 ? 'fade' : c.transition, caption: c.caption, look: c.look }));
   const sounds: (string | null)[] = o.clips.map(() => null);
   const queue = o.clips.map((_, i) => i);

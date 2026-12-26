@@ -28,6 +28,15 @@ const listSchema = z.object({
     .default([]),
 });
 
+/** YouTube writes its counts as text, and leaves out the ones a channel hides. */
+const statisticsSchema = z.object({ items: z.array(z.object({ id: z.string(), statistics: z.object({ viewCount: z.string().optional(), likeCount: z.string().optional(), commentCount: z.string().optional() }).optional() })).default([]) });
+export interface YoutubeCounts {
+  views: number;
+  likes: number | null;
+  comments: number | null;
+}
+const count = (text: string | undefined) => (text !== undefined && /^\d{1,15}$/.test(text) ? Math.min(Number(text), 2_147_483_647) : null);
+
 /** "PT1H2M3S" in milliseconds. */
 export function isoDurationMs(iso: string | undefined): number | null {
   const m = /^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/.exec(iso ?? '');
@@ -60,6 +69,34 @@ const restricted = (why: string) => new AppError(422, 'youtube_restricted', why)
 export class YoutubeService {
   async details(id: string): Promise<YoutubeDetails> {
     return env.YOUTUBE_API_KEY ? this.fromDataApi(id, env.YOUTUBE_API_KEY) : this.fromOembed(id);
+  }
+
+  get readsCounts(): boolean {
+    return !!env.YOUTUBE_API_KEY;
+  }
+
+  /**
+   * The public counts of up to 50 videos, by id. Videos that are gone or private are left
+   * out; null when YouTube can't be asked (no key, no quota, no answer).
+   */
+  async counts(ids: string[]): Promise<Map<string, YoutubeCounts> | null> {
+    if (!env.YOUTUBE_API_KEY || !ids.length) return null;
+    const url = new URL(`${env.YOUTUBE_API_URL.replace(/\/$/, '')}/videos`);
+    url.searchParams.set('part', 'statistics');
+    url.searchParams.set('id', ids.slice(0, 50).join(','));
+    url.searchParams.set('key', env.YOUTUBE_API_KEY);
+    const answer = await this.get(url, 'statistics').catch(() => null);
+    const parsed = answer?.status === 200 ? statisticsSchema.safeParse(answer.body) : null;
+    if (!parsed?.success) {
+      logger.warn({ status: answer?.status }, 'youtube gave no counts');
+      return null;
+    }
+    return new Map(
+      parsed.data.items.flatMap(({ id, statistics: s }) => {
+        const views = count(s?.viewCount);
+        return views === null ? [] : [[id, { views, likes: count(s?.likeCount), comments: count(s?.commentCount) }] as const];
+      }),
+    );
   }
 
   private async get(url: URL, name: string): Promise<{ status: number; body: unknown }> {

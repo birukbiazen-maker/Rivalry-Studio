@@ -15,9 +15,12 @@ import { TelegramService } from '../telegram/telegram.service';
 import { PredictionNoticesService } from '../predictions/prediction-notices.service';
 import { MashupProcessor } from '../mashup/mashup.processor';
 import { SourcesService } from '../mashup/sources.service';
+import { PostingService } from '../posting/posting.service';
 import { VoiceProfilesService } from '../voice/voice-profiles.service';
 
 const STALE_MS = 20 * 60 * 1000;
+/** Written while the request waits: no queue knows them. */
+const INLINE = ['IDEAS', 'POSTING'];
 
 @Injectable()
 export class MaintenanceProcessor {
@@ -37,6 +40,7 @@ export class MaintenanceProcessor {
     private readonly telegram: TelegramService,
     private readonly mashups: MashupProcessor,
     private readonly sources: SourcesService,
+    private readonly posting: PostingService,
   ) {}
 
   async process(name: MaintenanceJobName) {
@@ -64,6 +68,7 @@ export class MaintenanceProcessor {
       case 'guest-sweep':
         await this.shootouts.sweep();
         await this.sources.sweep();
+        await this.posting.sweep();
         return this.guests.sweep();
     }
   }
@@ -73,7 +78,7 @@ export class MaintenanceProcessor {
     const cutoff = new Date(Date.now() - STALE_MS);
     const q = getQueues();
     let reaped = 0;
-    const gens = await this.prisma.generationJob.findMany({ where: { status: { in: ['QUEUED', 'RUNNING', 'CANCEL_REQUESTED'] }, updatedAt: { lt: cutoff }, type: { not: 'IDEAS' } } });
+    const gens = await this.prisma.generationJob.findMany({ where: { status: { in: ['QUEUED', 'RUNNING', 'CANCEL_REQUESTED'] }, updatedAt: { lt: cutoff }, type: { notIn: INLINE } } });
     for (const g of gens) {
       const live = (await q.media.getJob(g.id)) ?? (await q.render.getJob(g.id));
       if (live && ((await live.isActive()) || (await live.isWaiting()) || (await live.isDelayed()))) continue;
@@ -93,8 +98,8 @@ export class MaintenanceProcessor {
       await this.prisma.contentProject.update({ where: { id: r.projectId }, data: { status: 'READY' } });
       reaped++;
     }
-    // Ideas run inline in the request; a stuck row only needs closing.
-    await this.prisma.generationJob.updateMany({ where: { type: 'IDEAS', status: 'RUNNING', updatedAt: { lt: cutoff } }, data: { status: 'FAILED', error: 'Interrupted' } });
+    // These run inline in the request; a stuck row only needs closing.
+    await this.prisma.generationJob.updateMany({ where: { type: { in: INLINE }, status: 'RUNNING', updatedAt: { lt: cutoff } }, data: { status: 'FAILED', error: 'Interrupted' } });
     if (reaped) logger.warn({ reaped }, 'reaped stale jobs');
     return { reaped };
   }

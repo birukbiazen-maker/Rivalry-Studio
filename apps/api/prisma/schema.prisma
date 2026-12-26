@@ -95,6 +95,7 @@ model User {
   usage         UsageCounter[]
   challengesCreated Challenge[]
   voiceProfiles VoiceProfile[]
+  videoExports  VideoExport[]
   mashupFormats MashupFormat[]
   fanParts      FanInvite[]
   predictions   Prediction[]
@@ -705,6 +706,10 @@ model ContentProject {
   shootoutId         String?
   /// A mashup of the creator's own footage: { mode, comedy, targetSec }. Null for every other creation.
   mashup             Json?
+  /// The words its video is posted with elsewhere (postPackSchema), and what its thumbnail there was made of.
+  posting            Json?
+  coverAssetId       String?       @unique
+  cover              Json?
   /// Counts the changes to a mashup's timeline, so an old copy of it can't overwrite a newer one.
   timelineVersion    Int           @default(0)
   sourceGenerationId String?
@@ -718,6 +723,7 @@ model ContentProject {
   fixture   Fixture?       @relation(fields: [fixtureId], references: [id])
   thumbnail MediaAsset?    @relation("ProjectThumbnail", fields: [thumbnailAssetId], references: [id], onDelete: SetNull)
   output    MediaAsset?    @relation("ProjectOutput", fields: [outputAssetId], references: [id], onDelete: SetNull)
+  coverImage MediaAsset?   @relation("ProjectCover", fields: [coverAssetId], references: [id], onDelete: SetNull)
   scenes    ContentScene[]
   jobs      GenerationJob[]
   renders   RenderJob[]
@@ -839,6 +845,7 @@ model MediaAsset {
   avatarOf      User[]           @relation("UserAvatar")
   thumbnailOf   ContentProject[] @relation("ProjectThumbnail")
   outputOf      ContentProject[] @relation("ProjectOutput")
+  coverOf       ContentProject?  @relation("ProjectCover")
   sceneImages   ContentScene[]   @relation("SceneImage")
   sceneVoices   ContentScene[]   @relation("SceneVoice")
   sceneClips    ContentScene[]   @relation("SceneClip")
@@ -1091,11 +1098,41 @@ model RenderJob {
   user    User           @relation(fields: [userId], references: [id])
   project ContentProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
   output  MediaAsset?    @relation(fields: [outputAssetId], references: [id], onDelete: SetNull)
+  exports VideoExport[]
 
   @@unique([userId, idempotencyKey])
   @@index([projectId, createdAt])
   @@index([status, updatedAt])
+  @@index([userId, finishedAt])
   @@map("render_jobs")
+}
+
+/// Where a finished video went: taken as a file, or for YouTube, TikTok or Instagram, and the post it became there.
+model VideoExport {
+  id          String    @id @default(cuid())
+  userId      String
+  renderJobId String
+  /// file, youtube, tiktok or instagram
+  target      String
+  /// How often it was taken for it; 0 when only the link was added.
+  times       Int       @default(0)
+  lastAt      DateTime  @default(now())
+  url         String?
+  youtubeId   String?
+  /// YouTube's own public counts, as last read. Its rules allow keeping them for 30 days: the worker clears older ones.
+  views       Int?
+  likes       Int?
+  comments    Int?
+  countsAt    DateTime?
+  createdAt   DateTime  @default(now())
+
+  user   User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  render RenderJob @relation(fields: [renderJobId], references: [id], onDelete: Cascade)
+
+  @@unique([renderJobId, target])
+  @@index([userId, createdAt])
+  @@index([countsAt])
+  @@map("video_exports")
 }
 
 /* ========================================================== competition */

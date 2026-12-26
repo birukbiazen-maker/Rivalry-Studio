@@ -27,6 +27,9 @@ import { FormatsService } from './modules/mashup/formats.service';
 import { CopilotService } from './modules/mashup/copilot.service';
 import { MashupsService } from './modules/mashup/mashups.service';
 import { SourcesService } from './modules/mashup/sources.service';
+import { DashboardService } from './modules/posting/dashboard.service';
+import { ExportsService } from './modules/posting/exports.service';
+import { PostingService } from './modules/posting/posting.service';
 import { YoutubeService } from './modules/mashup/youtube.service';
 import { VoiceProfilesService } from './modules/voice/voice-profiles.service';
 
@@ -60,6 +63,9 @@ const shared = [
   MashupsService,
   CopilotService,
   FormatsService,
+  ExportsService,
+  PostingService,
+  DashboardService,
 ];
 
 /** Services shared by the HTTP app and the media worker. */

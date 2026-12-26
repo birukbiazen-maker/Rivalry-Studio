@@ -4,7 +4,8 @@ import { editorPath, GUEST_KEEP_DAYS, type MashupDto, type RenderJobDto, type Vi
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Check, Clapperboard, Download, Loader2, Pencil, Send, Share2, X } from 'lucide-react';
 import { useParams, useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { PostKit, recordExport } from '@/components/posting/post-kit';
 import { PublishDialog } from '@/components/publish-dialog';
 import { ReplyingTo } from '@/components/replying-to';
 import { Button, ButtonLink } from '@/components/ui/button';
@@ -35,6 +36,7 @@ export function RenderView({ mashup = false }: { mashup?: boolean }) {
   const { guest, ask } = useGuest();
   const canShare = useCanShareFile('VIDEO');
   const [publishing, setPublishing] = useState(false);
+  const video = useRef<HTMLVideoElement>(null);
   const project = useQuery({ queryKey: [mashup ? 'mashup' : 'video', id], queryFn: () => api<VideoProjectDto | MashupDto>(path) });
   const initial = useQuery({ queryKey: ['job', jobId], queryFn: () => api<RenderJobDto>(`/jobs/${jobId}`) });
   const live = useJob<RenderJobDto>(jobId, () => me.refetch());
@@ -45,6 +47,8 @@ export function RenderView({ mashup = false }: { mashup?: boolean }) {
     onSuccess: () => toast({ tone: 'info', title: t.renderPage.stopping, description: t.renderPage.refundedAuto }),
     onError: (e) => toast({ tone: 'error', title: t.renderPage.couldNotCancel, description: errorMessage(e) }),
   });
+  // For the export history. Taking the file never waits for it, or fails with it.
+  const taken = useMutation({ mutationFn: () => recordExport(id, jobId, 'file') });
   const retry = useMutation({
     mutationFn: () => api<RenderJobDto>(`${path}/render`, { method: 'POST', idempotencyKey: newKey() }),
     onSuccess: (r) => router.replace(`${editor}/render/${r.id}`),
@@ -61,7 +65,8 @@ export function RenderView({ mashup = false }: { mashup?: boolean }) {
   const done = job.status === 'SUCCEEDED';
   const failed = job.status === 'FAILED' || job.status === 'CANCELLED';
   const output = job.output;
-  const vertical = project.data?.settings.aspectRatio === '9:16';
+  // The video's own shape: the project may have another by now.
+  const vertical = !!output?.width && !!output.height && output.height > output.width;
 
   return (
     <div className="mx-auto max-w-4xl">
@@ -73,45 +78,48 @@ export function RenderView({ mashup = false }: { mashup?: boolean }) {
       </div>
 
       {done && output ? (
-        <div className={cn('grid gap-6', vertical && 'md:grid-cols-[340px_1fr]')}>
-          <div className="overflow-hidden rounded-[24px] bg-ink">
-            {/* Without an account it is there to watch: the player's own download button would lead past the sign-up. */}
-            <video src={output.url} controls {...(guest ? { controlsList: 'nodownload', onContextMenu: (e: React.MouseEvent) => e.preventDefault() } : {})} playsInline className={cn('w-full', vertical ? 'aspect-[9/16]' : '')} poster={project.data?.thumbnail?.url} />
-          </div>
-          <Card className="h-fit space-y-4 p-6">
-            <div className="flex items-center gap-2 text-[15px] font-bold text-ink">
-              <Check className="size-5 text-pitch" strokeWidth={3} /> {output.width}×{output.height} · {Math.round((output.durationMs ?? 0) / 100) / 10}s · MP4
+        <div className="space-y-8">
+          <div className={cn('grid gap-6', vertical && 'md:grid-cols-[340px_1fr]')}>
+            <div className="overflow-hidden rounded-[24px] bg-ink">
+              {/* Without an account it is there to watch: the player's own download button would lead past the sign-up. */}
+              <video ref={video} src={output.url} controls {...(guest ? { controlsList: 'nodownload', onContextMenu: (e: React.MouseEvent) => e.preventDefault() } : {})} playsInline className={cn('w-full', vertical ? 'aspect-[9/16]' : '')} poster={project.data?.thumbnail?.url} />
             </div>
-            <p className="text-[14px] text-ink-3">{guest ? t.guest.watch : t.renderPage.postIt}</p>
-            <div className="flex flex-col gap-2">
-              <Button variant="accent" size="lg" icon={<Send className="size-5" />} onClick={() => (guest ? ask('publish') : setPublishing(true))}>
-                {t.renderPage.publish}
-              </Button>
-              {guest ? (
-                <>
-                  {canShare && (
-                    <Button size="lg" icon={<Share2 className="size-4" />} onClick={() => ask('share')}>
-                      {t.common.shareVideo}
+            <Card className="h-fit space-y-4 p-6">
+              <div className="flex items-center gap-2 text-[15px] font-bold text-ink">
+                <Check className="size-5 text-pitch" strokeWidth={3} /> {output.width}×{output.height} · {Math.round((output.durationMs ?? 0) / 100) / 10}s · MP4
+              </div>
+              <p className="text-[14px] text-ink-3">{guest ? t.guest.watch : t.renderPage.postIt}</p>
+              <div className="flex flex-col gap-2">
+                <Button variant="accent" size="lg" icon={<Send className="size-5" />} onClick={() => (guest ? ask('publish') : setPublishing(true))}>
+                  {t.renderPage.publish}
+                </Button>
+                {guest ? (
+                  <>
+                    {canShare && (
+                      <Button size="lg" icon={<Share2 className="size-4" />} onClick={() => ask('share')}>
+                        {t.common.shareVideo}
+                      </Button>
+                    )}
+                    <Button variant="secondary" icon={<Download className="size-4" />} onClick={() => ask('download')}>
+                      {t.renderPage.download}
                     </Button>
-                  )}
-                  <Button variant="secondary" icon={<Download className="size-4" />} onClick={() => ask('download')}>
-                    {t.renderPage.download}
-                  </Button>
-                </>
-              ) : (
-                <>
-                  <ShareFileButton load={creationFile(id)} name={id} kind="VIDEO" title={project.data?.title ?? 'SceneAi'} size="lg" variant="primary" />
-                  <a href={output.url} download={`sceneai-${id}.mp4`} className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-paper px-5 text-sm font-semibold text-ink ring-1 ring-line-2 hover:ring-ink-3">
-                    <Download className="size-4" /> {t.renderPage.download}
-                  </a>
-                </>
-              )}
-              <ButtonLink href={editor} variant="ghost" icon={<Pencil className="size-4" />}>
-                {t.renderPage.backToEditor}
-              </ButtonLink>
-            </div>
-            <p className="text-[12px] text-ink-4">{guest ? t.guest.keepDays(GUEST_KEEP_DAYS) : (mashup ? t.mashup.finished : t.renderPage.creditsUsed)(job.creditsCharged)}</p>
-          </Card>
+                  </>
+                ) : (
+                  <>
+                    <ShareFileButton load={creationFile(id)} name={id} kind="VIDEO" title={project.data?.title ?? 'SceneAi'} size="lg" variant="primary" onSent={() => taken.mutate()} />
+                    <a href={output.url} download={`sceneai-${id}.mp4`} onClick={() => taken.mutate()} className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-paper px-5 text-sm font-semibold text-ink ring-1 ring-line-2 hover:ring-ink-3">
+                      <Download className="size-4" /> {t.renderPage.download}
+                    </a>
+                  </>
+                )}
+                <ButtonLink href={editor} variant="ghost" icon={<Pencil className="size-4" />}>
+                  {t.renderPage.backToEditor}
+                </ButtonLink>
+              </div>
+              <p className="text-[12px] text-ink-4">{guest ? t.guest.keepDays(GUEST_KEEP_DAYS) : (mashup ? t.mashup.finished : t.renderPage.creditsUsed)(job.creditsCharged)}</p>
+            </Card>
+          </div>
+          {me.data && !guest && project.data && <PostKit projectId={id} renderId={jobId} editor={editor} project={project.data} video={video} />}
         </div>
       ) : failed ? (
         <Card className="p-8 text-center">

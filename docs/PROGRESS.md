@@ -42,6 +42,7 @@ _Last updated: 2026-12-26_
 | Prediction leagues: guessing with friends, tables, reminders, the week's result, a video for whoever came last | Implemented & tested | with sample matches; real ones need the football data key; the script with the dev text provider only |
 | Penalty shootout: five kicks each against a friend or a visitor, sudden death, rematches, an animated video of it | Implemented & tested | not yet on real phones |
 | Clip mashups: own footage from uploads, the camera and YouTube links with their file; moments found; three directions and ten comedy formats, own formats; commentary by one or two voices; effects, marks and instant replays; an editable timeline; a copilot that edits it on request; in six languages; rendered | Implemented & tested | with footage made for the tests, not a real match; naming moments, writing down speech and the copilot's AI only against stand-ins (need AI keys); **never run against YouTube itself** |
+| Ready for other platforms: words, thumbnail and file for YouTube Shorts, TikTok and Instagram Reels; export history; the creator's dashboard | Implemented & tested | the AI writer and YouTube's counts only against stand-ins; **nothing was posted to the platforms**, and SceneAi doesn't post there for the creator |
 | Script check: 60 test requests in both languages, measured and scored by a second AI, models compared in Admin; fans rate their scripts | Implemented & tested | with stand-in writers and judges only; **no real model has been scored**. The Amharic requests need a native speaker |
 | Notification emails | Implemented & tested | Transactional outbox on `notifications`, drained by the worker every minute with up to 5 attempts. Receipts and moderation notices go to every verified address; renders and battle results only when the user opts in; social activity stays in-app. Delivery via Resend **not integration-tested** |
 | Push notifications | Implemented & tested | Web Push (VAPID, no vendor account): service worker, per-device opt-in in Settings, push outbox drained by the worker every 10 s, subscriptions limited to real push services (SSRF guard), dead ones pruned. Tested: real encrypted/signed delivery to a local push endpoint (decrypted in tests), the full Settings → follow → worker → push-service chain in Chromium, and the service worker displaying a pushed notification. **Not tested through Google/Mozilla/Apple push services** (needs a real device) |
@@ -492,3 +493,16 @@ The second part of the fourth phase of [CLIPPING.md](CLIPPING.md#languages): the
 - **Whoever watched a video being made kept the API from stopping.** That stream is now ended, and their page goes on asking by itself.
 
 The rehearsal now also fails when any part has to be killed, and says which visit failed.
+
+## Ready for other platforms, and the dashboard (2026-12-26)
+
+The third part of the fourth phase of [CLIPPING.md](CLIPPING.md#ready-for-other-platforms). For every finished video, not only mashups.
+
+- **Under the finished video:** whether it fits YouTube Shorts, TikTok and Instagram Reels, with one button to make it upright; a title, description and hashtags in the video's language; a thumbnail with a few big words; the file; and the link of the post it became.
+- **Free without an AI.** With one, new words count as one of the day's texts, and made-up scores are refused.
+- **A dashboard** of what was made, how long it took, what it used, favourite templates and where every video went. Creator Pro and Community see which comedy format goes down best.
+- **YouTube's views, likes and comments** for linked posts, where the site has a key, under YouTube's rules: as they are, and gone after 29 days unless read again. The terms and the privacy page now say so, and link to YouTube's and Google's own, which YouTube asks of every app that uses its API.
+- Found by looking at the first thumbnails: the captions burnt into the video showed through behind the big words. Thumbnails of mashups now come from the creator's own footage.
+- Found by the browser test: after "Make it upright", the new video's page said it was the old one.
+- **Not built:** posting for the creator. Each platform wants an app it has approved, with the creator's sign-in.
+- **Not yet tried:** a real post on each platform with these words, and the words in the five languages other than English by somebody who speaks them.

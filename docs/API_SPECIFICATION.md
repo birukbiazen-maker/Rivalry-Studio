@@ -120,6 +120,16 @@ Accounts only (guests get 403). Every answer is the whole `MashupDto`: sources w
 
 **Copilot.** `POST /:id/copilot` (Idempotency-Key) `{ text, clipId? }` or `{ action: funnier|ending|replace|react|sharper|shorten|restory, clipId? }` or `{ action: language, language: en|am|om|ar|fr|es }` → the mashup. Changing the language keeps the clips and analyses nothing again. `copilot` in every answer: `{ messages: [{ id, from: creator|copilot, text, action, clip, notes: [{ what, n?, key? }], canUndo, createdAt }], job, cost }`. Where an AI answers, `job` runs and the reply comes with it (1 credit, given back when nothing changed); otherwise the reply is there at once, and only a whole new cut costs credits. 409 `mashup_planning` while a plan or another request is being worked on; 422 `no_moments` · `POST /:id/copilot/:messageId/undo` takes the last answer back; 409 `cant_undo` once the timeline has changed since.
 
+### Posting elsewhere (`/posting`)
+
+About a project's newest finished video, mashup or cartoon; 409 `not_made_yet` without one. Accounts only.
+
+`GET /posting/:id` → `{ projectId, video: FinishedVideo, pack, ai: { writes, used, limit }, cover, pictures: [ms], uprightCredits, readsViews }`. `pack`: `{ title, description, hashtags, titles, headlines, language, by: rules|ai|you }` · `POST /:id/write` (Idempotency-Key) other words; with an AI one of the day's texts, 503 `generation_failed` when the AI can't be reached · `PUT /:id` `{ title (100), description (1,000), hashtags (5) }` · `POST /:id/cover` `{ renderId, atMs, headline (40), look: shout|label, place: top|bottom }`, `DELETE /:id/cover` · `POST /:id/exports` `{ renderId, to: file|youtube|tiktok|instagram }` counts one more time taken there · `PUT /:id/link` `{ renderId, url }`, 422 `not_a_post_link`; `POST /:id/unlink` `{ renderId, to }`. With a `renderId`: 409 `made_again` when there is a newer video, 409 `file_gone` when the file no longer exists.
+
+`FinishedVideo`: `{ renderId, project, file, thumbnail, bytes, resolution, finishedAt, exports: [{ id, to, times, lastAt, url, counts: { views, likes, comments, at }|null }] }`.
+
+`GET /posting/history?cursor=` → `{ items: FinishedVideo[], nextCursor }`, 12 at a time · `GET /posting/dashboard` → `{ months: [6], all, usage, templates, results }`; `results` is null for plans without creator analytics.
+
 **Commentary.** `POST /:id/voices` (Idempotency-Key, credits) `{ clipIds? }` → a job that speaks the lines (`say`) that have no voice yet, 1 credit each; 409 `voices_busy` while another one does. `voices` in the answer lists what is spoken, `voiceJob` the job. A render speaks what is still missing, at the same price. Lines are kept by their words, voice and manner, and never charged twice.
 
 **Own formats — `/mashup-formats`.** `GET /` · `POST /` `{ name, recipe }` (409 `too_many_formats` past 20) · `PUT/DELETE /:id`. A recipe: `{ arc, sides, pace, effects, look, voices, style, music, favours[], first, second, opening, ending }`.

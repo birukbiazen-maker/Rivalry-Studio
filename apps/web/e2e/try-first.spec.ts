@@ -92,6 +92,8 @@ test('a visitor makes and watches a video, and signs up only to download or publ
   await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.duration)).toBeGreaterThan(10);
   await expect(video).toHaveAttribute('controlslist', 'nodownload');
   const done = page.url();
+  // Taking it to other platforms comes with the account.
+  await expect(page.locator('#post-kit')).toHaveCount(0);
   await audit(page, 'finished video without an account');
   await noSideScroll(page, 360);
 
@@ -127,7 +129,9 @@ test('a visitor makes and watches a video, and signs up only to download or publ
   expect(file.status()).toBe(200);
   expect(file.headers()['content-type']).toContain('video/mp4');
   expect((await file.body()).length).toBeGreaterThan(100_000);
-  await expect(phone.getByRole('link', { name: /^Download/ })).toBeVisible();
+  await expect(phone.getByRole('link', { name: 'Download MP4' })).toBeVisible();
+  // With the account comes taking it to other platforms.
+  await expect(phone.locator('#post-kit').getByRole('link', { name: 'Download for YouTube' })).toBeVisible();
   await phone.getByRole('button', { name: /^Publish/ }).click();
   const publish = phone.getByRole('dialog');
   await publish.getByRole('button', { name: /^(Post|Publish)/ }).last().click();

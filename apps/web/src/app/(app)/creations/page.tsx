@@ -2,7 +2,7 @@
 
 import { editorPath, type Paginated, type ProjectDto } from '@sceneai/shared';
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Clapperboard, Download, FileText, ImageIcon, MoreHorizontal, Pencil, Send, Share2, Trash2 } from 'lucide-react';
+import { ChartColumn, Clapperboard, Download, FileText, ImageIcon, MoreHorizontal, Pencil, Send, Share2, Trash2 } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
@@ -102,17 +102,22 @@ export default function Creations() {
           <div className="eyebrow text-pitch">{t.creations.eyebrow}</div>
           <h1 className="display mt-1 text-[44px] text-ink sm:text-[52px]">{t.creations.title}</h1>
         </div>
-        <Segmented
-          ariaLabel={t.creations.filter}
-          value={kind}
-          onChange={setKind}
-          options={[
-            { value: 'ALL', label: t.creations.all },
-            { value: 'MEME', label: t.creations.memes },
-            { value: 'VIDEO', label: t.creations.videos },
-            { value: 'TEXT', label: t.creations.text },
-          ]}
-        />
+        <div className="flex flex-wrap items-center gap-3">
+          <ButtonLink href="/dashboard" variant="secondary" size="sm" icon={<ChartColumn className="size-4" aria-hidden />}>
+            {t.dashboard.open}
+          </ButtonLink>
+          <Segmented
+            ariaLabel={t.creations.filter}
+            value={kind}
+            onChange={setKind}
+            options={[
+              { value: 'ALL', label: t.creations.all },
+              { value: 'MEME', label: t.creations.memes },
+              { value: 'VIDEO', label: t.creations.videos },
+              { value: 'TEXT', label: t.creations.text },
+            ]}
+          />
+        </div>
       </div>
       {q.isLoading ? (
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
