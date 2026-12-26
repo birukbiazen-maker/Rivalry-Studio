@@ -33,7 +33,7 @@ export function useCanShareFile(kind: string): boolean {
  * on the tap, not before, to save people's data; if that takes longer than the browser
  * allows a tap to count for, the button asks for one more.
  */
-export function ShareFileButton({ load, name, kind, title, ...button }: { load: () => Promise<Blob>; name: string; kind: string; title: string } & Pick<React.ComponentProps<typeof Button>, 'size' | 'variant' | 'className'>) {
+export function ShareFileButton({ load, name, kind, title, onSent, ...button }: { load: () => Promise<Blob>; name: string; kind: string; title: string; onSent?: () => void } & Pick<React.ComponentProps<typeof Button>, 'size' | 'variant' | 'className'>) {
   const t = useT().common;
   const toast = useToast();
   const can = useCanShareFile(kind);
@@ -54,6 +54,7 @@ export function ShareFileButton({ load, name, kind, title, ...button }: { load: 
       }
       await navigator.share({ files: [file.current], title, text: title });
       setState('idle');
+      onSent?.();
     } catch (e) {
       const problem = (e as Error).name;
       // The tap expired while the file was loading: it is here now, so the next tap is instant.

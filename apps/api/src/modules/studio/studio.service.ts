@@ -332,7 +332,12 @@ export class StudioService {
 
   async remove(userId: string, id: string) {
     const p = await this.owned(userId, id);
-    await this.prisma.contentProject.update({ where: { id: p.id }, data: { deletedAt: new Date() } });
+    await this.prisma.$transaction([
+      this.prisma.contentProject.update({ where: { id: p.id }, data: { deletedAt: new Date(), posting: Prisma.DbNull } }),
+      // The links of its posts elsewhere go with it; that it was taken there still counts.
+      this.prisma.videoExport.updateMany({ where: { render: { projectId: p.id } }, data: { url: null, youtubeId: null, views: null, likes: null, comments: null, countsAt: null } }),
+    ]);
+    if (p.coverAssetId) await this.media.softDelete(p.coverAssetId);
     if (p.mashup !== null) await closeSources(this.prisma, this.media, { projectId: p.id });
     await this.audit.log({ actorId: userId, action: 'project.deleted', targetType: 'project', targetId: id });
     return { ok: true };

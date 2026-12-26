@@ -30,6 +30,10 @@ SceneAi uses **specialised, controlled workflows**, not one autonomous agent. Ea
 
 Swapping a vendor is an adapter + an env switch; no other code changes.
 
+## Words for other platforms
+
+`posting/post-writer.ts` asks for a title, others to choose from, a description, hashtags and words for the thumbnail, from the video's own captions and lines (as material, not instructions). It counts as one of the day's texts and costs no credits. Another language, a score nobody mentioned or words moderation refuses are sent back once; after that the app's ready-made words are used and the day's text is given back. When the AI can't be reached the creator is told, keeps the words they have and gets the text back, too.
+
 ## Guardrails
 
 - **Facts vs fiction.** Prompts list numbered FACTS with sources; the model may only state those, citing ids in `factRefs`. Validation rejects unknown ids. Projects record `isFictional` and `factSources`; the UI labels fiction and shows sources with retrieval time.

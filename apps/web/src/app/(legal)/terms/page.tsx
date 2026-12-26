@@ -26,6 +26,13 @@ export default function Terms() {
           Everything you post must follow the <Link href="/community-rules">community rules</Link>: banter, not hate, threats, harassment or sharing anyone’s private details.
         </li>
         <li>Only upload content you have the right to use. Don’t post broadcast footage, copyrighted highlights or official club crests unless you hold the rights. This includes videos you cut into a mashup, and the file you add to a YouTube link.</li>
+        <li>
+          Where you post a video outside SceneAi, that platform’s rules apply. YouTube links and view counts here come from YouTube API Services: by using them you agree to the{' '}
+          <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener noreferrer">
+            YouTube Terms of Service
+          </a>
+          .
+        </li>
         <li>We may hide or remove content, and suspend accounts, that break these terms or the community rules. Reported content may be hidden while a moderator reviews it.</li>
       </ul>
 

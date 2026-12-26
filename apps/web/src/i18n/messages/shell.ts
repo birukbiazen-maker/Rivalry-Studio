@@ -9,6 +9,7 @@ export const nav = {
   communities: ['Communities', 'ማህበረሰቦች'],
   profile: ['Profile', 'መገለጫ'],
   creations: ['My creations', 'ሥራዎቼ'],
+  dashboard: ['Dashboard', 'ዳሽቦርድ'],
   notifications: ['Notifications', 'ማሳወቂያዎች'],
   billing: ['Plan & credits', 'ዕቅድና ክሬዲት'],
   settings: ['Settings', 'ቅንብሮች'],

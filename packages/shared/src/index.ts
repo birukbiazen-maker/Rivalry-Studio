@@ -38,3 +38,6 @@ export * from './commentary';
 export * from './mashup-edit';
 export * from './mashup-actions';
 export * from './mashup-copilot';
+export * from './posting';
+export * from './posting-cover';
+export * from './posting-words';

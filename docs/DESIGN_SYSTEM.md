@@ -35,6 +35,10 @@ Radius: controls `rounded-xl` (12px), cards `--radius-card` (20px), hero panels 
 
 Class conflicts are resolved with `tailwind-merge` inside `cn()`, so callers can override component defaults safely (e.g. responsive `hidden sm:inline-flex`).
 
+## Charts
+
+The dashboard's columns and bars are one green (`#178a56`, 3:1 against the card) with square feet and 4 px rounded ends, hairline guides and one axis; numbers and names stay in text colours. One measure at a time, chosen above the chart. Every column can be reached with the keyboard and says its month and number; the same numbers are in a table underneath.
+
 ## Layout & navigation
 
 Desktop: 264 px sidebar (logo, prominent lime **Create**, primary nav, account nav, profile card) + content (max 1180 px) + optional right rail. Mobile: sticky top bar (logo, credits, notifications) and bottom tab bar (Home, Explore, raised **Create**, Battles, Profile). Create opens a sheet: Banter & memes · Meme editor · Short video.
