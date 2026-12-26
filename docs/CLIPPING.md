@@ -4,7 +4,7 @@ A creator's own football videos, cut into moments and put together as one funny 
 
 ## What a creator does
 
-1. **Videos.** Up to 6 in one mashup, in any combination: files (MP4, MOV, WebM, AVI), recordings from the camera, and YouTube links with their owner's file.
+1. **Videos.** Up to 6 in one mashup, in any combination: files (MP4, MOV, WebM, AVI), recordings from the camera, videos from their earlier mashups, and YouTube links with their owner's file. [Find videos](#finding-videos) looks for them.
 2. **Direction.** Similar moments, opposite moments or a chaotic mashup, or one of ten comedy formats (and formats of their own); who talks over it and how; how far the jokes go; how long.
 3. **Edit.** The first cut is a timeline: reorder, trim, swap, add, duplicate, delete, captions and their style, what the commentators say, effects, a circle or an arrow, where to look, instant replays, speed, transitions, sound effects, each clip's own sound, music. The preview plays it, voices included.
 4. **Make the video.** The same render queue, credits, progress page, publishing and downloads as every other video.
@@ -14,11 +14,27 @@ The video can be in English, Amharic, Afaan Oromo, Arabic, French or Spanish, wh
 
 At steps 2 and 3 the **copilot** takes requests in words instead ("make a savage roast, 15 seconds, end on the funniest reaction"), and does them on that same timeline.
 
-It is in the Create menu ("Clip mashup") and at `/studio/mashup/new`. It needs an account: visitors without one can't upload footage.
+It is in the Create menu ("Clip mashup") and at `/studio/mashup/new`; finding videos is at `/studio/find`, from there and from the Videos step. It needs an account: visitors without one can't upload footage.
 
 ## YouTube
 
 **SceneAi never downloads from YouTube.** Its [Developer Policies](https://developers.google.com/youtube/terms/developer-policies) forbid it, and getting around that is not something this app does. A link brings the title, the channel and the picture; with a `YOUTUBE_API_KEY` also the length, and whether the video is private, age-restricted or live. It then waits as "Needs its file" until the creator adds the file themselves (from YouTube Studio, or a copy the owner gave them) and confirms they may use it. Everything after that is the same as for an upload.
+
+## Finding videos
+
+One search box, in English or Amharic, for a team, a player, a match or something that happens ("angry coach", "ባዶ ጎል የተሳተ", "Arsenal vs Chelsea"). It answers in two places that are never mixed:
+
+**In your own videos.** Every moment of every video the creator has added to any mashup, found by what it shows, the mood, who and what is named in it, what is said, and the names of the video and the mashup. The files are here, so "Use its video" copies the file, its moments and what the analysis found out into another mashup: nothing is uploaded or analysed again, no credits are charged, and from then on the two copies live on their own. It counts as storage like any video, because it is one. It appears while they type.
+
+**On YouTube.** Links, in YouTube's own order, with its name on them, only when they press Search. "Add link" does what pasting the link does: the video waits for its file, which comes from the creator. Each result says what can be done with it: too long for the plan, live, or age-restricted (then it can't be added); already in the mashup; "Add with your file" when they gave that video's file before; and **free to reuse** when its channel put it under Creative Commons. Moments a video lists in its own description ("2:31 Penalty miss") are shown with their time and open YouTube there.
+
+- **With a `YOUTUBE_API_KEY`** results show on the page. **Without one**, the page works out the words (in English, about football) and opens the same search on YouTube itself; there is a field to paste a link.
+- **YouTube gives a key 100 searches a day**, for the whole site (`YOUTUBE_SEARCHES_PER_DAY`, more when Google agrees to more). So: a search only on request; the same search again within six hours is answered from memory and costs nobody anything; each plan has its own number a day (5, 15, 30, 30; Admin → Plans); and when the site's are used up, the page says so and the creator's own is given back.
+- **Credit where it is owed.** Creative Commons allows cutting a video only with credit. When clips of such videos are in the finished one, the words under "Ready for other platforms" name each video, its channel and its link, in the video's language.
+- **YouTube's rules on keeping:** what it said about a linked video (title, channel, picture, length, licence) is read again after 25 days and forgotten after 29 if that fails, or at once when the video is gone from YouTube or the mashup is deleted. A name the creator typed stays.
+- **Searches aren't kept.** The words go to YouTube without anything about who asked; only how many there were today is counted.
+
+The understanding is by rules (`packages/shared/src/discovery.ts`, with the copilot's words for what happens), so it works without an AI and answers at once.
 
 ## Rights
 
@@ -162,7 +178,7 @@ Name someone from their face, body, shirt or number; only names written on scree
 
 The queues, job progress, refunds and cancelling; credits, plans and the ledger; media storage, signed links and deletion; the renderer's joining, transitions, captions, music mix and sound effects; the text providers, moderation and retries; projects, creations, publishing, sharing and the render page; the design system and both languages. A mashup is a `content_projects` row of kind `VIDEO` with its choices in `mashup`; clips are `content_scenes` rows that point at a source. The video editor refuses mashups and the mashup editor refuses videos, so neither can break the other.
 
-New: five tables (`video_sources`, `source_moments`, `mashup_formats`, `copilot_messages`, `video_exports`), the `mashup` and `posting` modules, a transcription adapter, and pictures as input to the text adapters. Commentary uses the voices, the voice store and the price of the video editor.
+New: five tables (`video_sources`, `source_moments`, `mashup_formats`, `copilot_messages`, `video_exports`), the `mashup`, `posting` and `discovery` modules, a transcription adapter, and pictures as input to the text adapters. Commentary uses the voices, the voice store and the price of the video editor.
 
 ## Limits
 
@@ -171,6 +187,7 @@ New: five tables (`video_sources`, `source_moments`, `mashup_formats`, `copilot_
 | Each video, minutes | 5 | 10 | 20 | 20 |
 | Each file, MB | 300 | 1,000 | 1,500 | 1,500 |
 | All your videos together, GB | 1 | 5 | 20 | 40 |
+| Searches on YouTube a day | 5 | 15 | 30 | 30 |
 | Finished video, seconds | 15 | 30 | 60 | 60 |
 
 One mashup: 6 videos, 2–30 clips of 1–20 seconds, captions up to 90 characters, spoken lines up to 160. A recording: 90 seconds. A request to the copilot: 500 characters; the last 60 messages are kept. Prices are in Admin: a plan 1 credit, a request an AI answers 1, an AI watching one video 4 (only when an AI watches), rendering as for every video. A failed or cancelled job gives its credits back.
@@ -181,7 +198,7 @@ An upload nobody goes on with is deleted after a day; a file that couldn't be pr
 
 Checked with real files made by FFmpeg, in all four formats, and a recording as browsers make them: finding the roar and the close-up, three directions giving three different cuts, and the finished video matching the timeline clip by clip in picture, sound and length. In the browser: all three kinds of source in one mashup, an upload that stops and goes on, and every edit still there after leaving. All ten formats give different cuts of the same videos; a roast battle with an own format, two voices, a circle, a replay and a reaction goes from the camera to the finished file. One mashup was made in all six languages from one analysis, in two shapes, and looked at picture by picture: the Arabic letters are joined, run from right to left and stand in the finished video where the preview shows them. A cut is never a millisecond longer than the plan allows, in 9,504 of them. Lines are charged once, and given back when speaking fails. The preview and the finished video were compared picture by picture in each shape and in both languages, and are the same length to the frame. The copilot was asked for a video in both languages, changed it, took changes back, and the finished file is as long as its timeline; its AI side ran through the real SDK against a local stand-in, with made-up scores, clips that aren't there and the wrong language refused. A wide mashup was made upright, got its own words, a thumbnail, a download and a link, and the dashboard counted exactly that, in the browser. That a thumbnail shows the clean picture was checked on its pixels, and the letters were looked at in all six languages.
 
-**Not checked:** how well a real AI understands requests and how funny its edits are (no key here); real match footage; Azure's voices with these pauses and this emphasis (the free voice speaks here), above all how long Amharic and Arabic lines really take; whether the lines are funny, and right, in Amharic, Afaan Oromo, Arabic, French and Spanish (native speakers should read them, Afaan Oromo first, and the moderation words with them); a real AI watching or listening (no keys here); YouTube itself (a stand-in answers in the tests, for its counts too); posting a file with these words on the three platforms, and their rules since December 2026; what each platform wants marked as made with AI, which its creators must look up; the titles and big words in the five languages other than English; phones other than an emulated one; Safari's camera recording.
+**Not checked:** how well a real AI understands requests and how funny its edits are (no key here); real match footage; Azure's voices with these pauses and this emphasis (the free voice speaks here), above all how long Amharic and Arabic lines really take; whether the lines are funny, and right, in Amharic, Afaan Oromo, Arabic, French and Spanish (native speakers should read them, Afaan Oromo first, and the moderation words with them); a real AI watching or listening (no keys here); YouTube itself (a stand-in answers in the tests, for its counts and its search too), above all how good its results are for the words made from an Amharic search; posting a file with these words on the three platforms, and their rules since December 2026; what each platform wants marked as made with AI, which its creators must look up; the titles and big words in the five languages other than English; phones other than an emulated one; Safari's camera recording.
 
 ## The whole plan
 
@@ -195,14 +212,14 @@ The request was larger than one change. In the order it is being built:
 | 4a | The comedy copilot ("make this funnier", "find a better ending") working on the real timeline | Done |
 | 4b | More languages (Afaan Oromo, Arabic, French, Spanish) without analysing again | Done |
 | 4c | Titles, descriptions, hashtags and thumbnails for each platform; export history; the creator's dashboard | Done |
-| 4d | Finding videos | Next |
+| 4d | Finding videos: in one's own from every mashup, and links on YouTube | Done |
 
 Decisions that phases 3 and 4 rest on:
 
 - **Moments are stored once per source and never copied into the plan,** so formats, languages and the copilot all work from the same analysis.
 - **Every AI edit is a timeline edit.** The copilot changes the same clips a person's drag does, under the same version number, so what it did can be undone and always shows in the render.
 - **A real person's picture is never altered.** Effects are the kind any video editor has (zoom, freeze, speed, drawings on top); no faces are changed and nobody is made to say anything. Commentary voices are narrators, never a player's or a coach's.
-- **Finding videos** means finding links (YouTube's search with a key). Their files still come from the creator.
+- **Finding is not having.** A result on YouTube is a link; its file still comes from the creator, who says they may use it.
 
 ## Trying it with real services
 

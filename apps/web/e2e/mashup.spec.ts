@@ -2,15 +2,15 @@ import { clipsTotalMs, type MashupDto, type RenderJobDto } from '@sceneai/shared
 import { type Browser, expect, type Locator, type Page, test } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { createServer, type Server } from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { matchFootage } from '../../api/test/footage';
 import { audit, chooseLanguage, freshFan } from './helpers';
+import { youtubeStandIn } from './youtube';
 
 const H = { 'X-Requested-With': 'sceneai' };
 let dir: string;
-let youtube: Server;
+let youtube: Awaited<ReturnType<typeof youtubeStandIn>>;
 
 test.beforeAll(async () => {
   // Real videos, made here: a green pitch whose close-ups have one colour each, so the finished video can be checked.
@@ -20,16 +20,13 @@ test.beforeAll(async () => {
   matchFootage(`${dir}/old.avi`, { seconds: 8, roars: [2] });
   writeFileSync(`${dir}/fake.mp4`, 'not a video at all');
   writeFileSync(`${dir}/notes.txt`, 'nor this');
-  // The API must run with YOUTUBE_OEMBED_URL=http://localhost:4019/oembed: this server, not YouTube.
-  youtube = createServer((req, res) => {
-    const id = new URL(req.url!, 'http://x').searchParams.get('url')?.split('v=')[1];
-    if (id === 'privateVid0') return void res.writeHead(403).end();
-    res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ title: 'Training ground secrets', author_name: 'Abel’s channel' }));
-  });
-  await new Promise<void>((done, failed) => youtube.once('error', failed).listen(Number(new URL(process.env.YOUTUBE_OEMBED_URL ?? 'http://localhost:4019/oembed').port), done));
+  youtube = await youtubeStandIn([
+    { id: 'privateVid0', title: 'Not for everybody', private: true },
+    { id: 'dQw4w9WgXcQ', title: 'Training ground secrets', channel: 'Abel’s channel' },
+  ]);
 });
 test.afterAll(async () => {
-  await new Promise((done) => youtube.close(done));
+  await youtube.stop();
   rmSync(dir, { recursive: true, force: true });
 });
 

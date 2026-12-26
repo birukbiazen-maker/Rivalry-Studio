@@ -144,6 +144,8 @@ const schema = z
      * private, age-restricted or live. Videos are never downloaded.
      */
     YOUTUBE_API_KEY: optional,
+    /** Searches YouTube allows this key in a day (its own default is 100): shared by everybody here. */
+    YOUTUBE_SEARCHES_PER_DAY: z.coerce.number().int().min(0).default(100),
     YOUTUBE_API_URL: optional.pipe(z.url().default('https://www.googleapis.com/youtube/v3')),
     YOUTUBE_OEMBED_URL: optional.pipe(z.url().default('https://www.youtube.com/oembed')),
 

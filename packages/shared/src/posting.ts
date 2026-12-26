@@ -144,10 +144,26 @@ export function writePost(f: PostFacts): PostPack {
 }
 
 const tagLine = (hashtags: string[]) => hashtags.map((h) => `#${h}`).join(' ');
+/** A video whose channel lets others reuse it if they name it. */
+export interface VideoCredit {
+  title: string;
+  channel: string;
+  youtubeId: string;
+}
+/** Above this the titles are left out of the credits: a caption holds 2,200 characters in all. */
+const MAX_CREDIT = 900;
+/** Names the reused videos in a finished one, as Creative Commons BY asks: who made them, where they are, and that they were changed. */
+export function creditText(language: VideoLanguage, videos: VideoCredit[]): string | null {
+  if (!videos.length) return null;
+  const plain = (s: string) => s.replace(/[<>]/g, '').trim();
+  const lines = (titles: boolean) => [POST_WORDS[language].credit, ...videos.map((v) => `${titles ? `“${plain(v.title)}”, ` : ''}${plain(v.channel)}: https://youtu.be/${v.youtubeId}`)].join('\n');
+  return lines(true).length <= MAX_CREDIT ? lines(true) : lines(false);
+}
+
 /** The same words as each platform takes them: a title with a description, or one caption. */
-export function postTexts(pack: Pick<PostPack, 'title' | 'description' | 'hashtags'>, platform: Platform): { title: string | null; text: string } {
+export function postTexts(pack: Pick<PostPack, 'title' | 'description' | 'hashtags'>, platform: Platform, credit: string | null = null): { title: string | null; text: string } {
   const rules = PLATFORM_RULES[platform];
-  const parts = [...(rules.title === null ? [pack.title] : []), pack.description, tagLine(pack.hashtags)].map((p) => p.trim()).filter(Boolean);
+  const parts = [...(rules.title === null ? [pack.title] : []), pack.description, credit ?? '', tagLine(pack.hashtags)].map((p) => p.trim()).filter(Boolean);
   return { title: rules.title === null ? null : pack.title, text: parts.join('\n\n') };
 }
 
@@ -219,6 +235,8 @@ export interface PostingDto {
   /** An AI writes when asked for other words, and each time counts as one of the day's texts. */
   ai: { writes: boolean; used: number; limit: number };
   cover: { file: MediaRef; headline: string; look: CoverLook; place: (typeof COVER_PLACES)[number]; atMs: number; renderId: string } | null;
+  /** The reused videos to name wherever this one is posted; null when there are none. */
+  credit: string | null;
   /** Good moments for a thumbnail, best first. */
   pictures: number[];
   /** What the same video costs in upright shape; null when it already is. */
@@ -266,6 +284,8 @@ export interface DashboardDto {
     credits: number;
     projects: { used: number; limit: number | null };
     texts: { used: number; limit: number };
+    /** Searches on YouTube today; null where the site has no key for them. */
+    searches: { used: number; limit: number } | null;
     storage: { usedMb: number; limitMb: number };
     /** The creator's own videos, watched and listened to this month. */
     analysed: { videos: number; ms: number };

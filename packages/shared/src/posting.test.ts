@@ -3,7 +3,7 @@ import { languageProblem, VIDEO_LANGUAGES } from './languages';
 import { MASHUP_MODES } from './mashup';
 import { FORMAT_KEYS } from './mashup-formats';
 import { scoresIn } from './match';
-import { fitProblems, hashtagsOf, MAX_HASHTAGS, MAX_HEADLINE, MAX_POST_TITLE, modeOf, PLATFORM_RULES, PLATFORMS, postLink, postTexts, savePostSchema, writePost } from './posting';
+import { creditText, fitProblems, hashtagsOf, MAX_HASHTAGS, MAX_HEADLINE, MAX_POST_TITLE, modeOf, PLATFORM_RULES, PLATFORMS, postLink, postTexts, savePostSchema, writePost } from './posting';
 import { coverSvg } from './posting-cover';
 import { POST_WORDS } from './posting-words';
 
@@ -58,6 +58,7 @@ describe('the words a video is posted with', () => {
     const pack = { title: 'Again?!', description: 'He did it again.', hashtags: ['football', 'እግርኳስ'] };
     expect(postTexts(pack, 'youtube')).toEqual({ title: 'Again?!', text: 'He did it again.\n\n#football #እግርኳስ' });
     expect(postTexts(pack, 'tiktok')).toEqual({ title: null, text: 'Again?!\n\nHe did it again.\n\n#football #እግርኳስ' });
+    expect(postTexts(pack, 'youtube', 'With clips from: A').text).toBe('He did it again.\n\nWith clips from: A\n\n#football #እግርኳስ');
     expect(postTexts({ ...pack, description: '', hashtags: [] }, 'instagram').text).toBe('Again?!');
   });
 
@@ -114,5 +115,21 @@ describe('a thumbnail', () => {
   it('is the picture alone without a headline, and never carries markup', () => {
     expect(coverSvg({ w: 100, h: 100, headline: '  ', look: 'shout', place: 'top' })).toBe('<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100"></svg>');
     expect(coverSvg({ w: 1080, h: 1080, headline: 'A & <b>', look: 'label', place: 'top' })).toContain('A &amp; &lt;B&gt;');
+  });
+});
+
+describe('naming the videos others let us reuse', () => {
+  const video = (n: number, title = 'Village cup final') => ({ title, channel: `Channel ${n}`, youtubeId: `abcdefghi${n % 10}0` });
+  it('says whose they are, where, and that they were changed, in the video’s language', () => {
+    expect(creditText('en', [])).toBeNull();
+    expect(creditText('en', [video(1, 'A <b>final</b>')])).toBe('With clips from these videos (Creative Commons BY, edited):\n“A bfinal/b”, Channel 1: https://youtu.be/abcdefghi10');
+    for (const l of VIDEO_LANGUAGES) expect(creditText(l, [video(1)])).toMatch(/Creative Commons BY.+\n.*Channel 1: https:\/\/youtu\.be\/abcdefghi10$/);
+  });
+  it('and fits in a caption with everything else', () => {
+    const credit = creditText('en', Array.from({ length: 12 }, (_, i) => video(i, 'x'.repeat(100))))!;
+    expect(credit).not.toContain('xxx');
+    expect(credit).toContain('Channel 11');
+    const full = { title: 't'.repeat(MAX_POST_TITLE), description: 'd'.repeat(1000), hashtags: Array.from({ length: MAX_HASHTAGS }, () => 'h'.repeat(30)) };
+    expect(postTexts(full, 'tiktok', credit).text.length).toBeLessThanOrEqual(PLATFORM_RULES.tiktok.text);
   });
 });

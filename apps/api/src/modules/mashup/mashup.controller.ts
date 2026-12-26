@@ -4,6 +4,8 @@ import {
   askCopilotSchema,
   type AttachFileInput,
   addYoutubeSchema,
+  type CopySourceInput,
+  copySourceSchema,
   attachFileSchema,
   type CreateMashupInput,
   createMashupSchema,
@@ -83,6 +85,15 @@ export class MashupController {
   async youtube(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body(zod(addYoutubeSchema)) body: { url: string }) {
     await this.mashups.owned(user.id, id);
     await this.sources.addYoutube(user.id, id, body.url);
+    return this.mashups.dto(user.id, id);
+  }
+
+  /** A video from another of the creator's mashups, as it is there. */
+  @RateLimit({ key: 'video-upload', limit: 40, windowSec: 3600 })
+  @Post(':id/sources/copy')
+  async copy(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body(zod(copySourceSchema)) body: CopySourceInput) {
+    await this.mashups.owned(user.id, id);
+    await this.sources.copy(user.id, id, body.sourceId);
     return this.mashups.dto(user.id, id);
   }
 

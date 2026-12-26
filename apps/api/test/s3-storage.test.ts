@@ -42,6 +42,11 @@ describe.skipIf(!endpoint)('S3-compatible storage driver', () => {
     await s3.putFile('video/2026-12/test/long.mp4', `${dir}/in.mp4`, 'video/mp4');
     await s3.getToFile('video/2026-12/test/long.mp4', `${dir}/out.mp4`);
     expect(readFileSync(`${dir}/out.mp4`).equals(video)).toBe(true);
+    // Used again in another mashup: copied where it is stored, and on its own from then on.
+    await s3.copy('video/2026-12/test/long.mp4', 'video/2026-12/test/copy.mp4');
+    await s3.getToFile('video/2026-12/test/copy.mp4', `${dir}/copy.mp4`);
+    expect(readFileSync(`${dir}/copy.mp4`).equals(video)).toBe(true);
+    await expect(s3.copy('video/2026-12/test/none.mp4', 'video/2026-12/test/x.mp4')).rejects.toThrow();
     // A player asks for a piece in the middle.
     const piece = await fetch(await s3.signedUrl('video/2026-12/test/long.mp4', 'asset-id', 600), { headers: { Range: 'bytes=1000000-1000099' } });
     expect(piece.status).toBe(206);

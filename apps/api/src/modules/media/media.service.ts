@@ -52,7 +52,13 @@ export class MediaService {
     return this.store(input, (key) => this.storage.putFile(key, input.file, input.mime), (await stat(input.file)).size, hash.digest('hex'));
   }
 
-  private async store(input: Omit<PutInput, 'body'>, write: (key: string) => Promise<void>, bytes: number, checksum: string, tx?: Tx): Promise<MediaAsset> {
+  /** The same file once more, as its owner's own: deleting one leaves the other. */
+  async copy(asset: MediaAsset): Promise<MediaAsset> {
+    const { kind, source, mime, width, height, durationMs, provider, prompt } = asset;
+    return this.store({ ownerId: asset.ownerId, kind, source, mime, width, height, durationMs, provider, prompt }, (key) => this.storage.copy(asset.storageKey, key), asset.bytes, asset.checksum);
+  }
+
+  private async store(input: Omit<PutInput, 'body'>, write: (key: string) => Promise<void>, bytes: number, checksum: string | null, tx?: Tx): Promise<MediaAsset> {
     const ext = EXT[input.mime];
     if (!ext) throw badRequest(`Unsupported media type ${input.mime}`);
     const ownerId = input.ownerId ? (await ownerNow(tx ?? this.prisma, input.ownerId)).id : null;

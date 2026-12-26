@@ -15,6 +15,8 @@ export interface PostWords {
   /** Big words for a thumbnail. */
   headlines: Record<MashupMode, string[]>;
   tags: string[];
+  /** Above the videos whose channels let others reuse them, as that licence asks. */
+  credit: string;
 }
 
 export const POST_WORDS: Record<VideoLanguage, PostWords> = {
@@ -39,6 +41,7 @@ export const POST_WORDS: Record<VideoLanguage, PostWords> = {
     asks: ['Who does this remind you of? Tag them.', 'Which one was the worst? Say it below.', 'Send this to the friend who still believes.'],
     headlines: { similar: ['Again?!', 'Not again'], opposite: ['It was going so well', 'Then reality came'], chaotic: ['What is happening?!', 'Wait for it'] },
     tags: ['football', 'footballmemes', 'funnyfootball', 'footballfans'],
+    credit: 'With clips from these videos (Creative Commons BY, edited):',
   },
   am: {
     titles: {
@@ -61,6 +64,7 @@ export const POST_WORDS: Record<VideoLanguage, PostWords> = {
     asks: ['ይህ ማንን ያስታውሳችኋል? ጥሩት።', 'የቱ ነው የባሰው? ከታች ጻፉ።', 'አሁንም ተስፋ ላልቆረጠው ጓደኛችሁ ላኩለት።'],
     headlines: { similar: ['እንደገና?!', 'አሁንም?!'], opposite: ['ጥሩ ነበር እኮ!', 'ከዚያ እውነታው መጣ'], chaotic: ['ምንድን ነው ይሄ?!', 'ቆይ ተመልከቱ'] },
     tags: ['እግርኳስ', 'ቀልድ', 'ethiopia', 'football'],
+    credit: 'ከእነዚህ ቪዲዮዎች የተወሰዱ ቁራጮች አሉበት (Creative Commons BY፣ የተስተካከሉ)፦',
   },
   om: {
     titles: {
@@ -83,6 +87,7 @@ export const POST_WORDS: Record<VideoLanguage, PostWords> = {
     asks: ['Kun eenyu si yaadachiisa? Isa waami.', 'Isa kamtu hunda caalaa hamaadha? Gaditti barreessi.', 'Hiriyaa ammallee abdii qabuuf ergi.'],
     headlines: { similar: ['Ammas?!', 'Irra deebiin?!'], opposite: ['Gaarii ture!', 'Dhugaan dhufe'], chaotic: ['Maali kun?!', 'Eegi, ilaali'] },
     tags: ['kubbaamiillaa', 'qoosaa', 'oromia', 'football'],
+    credit: 'Kutaalee viidiyoowwan kanaa qaba (Creative Commons BY, kan gulaalaman):',
   },
   ar: {
     titles: {
@@ -105,6 +110,7 @@ export const POST_WORDS: Record<VideoLanguage, PostWords> = {
     asks: ['بمن يذكّرك هذا؟ أشر إليه.', 'أيها كان الأسوأ؟ اكتب في التعليقات.', 'أرسله إلى صديقك الذي ما زال يؤمن.'],
     headlines: { similar: ['مرة أخرى؟!', 'من جديد؟!'], opposite: ['كان كل شيء جيدًا', 'ثم جاء الواقع'], chaotic: ['ماذا يحدث؟!', 'انتظر قليلًا'] },
     tags: ['كرة_القدم', 'ضحك', 'مشجعين', 'football'],
+    credit: 'يضم مقاطع من هذه الفيديوهات (Creative Commons BY، بعد التعديل):',
   },
   fr: {
     titles: {
@@ -127,6 +133,7 @@ export const POST_WORDS: Record<VideoLanguage, PostWords> = {
     asks: ['Ça vous rappelle qui ? Identifiez-le.', 'Lequel était le pire ? Dites-le en commentaire.', 'Envoyez ça à celui qui y croit encore.'],
     headlines: { similar: ['Encore ?!', 'Pas encore !'], opposite: ['Tout allait si bien', 'Et puis la réalité'], chaotic: ['Mais c’est quoi ça ?!', 'Attendez la suite'] },
     tags: ['football', 'foot', 'humourfoot', 'supporters'],
+    credit: 'Avec des extraits de ces vidéos (Creative Commons BY, modifiés) :',
   },
   es: {
     titles: {
@@ -149,5 +156,6 @@ export const POST_WORDS: Record<VideoLanguage, PostWords> = {
     asks: ['¿A quién te recuerda? Etiquétalo.', '¿Cuál fue el peor? Dilo abajo.', 'Mándaselo al amigo que todavía cree.'],
     headlines: { similar: ['¿Otra vez?!', '¡No puede ser!'], opposite: ['Todo iba tan bien', 'Y llegó la realidad'], chaotic: ['¿Qué está pasando?', 'Espera y verás'] },
     tags: ['futbol', 'memesdefutbol', 'humor', 'hinchas'],
+    credit: 'Con fragmentos de estos vídeos (Creative Commons BY, editados):',
   },
 };

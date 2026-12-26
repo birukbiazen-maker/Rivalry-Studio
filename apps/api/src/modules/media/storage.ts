@@ -1,4 +1,4 @@
-import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { CopyObjectCommand, DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';
@@ -15,6 +15,8 @@ export interface StorageDriver {
   /** The same for files too big to hold in memory: from and to this machine's disk. */
   putFile(key: string, file: string, contentType: string): Promise<void>;
   getToFile(key: string, file: string): Promise<void>;
+  /** The same file once more, under another key. */
+  copy(from: string, to: string): Promise<void>;
   delete(key: string): Promise<void>;
   /** Time-limited URL the browser can fetch directly. */
   signedUrl(key: string, assetId: string, ttlSec: number): Promise<string>;
@@ -64,6 +66,9 @@ export class LocalStorage implements StorageDriver {
   async getToFile(key: string, file: string) {
     await copyFile(this.file(key), file);
   }
+  async copy(from: string, to: string) {
+    await this.putFile(to, this.file(from));
+  }
   async delete(key: string) {
     await rm(this.file(key), { force: true });
   }
@@ -107,6 +112,9 @@ export class S3Storage implements StorageDriver {
   async getToFile(key: string, file: string) {
     const res = await this.client.send(new GetObjectCommand({ Bucket: this.bucket, Key: safeKey(key) }));
     await pipeline(res.Body as Readable, createWriteStream(file));
+  }
+  async copy(from: string, to: string) {
+    await this.client.send(new CopyObjectCommand({ Bucket: this.bucket, CopySource: `${this.bucket}/${safeKey(from)}`, Key: safeKey(to) }));
   }
   async delete(key: string) {
     await this.client.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: safeKey(key) }));

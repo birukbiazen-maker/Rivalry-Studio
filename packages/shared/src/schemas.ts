@@ -622,6 +622,7 @@ export const adminUpdatePlanSchema = z.object({
   priceUsdCents: z.number().int().min(0).max(1_000_000).optional(),
   monthlyCredits: z.number().int().min(0).max(1_000_000).optional(),
   dailyTextGenerations: z.number().int().min(0).max(100_000).optional(),
+  dailyVideoSearches: z.number().int().min(0).max(100_000).optional(),
   maxVideoSeconds: z.number().int().min(0).max(60).optional(),
   active: z.boolean().optional(),
 });

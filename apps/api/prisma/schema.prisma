@@ -935,6 +935,10 @@ model VideoSource {
   channel          String?
   thumbnailUrl     String?
   externalMs       Int?
+  /// The licence YouTube names (creativeCommon or youtube), its title there, and when all this was read: it is asked for again or forgotten within a month.
+  license          String?
+  youtubeTitle     String?
+  youtubeAt        DateTime?
   /// The file on its way: its name and size, where its parts are kept, and which have arrived.
   fileName         String?
   fileBytes        Int?
@@ -964,6 +968,7 @@ model VideoSource {
 
   @@index([projectId, order])
   @@index([status, updatedAt])
+  @@index([youtubeAt])
   @@map("video_sources")
 }
 

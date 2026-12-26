@@ -11,6 +11,7 @@ export const mashup = {
     direction: { title: ['Pick the joke', 'ቀልዱን ይምረጡ'], body: ['Alike, opposite, or total chaos.', 'ተመሳሳይ፣ ተቃራኒ፣ ወይም ሙሉ ትርምስ።'] },
     edit: { title: ['Change anything', 'ማንኛውንም ይቀይሩ'], body: ['Reorder, trim, swap clips, write captions, then make the video.', 'ቅደም ተከተል ይቀይሩ፣ ይቁረጡ፣ ይተኩ፣ ጽሑፍ ይጻፉ፣ ከዚያ ቪዲዮውን ይሥሩ።'] },
   },
+  findFirst: ['Nothing to cut yet? Find videos first', 'ገና የሚቆረጥ የለዎትም? መጀመሪያ ቪዲዮ ያግኙ'],
   nameLabel: ['Name', 'ስም'],
   namePlaceholder: ['Derby day, the honest version', 'የደርቢ ቀን፣ እውነተኛው'],
   shapeLabel: ['Shape', 'ቅርጽ'],
@@ -102,6 +103,10 @@ export const mashup = {
   watched: ['Watched by AI', 'AI ተመልክቶታል'],
   listened: ['Speech written down', 'ንግግሩ ተጽፏል'],
   watchCost: [(n: number) => `Watching each video costs ${n} credits.`, (n: number) => `እያንዳንዱን ቪዲዮ መመልከት ${n} ክሬዲት ያስከፍላል።`],
+
+  reusable: ['Free to reuse', 'እንደገና ለመጠቀም የተፈቀደ'],
+  find: ['Find videos', 'ቪዲዮ ያግኙ'],
+  findHint: ['Search the videos you have added before, and YouTube.', 'ከዚህ ቀደም ባከሏቸው ቪዲዮዎችና በዩቲዩብ ላይ ይፈልጉ።'],
 
   // Moments.
   momentsFound: [(n: number) => `${n} moment${n === 1 ? '' : 's'}`, (n: number) => `${n} ቅጽበት`],

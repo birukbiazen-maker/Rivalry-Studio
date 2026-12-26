@@ -31,6 +31,7 @@ import { NotificationsController } from './modules/notifications/notifications.c
 import { PushController } from './modules/notifications/push.controller';
 import { PredictionsController } from './modules/predictions/predictions.controller';
 import { MashupController, MashupFormatsController } from './modules/mashup/mashup.controller';
+import { DiscoveryController } from './modules/discovery/discovery.controller';
 import { PostingController } from './modules/posting/posting.controller';
 import { ShootoutsController } from './modules/shootouts/shootouts.controller';
 import { StudioController } from './modules/studio/studio.controller';
@@ -67,6 +68,7 @@ import { VideoService } from './modules/video/video.service';
     ShootoutsController,
     MashupController,
     PostingController,
+    DiscoveryController,
     MashupFormatsController,
   ],
   providers: [

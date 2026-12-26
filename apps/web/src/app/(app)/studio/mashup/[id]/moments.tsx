@@ -13,7 +13,7 @@ import { clock } from './clip-inspector';
 import { SourceMark } from './timeline';
 
 /** A moment's picture, which plays the moment itself when asked to. */
-export function MomentPicture({ moment: m, source, playing, onPlaying, className }: { moment: MomentDto; source: MashupSourceDto; playing: boolean; onPlaying: (p: boolean) => void; className?: string }) {
+export function MomentPicture({ moment: m, source, playing, onPlaying, className }: { moment: MomentDto; source: Pick<MashupSourceDto, 'video'>; playing: boolean; onPlaying: (p: boolean) => void; className?: string }) {
   const t = useT().mashup;
   const video = useRef<HTMLVideoElement>(null);
   useEffect(() => {

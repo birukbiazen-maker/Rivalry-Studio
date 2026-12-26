@@ -2,7 +2,8 @@
 
 import { ASPECT_RATIO_KEYS, type AspectRatio, type MashupDto, type VideoLanguage } from '@sceneai/shared';
 import { useMutation } from '@tanstack/react-query';
-import { ArrowRight, Scissors, Shuffle, UploadCloud } from 'lucide-react';
+import { ArrowRight, Scissors, Search, Shuffle, UploadCloud } from 'lucide-react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -50,6 +51,11 @@ export default function NewMashupPage() {
           </li>
         ))}
       </ol>
+      <p className="mt-4 text-[14px]">
+        <Link href="/studio/find" className="inline-flex items-center gap-1.5 font-semibold text-ink underline underline-offset-2">
+          <Search className="size-4" aria-hidden /> {t.findFirst}
+        </Link>
+      </p>
       <Card className="mt-6 p-5 sm:p-7">
         <form
           className="space-y-6"

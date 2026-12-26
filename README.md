@@ -11,7 +11,7 @@ SceneAi is an AI-powered football entertainment platform for fans in Ethiopia an
 | **Community** | Ranked feed, comments, reactions, follows, club communities, reporting & moderation |
 | **Derby battles** | Score predictions and community-voted content battles with server-enforced windows, one vote per fan, points, badges, leaderboards |
 | **Ready for other platforms** | For every finished video: the title, description, hashtags, thumbnail and file the way YouTube Shorts, TikTok and Instagram Reels take them; where each went; and a dashboard of what you made, used and which jokes went down well |
-| **Clip mashup** | Your own football videos, recordings and reactions, cut into moments and put together as one joke: ten comedy formats and your own, commentators who roast it, replays and marks, a timeline to change anything, and a copilot that changes it when asked. In English, Amharic, Afaan Oromo, Arabic, French or Spanish |
+| **Clip mashup** | Your own football videos, recordings and reactions, cut into moments and put together as one joke: ten comedy formats and your own, commentators who roast it, replays and marks, a timeline to change anything, and a copilot that changes it when asked. Finds moments in the videos you added before, and links on YouTube. In English, Amharic, Afaan Oromo, Arabic, French or Spanish |
 | **Penalty shootout** | Five kicks each against a friend, by a link that works without an account; it ends as an animated video |
 | **Monetization** | Plans, immutable credit ledger, Chapa (ETB) and Stripe (USD) adapters, admin pricing |
 

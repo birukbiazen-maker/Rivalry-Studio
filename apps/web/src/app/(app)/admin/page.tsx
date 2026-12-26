@@ -302,6 +302,7 @@ function Pricing() {
     ['priceUsdCents', 'USD / month (cents)', (p) => p.priceUsdCents],
     ['monthlyCredits', 'Monthly credits', (p) => p.limits.monthlyCredits],
     ['dailyTextGenerations', 'Daily text generations', (p) => p.limits.dailyTextGenerations],
+    ['dailyVideoSearches', 'Daily YouTube searches', (p) => p.limits.dailyVideoSearches],
     ['maxVideoSeconds', 'Max video seconds', (p) => p.limits.maxVideoSeconds],
   ];
   return (

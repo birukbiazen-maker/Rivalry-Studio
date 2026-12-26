@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { Inject, Injectable } from '@nestjs/common';
 import {
-  type AspectRatio, ASPECT_RATIOS, type CoverLook, coverSvg, isFormatKey, type MakeCoverInput, mashupChoicesSchema, plainLine, type PostFacts, type PostingDto, type PostPack, postPackSchema, type SavePostInput, type TimelineClip,
+  type AspectRatio, ASPECT_RATIOS, type CoverLook, coverSvg, creditText, isFormatKey, type MakeCoverInput, mashupChoicesSchema, plainLine, type PostFacts, type PostingDto, type PostPack, postPackSchema, type SavePostInput, type TimelineClip,
   timelineClipSchema, videoSettingsSchema, writePost,
 } from '@sceneai/shared';
 import { z } from 'zod';
@@ -110,15 +110,23 @@ export class PostingService {
     return saved.success && (saved.data.by === 'you' || saved.data.language === p.language) ? saved.data : writePost(this.facts(p, 0));
   }
 
+  /** The reused videos (Creative Commons) that pictures in the finished one come from. */
+  private async credit(p: Owned, made: Made): Promise<string | null> {
+    if (!made.mashup) return null;
+    const used = await this.prisma.videoSource.findMany({ where: { projectId: p.id, id: { in: made.mashup.clips.map((c) => c.sourceId) }, license: 'creativeCommon', youtubeId: { not: null } }, orderBy: { order: 'asc' } });
+    return creditText(p.language, used.map((s) => ({ title: s.youtubeTitle ?? s.title, channel: s.channel ?? 'YouTube', youtubeId: s.youtubeId! })));
+  }
+
   async dto(userId: string, projectId: string): Promise<PostingDto> {
     const { p, render, made, durationMs } = await this.finished(userId, projectId);
-    const [video, limits, used, costs] = await Promise.all([this.exports.dto(render), this.plans.limits(userId), this.credits.textUsage(userId), this.plans.costs()]);
+    const [video, limits, used, costs, credit] = await Promise.all([this.exports.dto(render), this.plans.limits(userId), this.credits.textUsage(userId), this.plans.costs(), this.credit(p, made)]);
     const cover = coverSchema.safeParse(p.cover);
     const file = cover.success && render.project.coverImage ? await this.media.ref(render.project.coverImage) : null;
     return {
       projectId,
       video,
       pack: this.packOf(p),
+      credit,
       ai: { writes: !this.text.info.isDevelopment, used, limit: limits.dailyTextGenerations },
       cover: cover.success && file ? { ...cover.data, look: cover.data.look as CoverLook, file } : null,
       pictures: picturesOf(made, durationMs),

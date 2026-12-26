@@ -1,7 +1,8 @@
 'use client';
 
 import { type AspectRatio, type MashupDto, type MashupSourceDto, MAX_SOURCE_TITLE, type MomentDto, RECORDING_ROLES, type RecordingRole, UPLOAD_ACCEPT, uploadExtension } from '@sceneai/shared';
-import { ArrowDown, ArrowUp, Camera, ExternalLink, Eye, FileVideo, FolderUp, Link2, MoreHorizontal, Pencil, Replace, RotateCcw, Trash2, Type, UploadCloud } from 'lucide-react';
+import { ArrowDown, ArrowRight, ArrowUp, Camera, ExternalLink, Eye, FileVideo, FolderUp, Link2, MoreHorizontal, Pencil, Replace, RotateCcw, Search, Trash2, Type, UploadCloud } from 'lucide-react';
+import Link from 'next/link';
 import { type FormEvent, useRef, useState } from 'react';
 import { Button, IconButton } from '@/components/ui/button';
 import { Checkbox, Field, Input, Select } from '@/components/ui/form';
@@ -153,6 +154,14 @@ export function Videos({ mashup, act, onMoment }: { mashup: MashupDto; act: Vide
             </div>
           </Field>
         </form>
+        <Link href={`/studio/find?for=${mashup.id}`} className="mt-4 flex items-center gap-3 rounded-2xl bg-chalk p-3.5 ring-1 ring-line transition hover:ring-ink-3">
+          <Search className="size-5 shrink-0 text-pitch" aria-hidden />
+          <span className="min-w-0 flex-1">
+            <span className="block text-[14px] font-bold text-ink">{t.find}</span>
+            <span className="block text-[12.5px] text-ink-3">{t.findHint}</span>
+          </span>
+          <ArrowRight className="size-4 shrink-0 text-ink-3" aria-hidden />
+        </Link>
         {full && <p className="mt-3 text-[13px] font-semibold text-ink-2">{t.noRoom(limits.sources)}</p>}
       </Card>
 
@@ -261,6 +270,7 @@ function SourceCard({ source: s, upload: u, index, count, act, usable, allowed, 
               <Badge icon={<Kind className="size-3" aria-hidden />}>{t.type[s.type]}</Badge>
               {s.watched && <Badge icon={<Eye className="size-3" aria-hidden />}>{t.watched}</Badge>}
               {s.transcribed && <Badge icon={<Type className="size-3" aria-hidden />}>{t.listened}</Badge>}
+              {s.youtube?.reusable && <Badge tone="pitch">{t.reusable}</Badge>}
             </div>
             {s.youtube && (
               <a href={s.youtube.url} target="_blank" rel="noreferrer noopener" className="mt-1.5 inline-flex items-center gap-1 text-[12.5px] font-semibold text-ink-3 hover:text-ink">

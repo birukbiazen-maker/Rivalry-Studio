@@ -5,6 +5,7 @@ import { env } from '../../config/env';
 import { CreditsService } from '../billing/credits.service';
 import { PlansService } from '../billing/plans.service';
 import { SourcesService } from '../mashup/sources.service';
+import { YoutubeService } from '../mashup/youtube.service';
 import { ExportsService } from './exports.service';
 
 const MONTHS = 6;
@@ -37,6 +38,7 @@ export class DashboardService {
     private readonly credits: CreditsService,
     private readonly sources: SourcesService,
     private readonly exports: ExportsService,
+    private readonly youtube: YoutubeService,
   ) {}
 
   private templateOf(p: { mashup: unknown; videoFormat: string | null; memeSpec: unknown }, own: Map<string, string>): Template | null {
@@ -56,9 +58,10 @@ export class DashboardService {
     const first = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - MONTHS + 1, 1));
     const thisMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
     const names = Array.from({ length: MONTHS }, (_, i) => new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + i, 1)).toISOString().slice(0, 7));
-    const [limits, texts, storage, projects, renders, everything, taken, takenAll, spent, analysed, made, formats] = await Promise.all([
+    const [limits, texts, searches, storage, projects, renders, everything, taken, takenAll, spent, analysed, made, formats] = await Promise.all([
       this.plans.limits(userId),
       this.credits.textUsage(userId),
+      this.credits.searchUsage(userId),
       this.sources.storageUsed(userId),
       this.prisma.contentProject.count({ where: { ownerId: userId, deletedAt: null } }),
       this.prisma.$queryRaw<{ month: string; videos: number; video: number; render: number }[]>`
@@ -113,6 +116,7 @@ export class DashboardService {
         credits: creditsIn(month),
         projects: { used: projects, limit: limits.maxSavedProjects },
         texts: { used: texts, limit: limits.dailyTextGenerations },
+        searches: this.youtube.searches ? { used: searches, limit: limits.dailyVideoSearches } : null,
         storage: { usedMb: Math.round((storage / MB) * 10) / 10, limitMb: limits.storageMb },
         analysed: { videos: analysed[0]!.videos, ms: Math.round(analysed[0]!.ms) },
         byUse: [...uses].map(([use, credits]) => ({ use, credits })).filter((u) => u.credits > 0).sort((a, b) => b.credits - a.credits),
