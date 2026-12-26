@@ -107,6 +107,8 @@ export const ERRORS_AM: Record<string, string> = {
   part_too_big: 'ይህ ክፍል በጣም ትልቅ ነው።',
   no_moments: 'መጀመሪያ ቢያንስ አንድ ቪዲዮ ያክሉ።',
   mashup_planning: 'ቁራጮቹ እየተቀናበሩ ነው። ጥቂት ሰከንዶች ይጠብቁ።',
+  voices_busy: 'አንዳንድ ንግግሮች አሁን እየተቀረጹ ነው። ጥቂት ሰከንዶች ይስጡት።',
+  too_many_formats: 'የራስዎ ቅርጸቶች ሞልተዋል። መጀመሪያ አንዱን ይሰርዙ።',
   timeline_changed: 'ይህ ቅደም ተከተል በሌላ ቦታ ተቀይሯል። የመጨረሻውን እያሳየንዎት ነው።',
   mashup: 'ይህ የቪዲዮ ቅንብር ነው። በቅንብር አርታዒው ይክፈቱት።',
   voice_too_long: 'ከ20 ሰከንድ በታች ያድርጉት፤ አንድ ትዕይንት ከዚያ አይረዝምም።',

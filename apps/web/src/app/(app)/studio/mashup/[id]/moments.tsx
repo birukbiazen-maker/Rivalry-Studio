@@ -1,8 +1,8 @@
 'use client';
 
-import { alternatives, EMOTIONS, formatDuration, type MashupMode, type MashupSourceDto, MOMENT_CATEGORIES, type MomentDto, type TimelineClip, type UpdateMomentInput } from '@sceneai/shared';
+import { alternatives, EMOTIONS, formatDuration, type MashupMode, type MashupSourceDto, MOMENT_CATEGORIES, type MomentDto, reactionPlaces, type TimelineClip, type UpdateMomentInput } from '@sceneai/shared';
 import { EyeOff, Laugh, Play, Plus, Square } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Field, Input, Select, Switch } from '@/components/ui/form';
 import { Dialog } from '@/components/ui/overlay';
@@ -215,6 +215,64 @@ export function MomentPicker({ open, onClose, clips, index, replacing, sources, 
             ))}
           </div>
         </section>
+      )}
+    </Dialog>
+  );
+}
+
+/** Where the creator's own recordings fit into the timeline: every place that suits them, the best first. */
+export function useReactions(clips: TimelineClip[], sources: MashupSourceDto[]) {
+  return useMemo(() => {
+    const ready = sources.filter((s) => s.status === 'ready' && s.durationMs);
+    const stretches = ready.filter((s) => s.type === 'recording').flatMap((s) => s.moments);
+    return reactionPlaces(clips, stretches, ready.flatMap((s) => s.moments)) as { stretch: MomentDto; index: number; fit: number }[];
+  }, [clips, sources]);
+}
+
+/** Their own recordings, each with the clips it answers best. */
+export function ReactionPicker({ open, onClose, places, clips, sources, moments, onPut }: {
+  open: boolean;
+  onClose: () => void;
+  places: { stretch: MomentDto; index: number }[];
+  clips: TimelineClip[];
+  sources: Map<string, MashupSourceDto>;
+  moments: Map<string, MomentDto>;
+  onPut: (stretch: MomentDto, after: number) => void;
+}) {
+  const t = useT().mashup;
+  const [playing, setPlaying] = useState<string | null>(null);
+  // Two places for each stretch are choice enough, and one clip isn't answered by everything.
+  const seen = new Map<string, number>();
+  const shown = places
+    .filter(({ stretch, index }) => {
+      const [a, b] = [stretch.id, `clip ${index}`].map((k) => seen.get(k) ?? 0) as [number, number];
+      if (a >= 2 || b >= 2) return false;
+      seen.set(stretch.id, a + 1).set(`clip ${index}`, b + 1);
+      return true;
+    })
+    .slice(0, 9);
+  return (
+    <Dialog open={open} onOpenChange={(o) => !o && (setPlaying(null), onClose())} size="lg" title={t.reactionTitle} description={t.reactionBody}>
+      {shown.length ? (
+        <ul className="grid grid-cols-2 gap-3 pb-4 sm:grid-cols-3">
+          {shown.map(({ stretch: m, index }) => {
+            const key = `${m.id}-${index}`;
+            const to = moments.get(clips[index]?.momentId ?? '');
+            const what = to && to.category !== 'other' ? t.category[to.category] : (sources.get(clips[index]?.sourceId ?? '')?.title ?? '');
+            return (
+              <li key={key} data-testid="reaction-place" className="flex min-w-0 flex-col">
+                <MomentPicture moment={m} source={sources.get(m.sourceId)!} playing={playing === key} onPlaying={(p) => setPlaying(p ? key : null)} />
+                <p className="mt-1.5 text-[13px] font-bold leading-snug text-ink">{t.reactionAfter(index + 1, what)}</p>
+                <p className="mb-1.5 line-clamp-2 min-h-4 text-[12px] leading-snug text-ink-3">{m.transcript ? `“${m.transcript}”` : clock(m.startMs)}</p>
+                <Button size="sm" variant="secondary" className="mt-auto w-full" onClick={() => (setPlaying(null), onPut(m, index))} aria-label={`${t.reactionPut}: ${t.reactionAfter(index + 1, what)}, ${clock(m.startMs)}`}>
+                  {t.reactionPut}
+                </Button>
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <p className="py-4 text-[14px] text-ink-3">{t.reactionNone}</p>
       )}
     </Dialog>
   );

@@ -41,7 +41,7 @@ _Last updated: 2026-12-25_
 | Friend replies: answers linked to what they answer, videos made for a friend, the back-and-forth played as one | Implemented & tested | the comeback script with the dev text provider only |
 | Prediction leagues: guessing with friends, tables, reminders, the week's result, a video for whoever came last | Implemented & tested | with sample matches; real ones need the football data key; the script with the dev text provider only |
 | Penalty shootout: five kicks each against a friend or a visitor, sudden death, rematches, an animated video of it | Implemented & tested | not yet on real phones |
-| Clip mashups: own footage from uploads, the camera and YouTube links with their file; moments found; three directions; an editable timeline; rendered | Implemented & tested | with footage made for the tests, not a real match; naming moments and writing down speech only against stand-ins (need AI keys); **never run against YouTube itself** |
+| Clip mashups: own footage from uploads, the camera and YouTube links with their file; moments found; three directions and ten comedy formats, own formats; commentary by one or two voices; effects, marks and instant replays; an editable timeline; rendered | Implemented & tested | with footage made for the tests, not a real match; naming moments and writing down speech only against stand-ins (need AI keys); **never run against YouTube itself** |
 | Script check: 60 test requests in both languages, measured and scored by a second AI, models compared in Admin; fans rate their scripts | Implemented & tested | with stand-in writers and judges only; **no real model has been scored**. The Amharic requests need a native speaker |
 | Notification emails | Implemented & tested | Transactional outbox on `notifications`, drained by the worker every minute with up to 5 attempts. Receipts and moderation notices go to every verified address; renders and battle results only when the user opts in; social activity stays in-app. Delivery via Resend **not integration-tested** |
 | Push notifications | Implemented & tested | Web Push (VAPID, no vendor account): service worker, per-device opt-in in Settings, push outbox drained by the worker every 10 s, subscriptions limited to real push services (SSRF guard), dead ones pruned. Tested: real encrypted/signed delivery to a local push endpoint (decrypted in tests), the full Settings → follow → worker → push-service chain in Chromium, and the service worker displaying a pushed notification. **Not tested through Google/Mozilla/Apple push services** (needs a real device) |
@@ -446,3 +446,16 @@ A creator's own football videos become one funny video: upload files, record a r
 - Found by comparing the preview with the finished video: captions came out a third smaller than shown, the slow zoom went into a corner, and after a jump the preview could show the picture from before. All three are fixed; the caption fix also makes the video editor's own preview show the size that is rendered.
 - Found by testing what phones really store: HDR footage came out grey and dark, and HD footage got a slight tint next to a camera recording. Every video is now brought to the same colours first.
 - **Not yet tried** with real match footage, a real AI, YouTube itself, or a real phone.
+
+## Comedy formats and voices for mashups (2026-12-26)
+
+The third phase of [CLIPPING.md](CLIPPING.md): not only which clips, but how the joke is told.
+
+- **Ten formats,** each with its own story, order, words, pace and look, from "Expectation vs reality" to a countdown to the week's worst moment. Any of them can be changed and kept as one's own.
+- **Commentators.** One who has had enough, or two who argue round by round until the verdict. Every line can be rewritten and heard before the video is made; it is paid for once. They are narrators, never a real player or coach.
+- **More to do with a clip:** jump in, slow motion on the moment, shake, a circle or an arrow, an instant replay, shouted and meme captions, and one point per clip that says where to look. "Do what suits it" picks by what happens.
+- **Reactions where they fit:** the editor compares what is said and felt in a recording with every clip and offers the best places.
+- Found by comparing the preview with the finished video: every straight cut made the video a frame shorter than its timeline, and a caption changed too early in a transition. Both are fixed; the lengths now agree to the frame.
+- Found by measuring colours: a clip with a circle, an arrow or the replay sign came out darker than its neighbours. The picture now stays as it is, and only the drawing is converted.
+- Found by measuring the voices: Amharic lines took half as long again as expected, so some were cut off. Their length is now estimated by syllable. Real voices will differ a little; the editor warns when a line doesn't fit.
+- **Not yet tried** with Azure's voices, a real match, or a native speaker's ear for the Amharic jokes.

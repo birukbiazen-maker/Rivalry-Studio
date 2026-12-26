@@ -90,6 +90,7 @@ model User {
   usage         UsageCounter[]
   challengesCreated Challenge[]
   voiceProfiles VoiceProfile[]
+  mashupFormats MashupFormat[]
   fanParts      FanInvite[]
   predictions   Prediction[]
   predictionLeagues PredictionLeagueMember[]
@@ -786,7 +787,7 @@ model ContentScene {
   lines        Json?
   /// A fan chant: { lines: [{ by: 'leader' | 'crowd', text }], pace, times }. Never together with `lines`.
   chant        Json?
-  /// A clip of a mashup: which of its videos, from where, and { speed, effect, sound, volume, fit, role }.
+  /// A clip of a mashup: which of its videos, from where, and { speed, effect, sound, volume, fit, role, spot, mark, replay, look, by }. What is said over it is `narration`.
   sourceId     String?
   sourceFromMs Int?
   momentId     String?
@@ -858,6 +859,22 @@ enum VideoSourceStatus {
   PREPARING
   READY
   FAILED
+}
+
+/// A creator's own comedy format for mashups: a ready-made one changed, or made from nothing.
+model MashupFormat {
+  id        String   @id @default(cuid())
+  ownerId   String
+  name      String
+  /// The recipe (formatRecipeSchema): its story, sides, pace, effects, voices and words.
+  recipe    Json
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  owner User @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+  @@index([ownerId, createdAt])
+  @@map("mashup_formats")
 }
 
 /// A video a mashup is cut from: the creator's upload, a recording of themselves, or a YouTube

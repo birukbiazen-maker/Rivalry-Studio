@@ -49,7 +49,6 @@ import {
   VIDEO_LOOKS,
   VISUAL_STYLES,
   AI_VOICE_LABEL,
-  AUTO_VOICE,
   braidsFor,
   type Chant,
   chantCues,
@@ -61,12 +60,9 @@ import {
   isChantScene,
   isTalkScene,
   MY_VOICE,
-  rivalVoice,
   TALK_SCENES,
   talkTrack,
   type TalkTrack,
-  VOICE_IDS,
-  VOICES,
   callFromMs,
   wordsFromMs,
 } from '@sceneai/shared';
@@ -90,7 +86,6 @@ import {
   SkipForward,
   Trash2,
   Wand2,
-  AudioLines,
 } from 'lucide-react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
@@ -105,8 +100,8 @@ import { withNext } from '@/lib/next-path';
 import { FriendSettings } from '@/components/friend-fan';
 import { playCues } from '@/lib/sim-sound';
 import { clubColour, FanCard, FanPortrait, fillBox } from '@/components/my-fan';
-import { useMyVoice } from '@/components/my-voice';
 import { useGuest } from '@/components/guest';
+import { VoiceFields } from '@/components/voice-fields';
 import { errorMessage, useToast } from '@/components/ui/toast';
 import { api, ApiError, newKey, upload } from '@/lib/api';
 import { cn } from '@/lib/cn';
@@ -806,10 +801,7 @@ function ProjectSettings({ project, onChange, premiumVoices, canRemoveWatermark 
   const s = project.settings;
   const [musicPreview, setMusicPreview] = useState<HTMLAudioElement | null>(null);
   useEffect(() => () => musicPreview?.pause(), [musicPreview]);
-  const voices = VOICE_IDS.filter((v) => VOICES[v].language === project.language);
   const { guest, ask } = useGuest();
-  const mine = useMyVoice({ enabled: !guest }).data;
-  const mineReady = mine?.voice?.status === 'READY';
   return (
     <div className="space-y-5">
       <section className="space-y-3">
@@ -817,40 +809,15 @@ function ProjectSettings({ project, onChange, premiumVoices, canRemoveWatermark 
           <Mic className="size-4" /> {t.videoEditor.voiceTitle}
         </h3>
         <Switch label={t.videoEditor.voiceoverSwitch} checked={s.voiceEnabled} onCheckedChange={(v) => onChange({ voiceEnabled: v })} />
-        <Field label={t.videoEditor.narrator} htmlFor="voice" hint={t.videoEditor.narratorHint}>
-          <Select id="voice" value={s.voiceId} onChange={(e) => onChange({ voiceId: e.target.value })} disabled={!s.voiceEnabled}>
-            {voices.map((v) => (
-              <option key={v} value={v} disabled={VOICES[v].premium && !premiumVoices}>
-                {(t.videoEditor.voice as Record<string, string>)[v] ?? VOICES[v].label}
-                {VOICES[v].premium ? (premiumVoices ? t.videoEditor.pro : t.videoEditor.proOnly) : ''}
-              </option>
-            ))}
-            {(mine?.available || s.voiceId === MY_VOICE) && (
-              <option value={MY_VOICE} disabled={!mineReady}>
-                {t.myVoice.title}
-                {mineReady ? '' : t.videoEditor.myVoiceNotSaved}
-              </option>
-            )}
-          </Select>
-        </Field>
-        {mine?.available && !mineReady && (
-          <Link href="/settings#my-voice" className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-ink underline">
-            <AudioLines className="size-4" aria-hidden /> {t.videoEditor.saveMyVoice}
-          </Link>
-        )}
-        {s.voiceId === MY_VOICE && <p className="text-[12.5px] text-ink-3">{t.videoEditor.myVoiceNote}</p>}
-        <Field label={t.videoEditor.rivalVoice} htmlFor="rivalvoice" hint={t.videoEditor.rivalVoiceHint}>
-          <Select id="rivalvoice" value={s.rivalVoiceId} onChange={(e) => onChange({ rivalVoiceId: e.target.value as VideoSettings['rivalVoiceId'] })} disabled={!s.voiceEnabled}>
-            <option value={AUTO_VOICE}>{t.videoEditor.rivalVoiceAuto((t.videoEditor.voice as Record<string, string>)[rivalVoice({ ...s, rivalVoiceId: AUTO_VOICE }, project.language)] ?? '')}</option>
-            {voices.map((v) => (
-              <option key={v} value={v} disabled={VOICES[v].premium && !premiumVoices}>
-                {(t.videoEditor.voice as Record<string, string>)[v] ?? VOICES[v].label}
-                {VOICES[v].premium ? (premiumVoices ? t.videoEditor.pro : t.videoEditor.proOnly) : ''}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <Slider label={t.videoEditor.voiceVolume} value={s.voiceVolume} min={0} max={1.5} step={0.05} onChange={(v) => onChange({ voiceVolume: v })} format={(v) => `${Math.round(v * 100)}%`} />
+        <VoiceFields
+          settings={s}
+          language={project.language}
+          premium={premiumVoices}
+          first={{ label: t.videoEditor.narrator, hint: t.videoEditor.narratorHint }}
+          second={{ label: t.videoEditor.rivalVoice, hint: t.videoEditor.rivalVoiceHint }}
+          disabled={!s.voiceEnabled}
+          onChange={onChange}
+        />
       </section>
       <section className="space-y-3 border-t border-line pt-4">
         <h3 className="flex items-center gap-2 text-[14px] font-bold text-ink">

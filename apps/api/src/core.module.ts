@@ -23,6 +23,7 @@ import { ChallengesService } from './modules/challenges/challenges.service';
 import { StudioService } from './modules/studio/studio.service';
 import { Mailer } from './modules/mail/mailer';
 import { FanInvitesService } from './modules/fans/fan-invites.service';
+import { FormatsService } from './modules/mashup/formats.service';
 import { MashupsService } from './modules/mashup/mashups.service';
 import { SourcesService } from './modules/mashup/sources.service';
 import { YoutubeService } from './modules/mashup/youtube.service';
@@ -56,6 +57,7 @@ const shared = [
   YoutubeService,
   SourcesService,
   MashupsService,
+  FormatsService,
 ];
 
 /** Services shared by the HTTP app and the media worker. */

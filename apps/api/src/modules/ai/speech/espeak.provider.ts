@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
 import { ProviderError, type SpeechProvider, type SpeechRequest, type SpeechResult } from '../types';
+import { lineSsml } from './ssml';
 
 const VOICE_MAP: Record<string, { voice: string; pitch: number; speed: number }> = {
   commentator_en: { voice: 'en-gb+m3', pitch: 45, speed: 165 },
@@ -33,7 +34,7 @@ export class EspeakSpeechProvider implements SpeechProvider {
   synthesize(req: SpeechRequest): Promise<SpeechResult> {
     const v = VOICE_MAP[req.voiceId] ?? VOICE_MAP[req.language === 'am' ? 'commentator_am' : 'commentator_en']!;
     return new Promise((resolve, reject) => {
-      const proc = spawn('espeak-ng', ['-v', v.voice, '-p', String(v.pitch), '-s', String(v.speed), '--stdout'], { signal: req.signal });
+      const proc = spawn('espeak-ng', [...(req.delivery ? ['-m'] : []), '-v', v.voice, '-p', String(v.pitch), '-s', String(v.speed), '--stdout'], { signal: req.signal });
       const chunks: Buffer[] = [];
       let stderr = '';
       proc.stdout.on('data', (c: Buffer) => chunks.push(c));
@@ -44,7 +45,7 @@ export class EspeakSpeechProvider implements SpeechProvider {
         const audio = Buffer.concat(chunks);
         resolve({ audio, mime: 'audio/wav', durationMs: wavDurationMs(audio), info: this.info, usage: { inputTokens: 0, outputTokens: 0, costMicrosUsd: 0 } });
       });
-      proc.stdin.end(req.text);
+      proc.stdin.end(req.delivery ? lineSsml(req.text, req.delivery) : req.text);
     });
   }
 }

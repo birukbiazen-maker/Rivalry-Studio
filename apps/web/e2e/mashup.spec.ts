@@ -1,4 +1,4 @@
-import type { MashupDto, RenderJobDto } from '@sceneai/shared';
+import { clipsTotalMs, type MashupDto, type RenderJobDto } from '@sceneai/shared';
 import { type Browser, expect, type Locator, type Page, test } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -243,6 +243,123 @@ test('a YouTube link, a file and a recording become one video, cut the way its m
   await expect(page).toHaveURL(new RegExp(`/studio/mashup/${mine.id}`));
 });
 
+test('a roast battle in a format of one’s own: two voices, a spot to look at, a replay and a reaction where it fits', async ({ page }) => {
+  test.setTimeout(240_000);
+  page.setDefaultTimeout(20_000);
+  await freshFan(page, { language: 'en' });
+  const { id } = (await (await page.request.post('/api/mashups', { headers: H, data: { aspectRatio: '1:1', language: 'en' } })).json()) as MashupDto;
+  await page.goto(`/studio/mashup/${id}?step=videos`);
+  await page.getByText('I made these videos, or I have permission to use them.').click();
+  await files(page).setInputFiles([`${dir}/derby.mp4`, `${dir}/training.mov`]);
+  await page.getByRole('button', { name: 'Record yourself' }).click();
+  const camera = page.getByRole('dialog', { name: 'Record yourself' });
+  await camera.getByRole('button', { name: 'Turn on the camera' }).click();
+  await camera.getByRole('button', { name: 'Start recording' }).click();
+  await page.waitForTimeout(2500);
+  await camera.getByRole('button', { name: 'Stop' }).click();
+  await camera.getByRole('button', { name: 'Use this take' }).click();
+  await Promise.all(['derby', 'training', 'Reaction'].map((title) => ready(source(page, title))));
+
+  // A ready-made format brings its voices; changed a little, it is theirs.
+  await page.getByRole('button', { name: 'Next: Direction' }).click();
+  await page.getByRole('button', { name: /^Roast battle/ }).click();
+  await expect(page.getByRole('radio', { name: 'Two, arguing' })).toBeChecked();
+  await page.getByRole('button', { name: 'Change it and keep it as mine' }).click();
+  const format = page.getByRole('dialog', { name: 'Your own format' });
+  await format.getByLabel('Name').fill('Kebele court');
+  await format.getByLabel('On the last clip').fill('Case closed');
+  await checked(page, 'a format of one’s own');
+  await format.getByRole('button', { name: 'Save the format' }).click();
+  await expect(format).toBeHidden();
+  const court = page.getByRole('button', { name: /^Kebele court/ });
+  await expect(court).toHaveAttribute('aria-pressed', 'true');
+  // With room for more afterwards: the free plan makes fifteen seconds.
+  await page.getByRole('radio', { name: '10 s', exact: true }).click();
+  await checked(page, 'direction with formats');
+  await page.getByRole('button', { name: /^Make my mashup/ }).click();
+  await expect(clips(page).first()).toBeVisible({ timeout: 60_000 });
+  const first = await read(page);
+  // The verdict has their words; only their own reaction may still come after it.
+  const filmed = new Set(first.sources.filter((s) => s.type !== 'recording').map((s) => s.id));
+  expect(first.clips.filter((c) => filmed.has(c.sourceId)).at(-1)!.caption).toBe('Case closed');
+  expect(new Set(first.clips.filter((c) => c.say).map((c) => c.by))).toEqual(new Set(['a', 'b']));
+
+  // Two voices, heard before the video is made. Each line is paid for once.
+  const lines = first.clips.filter((c) => c.say).length;
+  const credits = async () => ((await (await page.request.get('/api/me')).json()) as { credits: number }).credits;
+  const had = await credits();
+  const bar = page.getByTestId('commentary');
+  await expect(bar).toContainText(`${lines} lines, ${lines} not spoken yet`);
+  await bar.getByRole('button', { name: `Hear them · ${lines} credits` }).click();
+  await expect(bar).toContainText(`${lines} lines, all spoken`, { timeout: 60_000 });
+  expect(await credits()).toBe(had - lines);
+  await checked(page, 'a timeline with voices');
+
+  // In their own words.
+  await clips(page).first().getByRole('button').first().click();
+  await page.getByLabel('What the commentator says').fill('My grandmother… defends *better*.');
+  await page.getByRole('radio', { name: 'The other one' }).click();
+  await page.getByRole('button', { name: 'Hear it · 1 credit' }).click();
+  await expect(page.getByRole('button', { name: 'Play the line' })).toBeVisible({ timeout: 60_000 });
+
+  // Where to look, by keyboard: a third from the left, where the picture stops and a circle goes around it.
+  await page.getByLabel('Effect', { exact: true }).selectOption('freeze');
+  await page.getByLabel('Point at it').selectOption('circle');
+  const before = (await read(page)).clips[0]!.spot ?? { x: 0.5, y: 0.5 };
+  await page.getByRole('button', { name: /^(Pick where to look|Move the spot)$/ }).click();
+  await expect(page.getByRole('button', { name: 'Tap the spot to look at' })).toBeFocused();
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'Move the spot' })).toBeFocused();
+  await expect(page.getByTestId('mark').locator('svg').first()).toBeAttached();
+  await saved(page);
+  const aimed = (await read(page)).clips[0]!;
+  expect(aimed).toMatchObject({ effect: 'freeze', mark: 'circle', by: 'b' });
+  expect(aimed.spot!.x).toBeCloseTo(before.x - 0.06, 2);
+
+  // Once more, slowly; and then their own face where it answers something.
+  await page.getByRole('button', { name: 'Add an instant replay' }).click();
+  await expect(clips(page)).toHaveCount(first.clips.length + 1);
+  // Only a glimpse of it.
+  await expect(page.getByRole('switch', { name: 'Say “replay” on the picture' })).toBeChecked();
+  await page.getByRole('slider', { name: 'Lasts', exact: true }).press('Home');
+  await page.getByRole('button', { name: 'Add my reaction' }).click();
+  const places = page.getByRole('dialog', { name: 'Where should you react?' });
+  await checked(page, 'places for a reaction');
+  await places.getByRole('button', { name: /^Put it here/ }).first().click();
+  await expect(clips(page)).toHaveCount(first.clips.length + 2);
+  await saved(page);
+  const mine = await read(page);
+  // (The best place can be between the moment and its replay.)
+  expect(mine.clips.slice(1, 3)).toContainEqual(expect.objectContaining({ momentId: aimed.momentId, replay: true, speed: 0.5 }));
+  const own = mine.sources.find((s) => s.type === 'recording')!.id;
+  expect(mine.clips.filter((c) => c.sourceId === own).length).toBe(first.clips.filter((c) => c.sourceId === own).length + 1);
+
+  // Without voices nothing is spoken, or charged for; with them, the finished video is as long as the timeline.
+  await page.getByRole('radio', { name: 'Whole video' }).click();
+  await page.getByRole('switch', { name: /^Commentators speak/ }).click();
+  await expect(bar).toBeHidden();
+  await page.getByRole('switch', { name: /^Commentators speak/ }).click();
+  await expect(bar).toContainText('all spoken');
+  await checked(page, 'the whole video');
+  await page.getByRole('button', { name: /^Make the video/ }).click();
+  await expect(page).toHaveURL(/\/render\//);
+  await expect(page.getByText('720×720', { exact: false })).toBeVisible({ timeout: 90_000 });
+  const job = (await (await page.request.get(`/api/jobs/${page.url().split('/render/')[1]!.split('?')[0]}`)).json()) as RenderJobDto;
+  const out = `${dir}/battle.mp4`;
+  writeFileSync(out, await (await page.request.get(job.output!.url)).body());
+  const seconds = Number(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', out]).toString());
+  expect(Math.abs(seconds * 1000 - clipsTotalMs(mine.clips))).toBeLessThan(70);
+
+  // A format that isn't wanted any more goes; the video made with it stays.
+  await page.goto(`/studio/mashup/${id}?step=direction`);
+  await page.getByRole('button', { name: 'Edit this format' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete this format' }).click();
+  await expect(court).toBeHidden();
+  expect((await read(page)).clips).toHaveLength(mine.clips.length);
+});
+
 /** A small phone, in Amharic. */
 const phone = async (browser: Browser) => {
   const page = await (await browser.newContext({ viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true })).newPage();
@@ -302,13 +419,23 @@ test('on a small phone in Amharic: an upload that stops goes on, a bad file says
   await checked(page, 'videos on a phone');
 
   await page.getByRole('button', { name: 'ቀጥል፦ አቅጣጫ' }).or(page.getByRole('button', { name: /አቅጣጫ$/ })).last().tap();
+  await page.getByRole('button', { name: /^የተንታኝ ቀልድ/ }).tap();
   await checked(page, 'direction on a phone');
   await page.getByRole('button', { name: /^ቅንብሩን ሥራ/ }).tap();
   await expect(clips(page).first()).toBeVisible({ timeout: 60_000 });
   await clips(page).nth(1).getByRole('button').first().tap();
   await checked(page, 'editing on a phone');
-  // Captions come in the mashup's language.
-  expect((await read(page)).clips.filter((c) => c.caption).every((c) => /[ሀ-፼]/.test(c.caption))).toBe(true);
+  // A spot to look at is picked by a tap on the picture, which comes into view for it.
+  await page.getByRole('button', { name: /^(የሚታየውን ቦታ ምረጥ|ቦታውን ቀይር)$/ }).tap();
+  const aim = page.getByRole('button', { name: 'የሚታየውን ቦታ ይንኩ' });
+  await expect(aim).toBeInViewport({ ratio: 0.5 });
+  await aim.tap({ position: { x: 40, y: 200 } });
+  await expect(aim).toBeHidden();
+  await expect(page.getByRole('button', { name: 'ቦታውን ቀይር' })).toBeAttached();
+  // Captions and the commentator's lines come in the mashup's language.
+  const words = (await read(page)).clips.flatMap((c) => [c.caption, c.say]).filter(Boolean);
+  expect(words.length).toBeGreaterThan(2);
+  expect(words.every((w) => /[ሀ-፼]/.test(w))).toBe(true);
 
   // Removing a video takes its clips along.
   const before = await read(page);

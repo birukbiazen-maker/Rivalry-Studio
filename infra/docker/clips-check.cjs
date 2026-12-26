@@ -1,8 +1,8 @@
 /**
  * Clip mashups with the FFmpeg inside the image, which is another version than the one the tests run on:
  *   docker compose exec -T worker node - < infra/docker/clips-check.cjs
- * Makes a video of each kind creators add, prepares them, cuts and joins them the way a mashup is made,
- * and looks at the colours that come out.
+ * Makes a video of each kind creators add, prepares them, cuts and joins them the way a mashup is made
+ * (every effect, a mark, a replay, a line spoken over them), and looks at the colours and the sound that come out.
  */
 const { execFileSync } = require('node:child_process');
 const { mkdtempSync } = require('node:fs');
@@ -12,7 +12,7 @@ const api = (file) => require(path.join(process.cwd(), 'dist/modules', file));
 const { prepareVideo } = api('mashup/analysis/prepare.js');
 const { composeMashup } = api('mashup/compose.js');
 const { layout, render } = api('render/renderer.js');
-const { defaultVideoSettings, mashupCaptionSize, videoSettingsSchema } = require('@sceneai/shared');
+const { CLIP_EFFECTS, defaultVideoSettings, mashupCaptionSize, timelineClipSchema, videoSettingsSchema } = require('@sceneai/shared');
 
 const dir = mkdtempSync(path.join(os.tmpdir(), 'clips-check-'));
 const at = (name) => path.join(dir, name);
@@ -28,7 +28,17 @@ const FILES = [
   { name: 'camera.webm', paint: 'skin', size: '480x640', video: ['-pix_fmt', 'yuv420p', '-c:v', 'libvpx', '-deadline', 'realtime', '-cpu-used', '8', '-b:v', '1M'], audio: 'libopus' },
   { name: 'old.avi', paint: 'blue', size: '640x360', video: ['-pix_fmt', 'yuv420p', '-c:v', 'mpeg4', '-q:v', '3'], audio: 'libmp3lame' },
 ];
-const LOOKS = [{ effect: 'zoom', fit: 'fill', speed: 1 }, { effect: 'freeze', fit: 'fill', speed: 0.5 }, { effect: 'none', fit: 'fit', speed: 1 }, { effect: 'zoom', fit: 'fit', speed: 1.5 }];
+// The first clip of each video, then what else can be done to one. SAID is spoken over.
+const SAID = 5;
+const LOOKS = [
+  { effect: 'zoom', fit: 'fill', speed: 1 },
+  { effect: 'freeze', fit: 'fill', speed: 0.5 },
+  { effect: 'none', fit: 'fit', speed: 1, transition: 'fade' },
+  { effect: 'zoom', fit: 'fit', speed: 1.5 },
+  { effect: 'slowmo', fit: 'fill', speed: 1, mark: 'circle', look: 'meme' },
+  { effect: 'punch', fit: 'fill', speed: 1.5, mark: 'arrow', look: 'shout', say: 'Look at this.' },
+  { effect: 'shake', fit: 'fit', speed: 1, replay: true, spot: { x: 0.5, y: 0.5 } },
+];
 
 (async () => {
   console.log(execFileSync('ffmpeg', ['-version']).toString().split('\n')[0]);
@@ -38,22 +48,47 @@ const LOOKS = [{ effect: 'zoom', fit: 'fill', speed: 1 }, { effect: 'freeze', fi
     const work = mkdtempSync(at('prepare-'));
     const p = await prepareVideo(at(f.name), work, { maxMs: 60_000, tooLong: 'too long' });
     if (!p.hasSound || Math.abs(p.durationMs - 4000) > 150) throw new Error(`${f.name}: ${p.durationMs} ms, sound ${p.hasSound}`);
-    sources.set(f.name, { file: p.file, hasSound: p.hasSound });
+    sources.set(f.name, { file: p.file, width: p.width, height: p.height, hasSound: p.hasSound });
   }
-  const clips = FILES.map((f, i) => ({ id: f.name, sourceId: f.name, momentId: null, fromMs: 300, durationMs: 1800, caption: i % 2 ? 'እንደገና?!' : 'Again?!', transition: i === 2 ? 'fade' : 'cut', sound: i ? 'boing' : 'none', volume: 1, role: null, ...LOOKS[i] }));
-  const cut = await composeMashup({ clips, sources, W: 720, H: 1280, dir, soundEffects: true });
+  const untried = CLIP_EFFECTS.filter((e) => !LOOKS.some((l) => l.effect === e));
+  if (untried.length) throw new Error(`this check doesn't try ${untried}`);
+  // Read the way the app reads a timeline: a field this file doesn't know yet gets its own default.
+  const clips = LOOKS.map((look, i) => {
+    const file = FILES[i % FILES.length].name;
+    return { ...timelineClipSchema.parse({ sourceId: file, momentId: null, fromMs: 300, durationMs: 1800, caption: i % 2 ? 'እንደገና?!' : 'Again?!', transition: 'cut', sound: i ? 'boing' : 'none', volume: 1, role: null, ...look }), id: `clip${i}` };
+  });
+  ffmpeg('-f', 'lavfi', '-i', 'sine=f=2500:r=24000:d=1.2', '-af', 'volume=6dB', at('line.wav'));
+  const lines = clips.map((c) => (c.say ? { file: at('line.wav'), durationMs: 1200 } : null));
+  const cut = await composeMashup({ clips, sources, lines, language: 'am', W: 720, H: 1280, dir, soundEffects: true });
   const settings = videoSettingsSchema.parse({ ...defaultVideoSettings('am'), look: 'classic', voiceEnabled: false, captionSize: mashupCaptionSize('9:16', 'am') });
-  const done = await render({ scenes: cut.scenes, settings, width: 720, height: 1280, musicPath: null, soundTrack: cut.effectsTrack, clipTrack: cut.clipTrack, workDir: dir, outPath: at('out.mp4'), watermark: true }, () => undefined);
+  const done = await render({ scenes: cut.scenes, settings, width: 720, height: 1280, musicPath: null, soundTrack: cut.effectsTrack, clipTrack: cut.clipTrack, sayTrack: cut.sayTrack, said: cut.said, workDir: dir, outPath: at('out.mp4'), watermark: true }, () => undefined);
   await done.done;
   const { entries, totalMs } = layout(cut.scenes);
   const seconds = Number(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', at('out.mp4')]).toString());
   if (Math.abs(seconds * 1000 - totalMs) > 200) throw new Error(`the video is ${seconds} s instead of ${totalMs / 1000} s`);
-  for (const [i, f] of FILES.entries()) {
-    const px = ffmpeg('-ss', String((entries[i].startMs + 900) / 1000), '-i', at('out.mp4'), '-frames:v', '1', '-vf', 'crop=40:40:(iw-40)/2:(ih-40)/2,scale=1:1:flags=area,format=rgb24', '-f', 'rawvideo', 'pipe:1');
-    const off = Math.max(...PAINT[f.paint].map((want, k) => Math.abs(px[k] - want)));
-    console.log(`${f.name}: painted ${PAINT[f.paint]}, in the video ${[...px]}`);
-    if (off > 12) throw new Error(`${f.name} comes out in other colours`);
+  // Late enough for the marks, and before the fade into the next clip.
+  const pixels = (i, crop) => ffmpeg('-ss', String((entries[i].startMs + 1200) / 1000), '-i', at('out.mp4'), '-frames:v', '1', '-vf', `${crop},format=rgb24`, '-f', 'rawvideo', 'pipe:1');
+  for (const [i, c] of clips.entries()) {
+    const { name, paint } = FILES[i % FILES.length];
+    // The middle, which every mark leaves free.
+    const px = pixels(i, 'crop=40:40:(iw-40)/2:(ih-40)/2,scale=1:1:flags=area');
+    const off = Math.max(...PAINT[paint].map((want, k) => Math.abs(px[k] - want)));
+    console.log(`${c.effect}, ${name}: painted ${PAINT[paint]}, in the video ${[...px]}`);
+    if (off > 12) throw new Error(`${name} comes out in other colours`);
+    const around = pixels(i, 'crop=480:480:(iw-480)/2:(ih-480)/2');
+    let lime = 0;
+    for (let k = 0; k < around.length; k += 3) if (around[k] > 160 && around[k + 1] > 210 && around[k + 2] < 110) lime++;
+    if (lime > 1000 !== (c.mark !== 'none')) throw new Error(`clip ${i}: the ${c.mark} covers ${lime} pixels`);
   }
+  // How loud the line's tone is over each clip: only where it is said.
+  const loud = clips.map((_, i) => {
+    const pcm = ffmpeg('-ss', String((entries[i].startMs + 500) / 1000), '-t', '0.6', '-i', at('out.mp4'), '-vn', '-af', 'bandpass=f=2500:width_type=h:w=60,bandpass=f=2500:width_type=h:w=60', '-ar', '16000', '-ac', '1', '-f', 's16le', 'pipe:1');
+    let sum = 0;
+    for (let k = 0; k + 1 < pcm.length; k += 2) sum += pcm.readInt16LE(k) ** 2;
+    return Math.sqrt(sum / (pcm.length / 2));
+  });
+  console.log(`the line's tone over each clip: ${loud.map(Math.round)}`);
+  if (loud.some((x, i) => i !== SAID && x * 5 > loud[SAID])) throw new Error('the line is not where it is said');
   console.log(`clip mashups work with this FFmpeg (${FILES.length} kinds of video, ${seconds.toFixed(1)} s made)`);
   process.exit(0);
 })().catch((err) => {

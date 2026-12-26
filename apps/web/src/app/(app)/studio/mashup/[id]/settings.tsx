@@ -1,14 +1,15 @@
 'use client';
 
-import { ASPECT_RATIO_KEYS, type AspectRatio, CAPTION_FONT_KEYS, CAPTION_FONTS, CAPTION_POSITIONS, mashupCaptionSize, type MashupDto, type MashupSettings, MAX_CAPTION_SIZE, MUSIC_TRACK_KEYS, type VideoSettings } from '@sceneai/shared';
+import { ASPECT_RATIO_KEYS, type AspectRatio, CAPTION_FONT_KEYS, CAPTION_FONTS, CAPTION_POSITIONS, COMMENTARY_STYLES, type CommentaryStyle, mashupCaptionSize, type MashupDto, type MashupSettings, MAX_CAPTION_SIZE, MUSIC_TRACK_KEYS, type VideoSettings } from '@sceneai/shared';
 import { Pause, Play } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { IconButton } from '@/components/ui/button';
 import { Field, Segmented, Select, Slider, Switch } from '@/components/ui/form';
+import { VoiceFields } from '@/components/voice-fields';
 import { useT } from '@/i18n/provider';
 
-/** What holds for the whole video: its shape, music, sounds and captions. */
-export function MashupSettingsPanel({ settings: s, onChange, canRemoveWatermark, language }: { settings: VideoSettings; onChange: (p: MashupSettings) => void; canRemoveWatermark: boolean; language: MashupDto['language'] }) {
+/** What holds for the whole video: its shape, voices, music, sounds and captions. */
+export function MashupSettingsPanel({ settings: s, style, onChange, onStyle, canRemoveWatermark, premiumVoices, language }: { settings: VideoSettings; style: CommentaryStyle; onChange: (p: MashupSettings) => void; onStyle: (s: CommentaryStyle) => void; canRemoveWatermark: boolean; premiumVoices: boolean; language: MashupDto['language'] }) {
   const t = useT();
   const v = t.videoEditor;
   const [heard, setHeard] = useState<HTMLAudioElement | null>(null);
@@ -26,6 +27,25 @@ export function MashupSettingsPanel({ settings: s, onChange, canRemoveWatermark,
           // A size nobody touched goes with the shape.
           onChange={(aspectRatio) => onChange({ aspectRatio, ...(s.captionSize === mashupCaptionSize(s.aspectRatio, language) ? { captionSize: mashupCaptionSize(aspectRatio, language) } : {}) })}
         />
+      </section>
+      <section className="space-y-3 border-t border-line pt-4">
+        <h3 className="text-[14px] font-bold text-ink">{t.mashup.commentary}</h3>
+        <Switch label={t.mashup.commentarySwitch} description={t.mashup.commentarySwitchHint} checked={s.voiceEnabled} onCheckedChange={(voiceEnabled) => onChange({ voiceEnabled })} />
+        {s.voiceEnabled && (
+          <>
+            <Field label={t.mashup.manner} htmlFor="mashup-style">
+              <Select id="mashup-style" value={style} onChange={(e) => onStyle(e.target.value as CommentaryStyle)}>
+                {COMMENTARY_STYLES.map((o) => (
+                  <option key={o} value={o}>
+                    {t.mashup.styles[o].label}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <VoiceFields settings={s} language={language} premium={premiumVoices} first={{ label: t.mashup.voiceA }} second={{ label: t.mashup.voiceB }} onChange={(p) => onChange(p as MashupSettings)} />
+            <p className="text-[12px] text-ink-3">{t.mashup.voiceChange}</p>
+          </>
+        )}
       </section>
       <section className="space-y-3 border-t border-line pt-4">
         <h3 className="text-[14px] font-bold text-ink">{v.musicTitle}</h3>

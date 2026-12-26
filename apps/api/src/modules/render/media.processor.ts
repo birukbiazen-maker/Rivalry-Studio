@@ -10,6 +10,7 @@ import {
   type AspectRatio,
   type CreateVideoProjectInput,
   defaultVideoSettings,
+  type Delivery,
   dimensionsFor,
   fitDurations,
   type GenerateImageInput,
@@ -47,6 +48,7 @@ import type { AnsweredPost } from '../community/post-refs';
 import type { ContextFact, PlayedMatch } from '../football/football.service';
 import { CancelledError } from '../jobs/cancelled';
 import { JobsService } from '../jobs/jobs.service';
+import { recordedLines, type SpokenLine } from '../mashup/commentary';
 import { MashupProcessor } from '../mashup/mashup.processor';
 import { MediaService } from '../media/media.service';
 import { ModerationService } from '../moderation/moderation.service';
@@ -148,10 +150,26 @@ export class AssetGenerator {
   }
 
   /** One text in one voice: a built-in one, or the creator's saved one. */
-  private say(project: ProjectWithClubs, text: string, voiceId: string, signal?: AbortSignal) {
+  private say(project: Pick<ContentProject, 'ownerId' | 'language'>, text: string, voiceId: string, signal?: AbortSignal, delivery?: Delivery) {
     return withRetry({ retries: 2, label: 'scene-voice' }, () =>
-      voiceId === MY_VOICE ? this.voices.speak(project.ownerId, text, project.language, signal) : this.speech.synthesize({ text, language: project.language, voiceId, signal }),
+      voiceId === MY_VOICE ? this.voices.speak(project.ownerId, text, project.language, signal, delivery) : this.speech.synthesize({ text, language: project.language, voiceId, delivery, signal }),
     );
+  }
+
+  /** What is said over a mashup's clips: every line's recording, by its key, made now where there is none yet. */
+  async commentary(project: Pick<ContentProject, 'ownerId' | 'language'>, lines: SpokenLine[], beforeEach: (index: number, count: number) => Promise<void>) {
+    const recorded = await recordedLines(this.prisma, project.ownerId, lines);
+    const missing = lines.filter((l) => !recorded.has(l.key));
+    let cost = 0;
+    let provider: string | null = null;
+    for (const [i, line] of missing.entries()) {
+      await beforeEach(i, missing.length);
+      const res = await this.say(project, line.text, line.voiceId, undefined, line.delivery);
+      recorded.set(line.key, await this.media.put({ ownerId: project.ownerId, kind: 'AUDIO', source: 'GENERATED', body: res.audio, mime: res.mime, durationMs: res.durationMs, provider: res.info.name, prompt: line.key }));
+      cost += res.usage.costMicrosUsd;
+      provider = res.info.name;
+    }
+    return { recorded, made: missing.length, cost, provider };
   }
 
   /** A conversation's voice-over: each line in its speaker's voice, joined, with its timing for the mouths. */
@@ -249,7 +267,7 @@ export class AssetGenerator {
 }
 
 /** Jobs whose own code leaves the closing of a stopped job to the worker. */
-const MASHUP_JOBS = new Set(['SOURCE_PREPARE', 'MASHUP_PLAN']);
+const MASHUP_JOBS = new Set(['SOURCE_PREPARE', 'MASHUP_PLAN', 'MASHUP_VOICES']);
 
 @Injectable()
 export class MediaProcessor {
@@ -307,6 +325,9 @@ export class MediaProcessor {
           break;
         case 'MASHUP_PLAN':
           await this.mashups.plan(job);
+          break;
+        case 'MASHUP_VOICES':
+          await this.mashups.speak(job, this.assets);
           break;
         default:
           throw new ProviderError(`unknown job type ${job.type}`, 'worker', false, 'Unsupported job.');

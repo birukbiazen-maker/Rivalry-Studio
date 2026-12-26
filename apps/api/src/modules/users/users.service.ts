@@ -10,6 +10,7 @@ import { CreditsService } from '../billing/credits.service';
 import { PlansService } from '../billing/plans.service';
 import { clubDto, clubInclude } from '../football/club.mapper';
 import { GamificationService } from '../gamification/gamification.service';
+import { FormatsService } from '../mashup/formats.service';
 import { closeSources } from '../mashup/source-files';
 import { MediaService } from '../media/media.service';
 import { svgToPng } from '../media/raster';
@@ -37,6 +38,7 @@ export class UsersService {
     private readonly reauth: ReauthService,
     private readonly predictions: PredictionsService,
     private readonly shootouts: ShootoutsService,
+    private readonly formats: FormatsService,
   ) {}
 
   async me(userId: string): Promise<MeDto> {
@@ -286,7 +288,7 @@ export class UsersService {
 
   /** Portable copy of the user's personal data (privacy right of access). */
   async exportData(userId: string) {
-    const [user, posts, comments, projects, ledger, payments, fanParts, madeForMe, guesses, predictionLeagues, scriptRatings, shootouts] = await Promise.all([
+    const [user, posts, comments, projects, ledger, payments, fanParts, madeForMe, guesses, predictionLeagues, scriptRatings, shootouts, ownFormats] = await Promise.all([
       this.prisma.user.findUniqueOrThrow({ where: { id: userId }, include: { preference: true, rivalClubs: true, telegram: true } }),
       this.prisma.post.findMany({ where: { authorId: userId } }),
       this.prisma.comment.findMany({ where: { authorId: userId } }),
@@ -299,11 +301,12 @@ export class UsersService {
       this.prisma.predictionLeagueMember.findMany({ where: { userId }, select: { joinedAt: true, teasing: true, league: { select: { name: true, ownerId: true } } } }),
       this.prisma.scriptRating.findMany({ where: { job: { userId } }, select: { liked: true, reasons: true, updatedAt: true, job: { select: { projectId: true } } } }),
       this.shootouts.exportFor(userId),
+      this.formats.list(userId),
     ]);
     const { passwordHash: _omit, ...safeUser } = user;
     await this.audit.log({ actorId: userId, action: 'user.data_exported', targetType: 'user', targetId: userId });
     const voice = await this.prisma.voiceProfile.findUnique({ where: { activeUserId: userId }, select: { status: true, language: true, speakerName: true, companyName: true, consentText: true, createdAt: true } });
-    return { exportedAt: new Date().toISOString(), user: safeUser, savedVoice: voice, posts, comments, projects, creditLedger: ledger, payments, friendsVideosMyFanWasIn: fanParts, postsMadeForMe: madeForMe, guesses, predictionLeagues: predictionLeagues.map(({ league, ...m }) => ({ name: league.name, mine: league.ownerId === userId, ...m })), scriptRatings: scriptRatings.map(({ job, ...r }) => ({ videoId: job.projectId, ...r })), shootouts };
+    return { exportedAt: new Date().toISOString(), user: safeUser, savedVoice: voice, posts, comments, projects, creditLedger: ledger, payments, friendsVideosMyFanWasIn: fanParts, postsMadeForMe: madeForMe, guesses, predictionLeagues: predictionLeagues.map(({ league, ...m }) => ({ name: league.name, mine: league.ownerId === userId, ...m })), scriptRatings: scriptRatings.map(({ job, ...r }) => ({ videoId: job.projectId, ...r })), shootouts, mashupFormats: ownFormats };
   }
 
   /**
@@ -342,6 +345,7 @@ export class UsersService {
       await tx.follow.deleteMany({ where: { OR: [{ followerId: userId }, { followingId: userId }] } });
       await this.predictions.forget(tx, userId);
       await this.shootouts.forget(tx, userId);
+      await this.formats.forget(tx, userId);
       await tx.reaction.deleteMany({ where: { userId } });
       const memberships = await tx.communityMember.findMany({ where: { userId } });
       for (const m of memberships) await tx.community.update({ where: { id: m.communityId }, data: { memberCount: { decrement: 1 } } });

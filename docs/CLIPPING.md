@@ -5,8 +5,8 @@ A creator's own football videos, cut into moments and put together as one funny 
 ## What a creator does
 
 1. **Videos.** Up to 6 in one mashup, in any combination: files (MP4, MOV, WebM, AVI), recordings from the camera, and YouTube links with their owner's file.
-2. **Direction.** Similar moments, opposite moments or a chaotic mashup; how far the jokes go; how long.
-3. **Edit.** The first cut is a timeline: reorder, trim, swap, add, duplicate, delete, captions, speed, zoom, freeze, transitions, sound effects, each clip's own sound, music. The preview plays it.
+2. **Direction.** Similar moments, opposite moments or a chaotic mashup, or one of ten comedy formats (and formats of their own); who talks over it and how; how far the jokes go; how long.
+3. **Edit.** The first cut is a timeline: reorder, trim, swap, add, duplicate, delete, captions and their style, what the commentators say, effects, a circle or an arrow, where to look, instant replays, speed, transitions, sound effects, each clip's own sound, music. The preview plays it, voices included.
 4. **Make the video.** The same render queue, credits, progress page, publishing and downloads as every other video.
 
 It is in the Create menu ("Clip mashup") and at `/studio/mashup/new`. It needs an account: visitors without one can't upload footage.
@@ -39,10 +39,14 @@ Nothing is taken before the creator ticks "I made these videos, or I have permis
 | Finding moments | `analysis/signals.ts` | Roars, bursts, movement, camera changes, share of grass; close-ups right after a roar |
 | Watching | `analysis/watch.ts` | An AI that sees names each moment: category, mood, description, tags, who is named on screen or in speech, comedy and confidence |
 | Listening | `modules/ai/transcribe` | Speech with times, given to the moment it was said in |
-| Matching | `packages/shared/src/mashup-plan.ts` | How alike and how opposite two moments are, and an arrangement per mode |
+| Matching | `packages/shared/src/mashup-plan.ts`, `mashup-slots.ts`, `mashup-moments.ts` | How alike and how opposite two moments are, an arrangement per mode and per story, and where a recording answers best |
+| Formats | `mashup-formats.ts`, `modules/mashup/formats.service.ts` | The ten recipes, and the creators' own |
+| Words | `mashup-words.ts`, `mashup-lines.ts` | Captions and ready-made commentary in both languages, chosen by what a moment is and by how much time there is |
+| Effects | `mashup-effects.ts`, `mashup-look.ts`, `modules/mashup/camera.ts` | What suits a moment; one description of framing, camera and drawings, used by the preview and turned into FFmpeg's words for the render |
+| Commentary | `commentary.ts`, `modules/mashup/commentary.ts`, `modules/ai/speech/ssml.ts` | Pauses and emphasis, where each line plays, speaking and charging for them |
 | Planning | `plan-writer.ts` | The AI as editor over the matcher's draft; its plan is used only if it keeps the rules |
 | Timeline | `mashups.service.ts`, `packages/shared/src/mashup.ts`, `mashup-edit.ts` | Rules shared by the editor and the API; a version number, so two tabs can't undo each other |
-| Composing | `compose.ts` | Cuts, speed, zoom, freeze, fit; hands over to the existing renderer |
+| Composing | `compose.ts` | Cuts, speed, effects, marks, replay sign, fit, voices over the clips' own sound; hands over to the existing renderer |
 
 ### The three directions
 
@@ -51,6 +55,35 @@ Nothing is taken before the creator ticks "I made these videos, or I have permis
 - **Chaotic** keeps changing the subject, cuts shorter towards the end, and comes back to a running joke.
 
 Recordings take their place by what they are for: a reaction right after the most embarrassing moment, a roast before the punchline, commentary between clips, an intro first, an outro last. Making a new cut uses the same moments; nothing is uploaded or analysed again.
+
+### The ten formats
+
+| Format | How it is told |
+|---|---|
+| Expectation vs reality | The proud moment, then the painful one, in labelled pairs |
+| Meanwhile… | One video goes on in its own order; the others interrupt it |
+| Commentary roast | A slip, a word about it, and the slip again |
+| Fan vs reality | What the fans did, then what the team did |
+| Roast battle | Two voices and two sides, round by round, and a verdict |
+| This one or that one | Two videos side by side, move by move |
+| Us and them | The first video shines, the others don't |
+| Worst of the week | A countdown to the very worst, then its replay |
+| Fails, faster and faster | One slip after another, each shorter |
+| Didn't see that coming | A calm build-up, then something else entirely |
+
+A format is a recipe, not a template: a story, what stands against what, its pace, how many effects, which moments it looks for first, its words, its caption style, its music and who speaks. A creator can change any of these and keep it under a name (up to 20; names and words are moderated). It works on every mashup of theirs, and deleting it changes nothing that was made with it.
+
+### Commentary
+
+- One commentator, or two who argue. Four manners: bone dry, over the top, sarcastic, and a wise old fan. In an argument the second one always has another manner than the first.
+- Every line can be rewritten. `…` is a pause and `*stars*` lean on a word; voices that understand it are told so (SSML), the others get plain words with real pauses.
+- A line starts just after its clip does and may run on until the next line. A little too long, it is spoken up to half as fast again; longer than that, the editor says so. The clips' own sound goes down under a voice, and the words are shown as subtitles.
+- **Money:** a spoken line costs what a scene's voice-over costs in the video editor (1 credit). The same words in the same voice and manner are never charged twice, not even in another cut of the mashup. "Hear them" speaks them before the video is made; otherwise making the video does, at the same price. A failed job gives back what it didn't deliver.
+- A creator's own saved voice works here too, for themselves. Nobody else's does.
+
+### Effects
+
+Zoom, jump in, slow motion on the moment, shake, freeze, a circle or an arrow, an instant replay with its sign, and captions that are plain, shouted or like a meme. "Do what suits it" picks by what happens: a slip stops the picture and gets a circle, a goal jumps in, a miss slows down. Without a label it goes by what was measured (a sudden roar, much movement), and the same trick is never played twice in a row. "Pick where to look" is one point per clip: the frame, the zooms and the mark all go there. An AI that sees suggests it; anyone can move it, by tap or by keyboard.
 
 ### Without an AI key
 
@@ -64,7 +97,7 @@ Name someone from their face, body, shirt or number; only names written on scree
 
 The queues, job progress, refunds and cancelling; credits, plans and the ledger; media storage, signed links and deletion; the renderer's joining, transitions, captions, music mix and sound effects; the text providers, moderation and retries; projects, creations, publishing, sharing and the render page; the design system and both languages. A mashup is a `content_projects` row of kind `VIDEO` with its choices in `mashup`; clips are `content_scenes` rows that point at a source. The video editor refuses mashups and the mashup editor refuses videos, so neither can break the other.
 
-New: two tables (`video_sources`, `source_moments`), the `mashup` module, a transcription adapter, and pictures as input to the text adapters.
+New: three tables (`video_sources`, `source_moments`, `mashup_formats`), the `mashup` module, a transcription adapter, and pictures as input to the text adapters. Commentary uses the voices, the voice store and the price of the video editor.
 
 ## Limits
 
@@ -75,15 +108,15 @@ New: two tables (`video_sources`, `source_moments`), the `mashup` module, a tran
 | All your videos together, GB | 1 | 5 | 20 | 40 |
 | Finished video, seconds | 15 | 30 | 60 | 60 |
 
-One mashup: 6 videos, 2–30 clips of 1–20 seconds, captions up to 90 characters. A recording: 90 seconds. Prices are in Admin: a plan 1 credit, an AI watching one video 4 (only when an AI watches), rendering as for every video. A failed or cancelled job gives its credits back.
+One mashup: 6 videos, 2–30 clips of 1–20 seconds, captions up to 90 characters, spoken lines up to 160. A recording: 90 seconds. Prices are in Admin: a plan 1 credit, an AI watching one video 4 (only when an AI watches), rendering as for every video. A failed or cancelled job gives its credits back.
 
 An upload nobody goes on with is deleted after a day; a file that couldn't be prepared after a week. Removing a video deletes its file and its clips.
 
 ## Checked, and not
 
-Checked with real files made by FFmpeg, in all four formats, and a recording as browsers make them: finding the roar and the close-up, three directions giving three different cuts, and the finished video matching the timeline clip by clip in picture, sound and length. In the browser: all three kinds of source in one mashup, an upload that stops and goes on, and every edit still there after leaving. The preview and the finished video were compared picture by picture in each shape and in both languages.
+Checked with real files made by FFmpeg, in all four formats, and a recording as browsers make them: finding the roar and the close-up, three directions giving three different cuts, and the finished video matching the timeline clip by clip in picture, sound and length. In the browser: all three kinds of source in one mashup, an upload that stops and goes on, and every edit still there after leaving. All ten formats give different cuts of the same videos; a roast battle with an own format, two voices, a circle, a replay and a reaction goes from the camera to the finished file. Lines are charged once, and given back when speaking fails. The preview and the finished video were compared picture by picture in each shape and in both languages, and are the same length to the frame.
 
-**Not checked:** real match footage; a real AI watching or listening (no keys here); YouTube itself (a stand-in answers in the tests); phones other than an emulated one; Safari's camera recording.
+**Not checked:** real match footage; Azure's voices with these pauses and this emphasis (the free voice speaks here), above all how long Amharic lines really take; whether the Amharic lines are funny (a native speaker should read them); a real AI watching or listening (no keys here); YouTube itself (a stand-in answers in the tests); phones other than an emulated one; Safari's camera recording.
 
 ## The whole plan
 
@@ -93,8 +126,8 @@ The request was larger than one change. In the order it is being built:
 |---|---|---|
 | 1 | Looking through the existing code, deciding what to reuse, this plan | Done |
 | 2 | Mixed sources, analysis, the three directions, planning, timeline, rendering | Done |
-| 3 | Storylines per comedy format (expectation and reality, meanwhile…, roast battle, fails compilation…) and saving one's own; commentary and roast voices over the clips, with editable scripts; reactions placed by what is in them; more effects chosen by event (instant replay, slow motion on the mistake, arrows and circles, meme text) | Next |
-| 4 | The comedy copilot ("make this funnier", "find a better ending") working on the real timeline; more languages (Afaan Oromo, Arabic, French, Spanish) without analysing again; finding videos; titles, descriptions, hashtags and thumbnails for each platform; the creator's dashboard | After that |
+| 3 | Storylines per comedy format (expectation and reality, meanwhile…, roast battle, fails compilation…) and saving one's own; commentary and roast voices over the clips, with editable scripts; reactions placed by what is in them; more effects chosen by event (instant replay, slow motion on the mistake, arrows and circles, meme text) | Done |
+| 4 | The comedy copilot ("make this funnier", "find a better ending") working on the real timeline; more languages (Afaan Oromo, Arabic, French, Spanish) without analysing again; finding videos; titles, descriptions, hashtags and thumbnails for each platform; the creator's dashboard | Next |
 
 Decisions that phases 3 and 4 rest on:
 
