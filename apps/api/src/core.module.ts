@@ -24,6 +24,7 @@ import { StudioService } from './modules/studio/studio.service';
 import { Mailer } from './modules/mail/mailer';
 import { FanInvitesService } from './modules/fans/fan-invites.service';
 import { FormatsService } from './modules/mashup/formats.service';
+import { CopilotService } from './modules/mashup/copilot.service';
 import { MashupsService } from './modules/mashup/mashups.service';
 import { SourcesService } from './modules/mashup/sources.service';
 import { YoutubeService } from './modules/mashup/youtube.service';
@@ -57,6 +58,7 @@ const shared = [
   YoutubeService,
   SourcesService,
   MashupsService,
+  CopilotService,
   FormatsService,
 ];
 

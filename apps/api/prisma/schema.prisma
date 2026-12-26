@@ -723,6 +723,7 @@ model ContentProject {
   teaseFriend User?          @relation("TeasedFriend", fields: [teaseFriendId], references: [id], onDelete: SetNull)
   shootout    Shootout?         @relation(fields: [shootoutId], references: [id], onDelete: SetNull)
   sources     VideoSource[]
+  copilotMessages CopilotMessage[]
 
   @@index([ownerId, updatedAt])
   @@index([clubId])
@@ -859,6 +860,35 @@ enum VideoSourceStatus {
   PREPARING
   READY
   FAILED
+}
+
+/// One turn of the conversation with a mashup's copilot: what its creator asked for, or what was done about it.
+model CopilotMessage {
+  id              String   @id @default(cuid())
+  /// The order they were said in.
+  seq             Int      @default(autoincrement())
+  projectId       String
+  fromCreator     Boolean
+  /// What was typed, or what an AI answered. Null for a button and for an answer by the rules.
+  text            String?
+  /// The button that was pressed, and the place of the clip it was for.
+  action          String?
+  clip            Int?
+  /// What was done and what couldn't be: [{ what, n?, key? }].
+  notes           Json     @default("[]")
+  /// The timeline as this answer left it: while it is still that one, the answer can be taken back.
+  timelineVersion Int?
+  /// What it changed, as it was before: { clips, choices, settings, logline }. Kept for the latest answer only.
+  before          Json?
+  /// The request's own key: sent twice, it is done once.
+  requestKey      String?
+  createdAt       DateTime @default(now())
+
+  project ContentProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, requestKey])
+  @@index([projectId, seq])
+  @@map("copilot_messages")
 }
 
 /// A creator's own comedy format for mashups: a ready-made one changed, or made from nothing.

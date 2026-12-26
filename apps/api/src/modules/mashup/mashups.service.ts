@@ -40,11 +40,13 @@ import { StudioService } from '../studio/studio.service';
 import { VoiceProfilesService } from '../voice/voice-profiles.service';
 import { recordedLines, spokenLines, type SpokenLine } from './commentary';
 import { FormatsService } from './formats.service';
-import { clipOf, clipRow, momentOf } from './rows';
+import { clipOf, clipRow, messageDto, momentOf } from './rows';
 import { sourceInclude, SourcesService } from './sources.service';
 
 const ACTIVE = ['QUEUED', 'RUNNING', 'CANCEL_REQUESTED'] as const;
 const MB = 1024 * 1024;
+/** How much of the conversation with the copilot is shown. */
+const SHOWN_MESSAGES = 40;
 
 export const choicesOf = (p: { mashup: unknown }): MashupChoices => mashupChoicesSchema.catch(DEFAULT_CHOICES).parse(p.mashup);
 /** What a mashup's render works from: the timeline as it was when it was asked for. */
@@ -109,12 +111,14 @@ export class MashupsService {
 
   async dto(userId: string, id: string): Promise<MashupDto> {
     const p = await this.owned(userId, id);
-    const [base, rows, scenes, planJob, voiceJob, render, limits, costs, storageUsed] = await Promise.all([
+    const [base, rows, scenes, planJob, voiceJob, editJob, messages, render, limits, costs, storageUsed] = await Promise.all([
       this.studio.projectDto(p),
       this.prisma.videoSource.findMany({ where: { projectId: id }, orderBy: { order: 'asc' }, include: sourceInclude }),
       this.prisma.contentScene.findMany({ where: { projectId: id }, orderBy: { order: 'asc' } }),
       this.prisma.generationJob.findFirst({ where: { projectId: id, type: 'MASHUP_PLAN' }, orderBy: { createdAt: 'desc' } }),
       this.prisma.generationJob.findFirst({ where: { projectId: id, type: 'MASHUP_VOICES' }, orderBy: { createdAt: 'desc' } }),
+      this.prisma.generationJob.findFirst({ where: { projectId: id, type: 'MASHUP_EDIT' }, orderBy: { createdAt: 'desc' } }),
+      this.prisma.copilotMessage.findMany({ where: { projectId: id }, orderBy: { seq: 'desc' }, take: SHOWN_MESSAGES }),
       this.prisma.renderJob.findFirst({ where: { projectId: id }, orderBy: { createdAt: 'desc' }, include: { output: true } }),
       this.plans.limits(userId),
       this.plans.costs(),
@@ -133,6 +137,7 @@ export class MashupsService {
       planJob: shown(planJob),
       voices: await this.voiceDtos(await this.said(p, clips)),
       voiceJob: shown(voiceJob),
+      copilot: { messages: messages.reverse().map((m) => messageDto(m, p.timelineVersion)), job: shown(editJob), cost: this.sources.ai.writes ? costs.mashup_edit : 0 },
       latestRender: render ? await this.jobs.renderDto(render) : null,
       limits: { sources: MAX_SOURCES, sourceSeconds: limits.sourceMinutes * 60, sourceBytes: limits.sourceMb * MB, videoSeconds: limits.maxVideoSeconds, storageBytes: limits.storageMb * MB, storageUsed },
       costs: { analysis: this.sources.ai.watches ? costs.video_analysis : 0, plan: costs.mashup_plan, renderPer15s: costs.video_render_per_15s, voice: costs.scene_voiceover },
@@ -177,8 +182,8 @@ export class MashupsService {
     return momentOf(row);
   }
 
-  private async assertNotPlanning(projectId: string) {
-    const busy = await this.prisma.generationJob.count({ where: { projectId, type: 'MASHUP_PLAN', status: { in: [...ACTIVE] } } });
+  async assertNotPlanning(projectId: string) {
+    const busy = await this.prisma.generationJob.count({ where: { projectId, type: { in: ['MASHUP_PLAN', 'MASHUP_EDIT'] }, status: { in: [...ACTIVE] } } });
     if (busy) throw conflict('The clips are being put together. Give it a few seconds.', 'mashup_planning');
   }
 
@@ -188,9 +193,7 @@ export class MashupsService {
     if (existing) return jobDto(existing);
     await this.owned(userId, id);
     await this.assertNotPlanning(id);
-    const sources = await this.prisma.videoSource.findMany({ where: { projectId: id }, select: { status: true, _count: { select: { moments: { where: { hidden: false } } } } } });
-    if (sources.some((s) => s.status === 'PREPARING' || s.status === 'UPLOADING')) throw conflict('One of your videos is not ready yet. Wait for it, or remove it.', 'source_busy');
-    if (!sources.some((s) => s.status === 'READY' && s._count.moments)) throw new AppError(422, 'no_moments', 'Add at least one video first.');
+    await this.assertMoments(id);
     const cost = await this.plans.cost('mashup_plan');
     const job = await this.prisma.$transaction(async (tx) => {
       const j = await tx.generationJob.create({ data: { userId, projectId: id, type: 'MASHUP_PLAN', status: 'QUEUED', idempotencyKey, input: { seed: randomInt(1_000_000_000) }, creditsCharged: cost, stage: 'queued', message: 'Picking the best moments…' } });
@@ -201,12 +204,19 @@ export class MashupsService {
     return jobDto(job);
   }
 
-  /** What the planner works from. Null when no video is ready. */
-  async planInput(projectId: string, seed: number): Promise<{ input: PlanInput; titles: Map<string, string> } | null> {
+  /** There is something to cut from and, unless `asIs`, no video still on its way. */
+  async assertMoments(id: string, asIs = false) {
+    const sources = await this.prisma.videoSource.findMany({ where: { projectId: id }, select: { status: true, _count: { select: { moments: { where: { hidden: false } } } } } });
+    if (!asIs && sources.some((s) => s.status === 'PREPARING' || s.status === 'UPLOADING')) throw conflict('One of your videos is not ready yet. Wait for it, or remove it.', 'source_busy');
+    if (!sources.some((s) => s.status === 'READY' && s._count.moments)) throw new AppError(422, 'no_moments', 'Add at least one video first.');
+  }
+
+  /** What the planner works from, with `over` in place of some of the choices. Null when no video is ready. */
+  async planInput(projectId: string, seed: number, over: Partial<MashupChoices> = {}): Promise<{ input: PlanInput; titles: Map<string, string> } | null> {
     const p = await this.prisma.contentProject.findUniqueOrThrow({ where: { id: projectId } });
     const rows = await this.prisma.videoSource.findMany({ where: { projectId, status: 'READY', durationMs: { not: null } }, orderBy: { order: 'asc' }, include: { moments: { orderBy: { startMs: 'asc' } } } });
     if (!rows.length) return null;
-    const { mode, comedy, targetSec, format, voices, style } = choicesOf(p);
+    const { mode, comedy, targetSec, format, voices, style } = { ...choicesOf(p), ...over };
     return {
       input: {
         moments: rows.flatMap((r) => r.moments.map(momentOf)),

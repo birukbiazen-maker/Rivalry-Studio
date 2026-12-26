@@ -41,7 +41,7 @@ _Last updated: 2026-12-25_
 | Friend replies: answers linked to what they answer, videos made for a friend, the back-and-forth played as one | Implemented & tested | the comeback script with the dev text provider only |
 | Prediction leagues: guessing with friends, tables, reminders, the week's result, a video for whoever came last | Implemented & tested | with sample matches; real ones need the football data key; the script with the dev text provider only |
 | Penalty shootout: five kicks each against a friend or a visitor, sudden death, rematches, an animated video of it | Implemented & tested | not yet on real phones |
-| Clip mashups: own footage from uploads, the camera and YouTube links with their file; moments found; three directions and ten comedy formats, own formats; commentary by one or two voices; effects, marks and instant replays; an editable timeline; rendered | Implemented & tested | with footage made for the tests, not a real match; naming moments and writing down speech only against stand-ins (need AI keys); **never run against YouTube itself** |
+| Clip mashups: own footage from uploads, the camera and YouTube links with their file; moments found; three directions and ten comedy formats, own formats; commentary by one or two voices; effects, marks and instant replays; an editable timeline; a copilot that edits it on request; rendered | Implemented & tested | with footage made for the tests, not a real match; naming moments, writing down speech and the copilot's AI only against stand-ins (need AI keys); **never run against YouTube itself** |
 | Script check: 60 test requests in both languages, measured and scored by a second AI, models compared in Admin; fans rate their scripts | Implemented & tested | with stand-in writers and judges only; **no real model has been scored**. The Amharic requests need a native speaker |
 | Notification emails | Implemented & tested | Transactional outbox on `notifications`, drained by the worker every minute with up to 5 attempts. Receipts and moderation notices go to every verified address; renders and battle results only when the user opts in; social activity stays in-app. Delivery via Resend **not integration-tested** |
 | Push notifications | Implemented & tested | Web Push (VAPID, no vendor account): service worker, per-device opt-in in Settings, push outbox drained by the worker every 10 s, subscriptions limited to real push services (SSRF guard), dead ones pruned. Tested: real encrypted/signed delivery to a local push endpoint (decrypted in tests), the full Settings → follow → worker → push-service chain in Chromium, and the service worker displaying a pushed notification. **Not tested through Google/Mozilla/Apple push services** (needs a real device) |
@@ -459,3 +459,14 @@ The third phase of [CLIPPING.md](CLIPPING.md): not only which clips, but how the
 - Found by measuring colours: a clip with a circle, an arrow or the replay sign came out darker than its neighbours. The picture now stays as it is, and only the drawing is converted.
 - Found by measuring the voices: Amharic lines took half as long again as expected, so some were cut off. Their length is now estimated by syllable. Real voices will differ a little; the editor warns when a line doesn't fit.
 - **Not yet tried** with Azure's voices, a real match, or a native speaker's ear for the Amharic jokes.
+
+## The copilot for mashups (2026-12-26)
+
+The first part of the fourth phase of [CLIPPING.md](CLIPPING.md): asking for changes instead of making them.
+
+- **One sentence makes a first cut,** and the next ones change it: funnier, a better ending, another moment, shorter, two commentators, no music, these words on that clip. In English and Amharic.
+- **It edits the real timeline.** The answer lists what was done and what couldn't be; everything can be taken back, and what is on the timeline is what gets rendered.
+- **It works without an AI,** by the app's own rules, for nothing. With one it also writes new words; a request then costs 1 credit, and nothing when nothing changed.
+- **It never makes or posts the video by itself,** and never touches words a creator wrote unless asked to.
+- Found by the tests: "Take back" stayed on the page after a change by hand, though it couldn't work any more; "end on the fans' reaction" in Amharic ended on any reaction; adding a clip on a plan's longest video shortened the others without saying so. All three are fixed.
+- **Not yet tried** with a real AI, or by a native speaker of Amharic, whose way of asking the rules may not know.

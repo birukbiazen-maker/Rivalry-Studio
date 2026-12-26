@@ -1,7 +1,7 @@
-import { type Moment, type MomentSignals, PLAIN_CLIP, spotSchema, type TimelineClip, timelineClipSchema } from '@sceneai/shared';
+import { type CopilotAction, type CopilotMessageDto, type CopilotNote, type Moment, type MomentSignals, PLAIN_CLIP, spotSchema, type TimelineClip, timelineClipSchema } from '@sceneai/shared';
 import { z } from 'zod';
 import type { PrismaService, Tx } from '../../common/prisma.service';
-import type { ContentScene, Prisma, SourceMoment } from '../../generated/prisma/client';
+import type { ContentScene, CopilotMessage, Prisma, SourceMoment } from '../../generated/prisma/client';
 
 /** Between the database's rows and the shapes the planner, the editor and the renderer share. */
 
@@ -70,3 +70,15 @@ export function clipRow(c: Omit<TimelineClip, 'id'>, order: number) {
 }
 
 export const projectSources = (db: PrismaService | Tx, projectId: string) => db.videoSource.findMany({ where: { projectId }, orderBy: { order: 'asc' } });
+
+/** A turn of the conversation with the copilot. What it did can be taken back until the timeline changes again. */
+export const messageDto = (m: CopilotMessage, timelineVersion: number): CopilotMessageDto => ({
+  id: m.id,
+  from: m.fromCreator ? 'creator' : 'copilot',
+  text: m.text,
+  action: m.action as CopilotAction | null,
+  clip: m.clip,
+  notes: m.notes as unknown as CopilotNote[],
+  canUndo: m.before !== null && m.timelineVersion === timelineVersion,
+  createdAt: m.createdAt.toISOString(),
+});

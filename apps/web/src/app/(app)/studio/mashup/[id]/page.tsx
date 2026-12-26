@@ -9,6 +9,7 @@ import {
   FORMATS,
   hitAtMs,
   isFormatKey,
+  type CopilotAction,
   type JobDto,
   markFromMs,
   type MashupDto,
@@ -42,6 +43,7 @@ import { useFormat, useT } from '@/i18n/provider';
 import { serverText } from '@/i18n/data';
 import { ClipInspector } from './clip-inspector';
 import { CommentaryBar } from './commentary';
+import { Copilot } from './copilot';
 import { Direction } from './direction';
 import { MomentDialog, MomentPicker, ReactionPicker, useReactions } from './moments';
 import { MashupPlayer } from './player';
@@ -54,7 +56,7 @@ import { type VideoActions, Videos } from './videos';
 const STEPS = ['videos', 'direction', 'edit'] as const;
 type Step = (typeof STEPS)[number];
 const ACTIVE = new Set(['QUEUED', 'RUNNING', 'CANCEL_REQUESTED']);
-const working = (m: MashupDto | undefined) => !!m && (m.sources.some((s) => s.status === 'preparing') || (!!m.planJob && ACTIVE.has(m.planJob.status)) || (!!m.voiceJob && ACTIVE.has(m.voiceJob.status)));
+const working = (m: MashupDto | undefined) => !!m && (m.sources.some((s) => s.status === 'preparing') || (!!m.planJob && ACTIVE.has(m.planJob.status)) || (!!m.voiceJob && ACTIVE.has(m.voiceJob.status)) || (!!m.copilot.job && ACTIVE.has(m.copilot.job.status)));
 
 export default function MashupPage() {
   const { id } = useParams<{ id: string }>();
@@ -101,6 +103,9 @@ function Editor({ mashup, refetch }: { mashup: MashupDto; refetch: () => void })
   const sources = useMemo(() => new Map(mashup.sources.map((s) => [s.id, s])), [mashup.sources]);
   const moments = useMemo(() => new Map(mashup.sources.flatMap((s) => s.moments.map((m) => [m.id, m] as const))), [mashup.sources]);
   const planning = !!mashup.planJob && ACTIVE.has(mashup.planJob.status);
+  const thinking = mashup.copilot.job && ACTIVE.has(mashup.copilot.job.status) ? mashup.copilot.job : null;
+  /** The clips are being changed by somebody else: hands off until they are done. */
+  const locked = planning || !!thinking;
   const speaking = !!mashup.voiceJob && ACTIVE.has(mashup.voiceJob.status);
   const spoken = useMemo(() => spokenOver(clips, mashup.voices, settings.voiceEnabled), [clips, mashup.voices, settings.voiceEnabled]);
   const missing = settings.voiceEnabled ? unspoken(clips, mashup.voices) : 0;
@@ -294,6 +299,46 @@ function Editor({ mashup, refetch }: { mashup: MashupDto; refetch: () => void })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [planning]);
 
+  /** Asks the copilot. An AI's answer comes later (`thinking`), the app's own is there at once. */
+  const ask = useMutation({
+    mutationFn: async ({ what, clipId }: { what: { text: string } | { action: CopilotAction }; clipId: string | null }) => {
+      setPlaying(false);
+      await sendChoices();
+      if (!(await timeline.save())) return false;
+      const next = await api<MashupDto>(`/mashups/${id}/copilot`, { method: 'POST', body: { ...what, clipId: clipId && timeline.serverId(clipId) }, idempotencyKey: newKey() });
+      take(next);
+      if (!next.copilot.job) arrived(next);
+      return true;
+    },
+  });
+  /** What the copilot changed is there to be seen. */
+  const arrived = (m: MashupDto) => {
+    const answer = m.copilot.messages.at(-1);
+    if (!answer?.canUndo) return;
+    if (answer.notes.some((n) => n.what === 'planned')) {
+      void me.refetch();
+      clock.jump(0);
+      setSelected(null);
+      if (m.clips.length) go('edit');
+    }
+  };
+  const wasThinking = useRef(!!thinking);
+  useEffect(() => {
+    if (wasThinking.current && !thinking) {
+      void me.refetch();
+      arrived(mashup);
+    }
+    wasThinking.current = !!thinking;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [thinking]);
+  // A clip that was picked before it was saved has another name in the copilot's timeline.
+  useEffect(() => {
+    if (!selected || clips.some((c) => c.id === selected)) return;
+    const saved = timeline.serverId(selected);
+    if (saved !== selected && clips.some((c) => c.id === saved)) setSelected(saved);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clips]);
+
   const speak = useMutation({
     mutationFn: async (clipIds?: string[]) => {
       await sendChoices();
@@ -328,6 +373,29 @@ function Editor({ mashup, refetch }: { mashup: MashupDto; refetch: () => void })
   const cost = Math.max(1, Math.ceil(totalMs / 15_000)) * mashup.costs.renderPer15s + missing * mashup.costs.voice;
   const tooLong = totalMs > mashup.limits.videoSeconds * 1000;
   const tooFew = clips.length < MIN_CLIPS;
+  const copilot = (
+    <Copilot
+      mashup={mashup}
+      job={thinking}
+      clip={step === 'edit' && clip ? { id: clip.id, number: index + 1 } : null}
+      starting={ask.isPending}
+      locked={planning}
+      renderCost={tooFew || tooLong || rendering ? null : cost}
+      onAsk={async (what, clipId) => {
+        try {
+          return await ask.mutateAsync({ what, clipId });
+        } catch (e) {
+          onError(e);
+          return false;
+        }
+      }}
+      onUndo={(messageId) => void act(() => api<MashupDto>(`/mashups/${id}/copilot/${messageId}/undo`, { method: 'POST' }))}
+      onStop={() => thinking && void api(`/jobs/${thinking.id}/cancel`, { method: 'POST' }).then(refetch, onError)}
+      onClip={(n) => clips[n - 1] && select(clips[n - 1]!.id, 'start')}
+      onRender={() => render.mutate()}
+      onRecord={() => go('videos')}
+    />
+  );
   const opened = openMoment ? (moments.get(openMoment) ?? null) : null;
   const canRemoveWatermark = !!me.data && me.data.plan.code !== 'free';
   const premiumVoices = !!me.data && ['creator_pro', 'community'].includes(me.data.plan.code);
@@ -362,7 +430,7 @@ function Editor({ mashup, refetch }: { mashup: MashupDto; refetch: () => void })
               {t.watchProgress}
             </ButtonLink>
           ) : clips.length === 0 ? null : (
-            <Button variant="accent" icon={<Clapperboard className="size-4" />} disabled={tooFew || tooLong || planning} loading={render.isPending} onClick={() => render.mutate()}>
+            <Button variant="accent" icon={<Clapperboard className="size-4" />} disabled={tooFew || tooLong || locked} loading={render.isPending} onClick={() => render.mutate()}>
               {t.render(cost)}
             </Button>
           )}
@@ -394,7 +462,8 @@ function Editor({ mashup, refetch }: { mashup: MashupDto; refetch: () => void })
           )}
         </>
       )}
-      {step === 'direction' && <Direction mashup={mashup} choices={choices} hasClips={clips.length > 0} busy={planning} starting={plan.isPending} onChange={(c, s) => choose({ choices: c, ...(s ? { settings: s } : {}) })} onMake={() => plan.mutate()} onByHand={() => go('edit')} />}
+      {step === 'direction' && mashup.sources.some((s) => s.status === 'ready') && <div className="mx-auto mb-7 max-w-3xl">{copilot}</div>}
+      {step === 'direction' && <Direction mashup={mashup} choices={choices} hasClips={clips.length > 0} busy={locked} starting={plan.isPending} onChange={(c, s) => choose({ choices: c, ...(s ? { settings: s } : {}) })} onMake={() => plan.mutate()} onByHand={() => go('edit')} />}
 
       {step === 'edit' &&
         (clips.length === 0 ? (
@@ -407,7 +476,7 @@ function Editor({ mashup, refetch }: { mashup: MashupDto; refetch: () => void })
                 <Button variant="accent" onClick={() => go('direction')}>
                   {t.pickDirection}
                 </Button>
-                <Button variant="secondary" disabled={planning || !mashup.sources.some((s) => s.status === 'ready')} onClick={() => setPicking({ index: 0, replacing: false })}>
+                <Button variant="secondary" disabled={locked || !mashup.sources.some((s) => s.status === 'ready')} onClick={() => setPicking({ index: 0, replacing: false })}>
                   {t.addClip}
                 </Button>
               </div>
@@ -461,9 +530,10 @@ function Editor({ mashup, refetch }: { mashup: MashupDto; refetch: () => void })
                 clock={clock}
                 playing={playing}
                 undo={timeline}
-                disabled={planning}
+                disabled={locked}
               />
-              <CommentaryBar mashup={mashup} spoken={spoken} missing={missing} busy={speaking} starting={speak.isPending} disabled={planning} onSpeak={() => speak.mutate(undefined)} />
+              {copilot}
+              <CommentaryBar mashup={mashup} spoken={spoken} missing={missing} busy={speaking} starting={speak.isPending} disabled={locked} onSpeak={() => speak.mutate(undefined)} />
               {(tooLong || tooFew) && (
                 <p role="alert" className="text-[13px] font-semibold text-danger">
                   {tooLong ? t.tooLong(mashup.limits.videoSeconds) : t.tooFew}
@@ -491,7 +561,7 @@ function Editor({ mashup, refetch }: { mashup: MashupDto; refetch: () => void })
                   style={choices.style}
                   two={choices.voices === 'two'}
                   language={mashup.language}
-                  disabled={planning}
+                  disabled={locked}
                   onChange={edit}
                   speech={{
                     on: settings.voiceEnabled,
@@ -542,7 +612,7 @@ function Editor({ mashup, refetch }: { mashup: MashupDto; refetch: () => void })
         onClose={() => setOpenMoment(null)}
         onSave={(patch) => opened && void saveMoment(opened, patch)}
         onAdd={
-          planning
+          locked
             ? null
             : () => {
                 if (opened) addMoment(opened);

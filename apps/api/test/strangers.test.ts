@@ -45,6 +45,7 @@ beforeAll(async () => {
   const mashup = await owner.a.post('/api/mashups', { language: 'en', aspectRatio: '9:16' }).expect(201);
   const source = await owner.a.post(`/api/mashups/${mashup.body.id}/sources`, { type: 'upload', name: 'derby.mp4', bytes: 1000, role: null, rights: true }).expect(201);
   const moment = await prisma.sourceMoment.create({ data: { sourceId: source.body.sourceId, startMs: 0, endMs: 2000, peakMs: 1000, category: 'other', emotion: 'unknown', signals: {}, comedy: 50, confidence: 30, evidence: 'signals' } });
+  const answer = await prisma.copilotMessage.create({ data: { projectId: mashup.body.id, fromCreator: false, notes: [] } });
   const format = await owner.a.post('/api/mashup-formats', { name: 'My own way', recipe: recipeOf('worst', 'en') }).expect(201);
   const comment = await owner.a.post(`/api/posts/${post.body.id}/comments`, { body: 'Buna!' }).expect(201);
   ids = {
@@ -59,6 +60,7 @@ beforeAll(async () => {
     '/api/mashup-formats/': format.body.id,
     ':sid': source.body.sourceId,
     ':mid': moment.id,
+    ':messageId': answer.id,
     '/api/comments/': comment.body.id,
     ':sceneId': scenes[0]!.id,
     ':jobId': video.body.job.id,
@@ -90,6 +92,7 @@ const BODIES: Record<string, object> = {
   'post /api/mashups/:id/sources/:sid/file': { name: 'mine.mp4', bytes: 1000, rights: true },
   'patch /api/mashups/:id/sources/:sid': { title: 'Mine now' },
   'patch /api/mashups/:id/moments/:mid': { hidden: true },
+  'post /api/mashups/:id/copilot': { action: 'funnier' },
   'put /api/mashups/:id/timeline': { version: 0, clips: [] },
   'put /api/mashup-formats/:id': { name: 'Mine now', recipe: recipeOf('fails', 'en') },
 };
@@ -113,7 +116,7 @@ describe('someone else’s things', () => {
       const name = `${method} ${path}`;
       if (FOR_OTHERS.test(name)) continue;
       const start = Object.keys(ids).find((k) => path.startsWith(k));
-      const url = path.replace(':sceneId', ids[':sceneId']!).replace(':jobId', ids[':jobId']!).replace(':userId', ids[':userId']!).replace(':sid', ids[':sid']!).replace(':mid', ids[':mid']!).replace(':n', '0').replace(/:\w+/, (start && ids[start]) ?? 'none') + (path.endsWith('/tease') ? `?week=2026-12-22&friendId=${owner.id}` : '');
+      const url = path.replace(':sceneId', ids[':sceneId']!).replace(':jobId', ids[':jobId']!).replace(':userId', ids[':userId']!).replace(':sid', ids[':sid']!).replace(':mid', ids[':mid']!).replace(':messageId', ids[':messageId']!).replace(':n', '0').replace(/:\w+/, (start && ids[start]) ?? 'none') + (path.endsWith('/tease') ? `?week=2026-12-22&friendId=${owner.id}` : '');
       if ((await call(agent(app), method, url)).body?.code !== 'unauthorized') continue; // public
       const res = await call(stranger.a, method, url, name === 'post /api/video/projects/:id/scenes/reorder' ? { sceneIds: [ids[':sceneId']] } : name === 'put /api/mashups/:id/sources/order' ? { sourceIds: [ids[':sid']] } : BODIES[name]);
       tried.push(name);
@@ -130,6 +133,8 @@ describe('someone else’s things', () => {
     expect(tried).toContain('put /api/mashups/:id/sources/:sid/parts/:n');
     expect(tried).toContain('put /api/mashups/:id/timeline');
     expect(tried).toContain('post /api/mashups/:id/voices');
+    expect(tried).toContain('post /api/mashups/:id/copilot');
+    expect(tried).toContain('post /api/mashups/:id/copilot/:messageId/undo');
     expect(tried).toContain('put /api/mashup-formats/:id');
     expect(tried).toContain('delete /api/mashup-formats/:id');
     // And nothing happened to them.

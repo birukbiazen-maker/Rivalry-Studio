@@ -145,6 +145,7 @@ export const CREDIT_ACTIONS = [
   'scene_clip_second',
   'video_analysis',
   'mashup_plan',
+  'mashup_edit',
 ] as const;
 export type CreditAction = (typeof CREDIT_ACTIONS)[number];
 
@@ -159,6 +160,8 @@ export const DEFAULT_CREDIT_COSTS: Record<CreditAction, number> = {
   // An AI watching one uploaded video: a capped number of small frames whatever its length, about $0.10. Free where no AI watches.
   video_analysis: 4,
   mashup_plan: 1,
+  // An AI reading a request to the copilot and editing the timeline. Free where the app's own rules answer.
+  mashup_edit: 1,
 };
 
 export const CREDIT_ACTION_LABELS: Record<CreditAction, string> = {
@@ -170,6 +173,7 @@ export const CREDIT_ACTION_LABELS: Record<CreditAction, string> = {
   scene_clip_second: 'AI video clip (per second)',
   video_analysis: 'AI watches a video (per video)',
   mashup_plan: 'Mashup plan',
+  mashup_edit: 'Mashup copilot (per request)',
 };
 
 export interface CreditPack {

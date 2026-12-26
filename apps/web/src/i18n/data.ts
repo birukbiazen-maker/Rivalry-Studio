@@ -96,6 +96,10 @@ export const SERVER_TEXT_AM: Record<string, string> = {
   'Picking the best moments…': 'ምርጥ ቅጽበቶችን በመምረጥ ላይ…',
   'Working out the joke…': 'ቀልዱን በማሰብ ላይ…',
   'Laying out the clips…': 'ቁራጮቹን በመደርደር ላይ…',
+  'Reading what you asked for…': 'የጠየቁትን በማንበብ ላይ…',
+  'Working out what to change…': 'ምን እንደሚቀየር በማሰብ ላይ…',
+  'Editing the timeline…': 'ቅንብሩን በማስተካከል ላይ…',
+  Done: 'ተጠናቋል',
   'Your mashup is ready to watch': 'ቅንብርዎ ለመታየት ዝግጁ ነው',
   'Warming up the commentator…': 'ተንታኙን በማዘጋጀት ላይ…',
   'The commentary is ready': 'ትንታኔው ዝግጁ ነው',
@@ -142,6 +146,7 @@ const REFUND_REASON_AM: Record<string, string> = {
   'source prepare failed': 'ቪዲዮውን ማዘጋጀት አልተሳካም',
   'mashup voices failed': 'ንግግሮቹን መቅረጽ አልተሳካም',
   'mashup plan failed': 'ቅንብሩ አልተሳካም',
+  'mashup edit failed': 'ለውጡ አልተሳካም',
   'video assets failed': 'የቪዲዮ ግብዓቶቹ አልተሳኩም',
 };
 const plan = (n: string) => PLAN_AM[n] ?? n;

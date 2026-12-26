@@ -35,3 +35,5 @@ export * from './mashup-formats';
 export * from './mashup-look';
 export * from './commentary';
 export * from './mashup-edit';
+export * from './mashup-actions';
+export * from './mashup-copilot';

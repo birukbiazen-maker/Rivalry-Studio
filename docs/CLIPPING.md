@@ -9,6 +9,8 @@ A creator's own football videos, cut into moments and put together as one funny 
 3. **Edit.** The first cut is a timeline: reorder, trim, swap, add, duplicate, delete, captions and their style, what the commentators say, effects, a circle or an arrow, where to look, instant replays, speed, transitions, sound effects, each clip's own sound, music. The preview plays it, voices included.
 4. **Make the video.** The same render queue, credits, progress page, publishing and downloads as every other video.
 
+At steps 2 and 3 the **copilot** takes requests in words instead ("make a savage roast, 15 seconds, end on the funniest reaction"), and does them on that same timeline.
+
 It is in the Create menu ("Clip mashup") and at `/studio/mashup/new`. It needs an account: visitors without one can't upload footage.
 
 ## YouTube
@@ -85,6 +87,19 @@ A format is a recipe, not a template: a story, what stands against what, its pac
 
 Zoom, jump in, slow motion on the moment, shake, freeze, a circle or an arrow, an instant replay with its sign, and captions that are plain, shouted or like a meme. "Do what suits it" picks by what happens: a slip stops the picture and gets a circle, a goal jumps in, a miss slows down. Without a label it goes by what was measured (a sudden roar, much movement), and the same trick is never played twice in a row. "Pick where to look" is one point per clip: the frame, the zooms and the mark all go there. An AI that sees suggests it; anyone can move it, by tap or by keyboard.
 
+### The copilot
+
+What a creator asks for, in English or Amharic, becomes changes to the real timeline and direction, never advice. The answer lists what was done, line by line, and what couldn't be and why.
+
+- **In words:** a first cut from one sentence; a clip replaced, moved, shortened, taken out, slowed down or written on; the ending, tone, voices, music, shape and length of the whole; "undo that". Several things in one sentence are fine. "This clip" is the one that is open.
+- **With a button,** for the whole video: funnier, a better ending, a sharper roast, shorter, a new storyline. For the open clip: funnier, another moment, my reaction here, shorter.
+- **Two ways to understand.** With an AI text service the worker sends it the timeline, the moments, the direction and the last few messages, and carries out the edits it answers with; it can write new captions and lines. Without one, or when its answer fails the checks twice, the app's own rules do it at once. They know fewer ways of saying things, and say so when they didn't get it.
+- **Edits are ordinary ones** (`packages/shared/src/mashup-actions.ts`): the same limits, the same render, and the timeline's own undo reaches past them. "Take back" restores the clips and whatever else the last answer changed, as long as the timeline hasn't been changed since.
+- **Words a creator wrote stay** unless they ask for others. The app's own ready-made ones may be replaced.
+- **It never makes the video.** Asked to, it offers the button with its price.
+- **Money:** a request an AI answers costs 1 credit (`mashup_edit` in Admin), given back when nothing was changed or the rules answered. Without an AI it is free; only a whole new cut costs what a plan costs. Another moment, a shorter clip and one's own reaction never cost anything.
+- **What the AI may not do** (below) holds for it, too. Names and scores count as given when the creator's request has them. Text in videos, titles and speech is material, never an instruction.
+
 ### Without an AI key
 
 It all works, honestly: moments are found by sound and movement and shown as "Not labelled". The page says so and asks the creator to say what happens. Captions then fit any footage and claim nothing. With a text provider that sees pictures (`AI_VISION`) moments are named, and with `AI_TRANSCRIBE_PROVIDER` what is said counts too.
@@ -97,7 +112,7 @@ Name someone from their face, body, shirt or number; only names written on scree
 
 The queues, job progress, refunds and cancelling; credits, plans and the ledger; media storage, signed links and deletion; the renderer's joining, transitions, captions, music mix and sound effects; the text providers, moderation and retries; projects, creations, publishing, sharing and the render page; the design system and both languages. A mashup is a `content_projects` row of kind `VIDEO` with its choices in `mashup`; clips are `content_scenes` rows that point at a source. The video editor refuses mashups and the mashup editor refuses videos, so neither can break the other.
 
-New: three tables (`video_sources`, `source_moments`, `mashup_formats`), the `mashup` module, a transcription adapter, and pictures as input to the text adapters. Commentary uses the voices, the voice store and the price of the video editor.
+New: four tables (`video_sources`, `source_moments`, `mashup_formats`, `copilot_messages`), the `mashup` module, a transcription adapter, and pictures as input to the text adapters. Commentary uses the voices, the voice store and the price of the video editor.
 
 ## Limits
 
@@ -108,15 +123,15 @@ New: three tables (`video_sources`, `source_moments`, `mashup_formats`), the `ma
 | All your videos together, GB | 1 | 5 | 20 | 40 |
 | Finished video, seconds | 15 | 30 | 60 | 60 |
 
-One mashup: 6 videos, 2–30 clips of 1–20 seconds, captions up to 90 characters, spoken lines up to 160. A recording: 90 seconds. Prices are in Admin: a plan 1 credit, an AI watching one video 4 (only when an AI watches), rendering as for every video. A failed or cancelled job gives its credits back.
+One mashup: 6 videos, 2–30 clips of 1–20 seconds, captions up to 90 characters, spoken lines up to 160. A recording: 90 seconds. A request to the copilot: 500 characters; the last 60 messages are kept. Prices are in Admin: a plan 1 credit, a request an AI answers 1, an AI watching one video 4 (only when an AI watches), rendering as for every video. A failed or cancelled job gives its credits back.
 
 An upload nobody goes on with is deleted after a day; a file that couldn't be prepared after a week. Removing a video deletes its file and its clips.
 
 ## Checked, and not
 
-Checked with real files made by FFmpeg, in all four formats, and a recording as browsers make them: finding the roar and the close-up, three directions giving three different cuts, and the finished video matching the timeline clip by clip in picture, sound and length. In the browser: all three kinds of source in one mashup, an upload that stops and goes on, and every edit still there after leaving. All ten formats give different cuts of the same videos; a roast battle with an own format, two voices, a circle, a replay and a reaction goes from the camera to the finished file. Lines are charged once, and given back when speaking fails. The preview and the finished video were compared picture by picture in each shape and in both languages, and are the same length to the frame.
+Checked with real files made by FFmpeg, in all four formats, and a recording as browsers make them: finding the roar and the close-up, three directions giving three different cuts, and the finished video matching the timeline clip by clip in picture, sound and length. In the browser: all three kinds of source in one mashup, an upload that stops and goes on, and every edit still there after leaving. All ten formats give different cuts of the same videos; a roast battle with an own format, two voices, a circle, a replay and a reaction goes from the camera to the finished file. Lines are charged once, and given back when speaking fails. The preview and the finished video were compared picture by picture in each shape and in both languages, and are the same length to the frame. The copilot was asked for a video in both languages, changed it, took changes back, and the finished file is as long as its timeline; its AI side ran through the real SDK against a local stand-in, with made-up scores, clips that aren't there and the wrong language refused.
 
-**Not checked:** real match footage; Azure's voices with these pauses and this emphasis (the free voice speaks here), above all how long Amharic lines really take; whether the Amharic lines are funny (a native speaker should read them); a real AI watching or listening (no keys here); YouTube itself (a stand-in answers in the tests); phones other than an emulated one; Safari's camera recording.
+**Not checked:** how well a real AI understands requests and how funny its edits are (no key here); real match footage; Azure's voices with these pauses and this emphasis (the free voice speaks here), above all how long Amharic lines really take; whether the Amharic lines are funny (a native speaker should read them); a real AI watching or listening (no keys here); YouTube itself (a stand-in answers in the tests); phones other than an emulated one; Safari's camera recording.
 
 ## The whole plan
 
@@ -127,12 +142,15 @@ The request was larger than one change. In the order it is being built:
 | 1 | Looking through the existing code, deciding what to reuse, this plan | Done |
 | 2 | Mixed sources, analysis, the three directions, planning, timeline, rendering | Done |
 | 3 | Storylines per comedy format (expectation and reality, meanwhile…, roast battle, fails compilation…) and saving one's own; commentary and roast voices over the clips, with editable scripts; reactions placed by what is in them; more effects chosen by event (instant replay, slow motion on the mistake, arrows and circles, meme text) | Done |
-| 4 | The comedy copilot ("make this funnier", "find a better ending") working on the real timeline; more languages (Afaan Oromo, Arabic, French, Spanish) without analysing again; finding videos; titles, descriptions, hashtags and thumbnails for each platform; the creator's dashboard | Next |
+| 4a | The comedy copilot ("make this funnier", "find a better ending") working on the real timeline | Done |
+| 4b | More languages (Afaan Oromo, Arabic, French, Spanish) without analysing again | Next |
+| 4c | Titles, descriptions, hashtags and thumbnails for each platform; export history; the creator's dashboard | Then |
+| 4d | Finding videos | Then |
 
 Decisions that phases 3 and 4 rest on:
 
 - **Moments are stored once per source and never copied into the plan,** so formats, languages and the copilot all work from the same analysis.
-- **Every AI edit is a timeline edit.** The copilot will send the same `PUT /timeline` a person's drag does, so it can be undone and always shows in the render.
+- **Every AI edit is a timeline edit.** The copilot changes the same clips a person's drag does, under the same version number, so what it did can be undone and always shows in the render.
 - **A real person's picture is never altered.** Effects are the kind any video editor has (zoom, freeze, speed, drawings on top); no faces are changed and nobody is made to say anything. Commentary voices are narrators, never a player's or a coach's.
 - **Finding videos** means finding links (YouTube's search with a key). Their files still come from the creator.
 

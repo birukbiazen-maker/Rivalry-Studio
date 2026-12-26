@@ -24,7 +24,8 @@ export async function releaseMedia(db: PrismaService, media: MediaService, where
 /** A mashup, or a whole account, is deleted: its videos go for good, and so does the work under way on them. */
 export async function closeSources(db: PrismaService, media: MediaService, where: { projectId: string } | { project: { ownerId: string } }) {
   const jobs = 'projectId' in where ? { projectId: where.projectId } : { userId: where.project.ownerId };
-  await db.generationJob.updateMany({ where: { ...jobs, type: { in: ['SOURCE_PREPARE', 'MASHUP_PLAN', 'MASHUP_VOICES'] }, status: { in: ['QUEUED', 'RUNNING'] } }, data: { status: 'CANCEL_REQUESTED' } });
+  await db.generationJob.updateMany({ where: { ...jobs, type: { in: ['SOURCE_PREPARE', 'MASHUP_PLAN', 'MASHUP_EDIT', 'MASHUP_VOICES'] }, status: { in: ['QUEUED', 'RUNNING'] } }, data: { status: 'CANCEL_REQUESTED' } });
+  await db.copilotMessage.deleteMany({ where });
   await releaseMedia(db, media, where);
   await db.videoSource.updateMany({ where, data: { status: 'FAILED', uploadId: null, parts: [], videoAssetId: null, thumbnailAssetId: null } });
 }

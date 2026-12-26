@@ -292,7 +292,7 @@ export class UsersService {
       this.prisma.user.findUniqueOrThrow({ where: { id: userId }, include: { preference: true, rivalClubs: true, telegram: true } }),
       this.prisma.post.findMany({ where: { authorId: userId } }),
       this.prisma.comment.findMany({ where: { authorId: userId } }),
-      this.prisma.contentProject.findMany({ where: { ownerId: userId }, include: { scenes: true, sources: { orderBy: { order: 'asc' }, select: { type: true, title: true, role: true, status: true, youtubeId: true, channel: true, fileName: true, rightsAt: true, durationMs: true, createdAt: true, moments: { select: { startMs: true, endMs: true, category: true, description: true, transcript: true } } } } } }),
+      this.prisma.contentProject.findMany({ where: { ownerId: userId }, include: { scenes: true, sources: { orderBy: { order: 'asc' }, select: { type: true, title: true, role: true, status: true, youtubeId: true, channel: true, fileName: true, rightsAt: true, durationMs: true, createdAt: true, moments: { select: { startMs: true, endMs: true, category: true, description: true, transcript: true } } } }, copilotMessages: { orderBy: { seq: 'asc' }, select: { fromCreator: true, text: true, action: true, createdAt: true } } } }),
       this.prisma.creditLedger.findMany({ where: { userId } }),
       this.prisma.paymentTransaction.findMany({ where: { userId }, select: { id: true, provider: true, status: true, amountCents: true, currency: true, description: true, createdAt: true } }),
       this.prisma.fanInvite.findMany({ where: { friendId: userId }, select: { status: true, acceptedAt: true, endedAt: true, project: { select: { title: true, owner: { select: { username: true } } } } } }),

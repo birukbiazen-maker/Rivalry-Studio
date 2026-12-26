@@ -1,5 +1,7 @@
 import { Body, Controller, Delete, Get, Headers, HttpCode, Param, ParseIntPipe, Patch, Post, Put, Req } from '@nestjs/common';
 import {
+  type AskCopilotInput,
+  askCopilotSchema,
   type AttachFileInput,
   addYoutubeSchema,
   attachFileSchema,
@@ -25,6 +27,7 @@ import { RateLimit } from '../../common/rate-limit';
 import { zod } from '../../common/zod.pipe';
 import { type AuthUser, CurrentUser } from '../auth/auth.decorators';
 import { idemKey } from '../studio/studio.controller';
+import { CopilotService } from './copilot.service';
 import { FormatsService } from './formats.service';
 import { MashupsService } from './mashups.service';
 import { SourcesService } from './sources.service';
@@ -53,6 +56,7 @@ export class MashupController {
   constructor(
     private readonly mashups: MashupsService,
     private readonly sources: SourcesService,
+    private readonly assistant: CopilotService,
   ) {}
 
   @RateLimit({ key: 'mashup-create', limit: 20, windowSec: 3600 })
@@ -156,6 +160,22 @@ export class MashupController {
   @Post(':id/plan')
   plan(@CurrentUser() user: AuthUser, @Param('id') id: string, @Headers('idempotency-key') key?: string) {
     return this.mashups.plan(user.id, id, idemKey(key));
+  }
+
+  /** Asks the copilot for a change, in words or with one of its buttons. */
+  @HttpCode(200)
+  @RateLimit({ key: 'mashup-copilot', limit: 60, windowSec: 600 })
+  @Post(':id/copilot')
+  ask(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body(zod(askCopilotSchema)) body: AskCopilotInput, @Headers('idempotency-key') key?: string) {
+    return this.assistant.ask(user.id, id, body, idemKey(key));
+  }
+
+  /** Takes the copilot's last change back. */
+  @HttpCode(200)
+  @RateLimit({ key: 'mashup-copilot', limit: 60, windowSec: 600 })
+  @Post(':id/copilot/:messageId/undo')
+  undo(@CurrentUser() user: AuthUser, @Param('id') id: string, @Param('messageId') messageId: string) {
+    return this.assistant.undo(user.id, id, messageId);
   }
 
   @RateLimit({ key: 'mashup-timeline', limit: 400, windowSec: 600 })
