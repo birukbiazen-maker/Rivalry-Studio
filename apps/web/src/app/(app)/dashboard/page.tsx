@@ -200,7 +200,7 @@ export default function Dashboard() {
               body={d.emptyBody}
               action={
                 <div className="flex flex-wrap justify-center gap-2">
-                  <ButtonLink href="/studio/mashup" variant="accent">
+                  <ButtonLink href="/studio/mashup/new" variant="accent">
                     {d.makeMashup}
                   </ButtonLink>
                   <ButtonLink href="/studio/video/new" variant="secondary">
