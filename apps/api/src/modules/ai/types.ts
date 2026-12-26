@@ -149,17 +149,24 @@ export interface VoiceCloneProvider {
   synthesize(req: { externalId: string; text: string; language: VideoLanguage; delivery?: Delivery; signal?: AbortSignal }): Promise<SpeechResult>;
 }
 
-/** What was said, and when. */
-export interface TranscriptSegment {
+/** Part of a video. */
+export interface Stretch {
   startMs: number;
   endMs: number;
-  text: string;
 }
-/** Writes down what is said in a video's sound. Off unless AI_TRANSCRIBE_PROVIDER is set. */
+export interface TranscribeRequest {
+  /** The parts whose words are wanted. */
+  stretches: Stretch[];
+  durationMs: number;
+  /** MP3 of one part of the video, or of all of it. */
+  sound(part?: Stretch): Promise<Buffer>;
+}
+/** Writes down what is said in parts of a video. Off unless AI_TRANSCRIBE_PROVIDER is set. */
 export interface TranscribeProvider {
   readonly info: ProviderInfo;
   readonly available: boolean;
-  transcribe(req: { mp3: Buffer; durationMs: number; signal?: AbortSignal }): Promise<{ segments: TranscriptSegment[]; info: ProviderInfo; usage: Usage }>;
+  /** The words said in each stretch, in the same order; empty where nothing is said. */
+  transcribe(req: TranscribeRequest): Promise<{ words: string[]; info: ProviderInfo; usage: Usage }>;
 }
 
 export const TRANSCRIBE_PROVIDER = Symbol('TRANSCRIBE_PROVIDER');

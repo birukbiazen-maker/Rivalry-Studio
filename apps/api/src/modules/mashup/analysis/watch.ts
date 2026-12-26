@@ -3,20 +3,12 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
 import { withRetry } from '../../ai/resilience';
-import type { TextProvider, TranscriptSegment, Usage } from '../../ai/types';
+import type { TextProvider, Usage } from '../../ai/types';
 import { stillAt } from './prepare';
 import type { FoundMoment } from './signals';
 
 /** A found moment with what is known about it. */
 export type KnownMoment = FoundMoment & { description: string; tags: string[]; participants: string[]; transcript: string };
-
-/** The words said during a stretch of the video. */
-export const wordsIn = (segments: TranscriptSegment[], startMs: number, endMs: number) =>
-  segments
-    .filter((s) => Math.min(s.endMs, endMs) - Math.max(s.startMs, startMs) > Math.min(400, (s.endMs - s.startMs) / 2))
-    .map((s) => s.text)
-    .join(' ')
-    .slice(0, 400);
 
 const labelSchema = z.object({
   moments: z.array(
