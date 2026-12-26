@@ -65,13 +65,15 @@ export async function cutClip(o: { source: ClipSource; clip: Cut; /** A little m
     await writeFile(file, svgToPng(svg));
     return pictures.push(file);
   };
+  // Only the drawing is converted, to the video's own colours: left to itself, FFmpeg takes the video to RGB and back, and it comes out in others.
+  const over = (n: number, more = '') => `[${n}:v]scale=out_color_matrix=bt709:out_range=tv,format=yuva420p[d${n}];[${last}][d${n}]overlay=0:0:format=yuv420${more}`;
   // The last picture holds: for a freeze, and for a file that ends a frame early.
   const steps = [filter, `[f]${time.picture},tpad=stop_mode=clone:stop_duration=2,trim=duration=${dur},setpts=PTS-STARTPTS[p0]`];
   let last = 'p0';
   // The mark sits on the picture and moves with it; the replay sign is on the glass.
   if (c.mark !== 'none') {
     const n = await drawing(markSvg(c.mark, { w: W, h: H }, spot), 'mark');
-    steps.push(`[${last}][${n}:v]overlay=0:0:format=auto:enable='gte(t,${s3(markFromMs(c))})'[p1]`);
+    steps.push(`${over(n, `:enable='gte(t,${s3(markFromMs(c))})'`)}[p1]`);
     last = 'p1';
   }
   const camera = cameraFilter(c, spot);
@@ -81,7 +83,7 @@ export async function cutClip(o: { source: ClipSource; clip: Cut; /** A little m
   }
   if (c.replay) {
     const n = await drawing(replaySvg({ w: W, h: H }, o.language, o.language === 'am' ? 'Noto Sans Ethiopic' : 'Archivo Black'), 'replay');
-    steps.push(`[${last}][${n}:v]overlay=0:0:format=auto[p3]`);
+    steps.push(`${over(n)}[p3]`);
     last = 'p3';
   }
   steps.push(`[${last}]format=yuv420p[v]`);

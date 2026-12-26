@@ -134,6 +134,26 @@ describe('cutting a clip', () => {
     expect(green(file, 0.1, 0, 0, 120, 50)).toBeGreaterThan(20);
   });
 
+  it('keeps the colours of a clip that has a mark or a sign drawn on it', async () => {
+    // Grass, stored the way every prepared video is.
+    execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=0x2f8a3a:s=640x360:r=30:d=4', '-vf', 'scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv', '-c:v', 'libx264', '-preset', 'ultrafast', `${dir}/grass.mp4`]);
+    const colour = (file: string, crop: string) => [...execFileSync('ffmpeg', ['-v', 'error', '-ss', '2', '-i', file, '-frames:v', '1', '-vf', `crop=${crop},scale=1:1:flags=area:in_color_matrix=bt709,format=rgb24`, '-f', 'rawvideo', '-'])];
+    const off = (a: number[], b: number[]) => Math.max(...a.map((x, i) => Math.abs(x - b[i]!)));
+    for (const fit of ['fill', 'fit'] as const) {
+      for (const over of [{ mark: 'circle' }, { mark: 'arrow' }, { replay: true }, { mark: 'circle', replay: true, effect: 'slowmo' }] as const) {
+        const { file } = await cut('drawn', { fit, ...over }, { source: 'grass', W: 480, H: 480 });
+        const what = `${fit} ${JSON.stringify(over)}`;
+        expect(streams(file).matrix, what).toBe('bt709');
+        // The middle, which every mark leaves free.
+        expect(off(colour(file, '20:20:230:230'), [47, 138, 58]), `${what}: ${colour(file, '20:20:230:230')}`).toBeLessThan(8);
+      }
+    }
+    // And the drawing is as lime as the preview's: on the ring, right of the middle.
+    const { file } = await cut('lime', { mark: 'circle' }, { source: 'grass', W: 1280, H: 1280 });
+    const ring = colour(file, '6:6:859:637');
+    expect(off(ring, [198, 244, 50]), `${ring}`).toBeLessThan(12);
+  });
+
   it('turns a clip’s own sound down while somebody speaks, as the preview does', async () => {
     const { sound } = await cut('own', { fromMs: 0, durationMs: 4000 }, { source: 'clock' });
     const spoken = [{ fromMs: 1500, toMs: 2500 }];

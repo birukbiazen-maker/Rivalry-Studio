@@ -456,5 +456,6 @@ The third phase of [CLIPPING.md](CLIPPING.md): not only which clips, but how the
 - **More to do with a clip:** jump in, slow motion on the moment, shake, a circle or an arrow, an instant replay, shouted and meme captions, and one point per clip that says where to look. "Do what suits it" picks by what happens.
 - **Reactions where they fit:** the editor compares what is said and felt in a recording with every clip and offers the best places.
 - Found by comparing the preview with the finished video: every straight cut made the video a frame shorter than its timeline, and a caption changed too early in a transition. Both are fixed; the lengths now agree to the frame.
+- Found by measuring colours: a clip with a circle, an arrow or the replay sign came out darker than its neighbours. The picture now stays as it is, and only the drawing is converted.
 - Found by measuring the voices: Amharic lines took half as long again as expected, so some were cut off. Their length is now estimated by syllable. Real voices will differ a little; the editor warns when a line doesn't fit.
 - **Not yet tried** with Azure's voices, a real match, or a native speaker's ear for the Amharic jokes.
