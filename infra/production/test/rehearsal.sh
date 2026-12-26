@@ -277,13 +277,17 @@ has "updating again says so" "$(sceneai update)" "already the newest version"
 stack exec -T postgres psql -U sceneai -d "$(sed -n "s/^SCENEAI_DB='\(.*\)'/\1/p" "$SCENEAI_SETTINGS")" -qc "insert into _prisma_migrations (id, checksum, migration_name, finished_at, applied_steps_count) values ('rehearsal', 'x', '29991231000000_from_the_future', now(), 1)"
 # Someone keeps visiting while the versions are switched.
 (while [ ! -e "$work/switched" ]; do
-  for path in / /api/health/ready; do web -o /dev/null -w "%{http_code} %{time_total}\n" "https://$domain$path" 2> /dev/null || echo "none 0"; done
+  for path in / /api/health/ready; do web -o /dev/null -w "%{http_code} %{time_total} $path\n" "https://$domain$path" 2> /dev/null || echo "none 0 $path"; done
   sleep 0.2
 done > "$work/visits") &
+since=$(date +%s)
 sceneai rollback
 touch "$work/switched"
 wait
+grep -v '^200' "$work/visits" || true
 is "no visit failed during the switch ($(wc -l < "$work/visits") visits, the slowest took $(sort -k2 -n "$work/visits" | tail -1 | cut -d' ' -f2) s)" "$(grep -vc '^200' "$work/visits" || true)" 0
+# Whatever doesn't stop when told to is killed ten seconds later (137), and everyone waits that long.
+is "every part of the old version stopped by itself" "$(docker events --since "$since" --until "$(date +%s)" --filter event=die --filter "label=com.docker.compose.project=$SCENEAI_PROJECT" --format '{{index .Actor.Attributes "exitCode"}} {{index .Actor.Attributes "com.docker.compose.service"}}' | grep '^137' || true)" ""
 is "the previous version runs" "$(docker inspect -f '{{.Config.Image}}' "$(stack ps -q api)")" sceneai-api:previous
 out=$(sceneai status)
 echo "$out"
