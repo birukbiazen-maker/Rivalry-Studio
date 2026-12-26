@@ -122,7 +122,7 @@ export function PostKit({ projectId, renderId, editor, project, video }: { proje
   const mine = { title: words.title.trim(), description: words.description.trim(), hashtags: tags };
   const dirty = JSON.stringify([mine.title, mine.description, mine.hashtags]) !== packKey;
   const usable = !!mine.title && mine.title.length <= MAX_POST_TITLE && mine.description.length <= MAX_POST_DESCRIPTION;
-  const texts = postTexts(mine, platform);
+  const texts = postTexts(mine, platform, data.credit);
   const copy = async (text: string) => {
     try {
       await navigator.clipboard.writeText(text);
@@ -209,6 +209,7 @@ export function PostKit({ projectId, renderId, editor, project, video }: { proje
             <p {...inVideo} className="whitespace-pre-wrap break-words text-[14px] text-ink-2" data-testid="post-text-out">
               {texts.text}
             </p>
+            {data.credit && <p className="text-[12.5px] text-ink-3">{p.credit}</p>}
             {texts.text.length > rules.text && <p className="text-[13px] font-semibold text-danger">{p.tooLong}</p>}
             <div className="flex flex-wrap gap-2 pt-1">
               {texts.title !== null && (

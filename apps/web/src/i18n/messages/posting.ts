@@ -41,6 +41,8 @@ export const posting = {
   couldNotCopy: ['Couldn’t copy. Select the text and copy it yourself.', 'መቅዳት አልተቻለም። ጽሑፉን መርጠው ራስዎ ይቅዱት።'],
   preview: ['How it goes out', 'እንዲህ ይወጣል'],
 
+  credit: ['Some clips come from videos others let you reuse (Creative Commons). That is allowed only with this credit, so it goes out with your words.', 'አንዳንድ ቁራጮች ሌሎች እንደገና እንዲሠራባቸው ከፈቀዷቸው (Creative Commons) ቪዲዮዎች የመጡ ናቸው። የሚፈቀደው ይህ ምስጋና ሲኖር ብቻ ስለሆነ፣ ከቃላትዎ ጋር አብሮ ይወጣል።'],
+
   cover: ['The thumbnail', 'የሽፋን ሥዕል'],
   coverNone: ['No thumbnail yet. Pick a picture from the video and put a few big words on it.', 'ገና የሽፋን ሥዕል የለም። ከቪዲዮው ሥዕል ይምረጡና ጥቂት ትላልቅ ቃላት ያስቀምጡበት።'],
   coverAlt: ['Your thumbnail', 'የሽፋን ሥዕልዎ'],
@@ -130,6 +132,7 @@ export const dashboard = {
   limits: ['Room left', 'የቀረ ቦታ'],
   projects: ['Saved projects', 'የተቀመጡ ሥራዎች'],
   texts: ['AI texts today', 'የዛሬ የAI ጽሑፎች'],
+  searches: ['YouTube searches today', 'የዛሬ የዩቲዩብ ፍለጋዎች'],
   storage: ['Your own footage', 'የራስዎ ቪዲዮዎች'],
   of: [(used: string, limit: string) => `${used} of ${limit}`, (used: string, limit: string) => `${used} ከ${limit}`],
   noLimit: [(used: string) => `${used}, no limit`, (used: string) => `${used}፣ ገደብ የለውም`],

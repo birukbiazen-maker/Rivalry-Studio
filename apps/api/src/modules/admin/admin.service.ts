@@ -218,12 +218,12 @@ export class AdminService {
     return { plans: plans.map(toPlanDto), costs, packs };
   }
 
-  async updatePlan(actorId: string, code: string, input: { name?: string; priceEtbCents?: number; priceUsdCents?: number; monthlyCredits?: number; dailyTextGenerations?: number; maxVideoSeconds?: number; active?: boolean }) {
+  async updatePlan(actorId: string, code: string, input: { name?: string; priceEtbCents?: number; priceUsdCents?: number; monthlyCredits?: number; dailyTextGenerations?: number; dailyVideoSearches?: number; maxVideoSeconds?: number; active?: boolean }) {
     const plan = await this.prisma.plan.findUnique({ where: { code } });
     if (!plan) throw notFound('That plan');
     if (code === 'free' && input.active === false) throw badRequest('The Free plan cannot be deactivated.');
     const limits = { ...(plan.limits as Record<string, unknown>) };
-    for (const k of ['monthlyCredits', 'dailyTextGenerations', 'maxVideoSeconds'] as const) if (input[k] !== undefined) limits[k] = input[k];
+    for (const k of ['monthlyCredits', 'dailyTextGenerations', 'dailyVideoSearches', 'maxVideoSeconds'] as const) if (input[k] !== undefined) limits[k] = input[k];
     await this.prisma.plan.update({
       where: { code },
       data: { name: input.name, priceEtbCents: input.priceEtbCents, priceUsdCents: input.priceUsdCents, active: input.active, limits: limits as Prisma.InputJsonValue },

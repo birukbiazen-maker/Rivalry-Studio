@@ -29,6 +29,8 @@ export interface PlanLimits {
   sourceMinutes: number;
   sourceMb: number;
   storageMb: number;
+  /** Searches on YouTube a day. The site shares 100 a day between everybody, unless YouTube gives it more. */
+  dailyVideoSearches: number;
 }
 
 export interface PlanDefinition {
@@ -62,6 +64,7 @@ export const DEFAULT_PLANS: PlanDefinition[] = [
       sourceMinutes: 5,
       sourceMb: 300,
       storageMb: 1000,
+      dailyVideoSearches: 5,
     },
     highlights: ['15 AI text generations a day', '40 credits every month', '15-second videos', 'Join battles & communities'],
   },
@@ -85,6 +88,7 @@ export const DEFAULT_PLANS: PlanDefinition[] = [
       sourceMinutes: 10,
       sourceMb: 1000,
       storageMb: 5000,
+      dailyVideoSearches: 15,
     },
     highlights: ['100 AI text generations a day', '400 credits every month', '30-second videos in 1080p', 'No watermark, 200 saved projects'],
   },
@@ -108,6 +112,7 @@ export const DEFAULT_PLANS: PlanDefinition[] = [
       sourceMinutes: 20,
       sourceMb: 1500,
       storageMb: 20000,
+      dailyVideoSearches: 30,
     },
     highlights: ['1,500 credits every month', '60-second videos', 'Premium voices & advanced editing', 'Creator analytics'],
   },
@@ -131,6 +136,7 @@ export const DEFAULT_PLANS: PlanDefinition[] = [
       sourceMinutes: 20,
       sourceMb: 1500,
       storageMb: 40000,
+      dailyVideoSearches: 30,
     },
     highlights: ['3,000 shared credits', 'Up to 5 community admins', 'Run your own derby challenges', 'Community analytics'],
   },

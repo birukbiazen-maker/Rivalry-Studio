@@ -68,6 +68,7 @@ export class MaintenanceProcessor {
       case 'guest-sweep':
         await this.shootouts.sweep();
         await this.sources.sweep();
+        await this.sources.refreshYoutube();
         await this.posting.sweep();
         return this.guests.sweep();
     }

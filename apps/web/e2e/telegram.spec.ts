@@ -93,7 +93,9 @@ test('a visitor keeps their free video by tapping one button', async ({ page }) 
 
   // Back at the video, which is theirs: no email, no password on the way.
   await expect(page).toHaveURL(new RegExp(`${done}$`), { timeout: 20_000 });
-  await expect(page.getByRole('link', { name: /^Download/ })).toBeVisible();
+  // With the words and files for other platforms under it, which have a download of their own.
+  await expect(page.locator('#post-kit').getByRole('link', { name: 'Download for YouTube' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Download MP4' })).toBeVisible();
   const file = await page.request.get(`/api/studio/projects/${id}/export`);
   expect(file.status()).toBe(200);
   expect(file.headers()['content-type']).toContain('video/mp4');

@@ -89,6 +89,7 @@ const BODIES: Record<string, object> = {
   'put /api/predictions/leagues/:id/teasing': { teasing: true },
   'patch /api/mashups/:id': { title: 'Mine now' },
   'post /api/mashups/:id/sources/youtube': { url: 'https://youtu.be/dQw4w9WgXcQ' },
+  'post /api/mashups/:id/sources/copy': { sourceId: 'any' },
   'post /api/mashups/:id/sources': { type: 'upload', name: 'mine.mp4', bytes: 1000, rights: true },
   'post /api/mashups/:id/sources/:sid/file': { name: 'mine.mp4', bytes: 1000, rights: true },
   'patch /api/mashups/:id/sources/:sid': { title: 'Mine now' },
@@ -138,6 +139,7 @@ describe('someone else’s things', () => {
     expect(tried).toContain('delete /api/posts/:id');
     expect(tried).toContain('post /api/video/shootouts/:token');
     expect(tried).toContain('put /api/mashups/:id/sources/:sid/parts/:n');
+    expect(tried).toContain('post /api/mashups/:id/sources/copy');
     expect(tried).toContain('put /api/mashups/:id/timeline');
     expect(tried).toContain('post /api/mashups/:id/voices');
     expect(tried).toContain('post /api/mashups/:id/copilot');

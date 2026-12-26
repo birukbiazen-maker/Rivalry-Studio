@@ -13,23 +13,24 @@ import {
   youtubeUrl,
 } from '@sceneai/shared';
 import { randomBytes } from 'node:crypto';
-import { AppError, badRequest, conflict, insufficientCredits, notFound } from '../../common/errors';
+import { AppError, badRequest, conflict, forbidden, insufficientCredits, notFound } from '../../common/errors';
 import { PrismaService, type Tx } from '../../common/prisma.service';
-import { Prisma } from '../../generated/prisma/client';
+import { type MediaAsset, Prisma } from '../../generated/prisma/client';
 import { TEXT_PROVIDER, type TextProvider, TRANSCRIBE_PROVIDER, type TranscribeProvider } from '../ai/types';
 import { CreditsService } from '../billing/credits.service';
 import { PlansService } from '../billing/plans.service';
 import { jobDto, JobsService } from '../jobs/jobs.service';
 import { MediaService } from '../media/media.service';
 import { momentOf, projectSources } from './rows';
-import { deleteParts, partKey, releaseMedia } from './source-files';
-import { YoutubeService } from './youtube.service';
+import { deleteParts, NOTHING_FROM_YOUTUBE, partKey, releaseMedia } from './source-files';
+import { type YoutubeDetails, YoutubeService } from './youtube.service';
 
 export const sourceInclude = { video: true, thumbnail: true, job: true, moments: { orderBy: { startMs: 'asc' }, include: { thumbnail: true } } } satisfies Prisma.VideoSourceInclude;
 export type SourceRow = Prisma.VideoSourceGetPayload<{ include: typeof sourceInclude }>;
 
 const MB = 1024 * 1024;
 const partsOf = (bytes: number) => Math.ceil(bytes / UPLOAD_PART_BYTES);
+const fromYoutube = (v: YoutubeDetails) => ({ youtubeTitle: v.title.slice(0, MAX_SOURCE_TITLE), channel: v.channel?.slice(0, MAX_SOURCE_TITLE) ?? null, thumbnailUrl: v.thumbnailUrl, externalMs: v.durationMs, license: v.license, youtubeAt: new Date() });
 
 /** The videos of a mashup: links, uploads and recordings, from the first byte to the analysis. */
 @Injectable()
@@ -75,9 +76,75 @@ export class SourcesService {
       const order = await this.place(tx, projectId);
       if (await tx.videoSource.count({ where: { projectId, youtubeId: id } })) throw again();
       await tx.videoSource.create({
-        data: { projectId, type: 'YOUTUBE', status: 'NEEDS_FILE', order, title: v.title.slice(0, MAX_SOURCE_TITLE), youtubeId: id, channel: v.channel?.slice(0, MAX_SOURCE_TITLE) ?? null, thumbnailUrl: v.thumbnailUrl, externalMs: v.durationMs },
+        data: { projectId, type: 'YOUTUBE', status: 'NEEDS_FILE', order, title: v.title.slice(0, MAX_SOURCE_TITLE), youtubeId: id, ...fromYoutube(v) },
       });
     });
+  }
+
+  /**
+   * A video its creator gave before, in another of their mashups: the same file, its moments
+   * and what was found out about it, without sending or analysing it again.
+   */
+  async copy(userId: string, projectId: string, sourceId: string) {
+    const from = await this.prisma.videoSource.findUnique({ where: { id: sourceId }, include: { ...sourceInclude, project: { select: { ownerId: true, deletedAt: true } } } });
+    if (!from || from.project.deletedAt) throw notFound('That video');
+    if (from.project.ownerId !== userId) throw forbidden();
+    if (from.status !== 'READY' || !from.video || from.video.deletedAt) throw conflict('That video is still being prepared. Give it a moment.', 'source_busy');
+    const again = () => conflict('That video is already in this mashup.', 'source_twice');
+    // The same file, or the same link: twice in one mashup is no use.
+    const same: Prisma.VideoSourceWhereInput = { projectId, OR: [...(from.video.checksum ? [{ video: { checksum: from.video.checksum, deletedAt: null } }] : []), ...(from.youtubeId ? [{ youtubeId: from.youtubeId }] : [])] };
+    if (from.projectId === projectId || (await this.prisma.videoSource.count({ where: same }))) throw again();
+    const limits = await this.plans.limits(userId);
+    if (from.durationMs && from.durationMs > limits.sourceMinutes * 60_000 + 1000) throw this.tooLong(limits.sourceMinutes);
+    if ((await this.storageUsed(userId)) + from.video.bytes > limits.storageMb * MB) throw this.full(limits.storageMb);
+
+    const made: MediaAsset[] = [];
+    const twin = async (asset: MediaAsset | null) => {
+      if (!asset || asset.deletedAt) return null;
+      const copy = await this.media.copy(asset);
+      made.push(copy);
+      return copy.id;
+    };
+    try {
+      const videoAssetId = await twin(from.video);
+      const thumbnailAssetId = await twin(from.thumbnail);
+      const pictures = await Promise.all(from.moments.map((m) => twin(m.thumbnail)));
+      const { type, title, role, youtubeId, youtubeTitle, youtubeAt, channel, thumbnailUrl, externalMs, license, fileName, rightsAt, durationMs, width, height, hasSound, analysis } = from;
+      await this.prisma.$transaction(async (tx) => {
+        const order = await this.place(tx, projectId);
+        if (await tx.videoSource.count({ where: same })) throw again();
+        const s = await tx.videoSource.create({
+          data: { projectId, order, status: 'READY', type, title, role, youtubeId, youtubeTitle, youtubeAt, channel, thumbnailUrl, externalMs, license, fileName, rightsAt, durationMs, width, height, hasSound, analysis: analysis ?? Prisma.DbNull, videoAssetId, thumbnailAssetId },
+        });
+        await tx.sourceMoment.createMany({ data: from.moments.map(({ id: _id, thumbnail: _thumbnail, signals, ...m }, i) => ({ ...m, signals: signals as Prisma.InputJsonValue, sourceId: s.id, thumbnailAssetId: pictures[i]! })) });
+      });
+    } catch (err) {
+      for (const asset of made) await this.media.softDelete(asset.id).catch(() => undefined);
+      throw err;
+    }
+  }
+
+  /** What YouTube says about a linked video is kept for a month at most: read again before that, or forgotten. */
+  async refreshYoutube(now = Date.now()) {
+    const day = 24 * 3600_000;
+    const old = await this.prisma.videoSource.findMany({ where: { youtubeId: { not: null }, youtubeAt: { lt: new Date(now - 25 * day) } }, orderBy: { youtubeAt: 'asc' }, take: 500, select: { id: true, youtubeId: true, youtubeAt: true, youtubeTitle: true, title: true } });
+    if (!old.length) return { refreshed: 0, forgotten: 0 };
+    const known = await this.youtube.again([...new Set(old.map((s) => s.youtubeId!))]);
+    let refreshed = 0;
+    let forgotten = 0;
+    for (const s of old) {
+      const v = known.get(s.youtubeId!);
+      // A name the creator typed is theirs.
+      const itsOwn = s.title === s.youtubeTitle;
+      if (v) {
+        await this.prisma.videoSource.update({ where: { id: s.id }, data: { ...fromYoutube(v), youtubeAt: new Date(now), ...(itsOwn ? { title: v.title.slice(0, MAX_SOURCE_TITLE) } : {}) } });
+        refreshed++;
+      } else if (v === null || s.youtubeAt!.getTime() < now - 29 * day) {
+        await this.prisma.videoSource.update({ where: { id: s.id }, data: { ...NOTHING_FROM_YOUTUBE, ...(itsOwn ? { title: `YouTube ${s.youtubeId}` } : {}) } });
+        forgotten++;
+      }
+    }
+    return { refreshed, forgotten };
   }
 
   /** The next free place in the list, with the project locked so two at once can't pass the limit. */
@@ -92,11 +159,15 @@ export class SourcesService {
     return new AppError(402, 'source_too_long', `Your plan takes videos up to ${minutes} minutes long. Cut a shorter piece, or upgrade.`);
   }
 
+  private full(mb: number) {
+    return new AppError(402, 'storage_full', `Your videos would take more than the ${mb} MB your plan keeps. Delete a mashup you no longer need, or upgrade.`);
+  }
+
   /** May this file come in? Its kind, its size, the room left, and credits for the AI that will watch it. */
   private async assertRoom(userId: string, limits: PlanLimits, file: { name: string; bytes: number }) {
     if (!uploadExtension(file.name)) throw new AppError(422, 'video_type', 'Upload an MP4, MOV, WebM or AVI video.');
     if (file.bytes > limits.sourceMb * MB) throw new AppError(402, 'source_too_big', `Your plan takes files up to ${limits.sourceMb} MB. Make a smaller copy, or upgrade.`);
-    if ((await this.storageUsed(userId)) + file.bytes > limits.storageMb * MB) throw new AppError(402, 'storage_full', `Your videos would take more than the ${limits.storageMb} MB your plan keeps. Delete a mashup you no longer need, or upgrade.`);
+    if ((await this.storageUsed(userId)) + file.bytes > limits.storageMb * MB) throw this.full(limits.storageMb);
     if (this.ai.watches) {
       const [cost, balance] = await Promise.all([this.plans.cost('video_analysis'), this.credits.balance(userId)]);
       if (cost > balance) throw insufficientCredits(cost, balance);
@@ -230,7 +301,7 @@ export class SourcesService {
       hasSound: s.hasSound,
       thumbnail: thumb?.url ?? s.thumbnailUrl,
       video,
-      youtube: s.youtubeId ? { url: youtubeUrl(s.youtubeId), channel: s.channel, durationMs: s.externalMs } : null,
+      youtube: s.youtubeId ? { url: youtubeUrl(s.youtubeId), channel: s.channel, durationMs: s.externalMs, reusable: s.license === 'creativeCommon' } : null,
       upload: s.status === 'UPLOADING' && s.fileBytes ? { name: s.fileName ?? '', bytes: s.fileBytes, partBytes: UPLOAD_PART_BYTES, parts: partsOf(s.fileBytes), received: [...s.parts].sort((a, b) => a - b) } : null,
       job: s.status === 'PREPARING' && s.job ? jobDto(s.job) : null,
       watched: !!analysis.watched,

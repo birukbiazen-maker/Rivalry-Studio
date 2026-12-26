@@ -234,6 +234,7 @@ export default function Dashboard() {
               <div className="space-y-4">
                 <Meter label={d.projects} text={u.projects.limit === null ? d.noLimit(count(u.projects.used)) : d.of(count(u.projects.used), count(u.projects.limit))} share={u.projects.limit === null ? null : u.projects.used / u.projects.limit} />
                 <Meter label={d.texts} text={d.of(count(u.texts.used), count(u.texts.limit))} share={u.texts.used / u.texts.limit} />
+                {u.searches && <Meter label={d.searches} text={d.of(count(u.searches.used), count(u.searches.limit))} share={u.searches.used / u.searches.limit} />}
                 <Meter label={d.storage} text={d.of(`${count(u.storage.usedMb)} MB`, `${count(u.storage.limitMb)} MB`)} share={u.storage.usedMb / u.storage.limitMb} />
               </div>
             </Card>

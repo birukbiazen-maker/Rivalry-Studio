@@ -21,6 +21,9 @@ export interface LedgerEntryInput {
   clipToBalance?: boolean;
 }
 
+/** What a plan has so many of a day. */
+type DailyMetric = 'text_generation' | 'video_search';
+
 /**
  * All credit movement goes through `apply`, which:
  *  - locks the user's credit account row (SELECT … FOR UPDATE),
@@ -143,28 +146,51 @@ export class CreditsService {
     });
   }
 
-  /** Counts a daily text generation against the plan quota, atomically. */
-  async consumeTextQuota(userId: string): Promise<{ used: number; limit: number }> {
-    const limit = (await this.plans.limits(userId)).dailyTextGenerations;
+  /** Counts one of something the plan has so many of a day, atomically. */
+  private async consumeDaily(userId: string, metric: DailyMetric, limit: number, usedUp: string): Promise<{ used: number; limit: number }> {
     const period = dayKey();
     const rows = await this.prisma.$queryRaw<{ count: number }[]>`
-      INSERT INTO usage_counters ("userId", metric, "periodKey", count) VALUES (${userId}, 'text_generation', ${period}, 1)
+      INSERT INTO usage_counters ("userId", metric, "periodKey", count) VALUES (${userId}, ${metric}, ${period}, 1)
       ON CONFLICT ("userId", metric, "periodKey") DO UPDATE SET count = usage_counters.count + 1
       RETURNING count`;
     const used = rows[0]?.count ?? 1;
     if (used > limit) {
-      await this.prisma.$executeRaw`UPDATE usage_counters SET count = count - 1 WHERE "userId" = ${userId} AND metric = 'text_generation' AND "periodKey" = ${period}`;
-      throw quotaExceeded(`You've used all ${limit} AI text generations for today. They reset at midnight UTC — or upgrade for more.`);
+      await this.releaseDaily(userId, metric);
+      throw quotaExceeded(usedUp);
     }
     return { used, limit };
   }
 
-  async releaseTextQuota(userId: string) {
-    await this.prisma.$executeRaw`UPDATE usage_counters SET count = GREATEST(count - 1, 0) WHERE "userId" = ${userId} AND metric = 'text_generation' AND "periodKey" = ${dayKey()}`;
+  private async releaseDaily(userId: string, metric: DailyMetric) {
+    await this.prisma.$executeRaw`UPDATE usage_counters SET count = GREATEST(count - 1, 0) WHERE "userId" = ${userId} AND metric = ${metric} AND "periodKey" = ${dayKey()}`;
   }
 
-  async textUsage(userId: string) {
-    const row = await this.prisma.usageCounter.findUnique({ where: { userId_metric_periodKey: { userId, metric: 'text_generation', periodKey: dayKey() } } });
+  private async usedToday(userId: string, metric: DailyMetric) {
+    const row = await this.prisma.usageCounter.findUnique({ where: { userId_metric_periodKey: { userId, metric, periodKey: dayKey() } } });
     return row?.count ?? 0;
+  }
+
+  /** Counts a daily text generation against the plan quota. */
+  async consumeTextQuota(userId: string) {
+    const limit = (await this.plans.limits(userId)).dailyTextGenerations;
+    return this.consumeDaily(userId, 'text_generation', limit, `You've used all ${limit} AI text generations for today. They reset at midnight UTC — or upgrade for more.`);
+  }
+  releaseTextQuota(userId: string) {
+    return this.releaseDaily(userId, 'text_generation');
+  }
+  textUsage(userId: string) {
+    return this.usedToday(userId, 'text_generation');
+  }
+
+  /** The same for a search on YouTube. */
+  async consumeSearch(userId: string) {
+    const limit = (await this.plans.limits(userId)).dailyVideoSearches;
+    return this.consumeDaily(userId, 'video_search', limit, `You've used all ${limit} YouTube searches for today. They reset at midnight UTC. Searching on YouTube itself always works.`);
+  }
+  releaseSearch(userId: string) {
+    return this.releaseDaily(userId, 'video_search');
+  }
+  searchUsage(userId: string) {
+    return this.usedToday(userId, 'video_search');
   }
 }

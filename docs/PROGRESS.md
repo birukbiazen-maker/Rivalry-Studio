@@ -43,6 +43,7 @@ _Last updated: 2026-12-26_
 | Penalty shootout: five kicks each against a friend or a visitor, sudden death, rematches, an animated video of it | Implemented & tested | not yet on real phones |
 | Clip mashups: own footage from uploads, the camera and YouTube links with their file; moments found; three directions and ten comedy formats, own formats; commentary by one or two voices; effects, marks and instant replays; an editable timeline; a copilot that edits it on request; in six languages; rendered | Implemented & tested | with footage made for the tests, not a real match; naming moments, writing down speech and the copilot's AI only against stand-ins (need AI keys); **never run against YouTube itself** |
 | Ready for other platforms: words, thumbnail and file for YouTube Shorts, TikTok and Instagram Reels; export history; the creator's dashboard | Implemented & tested | the AI writer and YouTube's counts only against stand-ins; **nothing was posted to the platforms**, and SceneAi doesn't post there for the creator |
+| Finding videos: one's own moments across all mashups, used again without another analysis; links on YouTube by team, player, match or what happens; credit for reused videos | Implemented & tested | YouTube's results only against a stand-in; **never run against YouTube itself** (needs a key; without one, the page opens the search on YouTube) |
 | Script check: 60 test requests in both languages, measured and scored by a second AI, models compared in Admin; fans rate their scripts | Implemented & tested | with stand-in writers and judges only; **no real model has been scored**. The Amharic requests need a native speaker |
 | Notification emails | Implemented & tested | Transactional outbox on `notifications`, drained by the worker every minute with up to 5 attempts. Receipts and moderation notices go to every verified address; renders and battle results only when the user opts in; social activity stays in-app. Delivery via Resend **not integration-tested** |
 | Push notifications | Implemented & tested | Web Push (VAPID, no vendor account): service worker, per-device opt-in in Settings, push outbox drained by the worker every 10 s, subscriptions limited to real push services (SSRF guard), dead ones pruned. Tested: real encrypted/signed delivery to a local push endpoint (decrypted in tests), the full Settings → follow → worker → push-service chain in Chromium, and the service worker displaying a pushed notification. **Not tested through Google/Mozilla/Apple push services** (needs a real device) |
@@ -506,3 +507,15 @@ The third part of the fourth phase of [CLIPPING.md](CLIPPING.md#ready-for-other-
 - Found by the browser test: after "Make it upright", the new video's page said it was the old one.
 - **Not built:** posting for the creator. Each platform wants an app it has approved, with the creator's sign-in.
 - **Not yet tried:** a real post on each platform with these words, and the words in the five languages other than English by somebody who speaks them.
+
+## Finding videos (2026-12-26)
+
+The last part of the fourth phase of [CLIPPING.md](CLIPPING.md#finding-videos), and with it of the whole plan there.
+
+- **One search, two answers kept apart:** moments in the creator's own videos, whose files are here, and links on YouTube, whose files are not. In English and Amharic, understood by rules: clubs by every name fans use, what happens, moods, names.
+- **A video used again** in another mashup brings its file, its moments and the labels its creator gave them. Nothing is uploaded, analysed or charged again.
+- **YouTube allows a site 100 searches a day,** so they are asked for by a button, remembered for six hours, limited per plan and counted for the whole site before they are spent. The dashboard shows how many are left.
+- **Free to reuse:** videos under Creative Commons are marked, and the words a finished video is posted with name the ones in it.
+- **What YouTube says is kept for a month at most,** in line with its rules; before this, titles and pictures of linked videos were kept as long as the mashup.
+- Found by the tests: "ባዶ ጎል የተሳቱ" was read as one word about a miss and one unknown word; "ዳኞች" (referees) wasn't known at all. Found by looking: a time in a video read "42s" instead of "0:42".
+- **Not yet tried:** YouTube's real results, above all for searches made in Amharic.

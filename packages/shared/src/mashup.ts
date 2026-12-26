@@ -378,7 +378,7 @@ export interface MashupSourceDto {
   /** The prepared video, for previews. */
   video: MediaRef | null;
   /** A YouTube link's own details. */
-  youtube: { url: string; channel: string | null; durationMs: number | null } | null;
+  youtube: { url: string; channel: string | null; durationMs: number | null; /** Its channel lets others reuse it, with credit. */ reusable: boolean } | null;
   /** While its file is on its way: which parts have arrived (0-based). */
   upload: { name: string; bytes: number; partBytes: number; parts: number; received: number[] } | null;
   job: JobDto | null;

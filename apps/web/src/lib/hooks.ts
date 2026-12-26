@@ -1,6 +1,7 @@
 'use client';
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useState } from 'react';
 import type { ClubDto, MeDto, SecondStepDto } from '@sceneai/shared';
 import { api, ApiError } from './api';
 
@@ -41,4 +42,14 @@ export function useClubs() {
 export function useRefreshMe() {
   const qc = useQueryClient();
   return () => qc.invalidateQueries({ queryKey: ['me'] });
+}
+
+/** What was typed, once the typing stops. */
+export function useDebounced<T>(v: T, ms = 300) {
+  const [d, setD] = useState(v);
+  useEffect(() => {
+    const t = setTimeout(() => setD(v), ms);
+    return () => clearTimeout(t);
+  }, [v, ms]);
+  return d;
 }

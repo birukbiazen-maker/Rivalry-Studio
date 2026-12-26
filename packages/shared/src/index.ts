@@ -41,3 +41,4 @@ export * from './mashup-copilot';
 export * from './posting';
 export * from './posting-cover';
 export * from './posting-words';
+export * from './discovery';
