@@ -2,9 +2,9 @@
 
 import {
   ASPECT_RATIO_KEYS,
-  CAPTION_FONT_KEYS,
   CELEBRATIONS,
   CAPTION_FONTS,
+  FONT_CHOICES,
   CAPTION_POSITIONS,
   computeTimeline,
   formatDuration,
@@ -866,7 +866,7 @@ function ProjectSettings({ project, onChange, premiumVoices, canRemoveWatermark 
         <div className="grid grid-cols-2 gap-3">
           <Field label={t.videoEditor.font} htmlFor="cfont">
             <Select id="cfont" value={s.captionFont} onChange={(e) => onChange({ captionFont: e.target.value })}>
-              {CAPTION_FONT_KEYS.map((f) => (
+              {FONT_CHOICES.map((f) => (
                 <option key={f} value={f}>
                   {CAPTION_FONTS[f].label}
                 </option>

@@ -1,4 +1,4 @@
-import type { Language } from './constants';
+import type { VideoLanguage } from './languages';
 import { isSaid, sayMs } from './commentary';
 import {
   type CaptionLook,
@@ -31,7 +31,7 @@ import { heartAt, suggestFor, varied } from './mashup-effects';
 import { embarrassing, isKnown, isPeople, lengthOf, random, strength, windowIn } from './mashup-moments';
 import { alternatives, reactionPlaces } from './mashup-plan';
 import type { PlanSource } from './mashup-slots';
-import { HEATED, lineRoom, readyMade } from './mashup-words';
+import { HEATED, lineRoom, readyMade, sameIn } from './mashup-words';
 
 /**
  * What can be asked of the editor in one word: "make this funnier", "find a better ending".
@@ -62,6 +62,8 @@ export interface ClipChange {
 
 /** `clip`: the clip's id; null, where it may be, means the whole video, or whichever suits best. */
 export type MashupEdit =
+  /** The app's own words in another language. Words somebody wrote stay: those take a writer. */
+  | { do: 'language'; to: VideoLanguage }
   | { do: 'funnier'; clip: string | null }
   | { do: 'tone'; comedy: ComedyLevel }
   | { do: 'voices'; voices: VoicePlan }
@@ -81,10 +83,10 @@ export type MashupEdit =
 
 /** What was done, or why something wasn't: the editor puts it in words. */
 export const DONE = [
-  'planned', 'comedy', 'length', 'format', 'mode', 'voices', 'style', 'music', 'captions', 'shape',
+  'planned', 'language', 'comedy', 'length', 'format', 'mode', 'voices', 'style', 'music', 'captions', 'shape',
   'effects', 'words', 'lines', 'replay', 'ending', 'replaced', 'reaction', 'shortened', 'lengthened', 'removed', 'moved', 'changed', 'added', 'left_out', 'undone',
 ] as const;
-export const NOT_DONE = ['no_recording', 'no_other_moment', 'too_few_clips', 'too_many_clips', 'plan_limit', 'not_enough', 'no_moments', 'nothing_left', 'no_such_clip', 'which_clip', 'no_match', 'no_place', 'not_understood', 'cant_undo', 'ready'] as const;
+export const NOT_DONE = ['no_recording', 'no_other_moment', 'too_few_clips', 'too_many_clips', 'plan_limit', 'not_enough', 'no_moments', 'nothing_left', 'no_such_clip', 'which_clip', 'own_words', 'no_match', 'no_place', 'not_understood', 'cant_undo', 'ready'] as const;
 export type NoteKind = (typeof DONE)[number] | (typeof NOT_DONE)[number];
 export interface CopilotNote {
   what: NoteKind;
@@ -103,7 +105,7 @@ export interface EditContext {
   comedy: ComedyLevel;
   voices: VoicePlan;
   style: CommentaryStyle;
-  language: Language;
+  language: VideoLanguage;
   /** Another number, another choice among equals. */
   seed: number;
   /** The longest the video may be. */
@@ -140,11 +142,15 @@ class Editor {
   private comedy: ComedyLevel;
   private voices: VoicePlan;
   private style: CommentaryStyle;
+  private language: VideoLanguage;
+  /** Words somebody wrote, still in the language the video had before. */
+  private left: { key: string; field: 'caption' | 'say'; text: string }[] = [];
 
   constructor(private readonly o: EditContext) {
     this.comedy = o.comedy;
     this.voices = o.voices;
     this.style = o.style;
+    this.language = o.language;
     this.r = random(o.seed);
     this.cuts = o.clips.map((c) => ({ ...c, key: c.id }));
     this.moments = new Map(o.moments.map((m) => [m.id, m]));
@@ -178,7 +184,7 @@ class Editor {
 
   /** A caption that isn't in the video yet: about what is seen if somebody labelled it, as sharp as asked for. */
   private caption(m: Moment | undefined, own: boolean, level: ComedyLevel, last = false): string {
-    const l = this.o.language;
+    const l = this.language;
     const used = new Set(this.cuts.map((c) => c.caption));
     const from = (lines: readonly (readonly [ComedyLevel, string])[] | undefined) => {
       const left = (lines ?? []).filter(([at, text]) => at <= level && !used.has(text));
@@ -205,6 +211,12 @@ class Editor {
     if (stale(c.say)) this.put(key, { say: this.line(key, true) ?? '' });
   }
 
+  /** Whether a line can be said over a clip before the next one starts, beside everything else that is said. */
+  private fits(key: string, line: string) {
+    const said = this.cuts.map((x) => (x.key === key ? sayMs(line) : this.isOwn(x) ? x.durationMs : isSaid(x.say) ? sayMs(x.say) : null));
+    return lineRoom(this.cuts.map((x) => ({ ...x, own: this.isOwn(x) })), HEATED)(said);
+  }
+
   /** A line for a clip that can be said there, or null. `instead`: in place of the one it has. */
   private line(key: string, instead = false): string | null {
     const i = this.cuts.findIndex((c) => c.key === key);
@@ -214,7 +226,7 @@ class Editor {
     const fits = lineRoom(this.cuts.map((x) => ({ ...x, own: this.isOwn(x) })), HEATED);
     const said = this.cuts.map((x, k) => (this.isOwn(x) ? x.durationMs : (k === i && instead) || !isSaid(x.say) ? null : sayMs(x.say)));
     const used = new Set(this.cuts.map((x) => x.say));
-    const ideas = sayIdeas({ moment: this.of(c) ?? null, by: c.by, style: this.style, two: this.voices === 'two', place: at === 0 ? 'first' : at === film.length - 1 ? 'last' : 'inside', language: this.o.language });
+    const ideas = sayIdeas({ moment: this.of(c) ?? null, by: c.by, style: this.style, two: this.voices === 'two', place: at === 0 ? 'first' : at === film.length - 1 ? 'last' : 'inside', language: this.language });
     const left = ideas.filter((l) => !used.has(l) && fits(said.map((ms, k) => (k === i ? sayMs(l) : ms))));
     // What is true of this very moment comes before what is always true.
     return this.any(left.filter((l) => readyMade(l)?.about)) ?? this.any(left) ?? null;
@@ -255,7 +267,7 @@ class Editor {
     }
     for (let round = 0; round < 14; round++) {
       const over = this.total() - targetMs;
-      if (Math.abs(over) < 40) break;
+      if (over <= 0 && over > -40) break;
       // One's own words give last.
       const movable = this.cuts.filter((c) => (over > 0 ? c.durationMs > this.least(c) && !(this.isOwn(c) && round < 7) : c.durationMs < this.most(c)));
       if (!movable.length) {
@@ -263,7 +275,7 @@ class Editor {
         break;
       }
       const sum = movable.reduce((n, c) => n + c.durationMs, 0);
-      const next = new Map(movable.map((c) => [c.key, this.resize(c, c.durationMs - (over * c.durationMs) / sum)]));
+      const next = new Map(movable.map((c) => [c.key, this.resize(c, Math.floor(c.durationMs - (over * c.durationMs) / sum))]));
       this.cuts = this.cuts.map((c) => next.get(c.key) ?? c);
     }
     return gone;
@@ -288,6 +300,22 @@ class Editor {
   }
 
   /* -------------------------------------------------------- what is asked */
+
+  speakIn(to: VideoLanguage) {
+    const from = this.language;
+    this.language = to;
+    this.note('language', { key: to });
+    for (const { key } of [...this.cuts]) {
+      const c = this.cuts.find((x) => x.key === key)!;
+      const caption = sameIn(c.caption, to, from);
+      if (caption === null) this.left.push({ key, field: 'caption', text: c.caption });
+      else this.put(key, { caption });
+      const say = sameIn(c.say, to, from);
+      if (say === null) this.left.push({ key, field: 'say', text: c.say });
+      // The same joke can take longer to say: then another one that there is time for.
+      else if (isSaid(say)) this.put(key, { say: this.fits(key, say) ? say : (this.line(key, true) ?? say) });
+    }
+  }
 
   funnier(id: string | null) {
     if (id !== null) {
@@ -582,7 +610,8 @@ class Editor {
 
   run(edits: MashupEdit[]): Edited {
     for (const e of edits) {
-      if (e.do === 'funnier') this.funnier(e.clip);
+      if (e.do === 'language') this.speakIn(e.to);
+      else if (e.do === 'funnier') this.funnier(e.clip);
       else if (e.do === 'tone') this.tone(e.comedy);
       else if (e.do === 'voices') this.talk(e.voices);
       else if (e.do === 'style') this.manner(e.style);
@@ -598,6 +627,9 @@ class Editor {
       else if (e.do === 'add') this.add(e.moment, e.want ?? 'funny', e.to, e);
       else this.change(e.clip, e.set);
     }
+    // What was written again since then isn't left over.
+    const left = this.left.filter((l) => this.cuts.some((c) => c.key === l.key && c[l.field] === l.text)).length;
+    if (left) this.note('own_words', { n: left });
     // What was added has to fit into what the plan allows.
     if (this.total() > this.o.maxMs) {
       const gone = this.fit(this.o.maxMs);

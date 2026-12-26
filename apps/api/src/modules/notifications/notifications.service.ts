@@ -1,3 +1,4 @@
+import { appLanguage } from '@sceneai/shared';
 import { Injectable } from '@nestjs/common';
 import type { NotificationDto, Paginated } from '@sceneai/shared';
 import { logger } from '../../common/logger';
@@ -61,7 +62,7 @@ function rowFor(input: NotifyInput, recipient: Recipient) {
   if (prefKey && settings[prefKey] === false) return null;
   // Written in the same transaction as the notification (an outbox); the worker sends it.
   const email = !!recipient.emailVerifiedAt && (TRANSACTIONAL_EMAIL.has(input.type) || (OPT_IN_EMAIL.has(input.type) && settings.email === true));
-  const text = renderNotification(input.message, recipient.preference?.language ?? 'en');
+  const text = renderNotification(input.message, appLanguage(recipient.preference?.language ?? 'en'));
   return {
     userId: recipient.id,
     type: input.type,

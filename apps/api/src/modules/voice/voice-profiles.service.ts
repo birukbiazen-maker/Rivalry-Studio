@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { type Delivery, type Language, MY_VOICE, type MyVoiceDto, VOICE_CONSENT_MS, VOICE_SAMPLE_MS, VOICE_TEST_TEXT, voiceConsentText } from '@sceneai/shared';
+import { appLanguage, type Delivery, type Language, MY_VOICE, type MyVoiceDto, type VideoLanguage, VOICE_CONSENT_MS, VOICE_SAMPLE_MS, VOICE_TEST_TEXT, voiceConsentText } from '@sceneai/shared';
 import { randomUUID } from 'node:crypto';
 import { AuditService } from '../../common/audit.service';
 import { AppError, badRequest } from '../../common/errors';
@@ -38,7 +38,7 @@ export class VoiceProfilesService {
       available: this.clone.available,
       development: this.clone.available && this.clone.info.isDevelopment,
       company: env.AI_VOICE_COMPANY,
-      voice: v ? { status: v.status as 'PENDING' | 'READY' | 'FAILED', language: v.language, speakerName: v.speakerName, error: v.error, createdAt: v.createdAt.toISOString() } : null,
+      voice: v ? { status: v.status as 'PENDING' | 'READY' | 'FAILED', language: appLanguage(v.language), speakerName: v.speakerName, error: v.error, createdAt: v.createdAt.toISOString() } : null,
     };
   }
 
@@ -73,7 +73,7 @@ export class VoiceProfilesService {
     const p = await this.prisma.voiceProfile.findUnique({ where: { id: profileId }, include: { consent: true, sample: true } });
     if (!p || p.status !== 'PENDING') return;
     if (!p.consent || !p.sample) throw new ProviderError('voice recordings missing', 'worker', false, 'Your recording is missing. Please record it again.');
-    const { externalId } = await this.clone.create({ id: p.id, speakerName: p.speakerName, companyName: p.companyName, language: p.language, consent: await this.media.read(p.consent), sample: await this.media.read(p.sample) });
+    const { externalId } = await this.clone.create({ id: p.id, speakerName: p.speakerName, companyName: p.companyName, language: appLanguage(p.language), consent: await this.media.read(p.consent), sample: await this.media.read(p.sample) });
     const kept = await this.prisma.voiceProfile.updateMany({ where: { id: p.id, status: 'PENDING' }, data: { status: 'READY', externalVoiceId: externalId, provider: this.clone.info.name, sampleAssetId: null, error: null } });
     // Deleted while it was being made: the service's copy goes too.
     if (!kept.count) await this.clone.remove(p.id);
@@ -141,7 +141,7 @@ export class VoiceProfilesService {
   }
 
   /** Speaks in the owner's saved voice. `ownerId` is always the project's owner: nobody else's voice can be asked for. */
-  async speak(ownerId: string, text: string, language: Language, signal?: AbortSignal, delivery?: Delivery): Promise<SpeechResult> {
+  async speak(ownerId: string, text: string, language: VideoLanguage, signal?: AbortSignal, delivery?: Delivery): Promise<SpeechResult> {
     const p = await this.prisma.voiceProfile.findUnique({ where: { activeUserId: ownerId } });
     if (p?.status !== 'READY' || !p.externalVoiceId || p.provider !== this.clone.info.name) throw new ProviderError('no saved voice', 'worker', false, NOT_READY);
     return this.clone.synthesize({ externalId: p.externalVoiceId, text, language, delivery, signal });

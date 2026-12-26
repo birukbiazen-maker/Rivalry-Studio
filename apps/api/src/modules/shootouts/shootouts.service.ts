@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import {
+  appLanguage,
   type CreateShootoutInput,
   type FanInvitePreviewDto,
   type JoinShootoutInput,
@@ -380,7 +381,7 @@ export class ShootoutsService {
     const r = await this.row(token);
     if (r.challenger.deletedAt || r.challenger.suspendedAt || r.status === 'CANCELLED') throw closed();
     const { preference } = r.challenger;
-    return { name: r.challenger.displayName, language: preference?.language ?? 'en', fan: parseFan(preference?.fan), club: preference?.showClubOnProfile === false ? null : (preference?.favoriteClub ?? null) };
+    return { name: r.challenger.displayName, language: appLanguage(preference?.language ?? 'en'), fan: parseFan(preference?.fan), club: preference?.showClubOnProfile === false ? null : (preference?.favoriteClub ?? null) };
   }
 
   /** What the link shows in Telegram, WhatsApp and others, in the challenger's language. Never how it stands. */

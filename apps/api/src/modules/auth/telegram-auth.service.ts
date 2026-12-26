@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { createHash, randomBytes, randomInt } from 'node:crypto';
-import { type TelegramConfirm, type TelegramNewcomerDto, type TelegramProblem } from '@sceneai/shared';
+import { appLanguage, type TelegramConfirm, type TelegramNewcomerDto, type TelegramProblem } from '@sceneai/shared';
 import { env } from '../../config/env';
 import { AuditService } from '../../common/audit.service';
 import { AppError, conflict, serviceUnavailable, tooManyRequests } from '../../common/errors';
@@ -244,7 +244,7 @@ export class TelegramAuthService {
       throw conflict('Telegram is already connected to your account.', 'telegram_already_connected');
     }
     const user = await this.prisma.user.findUniqueOrThrow({ where: { id: userId }, include: { preference: { select: { language: true } } } });
-    const lang = user.preference?.language ?? 'en';
+    const lang = appLanguage(user.preference?.language ?? 'en');
     if (user.email) {
       const mail = AUTH_EMAILS.telegramConnected(lang, person.name);
       await this.mailer.send(transactional({ to: user.email, subject: mail.subject, name: user.displayName, lines: mail.lines, lang, action: { label: mail.action!, url: `${env.APP_URL}/settings` } })).catch((err) => logger.error({ err }, 'telegram connected notice failed'));

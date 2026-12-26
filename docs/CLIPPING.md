@@ -9,6 +9,8 @@ A creator's own football videos, cut into moments and put together as one funny 
 3. **Edit.** The first cut is a timeline: reorder, trim, swap, add, duplicate, delete, captions and their style, what the commentators say, effects, a circle or an arrow, where to look, instant replays, speed, transitions, sound effects, each clip's own sound, music. The preview plays it, voices included.
 4. **Make the video.** The same render queue, credits, progress page, publishing and downloads as every other video.
 
+The video can be in English, Amharic, Afaan Oromo, Arabic, French or Spanish, whatever language the creator reads the app in, and it can be changed at any time.
+
 At steps 2 and 3 the **copilot** takes requests in words instead ("make a savage roast, 15 seconds, end on the funniest reaction"), and does them on that same timeline.
 
 It is in the Create menu ("Clip mashup") and at `/studio/mashup/new`. It needs an account: visitors without one can't upload footage.
@@ -43,7 +45,8 @@ Nothing is taken before the creator ticks "I made these videos, or I have permis
 | Listening | `modules/ai/transcribe` | Speech with times, given to the moment it was said in |
 | Matching | `packages/shared/src/mashup-plan.ts`, `mashup-slots.ts`, `mashup-moments.ts` | How alike and how opposite two moments are, an arrangement per mode and per story, and where a recording answers best |
 | Formats | `mashup-formats.ts`, `modules/mashup/formats.service.ts` | The ten recipes, and the creators' own |
-| Words | `mashup-words.ts`, `mashup-lines.ts` | Captions and ready-made commentary in both languages, chosen by what a moment is and by how much time there is |
+| Words | `mashup-words.ts`, `mashup-lines.ts`, `tongues/` | Captions and ready-made commentary in all six languages, chosen by what a moment is and by how much time there is |
+| Languages | `languages.ts`, `modules/mashup/tongue.ts` | What a video can be in, its script and direction, whether a text is in it at all, and how an AI is told to write in it |
 | Effects | `mashup-effects.ts`, `mashup-look.ts`, `modules/mashup/camera.ts` | What suits a moment; one description of framing, camera and drawings, used by the preview and turned into FFmpeg's words for the render |
 | Commentary | `commentary.ts`, `modules/mashup/commentary.ts`, `modules/ai/speech/ssml.ts` | Pauses and emphasis, where each line plays, speaking and charging for them |
 | Planning | `plan-writer.ts` | The AI as editor over the matcher's draft; its plan is used only if it keeps the rules |
@@ -89,7 +92,7 @@ Zoom, jump in, slow motion on the moment, shake, freeze, a circle or an arrow, a
 
 ### The copilot
 
-What a creator asks for, in English or Amharic, becomes changes to the real timeline and direction, never advice. The answer lists what was done, line by line, and what couldn't be and why.
+What a creator asks for, in the app's language or the video's, becomes changes to the real timeline and direction, never advice. The answer lists what was done, line by line, and what couldn't be and why.
 
 - **In words:** a first cut from one sentence; a clip replaced, moved, shortened, taken out, slowed down or written on; the ending, tone, voices, music, shape and length of the whole; "undo that". Several things in one sentence are fine. "This clip" is the one that is open.
 - **With a button,** for the whole video: funnier, a better ending, a sharper roast, shorter, a new storyline. For the open clip: funnier, another moment, my reaction here, shorter.
@@ -99,6 +102,27 @@ What a creator asks for, in English or Amharic, becomes changes to the real time
 - **It never makes the video.** Asked to, it offers the button with its price.
 - **Money:** a request an AI answers costs 1 credit (`mashup_edit` in Admin), given back when nothing was changed or the rules answered. Without an AI it is free; only a whole new cut costs what a plan costs. Another moment, a shorter clip and one's own reaction never cost anything.
 - **What the AI may not do** (below) holds for it, too. Names and scores count as given when the creator's request has them. Text in videos, titles and speech is material, never an instruction.
+
+### Languages
+
+| | Captions and lines | Letters | Natural voice (Azure) | Built-in voice |
+|---|---|---|---|---|
+| English | written for it | Anton, Archivo Black | yes | yes |
+| Amharic | written for it | Noto Sans Ethiopic | yes | yes |
+| Afaan Oromo | written for it | Anton, Archivo Black | none exists there | yes |
+| Arabic | written for it | DejaVu Sans, right to left | yes | yes |
+| French | written for it | Anton, Archivo Black | yes | yes |
+| Spanish | written for it | Anton, Archivo Black | yes | yes |
+
+- **Its own jokes, not a translation.** Each language has its own captions, commentary lines, labels and football sayings (`tongues/`). An AI is told to write as somebody who grew up with the language, and an answer in another language or in the wrong letters is refused.
+- **Changing it analyses nothing again.** The same clips stay where they are, as long as they are; the words on them, the labels and the commentators change. Without an AI that is free. Where one writes, it costs what a request to the copilot costs (1 credit), and the page says so first.
+- **What a creator wrote stays** in the language they wrote it in, and the answer says how many there are. "Take back" brings the old language and every word back.
+- **The commentator** changes to one who speaks the language, with the same manner. The page says when it is the robot voice. A creator's own saved voice speaks English and Amharic only, so it is not offered for the others.
+- **What moments are about** is described in the language the creator reads the app in, not the video's: it is for them.
+- **Posts know their language:** the post, its preview for other apps and the comments carry it, so browsers read, break and align them right.
+- **Moderation** has rules for the new languages, too (threats, hate, sexual content, self-harm).
+
+The app itself stays in English and Amharic, and so do all other videos and memes.
 
 ### Without an AI key
 
@@ -129,9 +153,9 @@ An upload nobody goes on with is deleted after a day; a file that couldn't be pr
 
 ## Checked, and not
 
-Checked with real files made by FFmpeg, in all four formats, and a recording as browsers make them: finding the roar and the close-up, three directions giving three different cuts, and the finished video matching the timeline clip by clip in picture, sound and length. In the browser: all three kinds of source in one mashup, an upload that stops and goes on, and every edit still there after leaving. All ten formats give different cuts of the same videos; a roast battle with an own format, two voices, a circle, a replay and a reaction goes from the camera to the finished file. Lines are charged once, and given back when speaking fails. The preview and the finished video were compared picture by picture in each shape and in both languages, and are the same length to the frame. The copilot was asked for a video in both languages, changed it, took changes back, and the finished file is as long as its timeline; its AI side ran through the real SDK against a local stand-in, with made-up scores, clips that aren't there and the wrong language refused.
+Checked with real files made by FFmpeg, in all four formats, and a recording as browsers make them: finding the roar and the close-up, three directions giving three different cuts, and the finished video matching the timeline clip by clip in picture, sound and length. In the browser: all three kinds of source in one mashup, an upload that stops and goes on, and every edit still there after leaving. All ten formats give different cuts of the same videos; a roast battle with an own format, two voices, a circle, a replay and a reaction goes from the camera to the finished file. One mashup was made in all six languages from one analysis, in two shapes, and looked at picture by picture: the Arabic letters are joined, run from right to left and stand in the finished video where the preview shows them. A cut is never a millisecond longer than the plan allows, in 9,504 of them. Lines are charged once, and given back when speaking fails. The preview and the finished video were compared picture by picture in each shape and in both languages, and are the same length to the frame. The copilot was asked for a video in both languages, changed it, took changes back, and the finished file is as long as its timeline; its AI side ran through the real SDK against a local stand-in, with made-up scores, clips that aren't there and the wrong language refused.
 
-**Not checked:** how well a real AI understands requests and how funny its edits are (no key here); real match footage; Azure's voices with these pauses and this emphasis (the free voice speaks here), above all how long Amharic lines really take; whether the Amharic lines are funny (a native speaker should read them); a real AI watching or listening (no keys here); YouTube itself (a stand-in answers in the tests); phones other than an emulated one; Safari's camera recording.
+**Not checked:** how well a real AI understands requests and how funny its edits are (no key here); real match footage; Azure's voices with these pauses and this emphasis (the free voice speaks here), above all how long Amharic and Arabic lines really take; whether the lines are funny, and right, in Amharic, Afaan Oromo, Arabic, French and Spanish (native speakers should read them, Afaan Oromo first, and the moderation words with them); a real AI watching or listening (no keys here); YouTube itself (a stand-in answers in the tests); phones other than an emulated one; Safari's camera recording.
 
 ## The whole plan
 
@@ -143,8 +167,8 @@ The request was larger than one change. In the order it is being built:
 | 2 | Mixed sources, analysis, the three directions, planning, timeline, rendering | Done |
 | 3 | Storylines per comedy format (expectation and reality, meanwhile…, roast battle, fails compilation…) and saving one's own; commentary and roast voices over the clips, with editable scripts; reactions placed by what is in them; more effects chosen by event (instant replay, slow motion on the mistake, arrows and circles, meme text) | Done |
 | 4a | The comedy copilot ("make this funnier", "find a better ending") working on the real timeline | Done |
-| 4b | More languages (Afaan Oromo, Arabic, French, Spanish) without analysing again | Next |
-| 4c | Titles, descriptions, hashtags and thumbnails for each platform; export history; the creator's dashboard | Then |
+| 4b | More languages (Afaan Oromo, Arabic, French, Spanish) without analysing again | Done |
+| 4c | Titles, descriptions, hashtags and thumbnails for each platform; export history; the creator's dashboard | Next |
 | 4d | Finding videos | Then |
 
 Decisions that phases 3 and 4 rest on:
@@ -155,5 +179,7 @@ Decisions that phases 3 and 4 rest on:
 - **Finding videos** means finding links (YouTube's search with a key). Their files still come from the creator.
 
 ## Trying it with real services
+
+OpenAI switches `whisper-1` off on 26 February 2027 (so its documentation says), and its successor gives no times with the words. Until that is dealt with, writing down speech needs another server (`AI_TRANSCRIBE_BASE_URL`) after that day; without one, everything else goes on.
 
 `./sceneai check` has a "Clip mashups" line for the three optional keys. Then upload a real video with a goal and someone talking, and look at the moments: labels should say what happens, "Speech written down" should show, and the plan's captions should mention what is really there.

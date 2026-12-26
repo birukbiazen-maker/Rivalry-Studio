@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { AspectRatio, MusicTrack } from './constants';
 import type { JobDto } from './dto';
+import { VIDEO_LANGUAGES, type VideoLanguage } from './languages';
 import { CLIP_SPEEDS, type CommentaryStyle, MAX_CLIP_CAPTION, MAX_SAY, type MashupChoices, type MashupMode, type VoicePlan } from './mashup';
 import type { ClipChange, CopilotNote, Ending, MashupEdit } from './mashup-actions';
 import type { FormatKey } from './mashup-formats';
@@ -13,18 +14,21 @@ import type { FormatKey } from './mashup-formats';
 
 export const MAX_COPILOT_TEXT = 500;
 /** The buttons: what is asked for most, in one tap. */
-export const COPILOT_ACTIONS = ['funnier', 'ending', 'replace', 'react', 'sharper', 'shorten', 'restory'] as const;
+export const COPILOT_ACTIONS = ['funnier', 'ending', 'replace', 'react', 'sharper', 'shorten', 'restory', 'language'] as const;
 export type CopilotAction = (typeof COPILOT_ACTIONS)[number];
 
 export const askCopilotSchema = z
   .object({
     text: z.string().trim().min(2).max(MAX_COPILOT_TEXT).optional(),
     action: z.enum(COPILOT_ACTIONS).optional(),
+    /** For `language`: the one the video is to be in. */
+    language: z.enum(VIDEO_LANGUAGES).optional(),
     /** The clip that is open: "this one". */
     clipId: z.string().min(1).max(64).nullable().default(null),
   })
   .strict()
-  .refine((v) => (v.text === undefined) !== (v.action === undefined), 'Say what you want, or pick one');
+  .refine((v) => (v.text === undefined) !== (v.action === undefined), 'Say what you want, or pick one')
+  .refine((v) => (v.action === 'language') === (v.language !== undefined), 'Pick a language');
 export type AskCopilotInput = z.infer<typeof askCopilotSchema>;
 
 /** One turn of the conversation. */
@@ -36,6 +40,8 @@ export interface CopilotMessageDto {
   action: CopilotAction | null;
   /** The clip an action was for, by its place then. */
   clip: number | null;
+  /** What `language` asked for. */
+  language: VideoLanguage | null;
   notes: CopilotNote[];
   /** Whether what it did can still be taken back. */
   canUndo: boolean;
@@ -54,6 +60,8 @@ export interface CopilotOrder {
   /** The direction, as far as something was said about it. */
   choices: Partial<Pick<MashupChoices, 'mode' | 'comedy' | 'targetSec' | 'voices' | 'style'> & { format: FormatKey | null }>;
   settings: { musicTrack?: MusicTrack; captionsEnabled?: boolean; aspectRatio?: AspectRatio };
+  /** What the video is to be written and spoken in from now on. */
+  language: VideoLanguage | null;
   /** Everything from the beginning: other clips in another order. */
   plan: boolean;
   edits: MashupEdit[];
@@ -63,10 +71,10 @@ export interface CopilotOrder {
   render: boolean;
   notes: CopilotNote[];
 }
-export const emptyOrder = (): CopilotOrder => ({ choices: {}, settings: {}, plan: false, edits: [], undo: false, render: false, notes: [] });
+export const emptyOrder = (): CopilotOrder => ({ choices: {}, settings: {}, language: null, plan: false, edits: [], undo: false, render: false, notes: [] });
 
 /** What the buttons ask for. */
-export function orderOf(action: CopilotAction, clip: string | null, now: Pick<MashupChoices, 'comedy'>): CopilotOrder {
+export function orderOf(action: CopilotAction, clip: string | null, now: Pick<MashupChoices, 'comedy'>, language: VideoLanguage | null = null): CopilotOrder {
   const edits = (...e: MashupEdit[]) => ({ ...emptyOrder(), edits: e });
   switch (action) {
     case 'funnier': return edits({ do: 'funnier', clip });
@@ -76,13 +84,15 @@ export function orderOf(action: CopilotAction, clip: string | null, now: Pick<Ma
     case 'sharper': return { ...emptyOrder(), choices: { comedy: Math.min(3, now.comedy + 1) as MashupChoices['comedy'] } };
     case 'shorten': return edits({ do: 'shorten', clip });
     case 'restory': return { ...emptyOrder(), plan: true };
+    case 'language': return { ...emptyOrder(), language };
   }
 }
 
-/** The direction as changes to a timeline that is there already: tone and voices before anything else, the length after it. */
+/** The direction as changes to a timeline that is there already: language, tone and voices before anything else, the length after it. */
 export function editsOf(o: CopilotOrder): MashupEdit[] {
   const { comedy, voices, style, targetSec } = o.choices;
   return [
+    ...(o.language ? [{ do: 'language' as const, to: o.language }] : []),
     ...(voices ? [{ do: 'voices' as const, voices }] : []),
     ...(style ? [{ do: 'style' as const, style }] : []),
     ...(comedy ? [{ do: 'tone' as const, comedy }] : []),
@@ -112,7 +122,8 @@ const bend = (source: string) =>
     const row = at - ((at - 0x1200) % 8);
     return `[${String.fromCodePoint(row)}-${String.fromCodePoint(row + 6)}]`;
   });
-const re = (...sources: string[]) => new RegExp(sources.map((s) => bend(fold(s))).join('|'), 'u');
+/** Folded like what it is held against, but for the regex's own signs: `\\S` is not `\\s`. */
+const re = (...sources: string[]) => new RegExp(sources.map((s) => bend(s.split(/(\\.)/).map((x, i) => (i % 2 ? x : fold(x))).join(''))).join('|'), 'u');
 
 const FORMAT_NAMES: [FormatKey, RegExp][] = [
   ['battle', re('roast(?:ing)? battle', 'rap battle', 'battle of roasts', 'የቀልድ ፍልሚያ')],
@@ -210,6 +221,21 @@ const MUSIC: [MusicTrack, RegExp][] = [
   ['matchday_pulse', re('matchday pulse', '(?:upbeat|energetic|fast|driving|hype) music', 'music.*(?:upbeat|energetic|energy|fast)', 'የጨዋታ ቀን ምት')],
   ['comedy_bounce', re('comedy bounce', '(?:funny|playful|silly|bouncy|comedy|some) music', '(?:add|with|turn on)(?: the)? music', 'የቀልድ ዝላይ', 'ሙዚቃ (?:አክል~|ጨምር~|ይኑር)')],
 ];
+/** A language is asked for by its name: "in French", "French captions", or just "French"; "the French fans" is not a request. */
+const inTongue = (...names: string[]) => {
+  const name = `(?:${names.join('|')})`;
+  const about = '(?:captions?|subtitles?|text|words|version|voices?|language|commentators?|commentary)';
+  return `(?:\\b(?:in|into|to|speaks?|use) (?:the )?${name}(?=$| (?:please|now|instead|too|only|this time|for|with|not|${about})\\b)|\\b${name} ${about}\\b|^${name}(?: please| now)?$)`;
+};
+const TONGUES: [VideoLanguage, RegExp][] = [
+  ['en', re(inTongue('english'), '(?:በ|ወደ )እንግሊዝኛ', '^እንግሊዝኛ$')],
+  ['am', re(inTongue('amharic'), '(?:በ|ወደ )አማርኛ', '^አማርኛ$')],
+  ['om', re(inTongue('(?:afaan )?oromoo?', 'oromiffa', 'oromigna'), 'afaan oromoo?(?:tiin)?', '(?:በ|ወደ )(?:ኦሮምኛ|አፋን ኦሮሞ|ኦሮሚኛ)', '^(?:ኦሮምኛ|አፋን ኦሮሞ)$')],
+  ['ar', re(inTongue('arabic'), '(?:በ|ወደ )(?:አረብኛ|ዐረብኛ|ዓረብኛ)', '^(?:አረብኛ|ዐረብኛ)$', 'بالعربية?', 'عربي')],
+  ['fr', re(inTongue('french'), 'en fran[cç]ais', '(?:በ|ወደ )(?:ፈረንሳይኛ|ፈረንሳዊኛ)', '^ፈረንሳይኛ$')],
+  ['es', re(inTongue('spanish'), 'en espa[nñ]ol', '(?:በ|ወደ )(?:ስፓኒሽ|ስፓንኛ|ስፔንኛ|ስፓኝኛ)', '^(?:ስፓኒሽ|ስፓንኛ)$')],
+];
+const TRANSLATES = re('\\b(?:change|switch|convert|translate|turn|make|put)\\b(?: (?:it|this|the (?:video|captions|language|text|words)|everything))?', '\\blanguage\\b', 'ቋንቋ\\S*', 'ቀይር~\\S*', 'ለውጥ~\\S*', 'ተርጉም~\\S*');
 const CAPTION_WORD = '(?:captions?|subtitles?|text|words)';
 const CAPTIONS_OFF = re(`(?:no|without|remove(?: the| all)*|turn off(?: the)?|hide(?: the)?|delete(?: the| all)*) ${CAPTION_WORD}`, `${CAPTION_WORD} off`, 'ያለ ጽሑፍ', 'ጽሑፎ?ቹን (?:አጥፋ|አስወግድ~|ደብቅ~|አውጣ)', 'ጽሑፉን (?:አጥፋ|አስወግድ~|ደብቅ~|አውጣ)');
 const CAPTIONS_ON = re(`(?:add|turn on|show|with|bring back)(?: the| some)? ${CAPTION_WORD}`, 'ጽሑፍ (?:አክል~|ጨምር~|ይኑር)', 'ጽሑፎቹን አሳይ');
@@ -306,6 +332,15 @@ export function understand(raw: string, scene: CopilotScene): CopilotOrder | nul
       order.render = true;
       hit();
       continue;
+    }
+
+    const tongue = pick(TONGUES);
+    if (tongue) {
+      order.language = tongue[0];
+      without(tongue[1]);
+      // "Change the language", "translate it": that is all that is to be changed.
+      without(TRANSLATES);
+      hit();
     }
 
     const length = SECONDS.exec(p);

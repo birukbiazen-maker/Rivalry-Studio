@@ -4,6 +4,16 @@
 	email {$SCENEAI_CONTACT_EMAIL}
 }
 
+(patient) {
+	# During an update requests wait for the new version instead of failing.
+	lb_try_duration 30s
+	# A connection for each request. Kept open for the next visitors, they keep the old version from
+	# stopping until it is killed ten seconds later, with somebody's page half sent.
+	transport http {
+		keepalive off
+	}
+}
+
 {$SCENEAI_DOMAIN} {
 	header ?Strict-Transport-Security "max-age=31536000"
 	header -Server
@@ -21,14 +31,13 @@
 			max_size 50MB
 		}
 		reverse_proxy api:4000 {
-			# During an update requests wait for the new version instead of failing.
-			lb_try_duration 30s
+			import patient
 		}
 	}
 
 	handle {
 		reverse_proxy web:3000 {
-			lb_try_duration 30s
+			import patient
 		}
 	}
 }

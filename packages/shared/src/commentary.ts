@@ -50,7 +50,7 @@ export function saidChunks(line: string, ms: number): { text: string; fromMs: nu
   let now = '';
   for (const w of words) {
     // A sentence or a pause ends a chunk, unless that leaves a crumb.
-    if (now && (now.length + w.length + 1 > long || (/[.!?።…]$/.test(now) && now.length >= long * 0.35))) {
+    if (now && (now.length + w.length + 1 > long || (/[.!?።…؟]$/.test(now) && now.length >= long * 0.35))) {
       chunks.push(now);
       now = '';
     }

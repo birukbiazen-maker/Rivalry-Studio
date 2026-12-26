@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import {
   type CreateMashupInput,
   DEFAULT_CHOICES,
@@ -10,6 +10,7 @@ import {
   MAX_SOURCES,
   MIN_CLIPS,
   MY_VOICE,
+  MY_VOICE_LANGUAGES,
   type PlanInput,
   type PlannedClip,
   type SaveTimelineInput,
@@ -24,12 +25,14 @@ import {
   type VoiceLineDto,
   VOICES,
   type VoiceId,
+  type VideoLanguage,
 } from '@sceneai/shared';
 import { randomInt } from 'node:crypto';
 import { AuditService } from '../../common/audit.service';
 import { AppError, badRequest, conflict, notFound } from '../../common/errors';
 import { PrismaService, type Tx } from '../../common/prisma.service';
 import type { ContentProject, MediaAsset, Prisma } from '../../generated/prisma/client';
+import { SPEECH_PROVIDER, type SpeechProvider } from '../ai/types';
 import { CreditsService } from '../billing/credits.service';
 import { PlansService } from '../billing/plans.service';
 import { jobDto, JobsService } from '../jobs/jobs.service';
@@ -71,6 +74,7 @@ export class MashupsService {
     private readonly media: MediaService,
     private readonly voices: VoiceProfilesService,
     private readonly formats: FormatsService,
+    @Inject(SPEECH_PROVIDER) private readonly speech: SpeechProvider,
   ) {}
 
   /** The user's own mashup. */
@@ -141,12 +145,12 @@ export class MashupsService {
       latestRender: render ? await this.jobs.renderDto(render) : null,
       limits: { sources: MAX_SOURCES, sourceSeconds: limits.sourceMinutes * 60, sourceBytes: limits.sourceMb * MB, videoSeconds: limits.maxVideoSeconds, storageBytes: limits.storageMb * MB, storageUsed },
       costs: { analysis: this.sources.ai.watches ? costs.video_analysis : 0, plan: costs.mashup_plan, renderPer15s: costs.video_render_per_15s, voice: costs.scene_voiceover },
-      ai: this.sources.ai,
+      ai: { ...this.sources.ai, speaks: this.speech.natural(p.language) },
     };
   }
 
   async update(userId: string, id: string, input: UpdateMashupInput): Promise<MashupDto> {
-    await this.owned(userId, id);
+    const p = await this.owned(userId, id);
     if (input.choices?.format) await this.formats.assertExists(userId, input.choices.format);
     if (input.title) await this.moderation.assertAllowed(input.title, { surface: 'post' });
     const limits = await this.plans.limits(userId);
@@ -158,6 +162,7 @@ export class MashupsService {
       for (const voice of ['voiceId', 'rivalVoiceId'] as const) {
         const next = input.settings?.[voice];
         if (next === undefined || next === current[voice]) continue;
+        if (next === MY_VOICE && !MY_VOICE_LANGUAGES.includes(p.language)) throw new AppError(422, 'voice_language', 'Your saved voice can’t speak this language. Pick another voice.');
         await this.voices.assertUsable(userId, next);
         if (VOICES[next as VoiceId]?.premium && !limits.premiumVoices) throw new AppError(402, 'plan_limit', 'That voice is part of Creator Pro.');
       }
@@ -211,12 +216,13 @@ export class MashupsService {
     if (!sources.some((s) => s.status === 'READY' && s._count.moments)) throw new AppError(422, 'no_moments', 'Add at least one video first.');
   }
 
-  /** What the planner works from, with `over` in place of some of the choices. Null when no video is ready. */
-  async planInput(projectId: string, seed: number, over: Partial<MashupChoices> = {}): Promise<{ input: PlanInput; titles: Map<string, string> } | null> {
+  /** What the planner works from, with `over` in place of some of the choices and `to` in place of the language. Null when no video is ready. */
+  async planInput(projectId: string, seed: number, over: Partial<MashupChoices> = {}, to: VideoLanguage | null = null): Promise<{ input: PlanInput; titles: Map<string, string> } | null> {
     const p = await this.prisma.contentProject.findUniqueOrThrow({ where: { id: projectId } });
     const rows = await this.prisma.videoSource.findMany({ where: { projectId, status: 'READY', durationMs: { not: null } }, orderBy: { order: 'asc' }, include: { moments: { orderBy: { startMs: 'asc' } } } });
     if (!rows.length) return null;
     const { mode, comedy, targetSec, format, voices, style } = { ...choicesOf(p), ...over };
+    const language = to ?? p.language;
     return {
       input: {
         moments: rows.flatMap((r) => r.moments.map(momentOf)),
@@ -224,9 +230,9 @@ export class MashupsService {
         mode,
         comedy,
         targetMs: targetSec * 1000,
-        language: p.language,
+        language,
         seed,
-        format: await this.formats.chosen(p.ownerId, format, p.language),
+        format: await this.formats.chosen(p.ownerId, format, language),
         voices,
         style,
       },

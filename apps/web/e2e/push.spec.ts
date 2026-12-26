@@ -105,11 +105,20 @@ test.describe('push notifications', () => {
       cdp.on('ServiceWorker.workerRegistrationUpdated', (e) => registrations.push(...e.registrations));
       await cdp.send('ServiceWorker.enable');
       await expect.poll(() => registrations.length).toBeGreaterThan(0);
+      // Asked for its notifications at the very moment one goes up, Chromium can lose it from the list: ask once it is up.
+      const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
+      await worker.evaluate(() => {
+        const scope = self as unknown as { up: number; registration: ServiceWorkerRegistration };
+        const show = scope.registration.showNotification.bind(scope.registration);
+        scope.up = 0;
+        scope.registration.showNotification = (...what) => show(...what).then(() => void scope.up++);
+      });
       await cdp.send('ServiceWorker.deliverPushMessage', {
         origin: new URL(page.url()).origin,
         registrationId: registrations[0]!.registrationId,
         data: JSON.stringify({ title: 'Your video is ready', body: 'Derby day', url: '/creations', tag: 'render' }),
       });
+      await expect.poll(() => worker.evaluate(() => (self as unknown as { up: number }).up)).toBe(1);
       await expect
         .poll(() => page.evaluate(async () => (await (await navigator.serviceWorker.ready).getNotifications()).map((n) => ({ title: n.title, body: n.body, tag: n.tag, data: n.data }))))
         .toEqual([{ title: 'Your video is ready', body: 'Derby day', tag: 'render', data: { url: '/creations' } }]);

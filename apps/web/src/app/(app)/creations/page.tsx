@@ -16,6 +16,7 @@ import { Badge, Card, Skeleton } from '@/components/ui/primitives';
 import { EmptyState, ErrorState } from '@/components/ui/states';
 import { errorMessage, useToast } from '@/components/ui/toast';
 import { api, download } from '@/lib/api';
+import { inLanguage } from '@/lib/language';
 import { cn } from '@/lib/cn';
 import { creationFile, ShareFileButton, useCanShareFile } from '@/components/share-file-button';
 import { useFormat, useT } from '@/i18n/provider';
@@ -54,7 +55,7 @@ function Thumb({ p }: { p: ProjectDto }) {
   return (
     <div className="flex aspect-square flex-col justify-between bg-ink p-4 text-chalk">
       <FileText className="size-5 text-lime" />
-      <p lang={p.language} className={cn('line-clamp-6 text-[14px] font-semibold leading-snug', p.language === 'am' && 'am')}>
+      <p {...inLanguage(p.language)} className="line-clamp-6 text-[14px] font-semibold leading-snug">
         {p.body}
       </p>
     </div>
@@ -149,7 +150,7 @@ export default function Creations() {
                   </button>
                   <div className="flex items-start gap-2 p-3">
                     <div className="min-w-0 flex-1">
-                      <div className={cn('truncate text-[14px] font-bold text-ink', p.language === 'am' && 'am')}>{p.title}</div>
+                      <div {...inLanguage(p.language)} className="truncate text-[14px] font-bold text-ink">{p.title}</div>
                       <div className="mt-1 flex flex-wrap items-center gap-1.5">
                         <Badge tone={STATUS_TONE[p.status]}>{t.creations.status[p.status]}</Badge>
                         {p.publishedPostId && <Badge tone="pitch">{t.creations.posted}</Badge>}
@@ -184,7 +185,7 @@ export default function Creations() {
       )}
 
       <Dialog open={!!viewing} onOpenChange={(o) => !o && setViewing(null)} title={viewing?.title ?? ''} footer={viewing && <Button onClick={() => navigator.clipboard.writeText(viewing.body ?? '').then(() => toast({ tone: 'success', title: t.creations.copied }))}>{t.creations.copyText}</Button>}>
-        <p lang={viewing?.language} className={cn('whitespace-pre-line pb-4 text-[16px] leading-relaxed text-ink', viewing?.language === 'am' && 'am')}>
+        <p {...inLanguage(viewing?.language)} className="whitespace-pre-line pb-4 text-[16px] leading-relaxed text-ink">
           {viewing?.body}
         </p>
       </Dialog>

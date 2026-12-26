@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import type { CaptionLook, Chant, SceneLine, Speaker, VideoSettings, VoiceSpeech } from '@sceneai/shared';
+import type { CaptionLook, Chant, SceneLine, Speaker, VideoLanguage, VideoSettings, VoiceSpeech } from '@sceneai/shared';
 import { env, paths } from '../../config/env';
 import { type CaptionCue, buildAss, type SaidCue } from './ass';
 import { callFromMs, STICKER_MOTION_EXPR, stickerTilt } from '@sceneai/shared';
@@ -55,7 +55,7 @@ export interface RenderPlan {
   outPath: string;
   watermark: boolean;
   /** The video's language, when a voice-over is an AI copy of the creator's voice: the video says so. */
-  aiVoice?: 'en' | 'am' | null;
+  aiVoice?: VideoLanguage | null;
   /** Colours and club names for the matchday look (from the video's club and rival). */
   brand?: LookBrand;
 }

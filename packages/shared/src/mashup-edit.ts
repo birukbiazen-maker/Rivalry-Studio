@@ -1,4 +1,4 @@
-import type { Language } from './constants';
+import type { VideoLanguage } from './languages';
 import { type ComedyLevel, type CommentaryStyle, FREEZE_MS, type LineSpeaker, lengthOnMs, MAX_CLIP_MS, MIN_CLIP_MS, type Moment, PLAIN_CLIP, sourceSpanMs, type TimelineClip, type TimelineClipInput } from './mashup';
 import { CATEGORY_LINES, CHAOS_LINES, RECORDING_LINES } from './mashup-captions';
 import { heartAt, suggestFor } from './mashup-effects';
@@ -94,7 +94,7 @@ export function replayOf(c: TimelineClipInput, m: Pick<Moment, 'startMs' | 'endM
 }
 
 /** Things to say over a clip: about what is seen in it if somebody labelled it, then in the commentator's own way; with two of them, roasts and answers. */
-export function sayIdeas(o: { moment: Pick<Moment, 'category' | 'evidence' | 'confidence'> | null; by: LineSpeaker; style: CommentaryStyle; two: boolean; place: 'first' | 'last' | 'inside'; language: Language }): string[] {
+export function sayIdeas(o: { moment: Pick<Moment, 'category' | 'evidence' | 'confidence'> | null; by: LineSpeaker; style: CommentaryStyle; two: boolean; place: 'first' | 'last' | 'inside'; language: VideoLanguage }): string[] {
   const of = STYLE_LINES[o.language][styleOf(o.by, o.style)];
   return [
     ...new Set([
@@ -107,7 +107,7 @@ export function sayIdeas(o: { moment: Pick<Moment, 'category' | 'evidence' | 'co
 }
 
 /** Lines for a clip that already has one: about what is seen in it if somebody labelled it, then ones that suit anything. */
-export function captionIdeas(o: { moment: Pick<Moment, 'category' | 'evidence'> | null; own: boolean; comedy: ComedyLevel; language: Language }): string[] {
+export function captionIdeas(o: { moment: Pick<Moment, 'category' | 'evidence'> | null; own: boolean; comedy: ComedyLevel; language: VideoLanguage }): string[] {
   const upTo = (lines: [ComedyLevel, string][] | undefined) => (lines ?? []).filter(([from]) => from <= o.comedy).map(([, text]) => text);
   const known = o.moment && o.moment.evidence !== 'signals' ? upTo(CATEGORY_LINES[o.language][o.moment.category]) : [];
   return [...new Set([...(o.own ? upTo(RECORDING_LINES[o.language].reaction) : known), ...upTo(CHAOS_LINES[o.language])])];

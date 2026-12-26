@@ -1,4 +1,4 @@
-import type { Delivery } from '@sceneai/shared';
+import type { Delivery, VideoLanguage } from '@sceneai/shared';
 import type { ZodType } from 'zod';
 
 /** Development stand-ins are always flagged so the UI can say so. */
@@ -70,7 +70,7 @@ export interface ImageProvider {
 
 export interface SpeechRequest {
   text: string;
-  language: 'en' | 'am';
+  language: VideoLanguage;
   voiceId: string;
   /** Set for a commentator's line: `…` in its text is a pause, `*word*` is leaned on, and this is how it is said. */
   delivery?: Delivery;
@@ -89,6 +89,8 @@ export interface SpeechResult {
 export interface SpeechProvider {
   readonly info: ProviderInfo;
   synthesize(req: SpeechRequest): Promise<SpeechResult>;
+  /** Whether it sounds like a person in this language, and not like a computer. */
+  natural(language: VideoLanguage): boolean;
 }
 
 export interface VideoClipRequest {
@@ -144,7 +146,7 @@ export interface VoiceCloneProvider {
   create(req: VoiceCloneRequest): Promise<{ externalId: string }>;
   /** Deletes everything the service holds for this voice. Succeeds when there is nothing left. */
   remove(id: string): Promise<void>;
-  synthesize(req: { externalId: string; text: string; language: 'en' | 'am'; delivery?: Delivery; signal?: AbortSignal }): Promise<SpeechResult>;
+  synthesize(req: { externalId: string; text: string; language: VideoLanguage; delivery?: Delivery; signal?: AbortSignal }): Promise<SpeechResult>;
 }
 
 /** What was said, and when. */

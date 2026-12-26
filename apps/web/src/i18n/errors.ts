@@ -86,6 +86,7 @@ export const ERRORS_AM: Record<string, string> = {
   my_voice_name: 'ስምዎንና የአባትዎን ስም በቅጂው ውስጥ እንደሚናገሩት ይጻፉ።',
   my_voice_consent_length: 'የመስማሚያ ዓረፍተ ነገሩን ሙሉውን ብቻ ያንብቡ።',
   my_voice_sample_length: 'ሙሉውን ጽሑፍ ያንብቡ፦ ከ10 እስከ 90 ሰከንድ የሚሆን ድምፅዎ ያስፈልገናል።',
+  voice_language: 'የተቀመጠው ድምፅዎ ይህን ቋንቋ መናገር አይችልም። ሌላ ድምፅ ይምረጡ።',
   my_voice_not_ready: 'የተቀመጠው ድምፅዎ ዝግጁ አይደለም። በቅንብሮች → የእኔ ድምፅ ውስጥ ይቅዱት፣ ወይም ሌላ ተራኪ ይምረጡ።',
   clips_unavailable: 'AI ቪዲዮ ክሊፖች ገና አይገኙም።',
   voice_missing: 'መጀመሪያ ድምፅዎን ይቅዱ ወይም ቅጂ ይምረጡ።',

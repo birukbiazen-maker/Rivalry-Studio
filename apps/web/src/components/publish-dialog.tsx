@@ -1,10 +1,11 @@
 'use client';
 
-import type { CommunityDto, PostDto, PostRefDto, UserSummaryDto } from '@sceneai/shared';
+import type { CommunityDto, PostDto, PostRefDto, UserSummaryDto, VideoLanguage } from '@sceneai/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
+import { inLanguage } from '@/lib/language';
 import { FriendPicker } from './friend-picker';
 import { Button } from './ui/button';
 import { Checkbox, Field, Select, Textarea } from './ui/form';
@@ -32,7 +33,7 @@ export function PublishDialog({
   onOpenChange: (o: boolean) => void;
   ensureProject: () => Promise<string>;
   defaultBody: string;
-  language: 'en' | 'am';
+  language: VideoLanguage;
   fixtureId?: string | null;
   replyTo?: PostRefDto | null;
   /** The friend it is about, who came last in a prediction league: it goes to them. */
@@ -91,7 +92,7 @@ export function PublishDialog({
           </div>
         )}
         <Field label={t.publish.caption} htmlFor="publish-body" hint={`${body.length}/1000`}>
-          <Textarea id="publish-body" lang={language} className={language === 'am' ? 'am' : ''} value={body} maxLength={1000} onChange={(e) => setBody(e.target.value)} placeholder={t.publish.captionPlaceholder} />
+          <Textarea id="publish-body" {...inLanguage(language)} value={body} maxLength={1000} onChange={(e) => setBody(e.target.value)} placeholder={t.publish.captionPlaceholder} />
         </Field>
         {about && (
           <div className="rounded-2xl bg-lime-50 p-3.5 ring-1 ring-lime">

@@ -62,6 +62,7 @@ export const SERVER_TEXT_AM: Record<string, string> = {
   'That scene was deleted.': 'ያ ትዕይንት ተሰርዟል።',
   'Learning your voice…': 'ድምፅዎን እየተማረ ነው…',
   'Your voice is ready': 'ድምፅዎ ዝግጁ ነው',
+  'Your saved voice can’t speak this language. Pick another voice.': 'የተቀመጠው ድምፅዎ ይህን ቋንቋ መናገር አይችልም። ሌላ ድምፅ ይምረጡ።',
   'Your saved voice is not ready. Record it in Settings → My voice, or pick another narrator.': 'የተቀመጠው ድምፅዎ ዝግጁ አይደለም። በቅንብሮች → የእኔ ድምፅ ውስጥ ይቅዱት፣ ወይም ሌላ ተራኪ ይምረጡ።',
   'Saved voices are not set up correctly yet. Please try again later.': 'የተቀመጡ ድምፆች ገና በትክክል አልተዘጋጁም። እባክዎ ቆይተው ይሞክሩ።',
   'The voice service could not match your consent sentence. Read it exactly as written, or record in English.': 'የድምፅ አገልግሎቱ የመስማሚያ ዓረፍተ ነገርዎን ማዛመድ አልቻለም። እንደተጻፈው በትክክል ያንብቡት፣ ወይም በእንግሊዝኛ ይቅዱ።',

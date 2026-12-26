@@ -43,7 +43,8 @@ import { useFormat, useT } from '@/i18n/provider';
 import { serverText } from '@/i18n/data';
 import { ClipInspector } from './clip-inspector';
 import { CommentaryBar } from './commentary';
-import { Copilot } from './copilot';
+import { Copilot, type CopilotAsk } from './copilot';
+import { LanguageField } from './language';
 import { Direction } from './direction';
 import { MomentDialog, MomentPicker, ReactionPicker, useReactions } from './moments';
 import { MashupPlayer } from './player';
@@ -301,7 +302,7 @@ function Editor({ mashup, refetch }: { mashup: MashupDto; refetch: () => void })
 
   /** Asks the copilot. An AI's answer comes later (`thinking`), the app's own is there at once. */
   const ask = useMutation({
-    mutationFn: async ({ what, clipId }: { what: { text: string } | { action: CopilotAction }; clipId: string | null }) => {
+    mutationFn: async ({ what, clipId }: { what: CopilotAsk; clipId: string | null }) => {
       setPlaying(false);
       await sendChoices();
       if (!(await timeline.save())) return false;
@@ -373,6 +374,15 @@ function Editor({ mashup, refetch }: { mashup: MashupDto; refetch: () => void })
   const cost = Math.max(1, Math.ceil(totalMs / 15_000)) * mashup.costs.renderPer15s + missing * mashup.costs.voice;
   const tooLong = totalMs > mashup.limits.videoSeconds * 1000;
   const tooFew = clips.length < MIN_CLIPS;
+  const wish = async (what: CopilotAsk, clipId: string | null) => {
+    try {
+      return await ask.mutateAsync({ what, clipId });
+    } catch (e) {
+      onError(e);
+      return false;
+    }
+  };
+  const languageField = <LanguageField mashup={mashup} clips={clips} disabled={locked || ask.isPending} onChange={(language) => void wish({ action: 'language', language }, null)} />;
   const copilot = (
     <Copilot
       mashup={mashup}
@@ -381,14 +391,7 @@ function Editor({ mashup, refetch }: { mashup: MashupDto; refetch: () => void })
       starting={ask.isPending}
       locked={planning}
       renderCost={tooFew || tooLong || rendering ? null : cost}
-      onAsk={async (what, clipId) => {
-        try {
-          return await ask.mutateAsync({ what, clipId });
-        } catch (e) {
-          onError(e);
-          return false;
-        }
-      }}
+      onAsk={wish}
       onUndo={(messageId) => void act(() => api<MashupDto>(`/mashups/${id}/copilot/${messageId}/undo`, { method: 'POST' }))}
       onStop={() => thinking && void api(`/jobs/${thinking.id}/cancel`, { method: 'POST' }).then(refetch, onError)}
       onClip={(n) => clips[n - 1] && select(clips[n - 1]!.id, 'start')}
@@ -463,7 +466,7 @@ function Editor({ mashup, refetch }: { mashup: MashupDto; refetch: () => void })
         </>
       )}
       {step === 'direction' && mashup.sources.some((s) => s.status === 'ready') && <div className="mx-auto mb-7 max-w-3xl">{copilot}</div>}
-      {step === 'direction' && <Direction mashup={mashup} choices={choices} hasClips={clips.length > 0} busy={locked} starting={plan.isPending} onChange={(c, s) => choose({ choices: c, ...(s ? { settings: s } : {}) })} onMake={() => plan.mutate()} onByHand={() => go('edit')} />}
+      {step === 'direction' && <Direction mashup={mashup} choices={choices} hasClips={clips.length > 0} busy={locked} starting={plan.isPending} languageField={languageField} onChange={(c, s) => choose({ choices: c, ...(s ? { settings: s } : {}) })} onMake={() => plan.mutate()} onByHand={() => go('edit')} />}
 
       {step === 'edit' &&
         (clips.length === 0 ? (
@@ -488,9 +491,7 @@ function Editor({ mashup, refetch }: { mashup: MashupDto; refetch: () => void })
               {mashup.storyline && (
                 <p className="rounded-2xl bg-lime-soft px-4 py-3 text-[14px] text-ink">
                   <span className="font-bold">{t.theJoke}: </span>
-                  <span lang={mashup.language} className={cn(mashup.language === 'am' && 'am')}>
-                    {mashup.storyline}
-                  </span>
+                  <bdi lang={mashup.language}>{mashup.storyline}</bdi>
                 </p>
               )}
               <MashupPlayer
@@ -548,7 +549,7 @@ function Editor({ mashup, refetch }: { mashup: MashupDto; refetch: () => void })
             <Card className="h-fit p-5">
               <Segmented ariaLabel={t.steps.edit} size="sm" value={tab} onChange={setTab} options={[{ value: 'clip', label: t.clipTab }, { value: 'video', label: t.videoTab }]} className="mb-5" />
               {tab === 'video' ? (
-                <MashupSettingsPanel settings={settings} style={choices.style} onChange={(s) => choose({ settings: s })} onStyle={(style) => choose({ choices: { style } })} canRemoveWatermark={canRemoveWatermark} premiumVoices={premiumVoices} language={mashup.language} />
+                <MashupSettingsPanel settings={settings} style={choices.style} onChange={(s) => choose({ settings: s })} onStyle={(style) => choose({ choices: { style } })} canRemoveWatermark={canRemoveWatermark} premiumVoices={premiumVoices} natural={mashup.ai.speaks} language={mashup.language} languageField={languageField} />
               ) : clip ? (
                 <ClipInspector
                   key={clip.id}

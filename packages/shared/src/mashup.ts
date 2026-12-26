@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { ASPECT_RATIO_KEYS, CAPTION_FONT_KEYS, CAPTION_POSITIONS, type Language, MAX_CAPTION_SIZE, MUSIC_TRACK_KEYS, TRANSITIONS } from './constants';
+import { ASPECT_RATIO_KEYS, CAPTION_FONT_KEYS, CAPTION_POSITIONS, MAX_CAPTION_SIZE, MUSIC_TRACK_KEYS, TRANSITIONS } from './constants';
+import { VIDEO_LANGUAGES, type VideoLanguage } from './languages';
 import type { JobDto, MediaRef, ProjectDto, RenderJobDto } from './dto';
 import type { CopilotDto } from './mashup-copilot';
 import { type VideoSettings, videoSettingsPatchSchema } from './schemas';
@@ -65,6 +66,8 @@ export const MOMENT_CATEGORIES = [
   'player_reaction', 'coach_reaction', 'fan_reaction', 'referee', 'funny_movement', 'unexpected', 'talking', 'other',
 ] as const;
 export type MomentCategory = (typeof MOMENT_CATEGORIES)[number];
+/** The kinds there is something ready to say about. */
+export type LabelledCategory = Exclude<MomentCategory, 'talking' | 'other'>;
 
 export const EMOTIONS = ['joy', 'despair', 'anger', 'shock', 'tension', 'pride', 'confusion', 'calm', 'unknown'] as const;
 export type Emotion = (typeof EMOTIONS)[number];
@@ -279,16 +282,18 @@ export const DEFAULT_CHOICES: MashupChoices = { mode: 'similar', comedy: 2, targ
 
 export const createMashupSchema = z.object({
   title: z.string().trim().max(80).optional(),
-  language: z.enum(['en', 'am']),
+  language: z.enum(VIDEO_LANGUAGES),
   aspectRatio: z.enum(ASPECT_RATIO_KEYS as [string, ...string[]]),
 });
 export type CreateMashupInput = z.infer<typeof createMashupSchema>;
 
+/** How big a language's captions are beside English ones: most say the same in longer words. */
+const CAPTION_SHARE: Record<VideoLanguage, number> = { en: 1, am: 0.8, om: 0.86, ar: 1, fr: 0.88, es: 0.9 };
 /**
  * How big a mashup's captions start out. They are the joke, so bigger than a narrated video's;
- * a wide frame has less height for them, and Amharic words are longer.
+ * a wide frame has less height for them.
  */
-export const mashupCaptionSize = (aspectRatio: string, language: Language) => Math.round((aspectRatio === '16:9' ? 84 : 150) * (language === 'am' ? 0.8 : 1));
+export const mashupCaptionSize = (aspectRatio: string, language: VideoLanguage) => Math.round((aspectRatio === '16:9' ? 84 : 150) * CAPTION_SHARE[language]);
 
 /** The video settings a mashup uses: no players or looks here. */
 export const mashupSettingsPatchSchema = z
@@ -402,8 +407,8 @@ export interface MashupDto extends ProjectDto {
   latestRender: RenderJobDto | null;
   limits: { sources: number; sourceSeconds: number; sourceBytes: number; videoSeconds: number; storageBytes: number; storageUsed: number };
   costs: { analysis: number; plan: number; renderPer15s: number; voice: number };
-  /** What helps on this server: an AI that watches, one that writes down what is said, one that writes. */
-  ai: { watches: boolean; listens: boolean; writes: boolean };
+  /** What helps on this server: an AI that watches, one that writes down what is said, one that writes; and whether this video's language has a voice like a person's. */
+  ai: { watches: boolean; listens: boolean; writes: boolean; speaks: boolean };
 }
 
 /** A line of the timeline that has its voice: how it sounds. */

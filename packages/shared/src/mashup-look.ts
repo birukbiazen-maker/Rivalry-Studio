@@ -1,4 +1,4 @@
-import type { Language } from './constants';
+import { VIDEO_LANGUAGE_META, type VideoLanguage } from './languages';
 import { type ClipFit, type ClipMark, hitAtMs, movingMs, SLOWMO, type Spot, type TimelineClipInput } from './mashup';
 
 /**
@@ -77,16 +77,18 @@ export function cameraAt(c: Moving, atMs: number, spot: Spot): Camera {
   return { size, left: corner(spot.x), top: corner(spot.y) };
 }
 
-/** The label of an instant replay. */
-export const REPLAY_LABEL: Record<Language, string> = { en: 'REPLAY', am: 'ድጋሚ' };
-/** The same as a drawing the size of the frame, in its top left corner; `font`: the name the brand's heavy font goes by there. */
-export function replaySvg(frame: Size, language: Language, font: string): string {
+/** The label of an instant replay, and how wide its badge is, in a frame 1080 across. */
+export const REPLAY_LABEL: Record<VideoLanguage, string> = { en: 'REPLAY', am: 'ድጋሚ', om: 'AMMAS', ar: 'إعادة', fr: 'RALENTI', es: 'REPETICIÓN' };
+const REPLAY_WIDTH: Record<VideoLanguage, number> = { en: 262, am: 218, om: 257, ar: 195, fr: 281, es: 354 };
+/** The same as a drawing the size of the frame, in its top left corner; `font`: the name the heavy font of the language's script goes by there. */
+export function replaySvg(frame: Size, language: VideoLanguage, font: string): string {
   const u = Math.min(frame.w, frame.h) / 1080;
   const [x, y, h] = [44 * u, (frame.h > frame.w ? 60 : 36) * u, 62 * u];
-  const w = (language === 'am' ? 218 : 262) * u;
+  const w = REPLAY_WIDTH[language] * u;
+  const { script } = VIDEO_LANGUAGE_META[language];
   const n = (v: number) => v.toFixed(1);
   const back = (from: number) => `M${n(from + 20 * u)} ${n(y + 17 * u)}V${n(y + 45 * u)}L${n(from)} ${n(y + 31 * u)}Z`;
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${frame.w}" height="${frame.h}" viewBox="0 0 ${frame.w} ${frame.h}"><rect x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" rx="${n(10 * u)}" fill="#14161A"/><path d="${back(x + 18 * u)}${back(x + 38 * u)}" fill="#C6F432"/><text x="${n(x + 74 * u)}" y="${n(y + 44 * u)}" font-family="${font}" font-weight="${language === 'am' ? 700 : 400}" font-size="${n((language === 'am' ? 38 : 36) * u)}" fill="#FFFFFF">${REPLAY_LABEL[language]}</text></svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${frame.w}" height="${frame.h}" viewBox="0 0 ${frame.w} ${frame.h}"><rect x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" rx="${n(10 * u)}" fill="#14161A"/><path d="${back(x + 18 * u)}${back(x + 38 * u)}" fill="#C6F432"/><text x="${n(x + 74 * u)}" y="${n(y + (script === 'arabic' ? 41 : 44) * u)}" font-family="${font}" font-weight="${script === 'latin' ? 400 : 700}" font-size="${n((script === 'ethiopic' ? 38 : 36) * u)}" fill="#FFFFFF">${REPLAY_LABEL[language]}</text></svg>`;
 }
 
 /**
@@ -95,7 +97,7 @@ export function replaySvg(frame: Size, language: Language, font: string): string
  */
 export const LOOKS = { meme: { size: 1.12, top: { tall: 150, wide: 85 } }, shout: { size: 1.35, tilt: -4 } } as const;
 /** The subtitles of what is said: their size, how far they sit from the bottom, and how much higher a caption down there moves to make room (times the caption size). */
-export const SAID = { size: 0.48, lift: { tall: 1.3, wide: 0.85 } } as const;
+export const SAID = { size: 0.48, script: { latin: 1, ethiopic: 1, arabic: 0.86 }, lift: { tall: 1.3, wide: 0.85 } } as const;
 export const captionBottom = (tall: boolean) => (tall ? 300 : 90);
 
 /** When a clip's mark comes on: with its effect, or as soon as the clip is there. */

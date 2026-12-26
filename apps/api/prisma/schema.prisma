@@ -21,9 +21,14 @@ enum Role {
   ADMIN
 }
 
+/// Videos and posts can be in any of these; people's settings and saved voices only in the app's own: en and am.
 enum Language {
   en
   am
+  om
+  ar
+  fr
+  es
 }
 
 model User {

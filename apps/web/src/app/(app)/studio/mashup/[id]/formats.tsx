@@ -10,7 +10,6 @@ import {
   type FormatKey,
   type FormatRecipe,
   isFormatKey,
-  type Language,
   MOMENT_CATEGORIES,
   MUSIC_TRACK_KEYS,
   type OwnFormatDto,
@@ -21,6 +20,7 @@ import {
   usesFirst,
   usesSecond,
   VOICE_PLANS,
+  type VideoLanguage,
 } from '@sceneai/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { BookOpen, Drama, Laugh, ListOrdered, type LucideIcon, Megaphone, Mic, PartyPopper, Pencil, Plus, Scale, Shuffle, SplitSquareHorizontal, Swords, Trash2 } from 'lucide-react';
@@ -48,7 +48,7 @@ function FormatCard({ selected, icon: Icon, title, body, onClick }: { selected: 
 }
 
 /** The ready-made formats and the creator's own. Picking one brings its voices and its music along. */
-export function Formats({ format, language, onPick }: { format: string | null; language: Language; onPick: (key: string, recipe: FormatRecipe) => void }) {
+export function Formats({ format, language, onPick }: { format: string | null; language: VideoLanguage; onPick: (key: string, recipe: FormatRecipe) => void }) {
   const t = useT().mashup;
   const own = useQuery({ queryKey: FORMATS_KEY, queryFn: () => api<OwnFormatDto[]>('/mashup-formats') });
   const [editing, setEditing] = useState<{ id: string | null; name: string; recipe: FormatRecipe } | null>(null);

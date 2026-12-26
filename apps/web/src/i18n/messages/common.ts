@@ -1,3 +1,13 @@
+/** The languages a video can be in (`VIDEO_LANGUAGES`). */
+export const languages = {
+  en: ['English', 'እንግሊዝኛ'],
+  am: ['Amharic', 'አማርኛ'],
+  om: ['Afaan Oromo', 'አፋን ኦሮሞ'],
+  ar: ['Arabic', 'ዐረብኛ'],
+  fr: ['French', 'ፈረንሳይኛ'],
+  es: ['Spanish', 'ስፓኒሽ'],
+} as const;
+
 export const common = {
   appName: ['SceneAi', 'SceneAi'],
   tagline: ['Your football rivalry. Your creativity. Your entertainment.', 'የእግር ኳስ ፉክክርዎ። የእርስዎ ፈጠራ። የእርስዎ መዝናኛ።'],

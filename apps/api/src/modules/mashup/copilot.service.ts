@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
+  allReadyMade,
   type AskCopilotInput,
   clipsTotalMs,
   COPILOT_ACTIONS,
@@ -19,8 +20,11 @@ import {
   planMashup,
   timelineClipSchema,
   understand,
+  VIDEO_LANGUAGES,
+  type VideoLanguage,
   type VideoSettings,
   videoSettingsSchema,
+  voicedIn,
 } from '@sceneai/shared';
 import { randomInt } from 'node:crypto';
 import { z } from 'zod';
@@ -36,7 +40,7 @@ import { ModerationService } from '../moderation/moderation.service';
 import { writeOrder } from './copilot-writer';
 import { choicesOf, MashupsService } from './mashups.service';
 import { type WrittenPlan, writePlan } from './plan-writer';
-import { clipOf, momentOf } from './rows';
+import { clipOf, languageAsked, momentOf } from './rows';
 
 /** Buttons that need no words of their own: done on the spot, by the rules. */
 const DIRECT: readonly CopilotAction[] = ['replace', 'react', 'shorten'];
@@ -44,13 +48,14 @@ const DIRECT: readonly CopilotAction[] = ['replace', 'react', 'shorten'];
 const KEPT_MESSAGES = 60;
 const HEARD_MESSAGES = 8;
 
-type Settings = Pick<VideoSettings, 'musicTrack' | 'captionsEnabled' | 'aspectRatio' | 'captionSize' | 'voiceEnabled'>;
+type Settings = Pick<VideoSettings, 'musicTrack' | 'captionsEnabled' | 'aspectRatio' | 'captionSize' | 'captionFont' | 'voiceEnabled' | 'voiceId' | 'rivalVoiceId'>;
 /** A mashup as it was before an answer changed it: its clips, and those choices and settings that were changed. */
 const beforeSchema = z.object({
   clips: z.array(timelineClipSchema),
   choices: z.record(z.string(), z.union([z.string(), z.number(), z.null()])),
   settings: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])),
   logline: z.string().nullable(),
+  language: z.enum(VIDEO_LANGUAGES).optional(),
 });
 const json = (value: unknown) => value as Prisma.InputJsonValue;
 
@@ -59,7 +64,7 @@ interface Locked {
   mashup: unknown;
   timelineVersion: number;
   logline: string | null;
-  language: 'en' | 'am';
+  language: VideoLanguage;
 }
 
 /**
@@ -93,14 +98,18 @@ export class CopilotService {
   private async take(userId: string, id: string, input: AskCopilotInput, requestKey: string) {
     const p = await this.mashups.owned(userId, id);
     await this.mashups.assertNotPlanning(id);
-    const clips = await this.prisma.contentScene.findMany({ where: { projectId: id, sourceId: { not: null } }, orderBy: { order: 'asc' }, select: { id: true } });
-    await this.mashups.assertMoments(id, clips.length > 0);
+    const clips = await this.prisma.contentScene.findMany({ where: { projectId: id, sourceId: { not: null } }, orderBy: { order: 'asc' }, select: { id: true, caption: true, narration: true } });
+    const language = input.language ?? null;
+    // A language can be chosen before there is anything to cut.
+    if (!language || clips.length) await this.mashups.assertMoments(id, clips.length > 0);
     if (input.text) await this.moderation.assertAllowed(input.text, { surface: 'generation_input' });
     const at = clips.findIndex((c) => c.id === input.clipId);
     const selected = at < 0 ? null : clips[at]!.id;
-    const message = { projectId: id, fromCreator: true, text: input.text ?? null, action: input.action ?? null, clip: input.action && selected ? at + 1 : null, requestKey };
+    const message = { projectId: id, fromCreator: true, text: input.text ?? null, action: input.action ?? null, clip: input.action && !language && selected ? at + 1 : null, notes: json(language ? [{ what: 'language', key: language }] : []), requestKey };
+    // The app's own words it says in every language itself; only somebody's own take a writer.
+    const direct = language ? allReadyMade(clips.map((c) => ({ caption: c.caption ?? '', say: c.narration ?? '' }))) : !!input.action && DIRECT.includes(input.action);
 
-    if (!this.text.info.isDevelopment && !(input.action && DIRECT.includes(input.action))) {
+    if (!this.text.info.isDevelopment && !direct) {
       const cost = await this.plans.cost('mashup_edit');
       const job = await this.prisma.$transaction(async (tx) => {
         await tx.$queryRaw`SELECT id FROM content_projects WHERE id = ${id} FOR UPDATE`;
@@ -113,12 +122,13 @@ export class CopilotService {
       return this.jobs.enqueueMedia(job.id);
     }
 
-    const order = input.action ? orderOf(input.action, selected, choicesOf(p)) : understand(input.text!, { clips, selected });
+    const order = input.action ? orderOf(input.action, selected, choicesOf(p), language) : understand(input.text!, { clips, selected });
     // Another cut costs the same here as with the button on the direction page.
-    const cost = order?.plan || (order && !order.undo && !clips.length) ? await this.plans.cost('mashup_plan') : 0;
+    const cost = order?.plan || (order && !order.undo && !language && !clips.length) ? await this.plans.cost('mashup_plan') : 0;
     await this.answer(userId, id, {
       order,
       text: null,
+      onlyLanguage: !!language,
       asked: async (tx) => {
         const m = await tx.copilotMessage.create({ data: message });
         return async (changed) => {
@@ -147,6 +157,7 @@ export class CopilotService {
     const m = await this.prisma.copilotMessage.findUnique({ where: { id: messageId } });
     if (!m) throw new CancelledError('the conversation is gone');
     const action = COPILOT_ACTIONS.find((a) => a === m.action) ?? null;
+    const language = languageAsked(m);
     const usage: Usage = { inputTokens: 0, outputTokens: 0, costMicrosUsd: 0 };
     // Answered already, by a worker that stopped before it could say so: never done twice.
     const answered = await this.prisma.copilotMessage.findFirst({ where: { projectId: id, fromCreator: false, seq: { gt: m.seq } } });
@@ -175,19 +186,21 @@ export class CopilotService {
               text: m.text,
               action,
               selected: clipId,
-              before: before.reverse().map((b) => ({ from: b.fromCreator ? ('creator' as const) : ('copilot' as const), text: b.text ?? b.action ?? '', done: b.notes as unknown as CopilotNote[] })),
+              before: before.reverse().map((b) => ({ from: b.fromCreator ? ('creator' as const) : ('copilot' as const), text: b.text ?? [b.action, languageAsked(b)].filter(Boolean).join(': '), done: b.notes as unknown as CopilotNote[] })),
               maxSeconds: limits.maxVideoSeconds,
+              language,
             },
             usage,
           )
         : null;
     await stillWanted();
-    const byRules = () => (action ? orderOf(action, clipId, choices) : understand(m.text ?? '', { clips, selected: clipId }));
+    const byRules = () => (action ? orderOf(action, clipId, choices, language) : understand(m.text ?? '', { clips, selected: clipId }));
     await stage(60, 'Editing the timeline…');
     let made = null as WrittenPlan | null;
     const changed = await this.answer(job.userId, id, {
       order: written?.order ?? byRules(),
       text: written?.reply ?? null,
+      onlyLanguage: !!language,
       write: async (input, titles) => {
         made = await writePlan(this.text, this.moderation, input, titles, m.text);
         for (const k of ['inputTokens', 'outputTokens', 'costMicrosUsd'] as const) usage[k] += made.usage[k];
@@ -236,6 +249,7 @@ export class CopilotService {
       mashup: json(mashupChoicesSchema.parse({ ...choicesOf(p), ...before.data.choices })),
       settings: json(videoSettingsSchema.parse({ ...videoSettingsSchema.parse(p.settings), ...before.data.settings })),
       logline: before.data.logline,
+      ...(before.data.language ? { language: before.data.language } : {}),
     });
     await this.forget(tx, projectId);
     return true;
@@ -255,6 +269,8 @@ export class CopilotService {
       write?: (input: PlanInput, titles: Map<string, string>) => Promise<WrittenPlan>;
       after?: () => CopilotOrder['edits'];
       asked?: (tx: Tx) => Promise<(changed: boolean) => Promise<void>>;
+      /** Asked with the button: where there is no timeline yet, none is made for it. */
+      onlyLanguage?: boolean;
     },
   ): Promise<boolean> {
     const { order } = a;
@@ -269,9 +285,9 @@ export class CopilotService {
 
     // A new cut is made before the timeline is locked: an AI may take a minute over it.
     let made: { clips: PlannedClip[]; storyline: string | null } | null = null;
-    const anew = !!order && !order.undo && (order.plan || !(await this.prisma.contentScene.count({ where: { projectId, sourceId: { not: null } } })));
+    const anew = !!order && !order.undo && (order.plan || (!a.onlyLanguage && !(await this.prisma.contentScene.count({ where: { projectId, sourceId: { not: null } } }))));
     if (anew) {
-      const given = await this.mashups.planInput(projectId, seed, wanted);
+      const given = await this.mashups.planInput(projectId, seed, wanted, order.language);
       made = given && (a.write ? await a.write(given.input, given.titles) : { clips: planMashup(given.input), storyline: null });
       if (!made || made.clips.length < MIN_CLIPS) {
         made = null;
@@ -306,6 +322,7 @@ export class CopilotService {
         const old = choicesOf(p);
         const settings = videoSettingsSchema.parse(p.settings);
         const now = { ...old, ...wanted };
+        const language = order.language ?? p.language;
         const base = made ? made.clips.map(({ reason: _, ...c }, i) => ({ ...c, id: `new${i}` })) : clips;
         const said = made ? now : old;
         const r = editMashup(
@@ -317,7 +334,8 @@ export class CopilotService {
             comedy: said.comedy,
             voices: said.voices,
             style: said.style,
-            language: p.language,
+            // What is there is in the old language until an edit changes it; a new cut was made in the new one.
+            language: made ? language : p.language,
             seed,
             maxMs: limits.maxVideoSeconds * 1000,
           },
@@ -327,6 +345,7 @@ export class CopilotService {
 
         if (made) {
           notes.push({ what: 'planned', n: r.clips.length });
+          if (order.language) notes.push({ what: 'language', key: language });
           if (wanted.format) notes.push({ what: 'format', key: wanted.format });
           else if (wanted.mode) notes.push({ what: 'mode', key: wanted.mode });
           if (wanted.comedy) notes.push({ what: 'comedy', n: wanted.comedy });
@@ -345,26 +364,28 @@ export class CopilotService {
           notes.push({ what: 'captions', key: captionsEnabled ? 'on' : 'off' });
         }
         if (aspectRatio !== undefined) {
-          if (aspectRatio !== settings.aspectRatio) {
-            next.aspectRatio = aspectRatio;
-            // A size nobody touched goes with the shape.
-            if (settings.captionSize === mashupCaptionSize(settings.aspectRatio, p.language)) next.captionSize = mashupCaptionSize(aspectRatio, p.language);
-          }
+          if (aspectRatio !== settings.aspectRatio) next.aspectRatio = aspectRatio;
           notes.push({ what: 'shape', key: aspectRatio });
         }
+        if (language !== p.language) Object.assign(next, changedOnly(settings, voicedIn(settings, language)));
+        // A size nobody touched goes with the shape and the language.
+        const size = mashupCaptionSize(next.aspectRatio ?? settings.aspectRatio, language);
+        if (settings.captionSize === mashupCaptionSize(settings.aspectRatio, p.language) && size !== settings.captionSize) next.captionSize = size;
         if (choices.voices !== 'none' && !settings.voiceEnabled) next.voiceEnabled = true;
         notes.push(...r.notes.filter((n) => n.what !== 'plan_limit' || !notes.some((x) => x.what === n.what)), ...order.notes);
         if (order.render) notes.push({ what: 'ready' });
 
         const recut = !!made || r.changed;
         const changed = (Object.keys(choices) as (keyof MashupChoices)[]).filter((k) => choices[k] !== old[k]);
-        const redirected = Object.keys(next).length > 0 || changed.length > 0;
+        const redirected = Object.keys(next).length > 0 || changed.length > 0 || language !== p.language;
         if (!recut && !redirected) return done(false, { text: a.text, notes, timelineVersion: version });
 
         const extra = {
           mashup: json(choices),
           ...(Object.keys(next).length ? { settings: json({ ...settings, ...next }) } : {}),
-          ...(made ? { logline: made.storyline } : {}),
+          // The joke in one sentence is in the old language: better none.
+          ...(made ? { logline: made.storyline } : language !== p.language ? { logline: null } : {}),
+          ...(language !== p.language ? { language } : {}),
         };
         await this.forget(tx, projectId);
         if (recut) await this.mashups.replaceTimeline(tx, projectId, r.clips, extra);
@@ -374,6 +395,7 @@ export class CopilotService {
           choices: Object.fromEntries(changed.map((k) => [k, old[k]])),
           settings: Object.fromEntries((Object.keys(next) as (keyof Settings)[]).map((k) => [k, settings[k]])),
           logline: p.logline,
+          ...(language !== p.language ? { language: p.language } : {}),
         };
         return done(true, { text: a.text, notes, timelineVersion: recut ? version + 1 : version, before: json(before) });
       },
@@ -381,6 +403,9 @@ export class CopilotService {
     );
   }
 }
+
+/** Of new settings, those that are different. */
+const changedOnly = <T extends object>(old: T, next: Partial<T>) => Object.fromEntries((Object.keys(next) as (keyof T)[]).filter((k) => next[k] !== old[k]).map((k) => [k, next[k]])) as Partial<T>;
 
 /** How long a new cut really is, against what was asked for. */
 function lengthNote(clips: Parameters<typeof clipsTotalMs>[0], targetSec: number): CopilotNote[] {

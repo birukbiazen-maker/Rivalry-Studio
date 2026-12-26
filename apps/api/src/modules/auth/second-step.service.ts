@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { BACKUP_CODES, SECOND_STEP_HOURS, type SecondStepDto, type SecondStepSetupDto } from '@sceneai/shared';
+import { appLanguage, BACKUP_CODES, SECOND_STEP_HOURS, type SecondStepDto, type SecondStepSetupDto } from '@sceneai/shared';
 import { createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes, randomInt } from 'node:crypto';
 import { env } from '../../config/env';
 import { AuditService } from '../../common/audit.service';
@@ -51,7 +51,7 @@ interface Pending {
   replaces: string | null;
 }
 
-type Staff = User & { secondStep: SecondStep | null; preference: { language: Lang } | null };
+type Staff = User & { secondStep: SecondStep | null; preference: { language: string } | null };
 
 /**
  * The second sign-in step of admins and moderators: a code from an app on their phone. Being
@@ -213,7 +213,7 @@ export class SecondStepService {
   }
 }
 
-const langOf = (u: { preference: { language: Lang } | null }): Lang => u.preference?.language ?? 'en';
+const langOf = (u: { preference: { language: string } | null }): Lang => appLanguage(u.preference?.language ?? 'en');
 const wrongCode = () => new AppError(400, 'wrong_code', 'That code is not right. Use the one your app shows now; if it keeps failing, let your phone set its time automatically.');
 const alreadyOn = () => conflict('Your second step was set up somewhere else in the meantime. Reload the page.', 'second_step_on');
 const setupFirst = () => new AppError(403, 'second_step_setup', 'Set up your second step first.');

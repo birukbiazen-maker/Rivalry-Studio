@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { clipCues, framing, isSaid, type Language, type LinePlace, linePlaces, lineTakesMs, markFromMs, markSvg, mixSoundTrack, movingMs, replaySvg, SLOWMO, sourceSpanMs, type TimelineClip, UNDER_VOICE, wavBytes } from '@sceneai/shared';
+import { clipCues, framing, isSaid, labelFont, type LinePlace, linePlaces, lineTakesMs, markFromMs, markSvg, mixSoundTrack, movingMs, replaySvg, SLOWMO, sourceSpanMs, type TimelineClip, UNDER_VOICE, type VideoLanguage, wavBytes } from '@sceneai/shared';
 import { writeFile } from 'node:fs/promises';
 import { runFfmpeg } from '../media/ffmpeg';
 import { svgToPng } from '../media/raster';
@@ -52,7 +52,7 @@ function timing(c: Cut, spanMs: number) {
 }
 
 /** One clip of the timeline as a ready-made video at the frame's size, and its own sound beside it (null when it is silent). */
-export async function cutClip(o: { source: ClipSource; clip: Cut; /** A little more than the clip, for the cut after it. */ tailMs?: number; language: Language; W: number; H: number; out: string; sound: string }): Promise<string | null> {
+export async function cutClip(o: { source: ClipSource; clip: Cut; /** A little more than the clip, for the cut after it. */ tailMs?: number; language: VideoLanguage; W: number; H: number; out: string; sound: string }): Promise<string | null> {
   const { clip: c, W, H, source: src } = o;
   const span = sourceSpanMs(c);
   const dur = s3(c.durationMs + (o.tailMs ?? 0));
@@ -82,7 +82,7 @@ export async function cutClip(o: { source: ClipSource; clip: Cut; /** A little m
     last = 'p2';
   }
   if (c.replay) {
-    const n = await drawing(replaySvg({ w: W, h: H }, o.language, o.language === 'am' ? 'Noto Sans Ethiopic' : 'Archivo Black'), 'replay');
+    const n = await drawing(replaySvg({ w: W, h: H }, o.language, labelFont(o.language)), 'replay');
     steps.push(`${over(n)}[p3]`);
     last = 'p3';
   }
@@ -161,7 +161,7 @@ export async function composeMashup(o: {
   sources: Map<string, ClipSource>;
   /** Per clip: its line's voice, or null when nobody speaks. */
   lines: (SaidLine | null)[];
-  language: Language;
+  language: VideoLanguage;
   W: number;
   H: number;
   dir: string;

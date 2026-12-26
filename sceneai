@@ -408,7 +408,7 @@ cmd_setup() {
   choose "Who draws the pictures?" "$(setting AI_IMAGE_PROVIDER)" "dev|The built-in illustrator: simple drawings, free" "openai|OpenAI: richer pictures, a few US cents each"
   save AI_IMAGE_PROVIDER "$answer"
   if [ "$answer" = openai ]; then need_key OPENAI_API_KEY "OpenAI API key"; fi
-  choose "Who speaks the voice-over?" "$(setting AI_SPEECH_PROVIDER)" "espeak|The built-in robot voice, free" "azure|Azure Speech: natural voices in Amharic and English"
+  choose "Who speaks the voice-over?" "$(setting AI_SPEECH_PROVIDER)" "espeak|The built-in robot voice, free" "azure|Azure Speech: natural voices in Amharic, English, Arabic, French and Spanish"
   save AI_SPEECH_PROVIDER "$answer"
   if [ "$answer" = azure ]; then
     need_key AZURE_SPEECH_KEY "Azure Speech key"

@@ -81,7 +81,8 @@ function settle(slots: Slot[], targetMs: number, keep: number): (Slot & { durati
   }
   for (let round = 0; round < 12; round++) {
     const over = clipsTotalMs(list) - targetMs;
-    if (Math.abs(over) < 30) break;
+    // Never a millisecond over: the length asked for can be all a plan allows.
+    if (over <= 0 && over > -30) break;
     // Too long: everything gives a little (one's own words last). Too short: whoever has room takes more.
     const movable = list.filter((s) => (over > 0 ? s.durationMs > floor(s) && !(s.own && round < 6) : s.durationMs < roomOf(s) && s.reason !== 'running_joke'));
     if (!movable.length) {
@@ -89,7 +90,7 @@ function settle(slots: Slot[], targetMs: number, keep: number): (Slot & { durati
       break;
     }
     const sum = movable.reduce((n, s) => n + s.durationMs, 0);
-    for (const s of movable) s.durationMs = Math.round(Math.min(roomOf(s), Math.max(floor(s), s.durationMs - (over * s.durationMs) / sum)));
+    for (const s of movable) s.durationMs = Math.floor(Math.min(roomOf(s), Math.max(floor(s), s.durationMs - (over * s.durationMs) / sum)));
   }
   return list;
 }

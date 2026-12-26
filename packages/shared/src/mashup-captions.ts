@@ -1,18 +1,27 @@
 import type { Language } from './constants';
+import type { VideoLanguage } from './languages';
 import type { ComedyLevel, MomentCategory, RecordingRole } from './mashup';
+import { TONGUES, type Tongue } from './tongues';
 
 /**
  * Ready-made captions for the plan the app makes by itself. They say nothing about what
  * happened beyond what is known: the plain ones fit any footage, the others are used only
  * for a moment somebody (an AI that watched it, or the creator) has labelled.
+ * English and Amharic are written here; the other languages in `tongues/`, in the same order.
  */
 
 /** [first clip, second clip], and from which comedy level. */
 type Pair = [from: ComedyLevel, first: string, second: string];
 type Line = [from: ComedyLevel, text: string];
 type Both<T> = Record<Language, T[]>;
+type All<T> = Record<VideoLanguage, T>;
 
-export const SIMILAR_PAIRS: Both<Pair> = {
+/** The same for the other languages, as sharp as their counterparts in English. */
+const others = <T>(of: (t: Tongue) => T) => Object.fromEntries(Object.entries(TONGUES).map(([l, t]) => [l, of(t)])) as Record<keyof typeof TONGUES, T>;
+const likePairs = (en: Pair[], own: [string, string][]) => own.map(([a, b], i): Pair => [en[i]![0], a, b]);
+const likeLines = (en: Line[], own: string[]) => own.map((t, i): Line => [en[i]![0], t]);
+
+const similar: Both<Pair> = {
   en: [
     [1, 'Exhibit A', 'Exhibit B'],
     [1, 'Copy', 'Paste'],
@@ -37,7 +46,9 @@ export const SIMILAR_PAIRS: Both<Pair> = {
   ],
 };
 
-export const OPPOSITE_PAIRS: Both<Pair> = {
+export const SIMILAR_PAIRS: All<Pair[]> = { ...similar, ...others((t) => likePairs(similar.en, t.similar)) };
+
+const opposite: Both<Pair> = {
   en: [
     [1, 'Expectation', 'Reality'],
     [1, 'The plan', 'What happened'],
@@ -62,7 +73,9 @@ export const OPPOSITE_PAIRS: Both<Pair> = {
   ],
 };
 
-export const CHAOS_LINES: Both<Line> = {
+export const OPPOSITE_PAIRS: All<Pair[]> = { ...opposite, ...others((t) => likePairs(opposite.en, t.opposite)) };
+
+const chaos: Both<Line> = {
   en: [
     [1, 'Meanwhile…'],
     [1, 'And then…'],
@@ -97,8 +110,10 @@ export const CHAOS_LINES: Both<Line> = {
   ],
 };
 
+export const CHAOS_LINES: All<Line[]> = { ...chaos, ...others((t) => likeLines(chaos.en, t.chaos)) };
+
 /** For the last clip of a chaotic video. */
-export const CHAOS_ENDINGS: Both<Line> = {
+const endings: Both<Line> = {
   en: [
     [1, 'The end'],
     [1, 'No further questions'],
@@ -113,11 +128,14 @@ export const CHAOS_ENDINGS: Both<Line> = {
   ],
 };
 
+export const CHAOS_ENDINGS: All<Line[]> = { ...endings, ...others((t) => likeLines(endings.en, t.endings)) };
+
 /** One moment seen twice, the second time slowly. */
-export const AGAIN_LINES: Record<Language, [string, string]> = { en: ['Watch closely', 'Again, slower'], am: ['በደንብ ተመልከቱ', 'እንደገና፣ በዝግታ'] };
+export const AGAIN_LINES: All<[string, string]> = { ...others((t) => t.again), en: ['Watch closely', 'Again, slower'], am: ['በደንብ ተመልከቱ', 'እንደገና፣ በዝግታ'] };
 
 /** For a moment whose label is known. */
-export const CATEGORY_LINES: Record<Language, Partial<Record<MomentCategory, Line[]>>> = {
+type About = Partial<Record<MomentCategory, Line[]>>;
+const about: Record<Language, About> = {
   en: {
     goal: [[1, 'Okay, that one was clean'], [2, 'Save this one for the grandchildren']],
     miss: [[1, 'The goal is the big one with the net'], [2, 'The goalkeeper wasn’t even needed'], [3, 'The ball has asked for a transfer']],
@@ -154,8 +172,14 @@ export const CATEGORY_LINES: Record<Language, Partial<Record<MomentCategory, Lin
   },
 };
 
+export const CATEGORY_LINES: All<About> = {
+  ...about,
+  ...others((t) => Object.fromEntries(Object.entries(t.about).map(([c, own]) => [c, likeLines(about.en[c as MomentCategory]!, own)])) as About),
+};
+
 /** For the creator's own recordings, when nothing they say was written down. */
-export const RECORDING_LINES: Record<Language, Partial<Record<RecordingRole, Line[]>>> = {
+const recordings: Record<Language, { reaction: Line[] }> = {
   en: { reaction: [[1, 'Me, watching that'], [1, 'My honest reaction'], [2, 'I have seen enough'], [3, 'Therapy starts Monday']] },
   am: { reaction: [[1, 'እኔ ይህን ሳይ'], [1, 'እውነተኛ ስሜቴ'], [2, 'በቃኝ፣ አየሁ'], [3, 'ከሰኞ ጀምሮ ሕክምና']] },
 };
+export const RECORDING_LINES: All<Partial<Record<RecordingRole, Line[]>>> = { ...recordings, ...others((t) => ({ reaction: likeLines(recordings.en.reaction, t.reaction) })) };

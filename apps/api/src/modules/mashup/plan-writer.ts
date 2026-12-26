@@ -1,9 +1,10 @@
-import { ethiopicRatio, isSaid, LINE_SPEAKERS, MAX_CLIP_CAPTION, MAX_SAY, plainLine, type PlanFormat, type PlanInput, planFrom, planMashup, type PlannedClip, scoresIn, STORY_ROLES } from '@sceneai/shared';
+import { isSaid, languageProblem, LINE_SPEAKERS, MAX_CLIP_CAPTION, MAX_SAY, plainLine, type PlanFormat, type PlanInput, planFrom, planMashup, type PlannedClip, scoresIn, STORY_ROLES } from '@sceneai/shared';
 import { z } from 'zod';
 import { logger } from '../../common/logger';
 import { withRetry } from '../ai/resilience';
 import type { ProviderInfo, TextProvider, Usage } from '../ai/types';
 import type { ModerationService } from '../moderation/moderation.service';
+import { languageHow, WRITE_FRESH } from './tongue';
 
 const replySchema = z.object({
   storyline: z.string().max(400),
@@ -56,7 +57,7 @@ export const HOUSE_RULES = `- A caption may only claim what the moment's descrip
 - Never as if a player, a coach or a referee were speaking, and never over the creator's own recordings.
 - Joke about the football and the feelings, never about ethnicity, religion, gender, disability, looks, injuries or private lives.`;
 
-const PLAN_SYSTEM = `You are the editor of short, funny football videos for fans in Ethiopia. You are given moments cut from the creator's own footage and you decide which ones to use, in what order, for how long, and what is written on each.
+const PLAN_SYSTEM = `You are the editor of short, funny football videos for fans in Ethiopia, and wherever else the language of the video is spoken. You are given moments cut from the creator's own footage and you decide which ones to use, in what order, for how long, and what is written on each.
 
 Rules:
 - Use only the moments given, by their id. Each once, except a replay, or a running joke in a chaotic mashup.
@@ -115,8 +116,8 @@ export async function planRefusals(reply: Reply, input: PlanInput, known: Map<st
   if (lines.some((l) => l.trim().length > MAX_SAY)) why.push(`has a line longer than ${MAX_SAY} characters`);
   if (reply.clips.some((c) => isSaid(c.say) && own.some((s) => sourceOf.get(known.get(c.moment) ?? '') === s.id))) why.push('speaks over a recording of the creator');
   const words = [reply.storyline, ...reply.clips.flatMap((c) => [c.caption, plainLine(c.say)])].join('\n');
-  const share = ethiopicRatio(words);
-  if (words.trim() && (input.language === 'am' ? share < 0.55 : share > 0.3)) why.push(input.language === 'am' ? 'not written in Amharic script' : 'not written in English');
+  const foreign = languageProblem(words, input.language);
+  if (foreign) why.push(foreign);
   const given = new Set(scoresIn(facts));
   const invented = scoresIn(words).filter((s) => !given.has(s));
   if (invented.length) why.push(`names a score nobody gave: ${invented.join(', ')}`);
@@ -166,7 +167,7 @@ export async function writePlan(text: TextProvider, moderation: ModerationServic
             `How funny: ${COMEDY[input.comedy]}`,
             `Length: about ${Math.round(input.targetMs / 1000)} seconds.`,
             ...(wish ? [`What the creator asked for, in their own words. Follow it wherever the footage lets you, inside the rules:\n"""${wish}"""`] : []),
-            `Language of the captions, the lines and the storyline: ${input.language === 'am' ? 'Amharic (Ethiopic script)' : 'English'}.`,
+            `Language of the captions, the lines and the storyline: ${languageHow(input.language)}. ${WRITE_FRESH}`,
             `The moments:\n${JSON.stringify(moments, null, 1)}`,
             `A draft made by a simple rule, to improve on or throw away:\n${JSON.stringify(draft.map((c) => ({ moment: back.get(c.momentId), role: c.role, seconds: Math.round(c.durationMs / 100) / 10, caption: c.caption, say: c.say, by: c.by, replay: c.replay })), null, 1)}`,
             ...(refused.length ? [`Your last plan could not be used: ${refused.join('; ')}. Fix that.`] : []),

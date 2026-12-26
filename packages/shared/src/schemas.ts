@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { VIDEO_LANGUAGES } from './languages';
 import {
   ASPECT_RATIO_KEYS,
   CAPTION_FONT_KEYS,
@@ -521,7 +522,8 @@ export const createPostSchema = z
     projectId: id.nullable().optional(),
     communityId: id.nullable().optional(),
     fixtureId: id.nullable().optional(),
-    language: languageSchema,
+    /** What it is in: a video's own language, for one that is posted. */
+    language: z.enum(VIDEO_LANGUAGES),
     /** A creation made to answer a post is posted as its answer, unless this is false. */
     asReply: z.boolean().optional(),
     /** A friend it is for: someone who follows the author. They are told, and it is their turn. */

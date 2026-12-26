@@ -13,7 +13,6 @@ import {
   type CommentaryStyle,
   formatDuration,
   isSaid,
-  type Language,
   lengthOnMs,
   LINE_SPEAKERS,
   type MashupSourceDto,
@@ -29,12 +28,14 @@ import {
   type TimelineClip,
   TRANSITIONS,
   trimEnd,
+  type VideoLanguage,
 } from '@sceneai/shared';
 import { ArrowLeft, ArrowRight, Copy, Crosshair, Dices, Mic, Play, Replace, Rewind, Trash2, UserRound, Volume2, WandSparkles } from 'lucide-react';
 import { type ReactNode, useEffect, useRef } from 'react';
 import { Button, IconButton } from '@/components/ui/button';
 import { Field, Input, Segmented, Select, Slider, Switch, Textarea } from '@/components/ui/form';
 import { cn } from '@/lib/cn';
+import { inLanguage } from '@/lib/language';
 import { playCues } from '@/lib/sim-sound';
 import { useT } from '@/i18n/provider';
 import type { Spoken } from './speech';
@@ -63,7 +64,7 @@ export function ClipInspector({ clip: c, index, count, source, moment, comedy, s
   style: CommentaryStyle;
   /** Two commentators in this video. */
   two: boolean;
-  language: Language;
+  language: VideoLanguage;
   disabled: boolean;
   /** Its line in the finished video, and what it takes to hear it. */
   speech: { on: boolean; line: Spoken | undefined; cost: number; busy: boolean; onSpeak: () => void; onSwitchOn: () => void };
@@ -141,7 +142,7 @@ export function ClipInspector({ clip: c, index, count, source, moment, comedy, s
       <div className="space-y-3">
         <Field label={t.caption} htmlFor="clip-caption" hint={`${c.caption.length}/${MAX_CLIP_CAPTION}`}>
           <div className="flex gap-2">
-            <Input id="clip-caption" value={c.caption} maxLength={MAX_CLIP_CAPTION} placeholder={t.captionPlaceholder} onChange={(e) => set({ caption: e.target.value }, 'caption')} className={cn(language === 'am' && 'am')} />
+            <Input id="clip-caption" value={c.caption} maxLength={MAX_CLIP_CAPTION} placeholder={t.captionPlaceholder} onChange={(e) => set({ caption: e.target.value }, 'caption')} {...inLanguage(language)} />
             <IconButton label={t.anotherLine} variant="secondary" className="size-12 shrink-0" onClick={() => set({ caption: ideas[(ideas.indexOf(c.caption) + 1) % ideas.length]! })}>
               <Dices className="size-5" />
             </IconButton>
@@ -163,7 +164,7 @@ export function ClipInspector({ clip: c, index, count, source, moment, comedy, s
           <>
             <Field label={t.line} htmlFor="clip-say" hint={t.lineHint}>
               <div className="flex gap-2">
-                <Textarea id="clip-say" value={c.say} maxLength={MAX_SAY} rows={2} placeholder={t.linePlaceholder} onChange={(e) => set({ say: e.target.value.replace(/\n/g, ' ') }, 'say')} className={cn('min-h-[76px]', language === 'am' && 'am')} />
+                <Textarea id="clip-say" value={c.say} maxLength={MAX_SAY} rows={2} placeholder={t.linePlaceholder} onChange={(e) => set({ say: e.target.value.replace(/\n/g, ' ') }, 'say')} className="min-h-[76px]" {...inLanguage(language)} />
                 <IconButton label={t.anotherSaying} variant="secondary" className="size-12 shrink-0" onClick={() => set({ say: sayings[(sayings.indexOf(c.say) + 1) % sayings.length]! })}>
                   <Dices className="size-5" />
                 </IconButton>

@@ -1,6 +1,6 @@
 'use client';
 
-import { type AspectRatio, ASPECT_RATIOS, cameraAt, clipCues, computeTimeline, framing, type Language, markFromMs, markSvg, type MashupSourceDto, movingMs, ownLevelAt, replaySvg, sourceAtMs, speedAt, type Spot, spotUnder, type TimelineClip, TRANSITION_MS, type VideoSettings, type VoiceLineDto } from '@sceneai/shared';
+import { type AspectRatio, ASPECT_RATIOS, cameraAt, clipCues, computeTimeline, framing, labelFont, markFromMs, markSvg, type MashupSourceDto, movingMs, ownLevelAt, replaySvg, sourceAtMs, speedAt, type Spot, spotUnder, type TimelineClip, TRANSITION_MS, type VideoLanguage, type VideoSettings, type VoiceLineDto } from '@sceneai/shared';
 import { Loader2, Pause, Play, SkipBack, SkipForward } from 'lucide-react';
 import { type CSSProperties, type KeyboardEvent, type MouseEvent, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { VideoCaption, VideoSubtitle } from '@/components/video-caption';
@@ -55,7 +55,7 @@ export function MashupPlayer({ clips, sources, settings, voices, language, clock
   sources: Map<string, MashupSourceDto>;
   settings: VideoSettings;
   voices: VoiceLineDto[];
-  language: Language;
+  language: VideoLanguage;
   clock: Clock;
   playing: boolean;
   /** A place in this clip's picture is being picked: all of it shows, and a tap says where. */
@@ -147,7 +147,7 @@ export function MashupPlayer({ clips, sources, settings, voices, language, clock
       const place = `${c.mark} ${full.w} ${full.h} ${f.spot.x} ${f.spot.y}`;
       drawn(mark, c.mark === 'none' ? '' : place, () => markSvg(c.mark as 'circle' | 'arrow', full, f.spot));
       mark.style.visibility = marked ? 'inherit' : 'hidden';
-      drawn(badge, c.replay ? `${language} ${full.w} ${full.h}` : '', () => replaySvg(full, language, language === 'am' ? 'Noto Sans Ethiopic' : 'Archivo Black'));
+      drawn(badge, c.replay ? `${language} ${full.w} ${full.h}` : '', () => replaySvg(full, language, labelFont(language)));
       Object.assign(frame.style, { transform: '', opacity: '', clipPath: '' }, role === 'front' ? (p < 1 ? look.front : {}) : role === 'back' ? look.back : {});
       if (role === 'front' && (el.readyState < 2 || el.seeking)) there = false;
     }

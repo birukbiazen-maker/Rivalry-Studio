@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { linePlaces } from './commentary';
-import type { Language } from './constants';
+import { languageProblem, scriptOf, VIDEO_LANGUAGE_META, VIDEO_LANGUAGES } from './languages';
 import { clipsTotalMs, COMMENTARY_STYLES, type Moment, MOMENT_CATEGORIES, type MomentCategory, MAX_SAY, timelineClipSchema, timelineProblem } from './mashup';
 import { suggestFor } from './mashup-effects';
 import { FORMAT_KEYS, FORMAT_WORDS, FORMATS, type FormatKey, formatRecipeSchema, isFormatKey, ownFormat, ownFormatId, ownFormatKey, readyFormat, recipeOf, usesFirst, usesSecond } from './mashup-formats';
@@ -9,7 +9,6 @@ import { reactionFit } from './mashup-moments';
 import { planFrom, planMashup, reactionPlaces } from './mashup-plan';
 import type { PlanInput, PlannedClip, PlanSource } from './mashup-slots';
 import { lineLengths } from './mashup-words';
-import { ethiopicRatio } from './text';
 import { computeTimeline } from './video';
 
 let n = 0;
@@ -54,7 +53,7 @@ describe('the ten formats', () => {
           expect(timelineProblem(clips, lengths), what).toBeNull();
           for (const { reason: _, ...c } of clips) expect(timelineClipSchema.safeParse(c).success, what).toBe(true);
           // Few moments of five seconds don't fill half a minute.
-          expect(clipsTotalMs(clips), what).toBeLessThanOrEqual(targetSec * 1000 + 100);
+          expect(clipsTotalMs(clips), what).toBeLessThanOrEqual(targetSec * 1000);
           if (targetSec <= 15) expect(clipsTotalMs(clips), what).toBeGreaterThan(targetSec * 1000 - 100);
           // Everybody who came is in it.
           if (targetSec >= 15) expect(new Set(clips.map((c) => c.sourceId)).size, what).toBe(sources.length);
@@ -117,7 +116,7 @@ describe('the ten formats', () => {
 
   it('a round without time for an answer still opens with a word', () => {
     let unanswered = 0;
-    for (const language of ['en', 'am'] as const)
+    for (const language of VIDEO_LANGUAGES)
       for (let seed = 1; seed <= 12; seed++) {
         const clips = plan('battle', { language, seed, targetMs: 15_000, moments: library().map((m) => (m.sourceId === 'a' ? { ...m, endMs: m.startMs + 1000, peakMs: m.startMs + 500 } : m)) });
         for (let i = 0; i + 1 < clips.length - 1; i += 2) {
@@ -168,7 +167,7 @@ describe('the ten formats', () => {
   });
 
   it('can be changed and kept as one’s own', () => {
-    for (const language of ['en', 'am'] as const)
+    for (const language of VIDEO_LANGUAGES)
       for (const key of FORMAT_KEYS) {
         const recipe = recipeOf(key, language);
         expect(formatRecipeSchema.safeParse(recipe).success, `${language} ${key}`).toBe(true);
@@ -188,32 +187,33 @@ describe('the ten formats', () => {
 });
 
 describe('what the commentators say', () => {
-  const languages: Language[] = ['en', 'am'];
-  it('is as much in both languages, in its own script, and never longer than a line', () => {
-    for (const style of COMMENTARY_STYLES)
-      for (const part of ['opening', 'any', 'ending'] as const) expect(STYLE_LINES.am[style][part].length, `${style} ${part}`).toBe(STYLE_LINES.en[style][part].length);
-    expect(ROASTS.am.length).toBe(ROASTS.en.length);
-    expect(VERDICTS.am.length).toBe(VERDICTS.en.length);
-    for (const c of MOMENT_CATEGORIES) expect(CATEGORY_SAY.am[c]?.length, c).toBe(CATEGORY_SAY.en[c]?.length);
-    for (const language of languages) {
+  it('is as much in every language, in its own script, and never longer than a line', () => {
+    for (const language of VIDEO_LANGUAGES) {
+      const { script } = VIDEO_LANGUAGE_META[language];
+      for (const style of COMMENTARY_STYLES)
+        for (const part of ['opening', 'any', 'ending'] as const) expect(STYLE_LINES[language][style][part].length, `${language} ${style} ${part}`).toBe(STYLE_LINES.en[style][part].length);
+      expect(ROASTS[language].length).toBe(ROASTS.en.length);
+      expect(VERDICTS[language].length).toBe(VERDICTS.en.length);
+      for (const c of MOMENT_CATEGORIES) expect(CATEGORY_SAY[language][c]?.length, `${language} ${c}`).toBe(CATEGORY_SAY.en[c]?.length);
       const all = [...COMMENTARY_STYLES.flatMap((s) => Object.values(STYLE_LINES[language][s]).flat()), ...ROASTS[language].flat(), ...VERDICTS[language], ...Object.values(CATEGORY_SAY[language]).flat()];
       expect(new Set(all).size).toBe(all.length);
       for (const line of all) {
         expect(line.length).toBeLessThanOrEqual(MAX_SAY);
-        expect(ethiopicRatio(line) >= 1, line).toBe(language === 'am');
+        expect(scriptOf(line), line).toBe(script);
+        expect(languageProblem(line, language), line).toBeNull();
         // Emphasis comes in pairs.
         expect(line.split('*').length % 2, line).toBe(1);
       }
       for (const key of FORMAT_KEYS) {
         const w = FORMAT_WORDS[language][key];
         expect([w.first.length, w.second.length, !!w.opening, !!w.ending]).toEqual([FORMAT_WORDS.en[key].first.length, FORMAT_WORDS.en[key].second.length, !!FORMAT_WORDS.en[key].opening, !!FORMAT_WORDS.en[key].ending]);
-        for (const t of [...w.first, ...w.second, w.opening, w.ending]) if (t) expect(ethiopicRatio(t) >= 1, t).toBe(language === 'am');
+        for (const t of [...w.first, ...w.second, w.opening, w.ending]) if (t) expect(scriptOf(t), t).toBe(script);
       }
     }
   });
 
   it('fits: nobody is cut off, repeats themselves, or talks over the creator', () => {
-    for (const language of languages)
+    for (const language of VIDEO_LANGUAGES)
       for (const key of FORMAT_KEYS)
         for (const style of COMMENTARY_STYLES)
           for (const seed of [1, 2, 3]) {

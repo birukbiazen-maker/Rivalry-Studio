@@ -5,7 +5,7 @@ import { logger } from '../../common/logger';
 import { Mailer } from '../mail/mailer';
 import { transactional } from '../mail/templates';
 import { AUTH_EMAILS, type Lang } from '../mail/auth-emails';
-import { type LoginInput, type RegisterInput, safeNextPath } from '@sceneai/shared';
+import { appLanguage, type LoginInput, type RegisterInput, safeNextPath } from '@sceneai/shared';
 import { AuditService } from '../../common/audit.service';
 import { AppError, conflict, tooManyRequests, unauthorized } from '../../common/errors';
 import { PrismaService, type Tx } from '../../common/prisma.service';
@@ -26,7 +26,7 @@ export interface SessionMeta {
 }
 
 const PREF_LANG = { preference: { select: { language: true } } } as const;
-const langOf = (u: { preference: { language: Lang } | null }): Lang => u.preference?.language ?? 'en';
+const langOf = (u: { preference: { language: string } | null }): Lang => appLanguage(u.preference?.language ?? 'en');
 
 /** For this long the old address can undo a confirmed change of email. */
 export const UNDO_DAYS = 7;
@@ -79,7 +79,7 @@ export class AuthService {
     await this.sendPasswordReset(user, meta);
   }
 
-  private async sendPasswordReset(user: { id: string; email: string | null; displayName: string; preference: { language: Lang } | null }, meta: SessionMeta) {
+  private async sendPasswordReset(user: { id: string; email: string | null; displayName: string; preference: { language: string } | null }, meta: SessionMeta) {
     const token = randomBytes(32).toString('base64url');
     await this.prisma.passwordReset.create({
       data: { userId: user.id, tokenHash: createHash('sha256').update(token).digest('hex'), expiresAt: new Date(Date.now() + 30 * 60_000) },

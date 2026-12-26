@@ -17,6 +17,7 @@ export function noteText(all: AppMessages, { what, n = 0, key = '' }: CopilotNot
       const name = (MUSIC_TRACK_KEYS as readonly string[]).includes(key) ? (named(all.videoEditor.music, key)?.label ?? key) : key;
       return key === 'none' ? name : t.music(name);
     }
+    case 'language': return t.language(named(all.languages, key) ?? key);
     case 'shape': return t.shape(named(m.shapes, key)?.label ?? key);
     case 'ending': return key ? t.endingWith(key === 'recording' ? t.ownReaction : (named(m.category, key) ?? key)) : t.ending;
     case 'no_match': return t.no_match(key === 'reaction' ? t.aReaction : (named(m.category, key) ?? key));

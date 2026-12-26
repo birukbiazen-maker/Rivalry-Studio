@@ -35,6 +35,11 @@ The **content language** is separate: the Studio, meme editor and video wizard e
 
 - Amharic interface text: **Abyssinica SIL** (SIL Open Font License), self-hosted from the bundle via `@fontsource/abyssinica-sil` (Ethiopic glyphs only). It has a single regular weight; bold text uses the browser's synthesized bold. **Noto Sans Ethiopic** is the fallback.
 - Meme and video captions keep **Noto Sans Ethiopic**, matching what the server renders into exported images and videos.
+- Arabic captions in clip mashups are in **DejaVu Sans Bold** (Bitstream Vera licence, next to it). Noto Sans Arabic draws an empty box in every لا when FFmpeg writes it; the image check in `infra/docker/clips-check.cjs` would notice.
+
+## Videos in more languages than the app
+
+The app is in English and Amharic. Clip mashups can also be in Afaan Oromo, Arabic, French and Spanish ([CLIPPING.md](CLIPPING.md#languages)). Their words are in `packages/shared/src/tongues/`, one file per language: captions, commentary lines, labels, format words. They were written by the development team, not by native speakers: have one read each file before promoting the language, Afaan Oromo first, together with that language's words in `apps/api/src/modules/moderation/rules.ts`. A new language is a file there, a line in `languages.ts`, voices, and moderation words; the tests say what is missing.
 
 ## Adding or changing a string
 
@@ -48,7 +53,7 @@ The compiler refuses a missing pair, and `pnpm -F @sceneai/web test` (also in CI
 pnpm -F @sceneai/web i18n:export amharic-review.csv
 ```
 
-writes every string — 2,810 at the time of writing, including API errors, validation, job messages and badges — with columns `key, english, amharic, placeholders, reviewer_ok, suggested_amharic, notes`. Values shown as `{1}`, `{2}` are filled in at run time. Ask 2–3 reviewers to mark each row and suggest fixes; then edit the message files.
+writes every string — 2,829 at the time of writing, including API errors, validation, job messages and badges — with columns `key, english, amharic, placeholders, reviewer_ok, suggested_amharic, notes`. Values shown as `{1}`, `{2}` are filled in at run time. Ask 2–3 reviewers to mark each row and suggest fixes; then edit the message files.
 
 ## Tests
 

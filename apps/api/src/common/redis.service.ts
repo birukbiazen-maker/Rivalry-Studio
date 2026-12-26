@@ -1,4 +1,4 @@
-import { Injectable, OnModuleDestroy } from '@nestjs/common';
+import { Injectable, OnApplicationShutdown } from '@nestjs/common';
 import IORedis, { type Redis } from 'ioredis';
 import { env } from '../config/env';
 
@@ -7,7 +7,7 @@ export function createRedis(): Redis {
 }
 
 @Injectable()
-export class RedisService implements OnModuleDestroy {
+export class RedisService implements OnApplicationShutdown {
   readonly client: Redis = createRedis();
   private subscriber: Redis | null = null;
 
@@ -17,7 +17,8 @@ export class RedisService implements OnModuleDestroy {
     return this.subscriber;
   }
 
-  async onModuleDestroy() {
+  /** After the last request, like the database. */
+  async onApplicationShutdown() {
     await Promise.allSettled([this.client.quit(), this.subscriber?.quit()]);
   }
 }

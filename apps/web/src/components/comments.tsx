@@ -1,6 +1,6 @@
 'use client';
 
-import { type CommentDto, containsEthiopic } from '@sceneai/shared';
+import { type CommentDto, containsArabic, containsEthiopic } from '@sceneai/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Flag, Reply, Trash2 } from 'lucide-react';
 import Link from 'next/link';
@@ -51,7 +51,7 @@ export function Comments({ postId, signedIn }: { postId: string; signedIn: boole
             </Link>
             <span className="text-[11.5px] text-ink-4">{fmt.timeAgo(c.createdAt)}</span>
           </div>
-          <p lang={containsEthiopic(c.body) ? 'am' : 'en'} className={cn('mt-0.5 whitespace-pre-line text-[14.5px] text-ink-2', containsEthiopic(c.body) && 'am')}>
+          <p lang={containsEthiopic(c.body) ? 'am' : containsArabic(c.body) ? 'ar' : 'en'} dir="auto" className={cn('mt-0.5 whitespace-pre-line text-[14.5px] text-ink-2', containsEthiopic(c.body) && 'am')}>
             {c.body}
           </p>
         </div>

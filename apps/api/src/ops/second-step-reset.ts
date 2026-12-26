@@ -1,3 +1,4 @@
+import { appLanguage } from '@sceneai/shared';
 import { env } from '../config/env';
 import type { PrismaClient } from '../generated/prisma/client';
 import { AUTH_EMAILS } from '../modules/mail/auth-emails';
@@ -20,7 +21,7 @@ export async function resetSecondStep(prisma: Pick<PrismaClient, 'user' | '$tran
     await tx.session.updateMany({ where: { userId: user.id }, data: { secondStepAt: null } });
     await tx.auditLog.create({ data: { actorId: null, action: 'auth.second_step_reset_on_server', targetType: 'user', targetId: user.id } });
   });
-  const lang = user.preference?.language ?? 'en';
+  const lang = appLanguage(user.preference?.language ?? 'en');
   const mail = AUTH_EMAILS.secondStepReset(lang);
   return {
     ok: true,

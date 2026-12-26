@@ -2,7 +2,7 @@
 
 import { COMEDY_LEVELS, COMMENTARY_STYLES, type MashupChoices, type MashupDto, MASHUP_MODES, type MashupSettings, VOICE_PLANS } from '@sceneai/shared';
 import { Copy, Shuffle, Sparkles, SplitSquareHorizontal } from 'lucide-react';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { ChoiceCard, Segmented } from '@/components/ui/form';
 import { Dialog } from '@/components/ui/overlay';
@@ -15,7 +15,7 @@ const ICONS = { similar: Copy, opposite: SplitSquareHorizontal, chaotic: Shuffle
 const LENGTHS = [10, 15, 20, 30, 45, 60];
 
 /** What kind of joke, or which format tells it; who talks over it, how far it goes and how long it runs. */
-export function Direction({ mashup, choices, hasClips, busy, starting, onChange, onMake, onByHand }: { mashup: MashupDto; choices: MashupChoices; hasClips: boolean; busy: boolean; starting: boolean; onChange: (c: Partial<MashupChoices>, s?: MashupSettings) => void; onMake: () => void; onByHand: () => void }) {
+export function Direction({ mashup, choices, hasClips, busy, starting, languageField, onChange, onMake, onByHand }: { mashup: MashupDto; choices: MashupChoices; hasClips: boolean; busy: boolean; starting: boolean; languageField: ReactNode; onChange: (c: Partial<MashupChoices>, s?: MashupSettings) => void; onMake: () => void; onByHand: () => void }) {
   const t = useT().mashup;
   const [asking, setAsking] = useState(false);
   const ready = mashup.sources.some((s) => s.status === 'ready');
@@ -24,6 +24,7 @@ export function Direction({ mashup, choices, hasClips, busy, starting, onChange,
   const lengths = [...new Set([...LENGTHS.filter((n) => n <= mashup.limits.videoSeconds), choices.targetSec])].sort((a, b) => a - b);
   return (
     <div className="mx-auto max-w-3xl space-y-7">
+      <section>{languageField}</section>
       <section>
         <h2 className="mb-3 text-[17px] font-bold text-ink">{t.modeTitle}</h2>
         <div className="grid gap-3 sm:grid-cols-3">

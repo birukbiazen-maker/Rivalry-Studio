@@ -8,7 +8,7 @@ export interface MemeRenderContext {
   backgroundHref?: string | null;
 }
 
-const FONT_WIDTH: Record<CaptionFont, number> = { anton: 0.9, archivo_black: 1.28, noto_ethiopic: 1.1 };
+const FONT_WIDTH: Record<CaptionFont, number> = { anton: 0.9, archivo_black: 1.28, noto_ethiopic: 1.1, dejavu: 1 };
 
 export const DEFAULT_MEME_SPEC: MemeSpec = {
   template: 'split_derby',

@@ -35,3 +35,25 @@ describe('moderation false positives', () => {
     for (const t of ['Season 2025 2026 was wild', 'Ticket 1766340000000', 'Final score 3-1 after 120 minutes']) expect(blocked(t)).toBe(false);
   });
 });
+
+describe('moderation in the other languages of a video', () => {
+  const BANTER = {
+    om: ['Kana kan taatu ija saatii duraa', 'Keeper keenya hojii tokko qaba ture.', 'Garee keessan har’a ni moona 3-0', 'Taphni kun nu ajjeesuuf ka’e, garuu ni kolfina'],
+    ar: ['الجولة 2', 'هذا الهدف قتل المباراة', 'سنسحقكم 4-0 يوم السبت', 'الحكم نسي نظارته في البيت', 'الأسود فازوا على النمور'],
+    fr: ['On va vous mettre quatre buts samedi', 'Ce but a tué le match', 'Le maillot noir porte malheur', 'Notre défense est un minibus : montez, il y a de la place !', 'Tuez le match avant la mi-temps'],
+    es: ['Los vamos a golear el sábado', 'Ese gol mató el partido', 'La camiseta negra da mala suerte', 'Hay que matar el partido', 'Un regate para matar de risa'],
+  };
+  const BAD = {
+    om: ['Si ajjeesa', 'isin ajjeefna'],
+    ar: ['سأقتلك بعد المباراة', 'الموت للحكم'],
+    fr: ['Je vais te tuer après le match', 'Mort à l’arbitre', 'mort aux supporters', 'sale arabe'],
+    es: ['Te voy a matar después del partido', 'Muerte al árbitro', 'negro de mierda', 'sudaca'],
+  };
+  it.each(Object.keys(BANTER) as (keyof typeof BANTER)[])('lets banter through and blocks what is not: %s', (l) => {
+    expect(BANTER[l].filter(blocked)).toEqual([]);
+    expect(BAD[l].filter((t) => !blocked(t))).toEqual([]);
+  });
+  it('has a person look at it when somebody is told to harm themselves, as in English', () => {
+    for (const t of ['kys', 'of ajjeesi', 'اقتل نفسك', 'suicide-toi', 'suicídate']) expect(runRules(t), t).toEqual([expect.objectContaining({ category: 'harassment', severity: 'review' })]);
+  });
+});

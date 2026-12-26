@@ -1,6 +1,6 @@
 'use client';
 
-import { type ClipEffect, computeTimeline, formatDuration, type MashupSourceDto, MAX_CLIPS, type MomentDto, moveTo, type TimelineClip, trimEnd, trimStart } from '@sceneai/shared';
+import { type ClipEffect, computeTimeline, formatDuration, type MashupSourceDto, MAX_CLIPS, type MomentDto, moveTo, plainLine, type TimelineClip, trimEnd, trimStart } from '@sceneai/shared';
 import { Crosshair, GripVertical, type LucideIcon, Mic, Plus, Redo2, Rewind, Snowflake, Timer, UserRound, Undo2, Vibrate, Volume2, VolumeX, ZoomIn } from 'lucide-react';
 import { type PointerEvent as Pointer, type RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import { Button, IconButton } from '@/components/ui/button';
@@ -236,14 +236,14 @@ export function TimelineTrack({ clips, sources, moments, spoken, selected, onSel
                     </span>
                   </span>
                   <span className="block bg-paper px-2 py-1">
-                    <span className="block truncate text-[11px] font-semibold text-ink-2">{c.caption || '—'}</span>
+                    <span dir="auto" className="block truncate text-[11px] font-semibold text-ink-2">{c.caption || '—'}</span>
                     <span className="block truncate text-[10px] text-ink-3">{c.role ? t.story[c.role] : (src?.title ?? '')}</span>
                     {spoken.length > 0 && (
                       <span className={cn('mt-0.5 flex h-[18px] items-center gap-1 rounded px-1 text-[10px] font-semibold', line && (line.place.over ? 'bg-danger-50 text-danger' : line.by === 'b' ? 'bg-ink text-chalk' : 'bg-lime-soft text-ink'))} data-testid={line && 'line'} data-spoken={line && !!line.voice}>
                         {line && (
                           <>
                             <Mic className={cn('size-3 shrink-0', !line.voice && 'opacity-45')} aria-hidden />
-                            <span className="truncate">{line.text}</span>
+                            <span dir="auto" className="truncate">{plainLine(line.text)}</span>
                           </>
                         )}
                       </span>

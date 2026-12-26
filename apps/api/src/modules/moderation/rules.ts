@@ -5,6 +5,9 @@
  * Football banter is explicitly allowed: insults aimed at a club's form,
  * trophies or tactics are fine. Attacks on people's identity, safety or
  * privacy are not.
+ *
+ * Videos can also be in Afaan Oromo, Arabic, French and Spanish; the rules know the clearest
+ * violations in those, and leave everyday words with a second meaning to the classifier.
  */
 
 export type ModerationCategory = 'threat' | 'hate' | 'doxxing' | 'sexual' | 'harassment' | 'allegation' | 'spam';
@@ -26,6 +29,9 @@ export function normalize(text: string): string {
     .replace(/[*_.\-]+(?=\p{L})/gu, '');
 }
 
+/** A pattern of whole words in any alphabet: `\b` only knows unaccented Latin letters. */
+const words = (source: string) => new RegExp(`(?<![\\p{L}\\p{M}])(?:${source})(?![\\p{L}\\p{M}])`, 'u');
+
 const RULES: { category: ModerationCategory; severity: 'block' | 'review'; reason: string; patterns: RegExp[] }[] = [
   {
     category: 'threat',
@@ -39,6 +45,10 @@ const RULES: { category: ModerationCategory; severity: 'block' | 'review'; reaso
       /እገድል(ሃለሁ|ሻለሁ|ችኋለሁ|ሀለሁ)/u,
       /እንገድል(ሃለን|ሻለን|ችኋለን)/u,
       /(ግደሉ|ግደለው|ግደሏት)/u,
+      words('(je vais|on va|nous allons) (te|vous) (tuer|buter|crever|poignarder|égorger)|(tuez|égorgez|poignardez) (tous )?(les|cet|ce) \\p{L}+|mort (à l[’\']|aux |au )(arbitre|supporter|joueur|fan)s?'),
+      words('(te|os) (voy|vamos) a (matar|apuñalar|acuchillar|degollar)|(voy|vamos) a matar(te|os)|(matad|maten|hay que matar) (al|a la|a los|a las) \\p{L}+|muerte (al|a los|a la) (árbitros?|hinchas?|afici[oó]n|aficionados?|jugador|jugadores)'),
+      words('(سأقتل|سنقتل|سوف أقتل|سوف نقتل|هقتل|حقتل)(ك|كم|ه|هم|ها)|[اأ]قتلو(ا|ه|هم)|الموت (للحكم|للحكام|للمشجعين|للجماهير|للاعبين)'),
+      words('(si|isin) (nan |ni )?ajjee(sa|fna)|ajjeesaa'),
     ],
   },
   {
@@ -55,6 +65,9 @@ const RULES: { category: ModerationCategory; severity: 'block' | 'review'; reaso
       /\bshanq?k?illa\b/,
       /\bbarya\b/,
       /(ጋላ|ሻንቅላ|ባሪያ)(ዎች|ዎቹ)?(\s|$|[።፣])/u,
+      words('bougnoules?|négros?|youpins?|tarlouzes?|sales? (noirs?|arabes?|juifs?|blancs?|pédés?|musulmans?)'),
+      words('sudacas?|negratas?|maric[oó]n(es)?|(negros?|moros?|gitanos?|judíos?|indios?) de mierda'),
+      words('زنجي|زنوج|عبيد سود|عبد [اأ]سود'),
       /\b(go back to|send them back to) (africa|your country)\b/,
       /\b(all|those) (muslims|christians|jews|oromos?|amharas?|tigrayans?) (are|should)\b/,
     ],
@@ -77,13 +90,13 @@ const RULES: { category: ModerationCategory; severity: 'block' | 'review'; reaso
     category: 'sexual',
     severity: 'block',
     reason: 'sexual content',
-    patterns: [/\b(porn|nudes?|naked pics|sex tape|blowjob|rape[sd]?)\b/],
+    patterns: [/\b(porn|nudes?|naked pics|sex tape|blowjob|rape[sd]?)\b/, words('porno(graphie|graf[ií]a)?|sextapes?|fotos? desnudas?|photos? de nus?'), words('إباحي(ة|ات)?|صور عارية')],
   },
   {
     category: 'harassment',
     severity: 'review',
     reason: 'possible targeted harassment',
-    patterns: [/\b(kys|kill yourself)\b/, /\b(you are|you're|ur) (worthless|subhuman|vermin|a disease)\b/],
+    patterns: [/\b(kys|kill yourself)\b/, /\b(you are|you're|ur) (worthless|subhuman|vermin|a disease)\b/, words('suicide[- ]?toi|suicidez[- ]?vous|va te pendre'), words('suic[ií]date|m[aá]tate'), words('(روح|روحي) [اأ]نتحري?|اقتلي? نفسك'), words('of ajjeesi')],
   },
   {
     category: 'allegation',

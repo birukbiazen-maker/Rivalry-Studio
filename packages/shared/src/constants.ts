@@ -166,9 +166,15 @@ export const CAPTION_FONTS = {
   anton: { label: 'Anton', family: 'Anton', file: 'Anton-Regular.ttf' },
   archivo_black: { label: 'Archivo Black', family: 'Archivo Black', file: 'ArchivoBlack-Regular.ttf' },
   noto_ethiopic: { label: 'Noto Sans Ethiopic', family: 'Noto Sans Ethiopic', file: 'NotoSansEthiopic-Bold.ttf' },
+  /** For Arabic. The Noto fonts can't be used for it: libass draws an empty box in every لا. */
+  dejavu: { label: 'DejaVu Sans', family: 'DejaVu Sans', file: 'DejaVuSans-Bold.ttf' },
 } as const;
 export type CaptionFont = keyof typeof CAPTION_FONTS;
 export const CAPTION_FONT_KEYS = Object.keys(CAPTION_FONTS) as CaptionFont[];
+/** What captions in Latin letters can be written in. The other scripts have one font each. */
+export const LATIN_FONTS = ['anton', 'archivo_black'] as const satisfies readonly CaptionFont[];
+/** What a cartoon video or a meme can pick from: those are in English or Amharic. */
+export const FONT_CHOICES = [...LATIN_FONTS, 'noto_ethiopic'] as const satisfies readonly CaptionFont[];
 
 /** The renderer's own measure: a line's height in pixels, in a frame 1080 wide. */
 export const MAX_CAPTION_SIZE = 180;
@@ -186,6 +192,15 @@ export const VOICES = {
   hype_en: { label: 'Hype Host', language: 'en', gender: 'male', premium: true },
   commentator_am: { label: 'ኮሜንታተር · Commentator', language: 'am', gender: 'male', premium: false },
   storyteller_am: { label: 'ተራኪ · Storyteller', language: 'am', gender: 'female', premium: false },
+  // Mashups only, like the languages they speak.
+  commentator_om: { label: 'Gabaasaa · Commentator', language: 'om', gender: 'male', premium: false },
+  storyteller_om: { label: 'Seenessituu · Storyteller', language: 'om', gender: 'female', premium: false },
+  commentator_ar: { label: 'المعلّق · Commentator', language: 'ar', gender: 'male', premium: false },
+  storyteller_ar: { label: 'الراوية · Storyteller', language: 'ar', gender: 'female', premium: false },
+  commentator_fr: { label: 'Commentateur · Commentator', language: 'fr', gender: 'male', premium: false },
+  storyteller_fr: { label: 'Conteuse · Storyteller', language: 'fr', gender: 'female', premium: false },
+  commentator_es: { label: 'Comentarista · Commentator', language: 'es', gender: 'male', premium: false },
+  storyteller_es: { label: 'Narradora · Storyteller', language: 'es', gender: 'female', premium: false },
 } as const;
 export type VoiceId = keyof typeof VOICES;
 export const VOICE_IDS = Object.keys(VOICES) as VoiceId[];

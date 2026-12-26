@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { type FormatRecipe, formatRecipeSchema, isFormatKey, type Language, MAX_OWN_FORMATS, ownFormat, type OwnFormatDto, ownFormatId, type PlanFormat, readyFormat, type SaveFormatInput } from '@sceneai/shared';
+import { type FormatRecipe, formatRecipeSchema, isFormatKey, MAX_OWN_FORMATS, type OwnFormatDto, ownFormatId, ownFormatIn, type PlanFormat, readyFormat, type SaveFormatInput, type VideoLanguage } from '@sceneai/shared';
 import { conflict, notFound } from '../../common/errors';
 import { PrismaService, type Tx } from '../../common/prisma.service';
 import type { MashupFormat } from '../../generated/prisma/client';
@@ -52,11 +52,11 @@ export class FormatsService {
   }
 
   /** The format a mashup's choices name, for the planner. Null: none, or one that was deleted since. */
-  async chosen(ownerId: string, key: string | null, language: Language): Promise<PlanFormat | null> {
+  async chosen(ownerId: string, key: string | null, language: VideoLanguage): Promise<PlanFormat | null> {
     if (isFormatKey(key)) return readyFormat(key, language);
     const id = ownFormatId(key);
     const own = id ? await this.prisma.mashupFormat.findFirst({ where: { id, ownerId } }) : null;
-    return own ? ownFormat(formatRecipeSchema.parse(own.recipe)) : null;
+    return own ? ownFormatIn(formatRecipeSchema.parse(own.recipe), language) : null;
   }
 
   async assertExists(ownerId: string, key: string | null) {

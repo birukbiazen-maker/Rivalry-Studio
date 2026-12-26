@@ -1,4 +1,4 @@
-import { type CommentaryStyle, DELIVERY, type Delivery, isSaid, type Language, type LineSpeaker, MY_VOICE, rivalVoice, styleOf, type TimelineClip, type VideoSettings } from '@sceneai/shared';
+import { type CommentaryStyle, DELIVERY, type Delivery, isSaid, type LineSpeaker, MY_VOICE, rivalVoice, styleOf, type TimelineClip, type VideoLanguage, type VideoSettings } from '@sceneai/shared';
 import type { PrismaService } from '../../common/prisma.service';
 import type { MediaAsset } from '../../generated/prisma/client';
 
@@ -18,7 +18,7 @@ export interface SpokenLine {
 export const lineId = (by: LineSpeaker, text: string) => `${by}|${text}`;
 
 /** The lines of a timeline, each once, in the voices chosen now. */
-export async function spokenLines(db: PrismaService, project: { ownerId: string; language: Language }, settings: VideoSettings, style: CommentaryStyle, clips: Pick<TimelineClip, 'say' | 'by'>[]): Promise<SpokenLine[]> {
+export async function spokenLines(db: PrismaService, project: { ownerId: string; language: VideoLanguage }, settings: VideoSettings, style: CommentaryStyle, clips: Pick<TimelineClip, 'say' | 'by'>[]): Promise<SpokenLine[]> {
   const voices: Record<LineSpeaker, string> = { a: settings.voiceId, b: rivalVoice(settings, project.language) };
   // A voice saved anew is another voice, and a deleted one is never used again.
   const mine = Object.values(voices).includes(MY_VOICE) ? ((await db.voiceProfile.findUnique({ where: { activeUserId: project.ownerId }, select: { id: true } }))?.id ?? 'none') : '';

@@ -19,7 +19,7 @@ One script, `./sceneai`, does the work: it asks for your domain and keys, builds
 
 **Worth having: a Telegram bot** (free). Fans then join with one tap, without an email or a password, and get their news in Telegram. How to make one is [below](#joining-with-telegram); you can add it on the first day or later.
 
-These can wait: natural voices (Azure Speech; until then a robot voice), richer pictures (OpenAI; until then simple drawings), and payments (Chapa, Stripe). SceneAi's animations need no key.
+These can wait: natural voices (Azure Speech, in every language but Afaan Oromo; until then a robot voice), richer pictures (OpenAI; until then simple drawings), and payments (Chapa, Stripe). SceneAi's animations need no key.
 
 In our measurements a machine of this size made about 120 one-minute videos an hour when it did nothing else, and one processor served about 400 active fans ([details](SCALING.md)). When it gets too small, first move to a bigger one.
 

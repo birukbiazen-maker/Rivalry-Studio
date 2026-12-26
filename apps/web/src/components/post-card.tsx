@@ -193,7 +193,7 @@ export function PostCard({ post: initial, onDeleted, linkToDetail = true }: { po
       {post.sentTo && <p className="mt-3 text-[13px] text-ink-3">{post.isMine ? t.banter.sentTo(post.sentTo.displayName) : t.banter.madeForYou(post.author.displayName)}</p>}
 
       {post.body && (
-        <p lang={am ? 'am' : 'en'} className={cn('mt-3 whitespace-pre-line text-[15.5px] leading-relaxed text-ink', am && 'am text-[16px]')}>
+        <p lang={am ? 'am' : post.language} dir="auto" className={cn('mt-3 whitespace-pre-line text-[15.5px] leading-relaxed text-ink', am && 'am text-[16px]')}>
           {post.body}
         </p>
       )}
