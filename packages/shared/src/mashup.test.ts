@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ethiopicRatio } from './text';
+import { scriptOf, VIDEO_LANGUAGE_META, VIDEO_LANGUAGES } from './languages';
 import {
   clampClip, clipsTotalMs, MASHUP_MODES, type MashupMode, MAX_CLIP_CAPTION, MIN_CLIP_MS, type Moment, type MomentCategory, PLAIN_CLIP, sourceAtMs, sourceSpanMs, timelineClipSchema, timelineProblem, uploadExtension, youtubeId,
 } from './mashup';
@@ -105,19 +105,21 @@ describe('the plan', () => {
     for (const mode of MASHUP_MODES)
       for (const comedy of [1, 2, 3] as const)
         for (const targetMs of [8000, 15_000, 30_000])
-          for (const language of ['en', 'am'] as const)
+          for (const language of VIDEO_LANGUAGES)
             for (const seed of [1, 2, 3]) {
               const clips = plan(mode, { comedy, targetMs, language, seed });
               const name = `${mode} ${comedy} ${targetMs} ${language} ${seed}`;
               expect(clips.length, name).toBeGreaterThanOrEqual(2);
-              expect(Math.abs(clipsTotalMs(clips) - targetMs), name).toBeLessThan(600);
+              expect(clipsTotalMs(clips), name).toBeGreaterThan(targetMs - 600);
+              // The length asked for can be all a plan allows: one millisecond more, and it can't be made.
+              expect(clipsTotalMs(clips), name).toBeLessThanOrEqual(targetMs);
               expect(new Set(clips.map((c) => c.sourceId)).size, name).toBe(2);
               for (const { reason: _, ...c } of clips) {
                 timelineClipSchema.parse(c);
                 const m = byId.get(c.momentId)!;
                 expect(c.fromMs, name).toBeGreaterThanOrEqual(m.startMs);
                 expect(c.fromMs + sourceSpanMs(c), name).toBeLessThanOrEqual(m.endMs + 1);
-                if (c.caption) expect(ethiopicRatio(c.caption) > 0.5, `${name} "${c.caption}"`).toBe(language === 'am');
+                if (c.caption) expect(scriptOf(c.caption), `${name} "${c.caption}"`).toBe(VIDEO_LANGUAGE_META[language].script);
               }
               const captions = clips.map((c) => c.caption).filter(Boolean);
               expect(new Set(captions).size, name).toBe(captions.length);
@@ -203,17 +205,21 @@ describe('other moments for a place', () => {
 });
 
 describe('ready-made captions', () => {
-  it('fit, and are there in both languages alike', () => {
-    for (const both of [SIMILAR_PAIRS, OPPOSITE_PAIRS, CHAOS_LINES, CHAOS_ENDINGS]) {
-      expect(both.am.map(([l]) => l)).toEqual(both.en.map(([l]) => l));
-      for (const [lang, list] of Object.entries(both)) for (const [, ...texts] of list as [number, ...string[]][]) for (const t of texts) {
-        expect(t.length).toBeLessThanOrEqual(MAX_CLIP_CAPTION);
-        expect(ethiopicRatio(t) > 0.5, t).toBe(lang === 'am');
+  it('fit, and are there in every language alike', () => {
+    for (const lang of VIDEO_LANGUAGES) {
+      const { script } = VIDEO_LANGUAGE_META[lang];
+      const levels = (list: readonly (readonly [number, ...string[]])[] | undefined) => list?.map(([l]) => l);
+      for (const all of [SIMILAR_PAIRS, OPPOSITE_PAIRS, CHAOS_LINES, CHAOS_ENDINGS]) {
+        expect(levels(all[lang]), lang).toEqual(levels(all.en));
+        for (const [, ...texts] of all[lang] as [number, ...string[]][]) for (const t of texts) {
+          expect(t.length).toBeLessThanOrEqual(MAX_CLIP_CAPTION);
+          expect(scriptOf(t), t).toBe(script);
+        }
       }
+      for (const c of Object.keys(CATEGORY_LINES.en) as MomentCategory[]) expect(levels(CATEGORY_LINES[lang][c]), `${lang} ${c}`).toEqual(levels(CATEGORY_LINES.en[c]));
+      expect(levels(RECORDING_LINES[lang].reaction)).toEqual(levels(RECORDING_LINES.en.reaction));
+      expect(AGAIN_LINES[lang].map(scriptOf)).toEqual([script, script]);
     }
-    for (const c of Object.keys(CATEGORY_LINES.en) as MomentCategory[]) expect(CATEGORY_LINES.am[c]?.map(([l]) => l), c).toEqual(CATEGORY_LINES.en[c]!.map(([l]) => l));
-    expect(RECORDING_LINES.am.reaction).toHaveLength(RECORDING_LINES.en.reaction!.length);
-    expect(ethiopicRatio(AGAIN_LINES.am.join(''))).toBeGreaterThan(0.5);
     expect(MIN_CLIP_MS).toBe(1000);
   });
 });

@@ -1,4 +1,4 @@
-import { type CopilotAction, type CopilotMessageDto, type CopilotNote, type Moment, type MomentSignals, PLAIN_CLIP, spotSchema, type TimelineClip, timelineClipSchema } from '@sceneai/shared';
+import { isVideoLanguage, type CopilotAction, type CopilotMessageDto, type CopilotNote, type Moment, type MomentSignals, PLAIN_CLIP, spotSchema, type TimelineClip, timelineClipSchema, type VideoLanguage } from '@sceneai/shared';
 import { z } from 'zod';
 import type { PrismaService, Tx } from '../../common/prisma.service';
 import type { ContentScene, CopilotMessage, Prisma, SourceMoment } from '../../generated/prisma/client';
@@ -71,6 +71,12 @@ export function clipRow(c: Omit<TimelineClip, 'id'>, order: number) {
 
 export const projectSources = (db: PrismaService | Tx, projectId: string) => db.videoSource.findMany({ where: { projectId }, orderBy: { order: 'asc' } });
 
+/** The language somebody asked for with the button, kept with their message. */
+export const languageAsked = (m: Pick<CopilotMessage, 'notes'>): VideoLanguage | null => {
+  const key = (m.notes as unknown as CopilotNote[]).find((n) => n.what === 'language')?.key;
+  return isVideoLanguage(key) ? key : null;
+};
+
 /** A turn of the conversation with the copilot. What it did can be taken back until the timeline changes again. */
 export const messageDto = (m: CopilotMessage, timelineVersion: number): CopilotMessageDto => ({
   id: m.id,
@@ -78,7 +84,8 @@ export const messageDto = (m: CopilotMessage, timelineVersion: number): CopilotM
   text: m.text,
   action: m.action as CopilotAction | null,
   clip: m.clip,
-  notes: m.notes as unknown as CopilotNote[],
+  language: m.fromCreator ? languageAsked(m) : null,
+  notes: m.fromCreator ? [] : (m.notes as unknown as CopilotNote[]),
   canUndo: m.before !== null && m.timelineVersion === timelineVersion,
   createdAt: m.createdAt.toISOString(),
 });

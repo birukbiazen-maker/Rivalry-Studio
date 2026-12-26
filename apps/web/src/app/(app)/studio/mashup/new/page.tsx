@@ -1,16 +1,17 @@
 'use client';
 
-import { ASPECT_RATIO_KEYS, type AspectRatio, type MashupDto } from '@sceneai/shared';
+import { ASPECT_RATIO_KEYS, type AspectRatio, type MashupDto, type VideoLanguage } from '@sceneai/shared';
 import { useMutation } from '@tanstack/react-query';
 import { ArrowRight, Scissors, Shuffle, UploadCloud } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { ChoiceCard, Field, Input, Segmented } from '@/components/ui/form';
+import { ChoiceCard, Field, Input, Select } from '@/components/ui/form';
 import { Card } from '@/components/ui/primitives';
 import { errorMessage, useToast } from '@/components/ui/toast';
 import { api } from '@/lib/api';
 import { useFormat, useT } from '@/i18n/provider';
+import { LanguageOptions } from '../[id]/language';
 
 const HOW = [
   { key: 'videos', icon: UploadCloud },
@@ -19,7 +20,7 @@ const HOW = [
 ] as const;
 const FRAME: Record<AspectRatio, string> = { '9:16': 'h-9 w-5', '1:1': 'size-7', '16:9': 'h-5 w-9' };
 
-/** Starts a mashup: its name, its shape and the language of its captions. Everything can be changed later but the language. */
+/** Starts a mashup: its name, its shape and its language. Everything can be changed later. */
 export default function NewMashupPage() {
   const t = useT().mashup;
   const fmt = useFormat();
@@ -27,7 +28,7 @@ export default function NewMashupPage() {
   const toast = useToast();
   const [title, setTitle] = useState('');
   const [aspectRatio, setAspectRatio] = useState<AspectRatio>('9:16');
-  const [language, setLanguage] = useState<'en' | 'am'>(fmt.locale);
+  const [language, setLanguage] = useState<VideoLanguage>(fmt.locale);
   const start = useMutation({
     mutationFn: () => api<MashupDto>('/mashups', { method: 'POST', body: { ...(title.trim() ? { title: title.trim() } : {}), aspectRatio, language } }),
     onSuccess: (m) => router.push(`/studio/mashup/${m.id}?step=videos`),
@@ -79,18 +80,11 @@ export default function NewMashupPage() {
               ))}
             </div>
           </div>
-          <div>
-            <div className="mb-2 text-[13px] font-semibold text-ink-2">{t.captionsIn}</div>
-            <Segmented
-              ariaLabel={t.captionsIn}
-              value={language}
-              options={[
-                { value: 'en', label: 'English' },
-                { value: 'am', label: 'አማርኛ' },
-              ]}
-              onChange={setLanguage}
-            />
-          </div>
+          <Field label={t.language} htmlFor="mashup-language" hint={t.languageNew}>
+            <Select id="mashup-language" value={language} onChange={(e) => setLanguage(e.target.value as VideoLanguage)}>
+              <LanguageOptions />
+            </Select>
+          </Field>
           <Button type="submit" variant="accent" size="lg" className="w-full" loading={start.isPending} icon={<ArrowRight className="size-5" />}>
             {t.start}
           </Button>

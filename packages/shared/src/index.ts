@@ -1,4 +1,5 @@
 export * from './constants';
+export * from './languages';
 export * from './schemas';
 export * from './pricing';
 export * from './text';
@@ -29,7 +30,7 @@ export * from './mashup';
 export { contrast, isKnown, similarity, strength, windowIn } from './mashup-moments';
 export type { ClipReason, PlanInput, PlannedClip, PlanSource } from './mashup-slots';
 export * from './mashup-plan';
-export { lineLengths } from './mashup-words';
+export { allReadyMade, lineLengths, ownFormatIn, readyMade } from './mashup-words';
 export * from './mashup-effects';
 export * from './mashup-formats';
 export * from './mashup-look';

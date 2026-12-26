@@ -1,5 +1,6 @@
-import type { Language } from './constants';
+import type { VideoLanguage } from './languages';
 import type { CommentaryStyle, MomentCategory } from './mashup';
+import { TONGUES } from './tongues';
 
 /**
  * What the commentators say when no AI writes for them. Like the ready-made captions, a
@@ -13,7 +14,7 @@ export interface StyleLines {
   any: string[];
   ending: string[];
 }
-export const STYLE_LINES: Record<Language, Record<CommentaryStyle, StyleLines>> = {
+export const STYLE_LINES: Record<VideoLanguage, Record<CommentaryStyle, StyleLines>> = {
   en: {
     deadpan: {
       opening: ['Good evening. This is football… apparently.', 'Let us study this calmly.'],
@@ -58,9 +59,13 @@ export const STYLE_LINES: Record<Language, Record<CommentaryStyle, StyleLines>> 
       ending: ['ለዚህ ነው ሬዲዮ የምሰማው።', 'ይህን አስታውሱ… ተቃራኒውን አድርጉ።'],
     },
   },
+  om: TONGUES.om.styles,
+  ar: TONGUES.ar.styles,
+  fr: TONGUES.fr.styles,
+  es: TONGUES.es.styles,
 };
 
-export const CATEGORY_SAY: Record<Language, Partial<Record<MomentCategory, string[]>>> = {
+export const CATEGORY_SAY: Record<VideoLanguage, Partial<Record<MomentCategory, string[]>>> = {
   en: {
     goal: ['And it goes *in*! Somebody write that down.', 'A goal! They remembered how it works.'],
     miss: ['So close… to the car park.', 'The goal was right there. It has been there all day.'],
@@ -95,10 +100,14 @@ export const CATEGORY_SAY: Record<Language, Partial<Record<MomentCategory, strin
     funny_movement: ['ምን እንደሆነ አላውቅም። ግን *አከብረዋለሁ*።', 'አዲስ ጭፈራ ነው? አስተምሩኝ።'],
     unexpected: ['ይቅርታ… ያ *ምን* ነበር?', 'ማንም እንዳይንቀሳቀስ። ትንሽ ጊዜ ስጡኝ።'],
   },
+  om: TONGUES.om.say,
+  ar: TONGUES.ar.say,
+  fr: TONGUES.fr.say,
+  es: TONGUES.es.say,
 };
 
 /** A roast and its answer. About the football only. */
-export const ROASTS: Record<Language, [roast: string, answer: string][]> = {
+export const ROASTS: Record<VideoLanguage, [roast: string, answer: string][]> = {
   en: [
     ['Your team needs a map. The goal is *that* way.', 'And yours needs a mirror. Start there.'],
     ['I have seen traffic cones move faster.', 'At least a cone stays in position. Look at *yours*.'],
@@ -115,8 +124,16 @@ export const ROASTS: Record<Language, [roast: string, answer: string][]> = {
     ['ኳሷ እንኳ ትታችሁ ሄደች።', 'ከእናንተ ዘንድ ግን… መጥታ አታውቅም።'],
     ['ይህ ማሟሟቂያ ነው?', 'እናንተ ታውቃላችሁ። ከማሟሟቂያ አልፋችሁ አታውቁም።'],
   ],
+  om: TONGUES.om.roasts,
+  ar: TONGUES.ar.roasts,
+  fr: TONGUES.fr.roasts,
+  es: TONGUES.es.roasts,
 };
-export const VERDICTS: Record<Language, string[]> = {
+export const VERDICTS: Record<VideoLanguage, string[]> = {
   en: ['The court has decided… *both* of you, sit down.', 'The verdict… nobody deserves to win this.', 'The verdict… the fans suffered the most.'],
   am: ['ፍርድ ቤቱ ወስኗል… *ሁለታችሁም* ተቀመጡ።', 'ውሳኔው… ማንም ማሸነፍ አይገባውም።', 'ውሳኔው… ከሁሉም የተጎዳው ደጋፊው ነው።'],
+  om: TONGUES.om.verdicts,
+  ar: TONGUES.ar.verdicts,
+  fr: TONGUES.fr.verdicts,
+  es: TONGUES.es.verdicts,
 };

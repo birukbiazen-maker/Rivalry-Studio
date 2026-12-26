@@ -12,11 +12,10 @@ import {
   emptyOrder,
   ENDINGS,
   type Ending,
-  ethiopicRatio,
   FORMAT_KEYS,
   type FormatKey,
   isSaid,
-  type Language,
+  languageProblem,
   type MashupChoices,
   type MashupEdit,
   MASHUP_MODES,
@@ -25,9 +24,13 @@ import {
   MUSIC_TRACK_KEYS,
   nearestSpeed,
   plainLine,
+  readyMade,
   type PlanInput,
   scoresIn,
   type TimelineClip,
+  VIDEO_LANGUAGE_META,
+  VIDEO_LANGUAGES,
+  type VideoLanguage,
   VOICE_PLANS,
 } from '@sceneai/shared';
 import { z } from 'zod';
@@ -36,9 +39,10 @@ import { withRetry } from '../ai/resilience';
 import type { ProviderInfo, TextProvider, Usage } from '../ai/types';
 import type { ModerationService } from '../moderation/moderation.service';
 import { COMEDY, HOUSE_RULES, momentsFor, STYLES } from './plan-writer';
+import { languageHow, WRITE_FRESH } from './tongue';
 
 const CLIP_FIELDS = ['caption', 'say', 'by', 'effect', 'mark', 'sound', 'look', 'speed', 'seconds', 'volume'] as const;
-const DIRECTION_FIELDS = ['comedy', 'seconds', 'format', 'mode', 'voices', 'style', 'music', 'captions', 'shape'] as const;
+const DIRECTION_FIELDS = ['comedy', 'seconds', 'format', 'mode', 'voices', 'style', 'music', 'captions', 'shape', 'language'] as const;
 const DOINGS = ['change', 'add', 'replace', 'remove', 'move', 'replay', 'reaction', 'ending', 'shorten', 'lengthen'] as const;
 
 /** Flat, with every field always there: small models get nested choices wrong. */
@@ -62,10 +66,11 @@ const replySchema = z.object({
 });
 type Reply = z.infer<typeof replySchema>;
 
-const SYSTEM = `You are the copilot of an editor for short, funny football videos, for fans in Ethiopia. The creator tells you what they want; you do it by editing the timeline. You are given the timeline (clips, by id "c1", "c2"…), the moments cut from the creator's own footage (by id "m1", "m2"…) and the direction. Your edits are carried out exactly as you write them and are what gets rendered, so do what was asked, completely, and leave alone what was not mentioned.
+const SYSTEM = `You are the copilot of an editor for short, funny football videos, for fans in Ethiopia and wherever else the language of the video is spoken. The creator tells you what they want; you do it by editing the timeline. You are given the timeline (clips, by id "c1", "c2"…), the moments cut from the creator's own footage (by id "m1", "m2"…) and the direction. Your edits are carried out exactly as you write them and are what gets rendered, so do what was asked, completely, and leave alone what was not mentioned.
 
 How to answer:
-- direction: only the settings that must change. comedy: 1 light, 2 funny, 3 no mercy. seconds: the length of the whole video, 6 to 60. format: one of ${FORMAT_KEYS.join(', ')}. mode: ${MASHUP_MODES.join(', ')}. voices: ${VOICE_PLANS.join(', ')} (who comments over the clips). style: ${COMMENTARY_STYLES.join(', ')} (how the commentator talks). music: ${MUSIC_TRACK_KEYS.join(', ')}. captions: on, off. shape: 9:16, 1:1, 16:9.
+- direction: only the settings that must change. comedy: 1 light, 2 funny, 3 no mercy. seconds: the length of the whole video, 6 to 60. format: one of ${FORMAT_KEYS.join(', ')}. mode: ${MASHUP_MODES.join(', ')}. voices: ${VOICE_PLANS.join(', ')} (who comments over the clips). style: ${COMMENTARY_STYLES.join(', ')} (how the commentator talks). music: ${MUSIC_TRACK_KEYS.join(', ')}. captions: on, off. shape: 9:16, 1:1, 16:9. language: ${VIDEO_LANGUAGES.join(', ')} (of the captions and lines; not the language the creator happens to write to you in).
+- Another language: set it in "direction", and with "change" write every caption and every line of every clip anew in it, in the same place and just as long. ${WRITE_FRESH}
 - startOver: true only when the creator wants another video altogether: a new story, another format or mode, or there is no timeline yet. All clips are then chosen and written again, so leave "edits" empty.
 - undo: true only when they want your last change taken back.
 - edits, in the order they are to be done. Always name clips by the ids given, also after you moved them. For fields that don't apply write "" (place: 0).
@@ -95,6 +100,8 @@ export interface CopilotRequest {
   /** What was said before, the oldest first. */
   before: { from: 'creator' | 'copilot'; text: string; done: CopilotNote[] }[];
   maxSeconds: number;
+  /** The language the video is to be in from now on, when the creator picked one with the button. */
+  language: VideoLanguage | null;
 }
 
 /** A button as somebody would say it. */
@@ -103,6 +110,7 @@ const SAYS: Partial<Record<CopilotAction, (clip: string | null) => string>> = {
   sharper: () => 'Make the roast more aggressive.',
   ending: () => 'Find a better ending.',
 };
+const sayLanguage = (l: VideoLanguage) => `Change the language of this video to ${VIDEO_LANGUAGE_META[l].label}. Change nothing else.`;
 
 const shortIds = (clips: TimelineClip[]) => new Map(clips.map((c, i) => [`c${i + 1}`, c.id]));
 const oneOf = <T extends string>(list: readonly T[], value: string): T | undefined => list.find((x) => x === value);
@@ -151,6 +159,7 @@ export function orderFrom(reply: Reply, moments: Map<string, string>, clips: Map
     ...(d.captions === 'on' || d.captions === 'off' ? { captionsEnabled: d.captions === 'on' } : {}),
     ...(shape ? { aspectRatio: shape } : {}),
   };
+  order.language = oneOf(VIDEO_LANGUAGES, d.language ?? '') ?? null;
   // Another format or mode is another story: it only shows in a new cut.
   order.plan = reply.startOver || !!mode || !!format;
   order.undo = reply.undo;
@@ -177,7 +186,7 @@ export function orderFrom(reply: Reply, moments: Map<string, string>, clips: Map
 }
 
 /** Why an answer can't be used. */
-export async function answerRefusals(reply: Reply, req: Pick<CopilotRequest, 'input' | 'clips' | 'text'>, known: { moments: Map<string, string>; clips: Map<string, string> }, facts: string, moderation: ModerationService): Promise<string[]> {
+export async function answerRefusals(reply: Reply, req: Pick<CopilotRequest, 'input' | 'clips' | 'text' | 'language'>, known: { moments: Map<string, string>; clips: Map<string, string> }, facts: string, moderation: ModerationService): Promise<string[]> {
   const why: string[] = [];
   if (reply.edits.some((e) => e.clip && !known.clips.has(e.clip))) why.push('names a clip that is not there');
   if (reply.edits.some((e) => e.moment && !known.moments.has(e.moment))) why.push('uses a moment that is not there');
@@ -196,9 +205,20 @@ export async function answerRefusals(reply: Reply, req: Pick<CopilotRequest, 'in
       if (said && !req.text?.includes(said)) words.push(said);
     }
   const text = words.join('\n');
-  const share = ethiopicRatio(text);
-  const { language } = req.input;
-  if (/\p{L}/u.test(text) && (language === 'am' ? share < 0.55 : share > 0.3)) why.push(language === 'am' ? 'has captions or lines that are not in Amharic script' : 'has captions or lines that are not in English');
+  const wanted = reply.direction.find((d) => d.field === 'language')?.value.trim() ?? '';
+  const language = req.language ?? oneOf(VIDEO_LANGUAGES, wanted) ?? req.input.language;
+  const { label } = VIDEO_LANGUAGE_META[language];
+  if (languageProblem(text, language)) why.push(`has captions or lines that are not in ${label}`);
+  if (language !== req.input.language && !reply.startOver && !reply.undo) {
+    // What the app wrote itself it says in the new language itself; everything else has to be written again.
+    const gone = new Set(reply.edits.filter((e) => e.do === 'remove' || e.do === 'replace').map((e) => e.clip));
+    const left = [...known.clips].flatMap(([short, id]) => {
+      const c = req.clips.find((x) => x.id === id)!;
+      const written = (field: 'caption' | 'say') => reply.edits.some((e) => e.clip === short && e.set.some((s) => s.field === field));
+      return !gone.has(short) && (['caption', 'say'] as const).some((f) => c[f].trim() && readyMade(c[f]) === null && !written(f)) ? [short] : [];
+    });
+    if (left.length) why.push(`leaves the words of ${left.join(', ')} in the old language: write them in ${label}`);
+  }
   const given = new Set(scoresIn(facts));
   const invented = scoresIn(`${text}\n${reply.reply}`).filter((s) => !given.has(s));
   if (invented.length) why.push(`names a score nobody gave: ${invented.join(', ')}`);
@@ -213,8 +233,6 @@ export interface WrittenOrder {
   info: ProviderInfo;
 }
 
-const languageName = (l: Language) => (l === 'am' ? 'Amharic (Ethiopic script)' : 'English');
-
 /** An AI's answer to a request, checked; null when there is none to be had, and the rules answer instead. */
 export async function writeOrder(text: TextProvider, moderation: ModerationService, req: CopilotRequest, usage: Usage): Promise<WrittenOrder | null> {
   const { ids: moments, moments: listed } = momentsFor(req.input, req.titles);
@@ -222,7 +240,7 @@ export async function writeOrder(text: TextProvider, moderation: ModerationServi
   const clips = shortIds(req.clips);
   const clipOf = new Map([...clips].map(([short, id]) => [id, short]));
   const open = req.selected ? (clipOf.get(req.selected) ?? null) : null;
-  const asked = req.text ?? SAYS[req.action!]?.(open) ?? '';
+  const asked = req.text ?? (req.language ? sayLanguage(req.language) : SAYS[req.action!]?.(open)) ?? '';
   const timeline = req.clips.map((c, i) => ({
     id: `c${i + 1}`, place: i + 1, moment: c.momentId ? (momentOf.get(c.momentId) ?? null) : null, seconds: Math.round(c.durationMs / 100) / 10, caption: c.caption, say: c.say, by: c.by, effect: c.effect, mark: c.mark, sound: c.sound, look: c.look, speed: c.speed, volume: c.volume, replay: c.replay, part: c.role,
   }));
@@ -238,9 +256,9 @@ export async function writeOrder(text: TextProvider, moderation: ModerationServi
           prompt: [
             `The moments:\n${JSON.stringify(listed, null, 1)}`,
             timeline.length ? `The timeline now:\n${JSON.stringify(timeline, null, 1)}` : 'There is no timeline yet.',
-            `The direction now: ${JSON.stringify({ comedy, seconds: targetSec, format, mode, voices, style, music: req.settings.musicTrack, captions: req.settings.captionsEnabled ? 'on' : 'off', shape: req.settings.aspectRatio })}. How funny: ${COMEDY[comedy]}${voices === 'none' ? '' : ` The commentator: ${STYLES[style]}.`}`,
+            `The direction now: ${JSON.stringify({ comedy, seconds: targetSec, format, mode, voices, style, music: req.settings.musicTrack, captions: req.settings.captionsEnabled ? 'on' : 'off', shape: req.settings.aspectRatio, language: req.input.language })}. How funny: ${COMEDY[comedy]}${voices === 'none' ? '' : ` The commentator: ${STYLES[style]}.`}`,
             `The longest video this creator can make: ${req.maxSeconds} seconds.`,
-            `Language of the captions and lines: ${languageName(req.input.language)}.`,
+            `Language of the captions and lines${req.language ? ' from now on' : ''}: ${languageHow(req.language ?? req.input.language)}. ${WRITE_FRESH}`,
             ...(req.before.length ? [`Said before, the oldest first:\n${JSON.stringify(req.before, null, 1)}`] : []),
             ...(open ? [`The open clip: ${open}.`] : []),
             `The creator now asks:\n"""${asked}"""`,
@@ -257,7 +275,10 @@ export async function writeOrder(text: TextProvider, moderation: ModerationServi
       usage.outputTokens += res.usage.outputTokens;
       usage.costMicrosUsd += res.usage.costMicrosUsd;
       refused = await answerRefusals(res.data, req, { moments, clips }, facts, moderation);
-      if (!refused.length) return { order: orderFrom(res.data, moments, clips), reply: res.data.reply.trim(), info: res.info };
+      if (!refused.length) {
+        const order = orderFrom(res.data, moments, clips);
+        return { order: req.language ? { ...order, language: req.language } : order, reply: res.data.reply.trim(), info: res.info };
+      }
       logger.info({ refused }, 'copilot answer rejected by validation');
     } catch (err) {
       logger.warn({ err }, 'copilot AI failed; answering by the rules');

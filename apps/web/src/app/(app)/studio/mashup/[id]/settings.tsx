@@ -1,15 +1,15 @@
 'use client';
 
-import { ASPECT_RATIO_KEYS, type AspectRatio, CAPTION_FONT_KEYS, CAPTION_FONTS, CAPTION_POSITIONS, COMMENTARY_STYLES, type CommentaryStyle, mashupCaptionSize, type MashupDto, type MashupSettings, MAX_CAPTION_SIZE, MUSIC_TRACK_KEYS, type VideoSettings } from '@sceneai/shared';
+import { ASPECT_RATIO_KEYS, type AspectRatio, CAPTION_FONTS, CAPTION_POSITIONS, COMMENTARY_STYLES, type CommentaryStyle, LATIN_FONTS, mashupCaptionSize, type MashupDto, type MashupSettings, MAX_CAPTION_SIZE, MUSIC_TRACK_KEYS, VIDEO_LANGUAGE_META, type VideoSettings } from '@sceneai/shared';
 import { Pause, Play } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { IconButton } from '@/components/ui/button';
 import { Field, Segmented, Select, Slider, Switch } from '@/components/ui/form';
 import { VoiceFields } from '@/components/voice-fields';
 import { useT } from '@/i18n/provider';
 
-/** What holds for the whole video: its shape, voices, music, sounds and captions. */
-export function MashupSettingsPanel({ settings: s, style, onChange, onStyle, canRemoveWatermark, premiumVoices, language }: { settings: VideoSettings; style: CommentaryStyle; onChange: (p: MashupSettings) => void; onStyle: (s: CommentaryStyle) => void; canRemoveWatermark: boolean; premiumVoices: boolean; language: MashupDto['language'] }) {
+/** What holds for the whole video: its language, shape, voices, music, sounds and captions. */
+export function MashupSettingsPanel({ settings: s, style, onChange, onStyle, canRemoveWatermark, premiumVoices, natural, language, languageField }: { settings: VideoSettings; style: CommentaryStyle; onChange: (p: MashupSettings) => void; onStyle: (s: CommentaryStyle) => void; canRemoveWatermark: boolean; premiumVoices: boolean; /** Whether the language has a voice like a person's. */ natural: boolean; language: MashupDto['language']; languageField: ReactNode }) {
   const t = useT();
   const v = t.videoEditor;
   const [heard, setHeard] = useState<HTMLAudioElement | null>(null);
@@ -17,7 +17,8 @@ export function MashupSettingsPanel({ settings: s, style, onChange, onStyle, can
   const percent = (n: number) => `${Math.round(n * 100)}%`;
   return (
     <div className="space-y-5">
-      <section className="space-y-2">
+      {languageField}
+      <section className="space-y-2 border-t border-line pt-4">
         <h3 className="text-[14px] font-bold text-ink">{t.mashup.shapeLabel}</h3>
         <Segmented
           ariaLabel={t.mashup.shapeLabel}
@@ -43,6 +44,7 @@ export function MashupSettingsPanel({ settings: s, style, onChange, onStyle, can
               </Select>
             </Field>
             <VoiceFields settings={s} language={language} premium={premiumVoices} first={{ label: t.mashup.voiceA }} second={{ label: t.mashup.voiceB }} onChange={(p) => onChange(p as MashupSettings)} />
+            {!natural && <p className="text-[12.5px] text-ink-2">{t.mashup.computerVoice(t.languages[language])}</p>}
             <p className="text-[12px] text-ink-3">{t.mashup.voiceChange}</p>
           </>
         )}
@@ -88,10 +90,10 @@ export function MashupSettingsPanel({ settings: s, style, onChange, onStyle, can
         {s.captionsEnabled && (
           <>
             <div className="grid grid-cols-2 gap-3">
-              {language !== 'am' && (
+              {VIDEO_LANGUAGE_META[language].script === 'latin' && (
                 <Field label={v.font} htmlFor="mashup-font">
                   <Select id="mashup-font" value={s.captionFont} onChange={(e) => onChange({ captionFont: e.target.value })}>
-                    {CAPTION_FONT_KEYS.map((f) => (
+                    {LATIN_FONTS.map((f) => (
                       <option key={f} value={f}>
                         {CAPTION_FONTS[f].label}
                       </option>

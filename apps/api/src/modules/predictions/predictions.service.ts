@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import {
+  appLanguage,
   type CompetitionDto,
   type CreatePredictionLeagueInput,
   type FanInvitePreviewDto,
@@ -407,7 +408,7 @@ export class PredictionsService {
   /** What the link shows in Telegram, WhatsApp and others, in the owner's language. */
   async preview(token: string): Promise<FanInvitePreviewDto> {
     const league = await this.invited(token);
-    const language = league.owner.preference?.language ?? 'en';
+    const language = appLanguage(league.owner.preference?.language ?? 'en');
     const name = league.owner.displayName;
     return {
       title: language === 'am' ? `${name} በውጤት ግምት ሊወዳደሩዎት ይፈልጋሉ` : `${name} dares you to guess the scores`,
@@ -421,7 +422,7 @@ export class PredictionsService {
   async previewImage(token: string): Promise<Buffer> {
     const league = await this.invited(token);
     const { preference, rivalClubs } = league.owner;
-    const brand = lookBrand(preference?.showClubOnProfile === false ? null : (preference?.favoriteClub ?? null), rivalClubs[0]?.club ?? null, preference?.language ?? 'en');
+    const brand = lookBrand(preference?.showClubOnProfile === false ? null : (preference?.favoriteClub ?? null), rivalClubs[0]?.club ?? null, appLanguage(preference?.language ?? 'en'));
     const key = JSON.stringify([brand, league.name]);
     const kept = this.previews.get(key);
     if (kept) return kept;

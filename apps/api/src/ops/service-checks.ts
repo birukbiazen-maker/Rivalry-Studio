@@ -1,3 +1,4 @@
+import { freeVoice, VIDEO_LANGUAGE_META, type VideoLanguage } from '@sceneai/shared';
 import { createECDH, randomBytes, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 import { env } from '../config/env';
@@ -236,16 +237,26 @@ const video: Check = async () => {
     : note(`${env.AI_VIDEO_MODEL} could not be looked up (${m.why}). Make one clip in the editor to be sure.`);
 };
 
+const SPOKEN: { text: string; language: VideoLanguage }[] = [
+  { text: 'Welcome to derby day.', language: 'en' },
+  { text: 'እንኳን ደህና መጡ።', language: 'am' },
+  { text: 'أهلاً بكم في يوم المباراة.', language: 'ar' },
+  { text: 'Bienvenue au match.', language: 'fr' },
+  { text: 'Bienvenidos al partido.', language: 'es' },
+];
 const voices: Check = async () => {
-  if (env.AI_SPEECH_PROVIDER === 'espeak') return note('Using the built-in robot voice. Azure Speech gives natural voices in Amharic and English.');
+  if (env.AI_SPEECH_PROVIDER === 'espeak') return note('Using the built-in robot voice. Azure Speech gives natural voices in Amharic, English, Arabic, French and Spanish.');
   const speech = speechProviderFactory();
-  for (const line of [{ text: 'Welcome to derby day.', language: 'en', voiceId: 'commentator_en' }, { text: 'እንኳን ደህና መጡ።', language: 'am', voiceId: 'commentator_am' }] as const) {
-    const res = await speech.synthesize(line).catch((err: Error) => {
-      throw new Error(`${line.language === 'am' ? 'Amharic' : 'English'} voice: ${/azure 40[13]/.test(err.message) ? 'the key was refused. Check AZURE_SPEECH_KEY and that AZURE_SPEECH_REGION is its region (for example westeurope).' : err.message}`);
+  const names: string[] = [];
+  for (const { text, language } of SPOKEN) {
+    const name = VIDEO_LANGUAGE_META[language].label;
+    const res = await speech.synthesize({ text, language, voiceId: freeVoice(language, 'male') }).catch((err: Error) => {
+      throw new Error(`${name} voice: ${/azure 40[13]/.test(err.message) ? 'the key was refused. Check AZURE_SPEECH_KEY and that AZURE_SPEECH_REGION is its region (for example westeurope).' : err.message}`);
     });
-    if (!(res.durationMs > 200)) return fail(`The ${line.language === 'am' ? 'Amharic' : 'English'} voice came back silent.`);
+    if (!(res.durationMs > 200)) return fail(`The ${name} voice came back silent.`);
+    names.push(name);
   }
-  return ok('Azure Speech spoke a line in English and in Amharic.');
+  return ok(`Azure Speech spoke a line in ${names.slice(0, -1).join(', ')} and ${names.at(-1)}. Afaan Oromo uses the built-in robot voice.`);
 };
 
 /** What helps find the moments in fans' own videos. Mashups work without any of it. */

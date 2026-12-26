@@ -5,7 +5,7 @@ const clips = ['c1', 'c2', 'c3', 'c4', 'c5'].map((id) => ({ id }));
 const scene = (selected: string | null = null): CopilotScene => ({ clips, selected });
 const ask = (text: string, selected: string | null = null) => understand(text, scene(selected));
 /** Only what an order says, without what it leaves open. */
-const said = (o: CopilotOrder | null) => o && Object.fromEntries(Object.entries(o).filter(([, v]) => (Array.isArray(v) ? v.length : typeof v === 'object' ? Object.keys(v).length : v)));
+const said = (o: CopilotOrder | null) => o && Object.fromEntries(Object.entries(o).filter(([, v]) => (Array.isArray(v) ? v.length : v && typeof v === 'object' ? Object.keys(v).length : v)));
 
 describe('a request in words', () => {
   it('understands the brief’s own example', () => {
@@ -82,6 +82,30 @@ describe('a request in words', () => {
     expect(said(ask(text))).toEqual(order);
   });
 
+  it.each<[string, Partial<CopilotOrder>]>([
+    ['Put it in French', { language: 'fr' }],
+    ['French captions please', { language: 'fr' }],
+    ['change the language to Spanish', { language: 'es' }],
+    ['Translate it to Arabic', { language: 'ar' }],
+    ['Afaan Oromo', { language: 'om' }],
+    ['now in Oromo and make it funnier', { language: 'om', edits: [{ do: 'funnier', clip: null }] }],
+    ['replace clip 2 and put everything in English', { language: 'en', edits: [{ do: 'replace', clip: 'c2' }] }],
+    ['Make a new video in Arabic', { language: 'ar', plan: true }],
+    ['ወደ አረብኛ ቀይረው', { language: 'ar' }],
+    ['ሁሉንም በፈረንሳይኛ አድርገው', { language: 'fr' }],
+    ['ቪዲዮውን በእንግሊዝኛ አድርግ', { language: 'en' }],
+    ['en français', { language: 'fr' }],
+    ['بالعربية', { language: 'ar' }],
+  ])('a language: %s', (text, order) => {
+    expect(said(ask(text))).toEqual(order);
+  });
+  it('people of a country are not a language', () => {
+    for (const text of ['show the French fans', 'use the Spanish clip', 'the fans in English shirts']) expect(ask(text)?.language ?? null, text).toBeNull();
+  });
+  it('understands an Amharic wish with words between the video and what to do', () => {
+    expect(said(ask('ቪዲዮ ከእነዚህ ቁራጮች ሥራ'))).toEqual({ plan: true });
+  });
+
   it('leaves alone what it is told to leave alone', () => {
     expect(ask('don’t remove clip 2')).toBeNull();
     expect(ask('ቁራጭ 2ን አታስወግድ')).toBeNull();
@@ -122,13 +146,15 @@ describe('a request in words', () => {
 describe('the buttons', () => {
   it('each give the editor something to do', () => {
     for (const action of COPILOT_ACTIONS) {
-      const o = orderOf(action, 'c2', { comedy: 2 });
+      const o = orderOf(action, 'c2', { comedy: 2 }, action === 'language' ? 'fr' : null);
       expect(o.plan || editsOf(o).length, action).toBeTruthy();
     }
   });
   it('take words or a button, not both and not neither', () => {
     expect(askCopilotSchema.safeParse({ text: 'funnier' }).success).toBe(true);
     expect(askCopilotSchema.safeParse({ action: 'react', clipId: 'c1' }).success).toBe(true);
+    expect(askCopilotSchema.safeParse({ action: 'language', language: 'om' }).success).toBe(true);
+    for (const wrong of [{ action: 'language' }, { action: 'language', language: 'de' }, { action: 'funnier', language: 'fr' }]) expect(askCopilotSchema.safeParse(wrong).success).toBe(false);
     expect(askCopilotSchema.safeParse({ action: 'react', text: 'funnier' }).success).toBe(false);
     expect(askCopilotSchema.safeParse({}).success).toBe(false);
   });

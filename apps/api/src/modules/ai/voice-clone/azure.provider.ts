@@ -1,4 +1,4 @@
-import { type Delivery, escapeXml } from '@sceneai/shared';
+import { type Delivery, escapeXml, type VideoLanguage } from '@sceneai/shared';
 import { logger } from '../../../common/logger';
 import { env } from '../../../config/env';
 import { Semaphore, withTimeout } from '../resilience';
@@ -10,7 +10,8 @@ const NAME = 'azure-personal-voice';
 const API_VERSION = '2026-01-01';
 /** One project holds every creator's voice. */
 const PROJECT = 'sceneai-voices';
-const LOCALE = { en: 'en-US', am: 'am-ET' } as const;
+/** Afaan Oromo is not among the languages it speaks (`MY_VOICE_LANGUAGES`). */
+const LOCALE: Partial<Record<VideoLanguage, string>> & { en: string; am: string } = { en: 'en-US', am: 'am-ET', ar: 'ar-EG', fr: 'fr-FR', es: 'es-ES' };
 /** Shown to creators (translated in the web app). */
 const NOT_SET_UP = 'Saved voices are not set up correctly yet. Please try again later.';
 const CONSENT_REFUSED = 'The voice service could not match your consent sentence. Read it exactly as written, or record in English.';
@@ -130,8 +131,9 @@ export class AzureVoiceCloneProvider implements VoiceCloneProvider {
     }
   }
 
-  synthesize(req: { externalId: string; text: string; language: 'en' | 'am'; delivery?: Delivery; signal?: AbortSignal }): Promise<SpeechResult> {
+  synthesize(req: { externalId: string; text: string; language: VideoLanguage; delivery?: Delivery; signal?: AbortSignal }): Promise<SpeechResult> {
     const lang = LOCALE[req.language];
+    if (!lang) return Promise.reject(new ProviderError(`${NAME} has no ${req.language}`, NAME, false, 'Your saved voice can’t speak this language. Pick another voice.'));
     const body = `<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xmlns:mstts="http://www.w3.org/2001/mstts" xml:lang="${lang}"><voice name="${this.opts.model}"><mstts:ttsembedding speakerProfileId="${escapeXml(req.externalId)}"/><mstts:express-as style="Prompt"><lang xml:lang="${lang}">${req.delivery ? lineSsml(req.text, req.delivery, false) : escapeXml(req.text)}</lang></mstts:express-as></voice></speak>`;
     return this.gate.run(() =>
       withTimeout(

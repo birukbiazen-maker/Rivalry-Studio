@@ -1,6 +1,6 @@
 'use client';
 
-import { type CopilotAction, type CopilotMessageDto, type CopilotNote, isDone, type JobDto, type MashupDto, MAX_COPILOT_TEXT } from '@sceneai/shared';
+import { type CopilotAction, type CopilotMessageDto, type CopilotNote, isDone, type JobDto, type MashupDto, MAX_COPILOT_TEXT, type VideoLanguage } from '@sceneai/shared';
 import { ArrowUp, Check, Clapperboard, Info, Mic, Undo2, WandSparkles } from 'lucide-react';
 import { type FormEvent, type ReactNode, useId, useState } from 'react';
 import { Button, IconButton } from '@/components/ui/button';
@@ -11,8 +11,11 @@ import { serverText } from '@/i18n/data';
 import { useFormat, useT } from '@/i18n/provider';
 import { noteText } from './copilot-notes';
 
-const FOR_ALL: CopilotAction[] = ['funnier', 'ending', 'sharper', 'shorten', 'restory'];
-const FOR_ONE: CopilotAction[] = ['funnier', 'replace', 'react', 'shorten'];
+/** What can be asked with one tap, or by choosing a language. */
+type Tap = Exclude<CopilotAction, 'language'>;
+export type CopilotAsk = { text: string } | { action: Tap } | { action: 'language'; language: VideoLanguage };
+const FOR_ALL: Tap[] = ['funnier', 'ending', 'sharper', 'shorten', 'restory'];
+const FOR_ONE: Tap[] = ['funnier', 'replace', 'react', 'shorten'];
 /** Notes whose number is a clip that is there. */
 const CLIP_NOTES = new Set(['replay', 'ending', 'replaced', 'reaction', 'shortened', 'lengthened', 'moved', 'changed']);
 
@@ -31,7 +34,7 @@ export function Copilot({ mashup, job, clip, starting, locked, renderCost, onAsk
   locked: boolean;
   /** Null when the video can't be made as it is. */
   renderCost: number | null;
-  onAsk: (ask: { text: string } | { action: CopilotAction }, clipId: string | null) => Promise<boolean>;
+  onAsk: (ask: CopilotAsk, clipId: string | null) => Promise<boolean>;
   onUndo: (messageId: string) => void;
   onStop: () => void;
   onClip: (number: number) => void;
@@ -62,7 +65,7 @@ export function Copilot({ mashup, job, clip, starting, locked, renderCost, onAsk
     if (asked.length < 2 || busy) return;
     if (await onAsk({ text: asked }, clip?.id ?? null)) setText('');
   };
-  const chips = (label: string, list: CopilotAction[], clipId: string | null) => (
+  const chips = (label: string, list: Tap[], clipId: string | null) => (
     <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={label}>
       <span className="w-full text-[12px] font-semibold text-ink-3 sm:mr-1 sm:w-[5.5rem]">{label}</span>
       {list.map((a) => (
@@ -95,9 +98,9 @@ export function Copilot({ mashup, job, clip, starting, locked, renderCost, onAsk
               {shown.map((m) => (
                 <li key={m.id}>
                   {m.from === 'creator' ? (
-                    <p className="ml-auto w-fit max-w-[85%] whitespace-pre-wrap break-words rounded-2xl rounded-br-md bg-ink px-3.5 py-2 text-[14px] text-chalk">
+                    <p dir="auto" className="ml-auto w-fit max-w-[85%] whitespace-pre-wrap break-words rounded-2xl rounded-br-md bg-ink px-3.5 py-2 text-[14px] text-chalk">
                       <span className="sr-only">{t.you}: </span>
-                      {m.text ?? (m.action && `${t.action[m.action]}${m.clip ? ` · ${t.clipN(m.clip)}` : ''}`)}
+                      {m.text ?? (m.action === 'language' ? t.inLanguage(m.language ? all.languages[m.language] : '') : m.action && `${t.action[m.action]}${m.clip ? ` · ${t.clipN(m.clip)}` : ''}`)}
                     </p>
                   ) : (
                     <Answer message={m} latest={m === last} busy={busy} renderCost={renderCost} count={mashup.clips.length} onUndo={onUndo} onClip={onClip} onRender={onRender} onRecord={onRecord} />
@@ -149,6 +152,7 @@ export function Copilot({ mashup, job, clip, starting, locked, renderCost, onAsk
         </label>
         <Textarea
           id={field}
+          dir="auto"
           value={text}
           maxLength={MAX_COPILOT_TEXT}
           rows={2}
@@ -188,7 +192,7 @@ function Answer({ message, latest, busy, renderCost, count, onUndo, onClip, onRe
   );
   return (
     <div className="w-fit max-w-[92%] rounded-2xl rounded-bl-md bg-ink/[0.05] px-3.5 py-2.5 text-[14px] text-ink" data-testid="copilot-answer">
-      {message.text && <p className="whitespace-pre-wrap break-words">{message.text}</p>}
+      {message.text && <p dir="auto" className="whitespace-pre-wrap break-words">{message.text}</p>}
       <ul className={cn('space-y-1', message.text && message.notes.length > 0 && 'mt-2')}>
         {message.notes.map((n, i) => {
           const words = noteText(all, n);

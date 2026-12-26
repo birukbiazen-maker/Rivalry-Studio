@@ -3,15 +3,18 @@
  *   docker compose exec -T worker node - < infra/docker/clips-check.cjs
  * Makes a video of each kind creators add, prepares them, cuts and joins them the way a mashup is made
  * (every effect, a mark, a replay, a line spoken over them), and looks at the colours and the sound that come out.
+ * Then it writes a few Arabic letters, which take a font, joining and a direction that Latin ones don't.
  */
 const { execFileSync } = require('node:child_process');
-const { mkdtempSync } = require('node:fs');
+const { mkdtempSync, writeFileSync } = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const api = (file) => require(path.join(process.cwd(), 'dist/modules', file));
 const { prepareVideo } = api('mashup/analysis/prepare.js');
 const { composeMashup } = api('mashup/compose.js');
 const { layout, render } = api('render/renderer.js');
+const { buildAss } = api('render/ass.js');
+const { paths } = require(path.join(process.cwd(), 'dist/config/env.js'));
 const { CLIP_EFFECTS, defaultVideoSettings, mashupCaptionSize, timelineClipSchema, videoSettingsSchema } = require('@sceneai/shared');
 
 const dir = mkdtempSync(path.join(os.tmpdir(), 'clips-check-'));
@@ -89,6 +92,25 @@ const LOOKS = [
   });
   console.log(`the line's tone over each clip: ${loud.map(Math.round)}`);
   if (loud.some((x, i) => i !== SAID && x * 5 > loud[SAID])) throw new Error('the line is not where it is said');
+  /** The left and right edge of each piece of a caption in Arabic script. */
+  const pieces = (text) => {
+    const [W, H] = [1080, 400];
+    writeFileSync(at('ar.ass'), buildAss([{ startMs: 0, endMs: 4000, text }], { ...defaultVideoSettings('ar'), captionPosition: 'middle', captionHighlight: '#FFFFFF' }, W, H, false));
+    const px = ffmpeg('-f', 'lavfi', '-i', `color=c=black:s=${W}x${H}:d=2:r=2`, '-ss', '1', '-vf', `subtitles=filename='${at('ar.ass')}':fontsdir='${paths.fonts}',format=gray`, '-frames:v', '1', '-f', 'rawvideo', 'pipe:1');
+    const out = [];
+    for (let x = 0; x < W; x++) {
+      const lit = Array.from({ length: H }, (_, y) => px[y * W + x]).some((v) => v > 150);
+      if (lit && out.at(-1)?.[1] === x - 1) out.at(-1)[1] = x;
+      else if (lit) out.push([x, x]);
+    }
+    return out.map(([from, to]) => to - from + 1);
+  };
+  // "bbb a!": the exclamation mark ends it on the left, the joined letters begin it on the right.
+  const arabic = pieces('ببب ا!');
+  // Lam and alif become one sign; with some fonts libass puts an empty box beside it.
+  const pair = pieces('لا');
+  console.log(`Arabic, from the left: pieces ${arabic} pixels wide, lam-alif ${pair}`);
+  if (arabic.length !== 3 || pair.length !== 1 || arabic[2] < arabic[1] * 3) throw new Error('Arabic captions are not joined, or not from right to left');
   console.log(`clip mashups work with this FFmpeg (${FILES.length} kinds of video, ${seconds.toFixed(1)} s made)`);
   process.exit(0);
 })().catch((err) => {

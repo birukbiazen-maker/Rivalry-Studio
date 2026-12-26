@@ -1,3 +1,4 @@
+import { appLanguage } from '@sceneai/shared';
 import { Injectable } from '@nestjs/common';
 import { env } from '../../config/env';
 import { logger } from '../../common/logger';
@@ -40,7 +41,7 @@ export class EmailOutboxService {
         await this.prisma.notification.update({ where: { id }, data: { emailStatus: 'FAILED' } });
         continue;
       }
-      const lang = n.user.preference?.language ?? 'en';
+      const lang = appLanguage(n.user.preference?.language ?? 'en');
       try {
         await this.mailer.send(
           transactional({

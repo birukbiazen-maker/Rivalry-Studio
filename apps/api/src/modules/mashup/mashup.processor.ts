@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { MAX_RECORDING_SECONDS, MIN_CLIPS, type RecordingRole } from '@sceneai/shared';
+import { appLanguage, isLanguage, type Language, MAX_RECORDING_SECONDS, MIN_CLIPS, type RecordingRole } from '@sceneai/shared';
 import { createWriteStream } from 'node:fs';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { once } from 'node:events';
@@ -109,7 +109,7 @@ export class MashupProcessor {
       const words = video.hasSound ? await this.listen(job, video.file, video.durationMs, dir) : { segments: [], cost: 0 };
       moments = moments.map((m) => ({ ...m, transcript: wordsIn(words.segments, m.startMs, m.endMs) }));
 
-      const seen = await this.watch(job, { video: video.file, dir, title: s.title, language: s.project.language, moments });
+      const seen = await this.watch(job, { video: video.file, dir, title: s.title, language: await this.appLanguageOf(s.project), moments });
       if (seen) moments = seen.moments;
 
       await this.checkCancelled(job.id);
@@ -144,6 +144,12 @@ export class MashupProcessor {
       logger.warn({ err, jobId: job.id }, 'transcription failed; carrying on without words');
       return { segments: [], cost: 0 };
     }
+  }
+
+  /** What a moment shows is read by its creator, in the app: in the video's language where the app has it, otherwise in theirs. */
+  private async appLanguageOf(p: { language: string; ownerId: string }): Promise<Language> {
+    if (isLanguage(p.language)) return p.language;
+    return appLanguage((await this.prisma.userPreference.findUnique({ where: { userId: p.ownerId }, select: { language: true } }))?.language ?? 'en');
   }
 
   /** Lets the AI look at the moments. If it can't, its credits go back and what was measured has to do. */

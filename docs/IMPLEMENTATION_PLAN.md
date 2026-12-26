@@ -27,7 +27,8 @@
 | 22 Clip mashups | Own footage from uploads, recordings and YouTube links with their file; moments found; similar, opposite and chaotic cuts; an editable timeline; rendered ([CLIPPING.md](CLIPPING.md), phases 1 and 2) | Done (2026-12-25); naming moments and writing down speech need the AI keys |
 | 23 Comedy formats and voices for mashups | Storylines per format, own formats, commentary and roast voices, reactions placed by what is in them, more effects (phase 3 there) | Done (2026-12-26); Azure's voices with pauses and emphasis need a key to hear |
 | 24 Comedy copilot | Changes asked for in words or with a button, done on the real timeline, with an AI or by rules (phase 4a there) | Done (2026-12-26); how well a real AI does it needs a key to see |
-| 25 Reach for mashups | More languages, titles and hashtags per platform, the creator's dashboard, finding videos (phases 4b to 4d there) | Next |
+| 25 Languages for mashups | Videos in Afaan Oromo, Arabic, French and Spanish too, changed without analysing again (phase 4b there) | Done (2026-12-26); native speakers should read the jokes |
+| 26 Reach for mashups | Titles and hashtags per platform, export history, the creator's dashboard, finding videos (phases 4c and 4d there) | Next |
 
 ## Feature dependency map
 

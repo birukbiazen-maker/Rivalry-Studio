@@ -1,3 +1,4 @@
+import { appLanguage } from '@sceneai/shared';
 import { Injectable } from '@nestjs/common';
 import type { TelegramConfigDto, TelegramLinkDto } from '@sceneai/shared';
 import { env } from '../../config/env';
@@ -63,7 +64,7 @@ export class TelegramService {
   async hello(userId: string): Promise<'sent' | 'refused' | 'failed'> {
     const account = await this.prisma.telegramAccount.findUnique({ where: { userId }, include: { user: { select: { displayName: true, preference: { select: { language: true } } } } } });
     if (!account) return 'failed';
-    const lang = account.user.preference?.language ?? 'en';
+    const lang = appLanguage(account.user.preference?.language ?? 'en');
     try {
       await this.gateway.send(account.telegramId, { ...TELEGRAM_TEXT.hello[lang](account.user.displayName), button: { text: TELEGRAM_TEXT.open[lang], url: `${env.APP_URL}/home` } });
       await this.prisma.telegramAccount.updateMany({ where: { userId, telegramId: account.telegramId }, data: { messages: true, refusedAt: null } });
@@ -121,7 +122,7 @@ export class TelegramService {
     // They may have turned messages off, or left, since this was written.
     if (to?.messages && !n.user.deletedAt && !n.user.suspendedAt) {
       try {
-        await this.gateway.send(to.telegramId, this.message(n, n.user.preference?.language ?? 'en'));
+        await this.gateway.send(to.telegramId, this.message(n, appLanguage(n.user.preference?.language ?? 'en')));
         status = 'SENT';
       } catch (err) {
         const e = err instanceof TelegramSendError ? err : new TelegramSendError('unavailable', (err as Error).message);

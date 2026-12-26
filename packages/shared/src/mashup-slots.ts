@@ -1,4 +1,5 @@
-import type { Language, Transition } from './constants';
+import type { Transition } from './constants';
+import type { VideoLanguage } from './languages';
 import {
   type CaptionLook,
   type ClipEffect,
@@ -36,7 +37,7 @@ export interface PlanInput {
   mode: MashupMode;
   comedy: ComedyLevel;
   targetMs: number;
-  language: Language;
+  language: VideoLanguage;
   /** Another number, another arrangement of the same moments. */
   seed: number;
   /** Tells the story its way instead of the mode's. */

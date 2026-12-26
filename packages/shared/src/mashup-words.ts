@@ -1,8 +1,9 @@
 import { isSaid, linePlaces, sayMs, styleOf } from './commentary';
 import { AGAIN_LINES, CATEGORY_LINES, CHAOS_ENDINGS, CHAOS_LINES, OPPOSITE_PAIRS, RECORDING_LINES, SIMILAR_PAIRS } from './mashup-captions';
-import type { Language, Transition } from './constants';
-import { type ComedyLevel, type LineSpeaker, MAX_CLIP_CAPTION, type Moment, type MomentCategory, type RecordingRole, type StoryRole } from './mashup';
-import { ARC_MODE, FORMAT_WORDS, PAIR_ARCS } from './mashup-formats';
+import type { Transition } from './constants';
+import { VIDEO_LANGUAGES, type VideoLanguage } from './languages';
+import { COMMENTARY_STYLES, type ComedyLevel, type LineSpeaker, MAX_CLIP_CAPTION, MOMENT_CATEGORIES, type Moment, type MomentCategory, type RecordingRole, type StoryRole } from './mashup';
+import { ARC_MODE, FORMAT_KEYS, FORMAT_WORDS, type FormatRecipe, ownFormat, PAIR_ARCS, type PlanFormat } from './mashup-formats';
 import { CATEGORY_SAY, ROASTS, STYLE_LINES, VERDICTS } from './mashup-lines';
 import { isKnown } from './mashup-moments';
 import type { Slot, Story } from './mashup-slots';
@@ -194,26 +195,71 @@ interface Ready {
   /** The kind of moment it is about; null: it fits anything. */
   about: MomentCategory | null;
 }
+type Word = Ready & { text: string };
+let banks: Record<VideoLanguage, Word[]> | null = null;
+/** Everything the app writes by itself, in one language. Every joke is at the same place in every language. */
+function bank(language: VideoLanguage): Word[] {
+  const all: Word[] = [];
+  const put = (text: string, level: ComedyLevel = 1, about: MomentCategory | null = null) => all.push({ text, level, about });
+  for (const [level, a, b] of [...OPPOSITE_PAIRS[language], ...SIMILAR_PAIRS[language]]) [a, b].forEach((t) => put(t, level));
+  for (const [level, t] of [...CHAOS_LINES[language], ...CHAOS_ENDINGS[language], ...(RECORDING_LINES[language].reaction ?? [])]) put(t, level);
+  for (const key of FORMAT_KEYS) {
+    const w = FORMAT_WORDS[language][key];
+    [...w.first, ...w.second, w.opening, w.ending].forEach((t) => put(t));
+  }
+  AGAIN_LINES[language].forEach((t) => put(t));
+  for (const style of COMMENTARY_STYLES) {
+    const l = STYLE_LINES[language][style];
+    [...l.opening, ...l.any, ...l.ending].forEach((t) => put(t));
+  }
+  for (const t of [...ROASTS[language].flat(), ...VERDICTS[language]]) put(t);
+  for (const category of MOMENT_CATEGORIES) {
+    for (const [level, t] of CATEGORY_LINES[language][category] ?? []) put(t, level, category);
+    for (const t of CATEGORY_SAY[language][category] ?? []) put(t, 1, category);
+  }
+  return all;
+}
+const bankOf = (language: VideoLanguage) => (banks ??= Object.fromEntries(VIDEO_LANGUAGES.map((l) => [l, bank(l)])) as Record<VideoLanguage, Word[]>)[language];
+/** "Round 2" and "Number 3" are a format's word and a count. */
+const COUNT = /\s*\d+$/;
+
 let ready: Map<string, Ready> | null = null;
 /** What the app wrote by itself, so that it can be written again: a creator's (or an AI's) own words are left alone. Null: not ours. */
 export function readyMade(text: string): Ready | null {
   if (!ready) {
-    const all = new Map<string, Ready>();
-    const put = (t: string, level: ComedyLevel = 1, about: MomentCategory | null = null) => t && !all.has(t) && all.set(t, { level, about });
-    for (const lang of Object.keys(FORMAT_WORDS) as Language[]) {
-      for (const [level, a, b] of [...OPPOSITE_PAIRS[lang], ...SIMILAR_PAIRS[lang]]) [a, b].forEach((t) => put(t, level));
-      for (const [level, t] of [...CHAOS_LINES[lang], ...CHAOS_ENDINGS[lang], ...Object.values(RECORDING_LINES[lang]).flat()]) put(t, level);
-      for (const [category, lines] of Object.entries(CATEGORY_LINES[lang])) for (const [level, t] of lines) put(t, level, category as MomentCategory);
-      for (const w of Object.values(FORMAT_WORDS[lang])) [...w.first, ...w.second, w.opening, w.ending].forEach((t) => put(t));
-      AGAIN_LINES[lang].forEach((t) => put(t));
-      for (const l of Object.values(STYLE_LINES[lang])) [...l.opening, ...l.any, ...l.ending].forEach((t) => put(t));
-      for (const t of [...ROASTS[lang].flat(), ...VERDICTS[lang]]) put(t);
-      for (const [category, lines] of Object.entries(CATEGORY_SAY[lang])) for (const t of lines) put(t, 1, category as MomentCategory);
-    }
-    ready = all;
+    ready = new Map();
+    for (const language of VIDEO_LANGUAGES) for (const { text: t, level, about } of bankOf(language)) if (t && !ready.has(t)) ready.set(t, { level, about });
   }
-  // "Round 2" and "Number 3" are the format's word and a count.
-  return ready.get(text) ?? ready.get(text.replace(/\s*\d+$/, '')) ?? (/^\d+$/.test(text) ? { level: 1, about: null } : null);
+  return ready.get(text) ?? ready.get(text.replace(COUNT, '')) ?? (/^\d+$/.test(text) ? { level: 1, about: null } : null);
+}
+
+/**
+ * One of the app's own lines as the app says it in another language: the same joke, written
+ * for the people who speak it. `from`: the language it is most likely in. Null: not ours.
+ */
+export function sameIn(text: string, to: VideoLanguage, from: VideoLanguage = to): string | null {
+  if (!text.trim() || /^\d+$/.test(text)) return text;
+  const find = (t: string) => {
+    for (const language of new Set([from, to, ...VIDEO_LANGUAGES])) {
+      const at = bankOf(language).findIndex((w) => w.text === t);
+      if (at >= 0) return bankOf(to)[at]!.text;
+    }
+    return null;
+  };
+  const whole = find(text);
+  if (whole !== null) return whole;
+  const count = COUNT.exec(text);
+  const word = count && find(text.slice(0, count.index));
+  return word ? `${word}${count[0]}` : null;
+}
+
+/** Whether everything written on these clips and said over them is the app's own: then another language needs nobody to write it. */
+export const allReadyMade = (clips: { caption: string; say: string }[]) => clips.every((c) => [c.caption, c.say].every((t) => !t.trim() || readyMade(t) !== null));
+
+/** A creator's own format in a video's language: labels they kept from a ready-made one are written in it, their own stay. */
+export function ownFormatIn(recipe: FormatRecipe, language: VideoLanguage): PlanFormat {
+  const say = (t: string) => (t ? (sameIn(t, language) ?? t) : t);
+  return ownFormat({ ...recipe, first: say(recipe.first), second: say(recipe.second), opening: say(recipe.opening), ending: say(recipe.ending) });
 }
 
 /** The lines of a timeline as they will be said, `null` where nobody speaks. `known`: how long a spoken line really is. */

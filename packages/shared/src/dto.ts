@@ -2,6 +2,7 @@
  * Response shapes returned by the REST API. Kept here so the web client is
  * typed against the same contract the API serialises.
  */
+import type { VideoLanguage } from './languages';
 import type { ChallengeType, ContentType, HumorStyle, Language, ReactionKind, Role, Speaker, TalkScene, VideoFormat } from './constants';
 import type { MyFan } from './fan-look';
 import type { MemeSpec, Scene, SceneLine, VideoSettings, VoiceSpeech } from './schemas';
@@ -193,7 +194,7 @@ export interface ProjectDto {
   kind: 'TEXT' | 'MEME' | 'IMAGE' | 'VIDEO';
   title: string;
   contentType: ContentType | null;
-  language: Language;
+  language: VideoLanguage;
   body: string | null;
   humorStyle: HumorStyle | null;
   meme: MemeSpec | null;
@@ -356,7 +357,7 @@ export interface PostDto {
   id: string;
   author: UserSummaryDto;
   body: string;
-  language: Language;
+  language: VideoLanguage;
   project: Pick<ProjectDto, 'id' | 'kind' | 'title' | 'thumbnail' | 'output' | 'isFictional'> & { meme: MemeSpec | null; durationSec: number | null; clubId: string | null; rivalClubId: string | null; /** The friend whose fan plays the rival in it. */ friend: UserSummaryDto | null } | null;
   community: { id: string; slug: string; name: string } | null;
   fixture: Pick<FixtureDto, 'id' | 'homeName' | 'awayName' | 'kickoffAt' | 'status'> | null;
@@ -392,7 +393,7 @@ export interface BanterDto {
 export interface PostPreviewDto {
   title: string;
   description: string;
-  language: Language;
+  language: VideoLanguage;
   /** Path of the picture (JPEG); changes when the post's creation does. */
   image: string;
   width: number;

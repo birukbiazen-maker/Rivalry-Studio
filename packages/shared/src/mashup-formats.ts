@@ -1,6 +1,8 @@
 import { z } from 'zod';
-import { type Language, MUSIC_TRACK_KEYS } from './constants';
+import { MUSIC_TRACK_KEYS } from './constants';
+import type { VideoLanguage } from './languages';
 import { CAPTION_LOOKS, COMMENTARY_STYLES, type MashupMode, MOMENT_CATEGORIES, VOICE_PLANS } from './mashup';
+import { TONGUES } from './tongues';
 
 /**
  * Comedy formats. Each is a recipe: which story it tells (its arc), who stands against
@@ -74,7 +76,7 @@ export interface FormatWords {
   opening: string;
   ending: string;
 }
-export const FORMAT_WORDS: Record<Language, Record<FormatKey, FormatWords>> = {
+export const FORMAT_WORDS: Record<VideoLanguage, Record<FormatKey, FormatWords>> = {
   en: {
     expectation: { first: ['Expectation', 'The plan', 'What was promised'], second: ['Reality', 'What happened', 'What was delivered'], opening: '', ending: '' },
     meanwhile: { first: ['Meanwhile…', 'Meanwhile, somewhere else', 'At that very moment…', 'Far away from all this…'], second: [], opening: 'Everything was going well', ending: 'Nobody told them' },
@@ -99,16 +101,20 @@ export const FORMAT_WORDS: Record<Language, Record<FormatKey, FormatWords>> = {
     fails: { first: [], second: ['አንድ', 'ሁለት', 'ሦስት', 'መቁጠር አቆምን'], opening: 'እባካችሁ ተቀመጡ', ending: 'በሚቀጥለው ሳምንት እንገናኝ' },
     unexpected: { first: ['የተለመደ ቀን', 'ምንም የሚታይ ነገር የለም', 'ሁሉም ቁጥጥር ሥር ነው'], second: ['ይቅር', 'ወይም አይደለም', 'እንግዲህ…'], opening: '', ending: 'ይህን ማንም አልጠበቀም' },
   },
+  om: TONGUES.om.formats,
+  ar: TONGUES.ar.formats,
+  fr: TONGUES.fr.formats,
+  es: TONGUES.es.formats,
 };
 
 /** A format as the planner takes it: its recipe, with what it writes in the video's language. */
 export type PlanFormat = Shape & { key: FormatKey | null; words: FormatWords };
-export const readyFormat = (key: FormatKey, language: Language): PlanFormat => ({ ...FORMATS[key], key, words: FORMAT_WORDS[language][key] });
+export const readyFormat = (key: FormatKey, language: VideoLanguage): PlanFormat => ({ ...FORMATS[key], key, words: FORMAT_WORDS[language][key] });
 export function ownFormat({ first, second, opening, ending, ...shape }: FormatRecipe): PlanFormat {
   return { ...shape, key: null, words: { first: first ? [first] : [], second: second ? [second] : [], opening, ending } };
 }
 /** A ready-made format as a recipe to start one's own from. */
-export function recipeOf(key: FormatKey, language: Language): FormatRecipe {
+export function recipeOf(key: FormatKey, language: VideoLanguage): FormatRecipe {
   const w = FORMAT_WORDS[language][key];
   // A row of counters ("That's one") only makes sense as a row.
   return { ...FORMATS[key], first: w.first[0] ?? '', second: usesSecond(FORMATS[key].arc) ? (w.second[0] ?? '') : '', opening: w.opening, ending: w.ending };

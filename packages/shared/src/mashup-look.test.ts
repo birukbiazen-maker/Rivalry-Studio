@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { linePlaces, plainLine, sayMs, speechParts, styleOf, ownLevelAt, saidChunks, UNDER_VOICE } from './commentary';
 import { CLIP_EFFECTS, hitAtMs, PLAIN_CLIP, sourceAtMs, sourceSpanMs, speedAt, type TimelineClip, timelineProblem } from './mashup';
 import { clipEndMs, replayOf, sayIdeas, suggested, trimEnd, trimStart } from './mashup-edit';
-import { cameraAt, framing, markFromMs, markSvg, PUSH, spotUnder, replaySvg } from './mashup-look';
+import { cameraAt, framing, markFromMs, markSvg, PUSH, spotUnder, REPLAY_LABEL, replaySvg } from './mashup-look';
+import { VIDEO_LANGUAGES } from './languages';
 
 const TALL = { w: 1080, h: 1920 };
 const WIDE = { w: 1920, h: 1080 };
@@ -153,5 +154,6 @@ describe('the replay sign', () => {
   it('is in the video’s language, in the corner', () => {
     expect(replaySvg({ w: 1080, h: 1920 }, 'en', 'Archivo Black')).toMatch(/viewBox="0 0 1080 1920".*font-family="Archivo Black".*>REPLAY</);
     expect(replaySvg({ w: 1920, h: 1080 }, 'am', 'Noto Sans Ethiopic')).toContain('>ድጋሚ<');
+    for (const l of VIDEO_LANGUAGES) expect(replaySvg({ w: 1080, h: 1080 }, l, 'x')).toContain(`>${REPLAY_LABEL[l]}<`);
   });
 });

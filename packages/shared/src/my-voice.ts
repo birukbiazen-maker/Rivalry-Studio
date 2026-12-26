@@ -1,4 +1,5 @@
 import type { Language } from './constants';
+import type { VideoLanguage } from './languages';
 
 /** The consent recording: long enough for the sentence, short enough to be only that. */
 export const VOICE_CONSENT_MS = { min: 2_500, max: 30_000 } as const;
@@ -30,4 +31,4 @@ export const VOICE_TEST_TEXT: Record<Language, string> = {
 };
 
 /** Shown for the whole video when a voice-over is an AI copy of the creator's voice. */
-export const AI_VOICE_LABEL: Record<Language, string> = { en: 'AI VOICE', am: 'የAI ድምፅ' };
+export const AI_VOICE_LABEL: Record<VideoLanguage, string> = { en: 'AI VOICE', am: 'የAI ድምፅ', om: 'SAGALEE AI', ar: 'صوت بالذكاء الاصطناعي', fr: 'VOIX IA', es: 'VOZ IA' };

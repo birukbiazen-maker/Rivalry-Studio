@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { VIDEO_LANGUAGES } from './languages';
 import { MAX_CLIP_CAPTION, MAX_CLIP_MS, MIN_CLIP_MS, PLAIN_CLIP, type TimelineClip, timelineProblem } from './mashup';
 import { captionIdeas, clipEndMs, clipOfMoment, clipOfSource, moveTo, restyle, slip, swapMoment, trimEnd, trimStart } from './mashup-edit';
 
@@ -91,6 +92,6 @@ describe('order and words', () => {
     expect(captionIdeas({ ...base, own: true, moment: null })[0]).toBe('Me, watching that');
     // Gentle stays gentle.
     expect(captionIdeas({ ...base, comedy: 1, moment: { category: 'miss', evidence: 'ai' } })).not.toContain('The ball has asked for a transfer');
-    for (const language of ['en', 'am'] as const) for (const line of captionIdeas({ ...base, language, moment: null })) expect(line.length).toBeLessThanOrEqual(MAX_CLIP_CAPTION);
+    for (const language of VIDEO_LANGUAGES) for (const line of captionIdeas({ ...base, language, moment: null })) expect(line.length).toBeLessThanOrEqual(MAX_CLIP_CAPTION);
   });
 });

@@ -1,11 +1,15 @@
 import { describe, expect, it } from 'vitest';
+import { linePlaces } from './commentary';
+import { languageProblem, scriptOf, VIDEO_LANGUAGE_META, VIDEO_LANGUAGES } from './languages';
 import { clipsTotalMs, MAX_CLIPS, type Moment, type MomentCategory, PLAIN_CLIP, type TimelineClip, timelineClipSchema, timelineProblem } from './mashup';
 import { type EditContext, editMashup, ENDINGS, isDone, type MashupEdit } from './mashup-actions';
 import { FORMAT_KEYS, readyFormat } from './mashup-formats';
+import { ROASTS } from './mashup-lines';
 import { planMashup } from './mashup-plan';
 import type { PlanSource } from './mashup-slots';
-import { readyMade } from './mashup-words';
+import { lineLengths, readyMade } from './mashup-words';
 import { ethiopicRatio } from './text';
+import { computeTimeline } from './video';
 
 let n = 0;
 const moment = (sourceId: string, over: Partial<Moment> = {}, signals: Partial<Moment['signals']> = {}): Moment => {
@@ -201,7 +205,10 @@ describe('length', () => {
   });
   it('stays inside what the plan allows, and says so', () => {
     const r = editMashup(start({ maxMs: 12_000 }), [{ do: 'length', seconds: 40 }]);
-    expect(total(r.clips)).toBeLessThan(12.3);
+    expect(total(r.clips)).toBeLessThanOrEqual(12);
+    expect(total(r.clips)).toBeGreaterThan(11.9);
+    // Every length, from any cut.
+    for (const targetMs of [6000, 9000, 15_000, 24_000]) for (const seconds of [5, 8, 10, 12, 15]) expect(total(editMashup(start({ targetMs, maxMs: 15_000 }), [{ do: 'length', seconds }]).clips), `${targetMs} to ${seconds}s`).toBeLessThanOrEqual(seconds);
     expect(r.notes[0]).toEqual({ what: 'plan_limit', n: 12 });
   });
   it('says how far the footage goes when it isn’t enough', () => {
@@ -252,6 +259,28 @@ describe('small changes', () => {
     const o = start({ clips: [clip('a2'), clip('b9'), clip('a5')] });
     const r = editMashup(o, [{ do: 'replay', clip: 'a2' }, { do: 'shorten', clip: 'a5' }, { do: 'remove', clip: 'b9' }]);
     expect(r.notes).toEqual([{ what: 'replay', n: 2 }, { what: 'shortened', n: 3 }, { what: 'removed', n: 2 }]);
+  });
+  it('says the app’s own words in another language, and leaves a creator’s alone', () => {
+    const before = [clip('a2', { caption: 'Expectation', say: ROASTS.en[0]![0] }), clip('b9', { caption: 'Round 2' }), clip('a5', { caption: 'My cousin did this' })];
+    const r = editMashup(start({ clips: before, voices: 'one' }), [{ do: 'language', to: 'fr' }]);
+    expect(r.clips.map((c) => c.caption)).toEqual(['L’attente', 'Round 2', 'My cousin did this']);
+    expect(r.clips[0]!.say).toBe(ROASTS.fr[0]![0]);
+    expect(r.notes).toEqual([{ what: 'language', key: 'fr' }, { what: 'own_words', n: 1 }]);
+    // Nothing else about the clips is different, and going back gives the same words.
+    expect(r.clips.map(({ caption: _, say: __, ...c }) => c)).toEqual(before.map(({ caption: _, say: __, ...c }) => c));
+    const back = editMashup(start({ clips: r.clips as never, language: 'fr' }), [{ do: 'language', to: 'en' }]);
+    expect(back.clips.map((c) => c.caption)).toEqual(before.map((c) => c.caption));
+  });
+  it('goes on in the new language', () => {
+    for (const to of VIDEO_LANGUAGES) {
+      const r = editMashup(start({ targetMs: 20_000 }), [{ do: 'language', to }, { do: 'tone', comedy: 3 }, { do: 'funnier', clip: null }]);
+      const words = r.clips.flatMap((c) => [c.caption, c.say]).filter(Boolean);
+      expect(words.length, to).toBeGreaterThan(4);
+      for (const w of words) expect(scriptOf(w), w).toBe(VIDEO_LANGUAGE_META[to].script);
+      expect(languageProblem(words.join('\n'), to), to).toBeNull();
+      const places = linePlaces(computeTimeline(r.clips.map((c, i) => ({ id: `${i}`, durationMs: c.durationMs, transition: c.transition }))).entries, lineLengths(r.clips));
+      expect(places.some((p) => p?.over), to).toBe(false);
+    }
   });
   it('writes Amharic for an Amharic video', () => {
     const r = editMashup(start({ language: 'am', targetMs: 20_000 }), [{ do: 'tone', comedy: 3 }, { do: 'funnier', clip: null }]);

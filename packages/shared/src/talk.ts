@@ -4,6 +4,7 @@
  * whether a voice was generated, saved or recorded. The renderer and the editor preview
  * use the same track. Drawing is in sim-talk.ts, the acting in talk-scripts.ts.
  */
+import { containsArabic } from './languages';
 import { containsEthiopic } from './text';
 import { MAX_LINE_CHARS, MAX_LINES, rivalVoice, type Speaker, type VoiceId, VOICES } from './constants';
 import type { SceneLine, VoiceSpeech } from './schemas';
@@ -106,8 +107,8 @@ export function spreadLines(texts: string[], length: number, loudness = '', rate
   return spans;
 }
 
-/** A comfortable talking pace, in characters a second (used while there is no voice yet). An Ethiopic letter is a whole syllable. */
-const pace = (text: string) => (containsEthiopic(text) ? 9.5 : 13);
+/** A comfortable talking pace, in characters a second (used while there is no voice yet). An Ethiopic letter is a whole syllable, and Arabic leaves its short vowels out. */
+const pace = (text: string) => (containsEthiopic(text) ? 9.5 : containsArabic(text) ? 10.5 : 13);
 /** About how long a text takes to say, in milliseconds. */
 export const speechMs = (text: string) => Math.round((Array.from(text.trim()).length / pace(text)) * 1000);
 

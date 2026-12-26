@@ -21,7 +21,7 @@ Rules: lime is reserved for the one most important action on a screen and for "l
 
 - **Archivo** (variable `wdth` 62–125, `wght` 100–900) for everything. `.display` = 62% width, weight 850, uppercase, tight leading — used for page titles, numbers and scores. Body runs at normal width.
 - **Abyssinica SIL** for the Amharic interface (OFL, self-hosted via `@fontsource/abyssinica-sil`, regular weight only — bold is synthesized), falling back to **Noto Sans Ethiopic**. Elements in Amharic (`lang="am"` / `.am`) get line-height 1.6 and are never uppercased. **Meme and video captions keep Noto Sans Ethiopic**, self-hosted from `/public/fonts` with exact family names so browser previews match the server meme and video renderers. See LOCALIZATION.md.
-- **Anton / Archivo Black** for meme and caption text only.
+- **Anton / Archivo Black** for meme and caption text only; **DejaVu Sans Bold** for captions in Arabic.
 
 Scale: display 104/88/56/44/36/30; body 15.5–17; meta 11–13. Numbers use `tabular-nums`.
 

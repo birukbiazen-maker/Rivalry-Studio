@@ -1,4 +1,4 @@
-import type { PostPreviewDto } from '@sceneai/shared';
+import type { PostPreviewDto, VideoLanguage } from '@sceneai/shared';
 import type { Metadata } from 'next';
 import { PostView } from '@/components/post-view';
 import { pick } from '@/i18n/core';
@@ -20,6 +20,9 @@ async function preview(id: string): Promise<PostPreviewDto | null | undefined> {
   }
 }
 
+/** How link previews name a language: Open Graph wants a country with it. */
+const OG_LOCALE: Record<VideoLanguage, string> = { en: 'en_US', am: 'am_ET', om: 'om_ET', ar: 'ar_EG', fr: 'fr_FR', es: 'es_ES' };
+
 /** What Telegram, WhatsApp, Facebook and X show for a shared post, in the post's own language. */
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;
@@ -35,7 +38,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
     title: p.title,
     description: p.description,
     alternates: { canonical: `/p/${id}` },
-    openGraph: { type: 'article', siteName: 'SceneAi', url: `/p/${id}`, title: p.title, description: p.description, locale: p.language === 'am' ? 'am_ET' : 'en_US', images },
+    openGraph: { type: 'article', siteName: 'SceneAi', url: `/p/${id}`, title: p.title, description: p.description, locale: OG_LOCALE[p.language], images },
     twitter: { card: 'summary_large_image', title: p.title, description: p.description, images },
     ...(p.indexable ? {} : { robots: { index: false } }),
   };

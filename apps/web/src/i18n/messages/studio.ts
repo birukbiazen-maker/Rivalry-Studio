@@ -379,6 +379,7 @@ export const videoEditor = {
   myVoiceNotSaved: [' · not saved yet', ' · ገና አልተቀመጠም'],
   saveMyVoice: ['Save your own voice to use it here', 'እዚህ ለመጠቀም የራስዎን ድምፅ ያስቀምጡ'],
   myVoiceNote: ['Your videos in this voice are labelled AI VOICE.', 'በዚህ ድምፅ የሚሠሩ ቪዲዮዎችዎ “የAI ድምፅ” የሚል ምልክት ይኖራቸዋል።'],
+  myVoiceOther: [(name: string) => `Your saved voice can’t speak ${name}.`, (name: string) => `የተቀመጠው ድምፅዎ ${name} መናገር አይችልም።`],
   voiceVolume: ['Voice volume', 'የድምፅ መጠን'],
   musicTitle: ['Music', 'ሙዚቃ'],
   track: ['Track', 'ሙዚቃ'],

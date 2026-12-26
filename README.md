@@ -10,7 +10,7 @@ SceneAi is an AI-powered football entertainment platform for fans in Ethiopia an
 | **Video Studio** | Idea → AI script & storyboard → scene editor → animated scenes starring your own cartoon fan, talking characters, fan chants & voiceover → FFmpeg render (15–60 s, 9:16 / 1:1 / 16:9) |
 | **Community** | Ranked feed, comments, reactions, follows, club communities, reporting & moderation |
 | **Derby battles** | Score predictions and community-voted content battles with server-enforced windows, one vote per fan, points, badges, leaderboards |
-| **Clip mashup** | Your own football videos, recordings and reactions, cut into moments and put together as one joke: ten comedy formats and your own, commentators who roast it, replays and marks, a timeline to change anything, and a copilot that changes it when asked |
+| **Clip mashup** | Your own football videos, recordings and reactions, cut into moments and put together as one joke: ten comedy formats and your own, commentators who roast it, replays and marks, a timeline to change anything, and a copilot that changes it when asked. In English, Amharic, Afaan Oromo, Arabic, French or Spanish |
 | **Penalty shootout** | Five kicks each against a friend, by a link that works without an account; it ends as an animated video |
 | **Monetization** | Plans, immutable credit ledger, Chapa (ETB) and Stripe (USD) adapters, admin pricing |
 
@@ -20,7 +20,7 @@ SceneAi is an AI-powered football entertainment platform for fans in Ethiopia an
 apps/api        NestJS modular monolith (REST + SSE), Prisma/PostgreSQL, BullMQ media worker
 apps/web        Next.js 16 App Router, Tailwind v4, Radix primitives, TanStack Query
 packages/shared Zod contracts & DTOs, meme compositor, crest generator, pricing, timeline maths
-assets/fonts    OFL fonts (Archivo, Anton, Archivo Black, Noto Sans Ethiopic) used by web, meme and video renderers
+assets/fonts    OFL fonts (Archivo, Anton, Archivo Black, Noto Sans Ethiopic) and DejaVu Sans, used by web, meme and video renderers
 docs/           Architecture, PRD, schema, API, AI, design system, setup, testing, monitoring, localization, progress, release readiness
 infra/docker    Container images; docker-compose.yml at the root
 infra/production  The stack behind ./sceneai: HTTPS front door, nightly backups, rehearsal

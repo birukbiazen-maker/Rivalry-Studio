@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: 2026-12-25_
+_Last updated: 2026-12-26_
 
 ## Status legend
 **Implemented & tested** — built and covered by automated tests that ran and passed. **Implemented, not integration-tested** — real adapter written against the vendor's documented API but never called live (no credentials here). **Development stand-in** — offline substitute used without credentials, flagged in the UI and refused in production. **Pending** — not built.
@@ -41,7 +41,7 @@ _Last updated: 2026-12-25_
 | Friend replies: answers linked to what they answer, videos made for a friend, the back-and-forth played as one | Implemented & tested | the comeback script with the dev text provider only |
 | Prediction leagues: guessing with friends, tables, reminders, the week's result, a video for whoever came last | Implemented & tested | with sample matches; real ones need the football data key; the script with the dev text provider only |
 | Penalty shootout: five kicks each against a friend or a visitor, sudden death, rematches, an animated video of it | Implemented & tested | not yet on real phones |
-| Clip mashups: own footage from uploads, the camera and YouTube links with their file; moments found; three directions and ten comedy formats, own formats; commentary by one or two voices; effects, marks and instant replays; an editable timeline; a copilot that edits it on request; rendered | Implemented & tested | with footage made for the tests, not a real match; naming moments, writing down speech and the copilot's AI only against stand-ins (need AI keys); **never run against YouTube itself** |
+| Clip mashups: own footage from uploads, the camera and YouTube links with their file; moments found; three directions and ten comedy formats, own formats; commentary by one or two voices; effects, marks and instant replays; an editable timeline; a copilot that edits it on request; in six languages; rendered | Implemented & tested | with footage made for the tests, not a real match; naming moments, writing down speech and the copilot's AI only against stand-ins (need AI keys); **never run against YouTube itself** |
 | Script check: 60 test requests in both languages, measured and scored by a second AI, models compared in Admin; fans rate their scripts | Implemented & tested | with stand-in writers and judges only; **no real model has been scored**. The Amharic requests need a native speaker |
 | Notification emails | Implemented & tested | Transactional outbox on `notifications`, drained by the worker every minute with up to 5 attempts. Receipts and moderation notices go to every verified address; renders and battle results only when the user opts in; social activity stays in-app. Delivery via Resend **not integration-tested** |
 | Push notifications | Implemented & tested | Web Push (VAPID, no vendor account): service worker, per-device opt-in in Settings, push outbox drained by the worker every 10 s, subscriptions limited to real push services (SSRF guard), dead ones pruned. Tested: real encrypted/signed delivery to a local push endpoint (decrypted in tests), the full Settings → follow → worker → push-service chain in Chromium, and the service worker displaying a pushed notification. **Not tested through Google/Mozilla/Apple push services** (needs a real device) |
@@ -470,3 +470,25 @@ The first part of the fourth phase of [CLIPPING.md](CLIPPING.md): asking for cha
 - **It never makes or posts the video by itself,** and never touches words a creator wrote unless asked to.
 - Found by the tests: "Take back" stayed on the page after a change by hand, though it couldn't work any more; "end on the fans' reaction" in Amharic ended on any reaction; adding a clip on a plan's longest video shortened the others without saying so. All three are fixed.
 - **Not yet tried** with a real AI, or by a native speaker of Amharic, whose way of asking the rules may not know.
+
+## More languages for mashups (2026-12-26)
+
+The second part of the fourth phase of [CLIPPING.md](CLIPPING.md#languages): the same cut, told for somebody else.
+
+- **Six languages:** English, Amharic, Afaan Oromo, Arabic, French and Spanish, whatever language the creator reads the app in. Each has its own captions, commentary lines and sayings instead of a translation.
+- **Changed at any time,** in Style, by asking the copilot, or by its button. The clips stay as they are, nothing is analysed again, and what a creator wrote stays in the language they wrote it in. It can be taken back.
+- **Spoken, too.** Azure has natural voices for all but Afaan Oromo; that one is spoken by the built-in robot voice, and the page says so.
+- **Arabic** runs from right to left in the captions, the preview, the timeline, the finished video and the post.
+- Found by looking at the first Arabic video: the usual Arabic font, Noto Sans Arabic, draws an empty box in every "لا" when FFmpeg writes it. Captions in Arabic are in DejaVu Sans now, and the image check looks for it.
+- Found by the browser test, and older than this change: up to 45% of planned cuts came out one to four milliseconds longer than asked for. Where that was all the plan allows, "Make the video" stayed switched off until something was trimmed by hand. Cuts now end at or before the limit, and the tests no longer allow for more.
+- **Not yet tried** with native speakers. The words were written by the development team; Afaan Oromo above all needs one before it is promoted.
+
+## Updates nobody notices (2026-12-26)
+
+`./sceneai update` promises that visitors wait a moment instead of seeing an error. GitHub's check of the last merge found one who did see one. Three causes, all measured before and after:
+
+- **The API closed its database before its door.** Whoever came in between got an error page. It now closes last.
+- **The web server often didn't stop** until it was killed ten seconds later, with somebody's page half sent: in 3 of 8 restarts under constant visits. The front door kept connections open for the next visitors; it now opens one for each. 8 of 8 restarts then took a fifth of a second and nobody noticed.
+- **Whoever watched a video being made kept the API from stopping.** That stream is now ended, and their page goes on asking by itself.
+
+The rehearsal now also fails when any part has to be killed, and says which visit failed.
