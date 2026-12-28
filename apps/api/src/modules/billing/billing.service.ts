@@ -67,6 +67,7 @@ export class BillingService {
     }
     const user = await this.prisma.user.findUniqueOrThrow({ where: { id: userId } });
     // Receipts and payment disputes go to this address, so it must be confirmed first.
+    if (!user.email) throw new AppError(403, 'email_needed', 'Add your email address in Settings before buying: receipts go there.');
     if (!user.emailVerifiedAt) throw new AppError(403, 'email_unverified', 'Confirm your email address before buying. Check your inbox or send a new link from Settings.');
     let amountCents: number;
     let description: string;
@@ -201,6 +202,10 @@ export class BillingService {
   private async fulfil(tx: PaymentTransaction, verified: { amountCents: number | null; currency: string | null }, subscriptionRef: string | null) {
     if (verified.amountCents !== null && verified.amountCents < tx.amountCents) {
       throw new PaymentError(`amount mismatch: paid ${verified.amountCents}, expected ${tx.amountCents}`);
+    }
+    // 499 birr is not 499 dollars.
+    if (verified.currency !== null && verified.currency.toUpperCase() !== tx.currency) {
+      throw new PaymentError(`currency mismatch: paid in ${verified.currency}, expected ${tx.currency}`);
     }
     const done = await this.prisma.$transaction(async (db) => {
       const claimed = await db.paymentTransaction.updateMany({

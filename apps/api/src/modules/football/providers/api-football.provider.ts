@@ -50,6 +50,7 @@ export class ApiFootballProvider implements FootballProvider {
       minute: r.fixture.status.elapsed,
       homeScore: r.goals.home,
       awayScore: r.goals.away,
+      awarded: ['AWD', 'WO'].includes(r.fixture.status.short),
       venue: r.fixture.venue?.name ?? null,
     }));
   }

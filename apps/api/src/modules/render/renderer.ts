@@ -1,10 +1,10 @@
 import { spawn } from 'node:child_process';
 import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import type { SceneLine, Speaker, VideoSettings, VoiceSpeech } from '@sceneai/shared';
+import type { CaptionLook, Chant, SceneLine, Speaker, VideoLanguage, VideoSettings, VoiceSpeech } from '@sceneai/shared';
 import { env, paths } from '../../config/env';
-import { type CaptionCue, buildAss } from './ass';
-import { STICKER_MOTION_EXPR, stickerTilt } from '@sceneai/shared';
+import { type CaptionCue, buildAss, type SaidCue } from './ass';
+import { callFromMs, STICKER_MOTION_EXPR, stickerTilt } from '@sceneai/shared';
 import { type LookBrand, buildMatchdayAss } from './look';
 
 export interface RenderScene {
@@ -26,8 +26,14 @@ export interface RenderScene {
   motion: string;
   transition: string;
   caption: string;
+  /** How a mashup clip's caption is written. */
+  look?: CaptionLook;
+  /** A kick of a shootout: its caption and voice-over wait this long, so they don't give it away (ms). */
+  wordsFromMs?: number;
   /** A conversation: who says what, and how the voice-over sounds over time (the mouths follow it). */
   talk?: { lines: SceneLine[]; speech: VoiceSpeech | null; bubbles: boolean; braids: Speaker[] } | null;
+  /** A fan chant. `own`: its voice-over is the creator's own recording (else it is made to the drum's beat); `words`: they light up on the screen. */
+  chant?: { chant: Chant; own: boolean; speech: VoiceSpeech | null; words: boolean } | null;
 }
 
 export interface RenderPlan {
@@ -38,11 +44,18 @@ export interface RenderPlan {
   musicPath: string | null;
   /** Sound effects for the whole video (mono WAV), mixed with the music under the voice. */
   soundTrack?: string | null;
+  /** The drum and claps of chants (mono WAV): not turned down under the crowd's voices, which keep to them. */
+  beatTrack?: string | null;
+  /** The own sound of a mashup's clips, already in place (stereo WAV): the music makes way for it, more gently than for a voice. */
+  clipTrack?: string | null;
+  /** What is said over a mashup's clips, already in place (stereo WAV), and its words for the subtitles. */
+  sayTrack?: string | null;
+  said?: SaidCue[];
   workDir: string;
   outPath: string;
   watermark: boolean;
   /** The video's language, when a voice-over is an AI copy of the creator's voice: the video says so. */
-  aiVoice?: 'en' | 'am' | null;
+  aiVoice?: VideoLanguage | null;
   /** Colours and club names for the matchday look (from the video's club and rival). */
   brand?: LookBrand;
 }
@@ -67,15 +80,31 @@ export function layout(scenes: Pick<RenderScene, 'durationMs' | 'transition'>[])
 /**
  * Where a scene's voice-over plays: from `startMs` on the video's clock (`inSceneMs` on the
  * scene's own), at most `maxMs` long, `tempo` times its recorded speed. Each line is kept
- * inside its scene: long ones are sped up (max 1.5x), then cut with a fade.
+ * inside its scene: long ones are sped up (max 1.5x), then cut with a fade. `words` is where
+ * this scene's words and the next one's may start: a kick is called once the ball is there,
+ * and the call may run on until the next.
  */
-export function voicePlacement(entries: ReturnType<typeof layout>['entries'], i: number, voiceDurationMs: number | null) {
+export function voicePlacement(entries: ReturnType<typeof layout>['entries'], i: number, voiceDurationMs: number | null, words: { from: number; next: number } = { from: 0, next: 0 }) {
   const e = entries[i]!;
-  const inSceneMs = i === 0 ? 150 : e.transitionMs;
+  const base = i === 0 ? 150 : e.transitionMs;
+  const next = words.from ? words.next : 0;
+  const inSceneMs = words.from ? Math.max(base, callFromMs(words.from, voiceDurationMs ?? 0, e.endMs - e.startMs - 100, next)) : base;
   const startMs = e.startMs + inSceneMs;
-  const maxMs = Math.max(800, e.endMs - startMs - 200);
+  const maxMs = Math.max(800, e.endMs + next - startMs - (words.from ? 100 : 200));
   const tempo = voiceDurationMs && voiceDurationMs > maxMs ? Math.min(1.5, voiceDurationMs / maxMs) : 1;
   return { startMs, inSceneMs, maxMs, tempo };
+}
+
+/** The music stops for chants, which have their own beat: its volume over time, as an FFmpeg expression. */
+export function musicLevel(scenes: Pick<RenderScene, 'durationMs' | 'transition' | 'chant'>[], volume: number) {
+  const { entries } = layout(scenes);
+  const quiet = scenes.flatMap((sc, i) => {
+    if (!sc.chant) return [];
+    const [from, to] = [entries[i]!.startMs / 1000, entries[i]!.endMs / 1000];
+    // Out as the chant's scene comes in, back as it goes.
+    return [`(${from ? `clip((${(from + 0.4).toFixed(2)}-t)/0.4,0,1)+` : ''}clip((t-${(to - 0.4).toFixed(2)})/0.4,0,1))`];
+  });
+  return quiet.length ? `'${volume.toFixed(2)}*${quiet.join('*')}':eval=frame` : volume.toFixed(2);
 }
 
 function motionFilter(motion: string, frames: number, w: number, h: number, z = 1.18) {
@@ -132,7 +161,7 @@ export function buildFfmpegArgs(plan: RenderPlan, assPath: string) {
     scenes.forEach((sc, i) => {
       if (sc.voicePath) {
         args.push('-i', sc.voicePath);
-        const { startMs, tempo, maxMs } = voicePlacement(entries, i, sc.voiceDurationMs);
+        const { startMs, tempo, maxMs } = voicePlacement(entries, i, sc.voiceDurationMs, { from: sc.wordsFromMs ?? 0, next: scenes[i + 1]?.wordsFromMs ?? 0 });
         voiceInputs.push({ idx: inputIdx++, startMs, tempo, maxMs });
       }
     });
@@ -146,6 +175,21 @@ export function buildFfmpegArgs(plan: RenderPlan, assPath: string) {
   if (plan.soundTrack) {
     args.push('-i', plan.soundTrack);
     sfxIdx = inputIdx++;
+  }
+  let beatIdx: number | null = null;
+  if (plan.beatTrack) {
+    args.push('-i', plan.beatTrack);
+    beatIdx = inputIdx++;
+  }
+  let sayIdx: number | null = null;
+  if (plan.sayTrack) {
+    args.push('-i', plan.sayTrack);
+    sayIdx = inputIdx++;
+  }
+  let clipIdx: number | null = null;
+  if (plan.clipTrack) {
+    args.push('-i', plan.clipTrack);
+    clipIdx = inputIdx++;
   }
 
   // Video: per-scene motion, then an xfade chain.
@@ -213,9 +257,17 @@ export function buildFfmpegArgs(plan: RenderPlan, assPath: string) {
     );
     return `[vo${k}]`;
   });
+  if (sayIdx !== null) {
+    filters.push(`[${sayIdx}:a]aresample=44100,aformat=channel_layouts=stereo,volume=${s.voiceVolume.toFixed(2)}[said]`);
+    voiceLabels.push('[said]');
+  }
+  if (clipIdx !== null) {
+    filters.push(`[${clipIdx}:a]aresample=44100,aformat=channel_layouts=stereo[own]`);
+    voiceLabels.push('[own]');
+  }
   if (voiceLabels.length) filters.push(`${voiceLabels.join('')}amix=inputs=${voiceLabels.length}:normalize=0:dropout_transition=0,apad[vox]`);
   if (musicIdx !== null) {
-    filters.push(`[${musicIdx}:a]aresample=44100,aformat=channel_layouts=stereo,atrim=0:${totalSec},volume=${s.musicVolume.toFixed(2)},afade=t=out:st=${Math.max(0, totalMs / 1000 - 1.5).toFixed(3)}:d=1.5[music]`);
+    filters.push(`[${musicIdx}:a]aresample=44100,aformat=channel_layouts=stereo,atrim=0:${totalSec},volume=${musicLevel(scenes, s.musicVolume)},afade=t=out:st=${Math.max(0, totalMs / 1000 - 1.5).toFixed(3)}:d=1.5[music]`);
   }
   // The bed under the voice: music and sound effects together.
   if (sfxIdx !== null) {
@@ -225,16 +277,22 @@ export function buildFfmpegArgs(plan: RenderPlan, assPath: string) {
     filters.push('[music]anull[mus]');
   }
   const bed = musicIdx !== null || sfxIdx !== null;
+  const mixed = beatIdx === null ? 'aout' : 'amain';
   if (voiceLabels.length && bed) {
     filters.push('[vox]asplit=2[vox1][vox2]');
-    filters.push('[mus][vox1]sidechaincompress=threshold=0.04:ratio=6:attack=15:release=350[duck]');
-    filters.push(`[duck][vox2]amix=inputs=2:normalize=0:duration=first,atrim=0:${totalSec}[aout]`);
+    filters.push(`[mus][vox1]sidechaincompress=${clipIdx !== null && !voiceInputs.length && sayIdx === null ? 'threshold=0.09:ratio=3:attack=30:release=500' : 'threshold=0.04:ratio=6:attack=15:release=350'}[duck]`);
+    filters.push(`[duck][vox2]amix=inputs=2:normalize=0:duration=first,atrim=0:${totalSec}[${mixed}]`);
   } else if (voiceLabels.length) {
-    filters.push(`[vox]atrim=0:${totalSec}[aout]`);
+    filters.push(`[vox]atrim=0:${totalSec}[${mixed}]`);
   } else if (bed) {
-    filters.push('[mus]anull[aout]');
+    filters.push(`[mus]anull[${mixed}]`);
   } else {
-    filters.push(`anullsrc=r=44100:cl=stereo,atrim=0:${totalSec}[aout]`);
+    filters.push(`anullsrc=r=44100:cl=stereo,atrim=0:${totalSec}[${mixed}]`);
+  }
+  // The drum and claps on top, as loud under the shouting as between it; a limiter keeps the sum clean.
+  if (beatIdx !== null) {
+    filters.push(`[${beatIdx}:a]aresample=44100,aformat=channel_layouts=stereo,apad,atrim=0:${totalSec},volume=${s.soundVolume.toFixed(2)}[beat]`);
+    filters.push('[amain][beat]amix=inputs=2:normalize=0:duration=first,alimiter=limit=0.95:level=disabled[aout]');
   }
 
   args.push(
@@ -250,12 +308,13 @@ export function buildFfmpegArgs(plan: RenderPlan, assPath: string) {
   return { args, totalMs };
 }
 
-export function captionCues(scenes: Pick<RenderScene, 'durationMs' | 'transition' | 'caption'>[]): CaptionCue[] {
+export function captionCues(scenes: Pick<RenderScene, 'durationMs' | 'transition' | 'caption' | 'wordsFromMs' | 'look'>[]): CaptionCue[] {
   const { entries } = layout(scenes);
   return scenes.map((sc, i) => ({
-    startMs: entries[i]!.startMs + Math.round(entries[i]!.transitionMs / 2),
+    startMs: entries[i]!.startMs + (sc.wordsFromMs || Math.round(entries[i]!.transitionMs / 2)),
     endMs: entries[i]!.endMs - (i === scenes.length - 1 ? 0 : 120),
     text: sc.caption,
+    look: sc.look,
   }));
 }
 
@@ -270,8 +329,8 @@ export async function render(plan: RenderPlan, onProgress: (fraction: number) =>
   const cues = plan.settings.captionsEnabled ? captionCues(plan.scenes) : [];
   const script =
     plan.settings.look === 'matchday' && plan.brand
-      ? buildMatchdayAss(cues, plan.settings, plan.width, plan.height, plan.watermark, plan.brand, layout(plan.scenes), !!plan.aiVoice, !plan.scenes.at(-1)?.talk)
-      : buildAss(cues, plan.settings, plan.width, plan.height, plan.watermark, plan.aiVoice ?? null);
+      ? buildMatchdayAss(cues, plan.settings, plan.width, plan.height, plan.watermark, plan.brand, layout(plan.scenes), !!plan.aiVoice, !plan.scenes.at(-1)?.talk && !plan.scenes.at(-1)?.chant)
+      : buildAss(cues, plan.settings, plan.width, plan.height, plan.watermark, plan.aiVoice ?? null, plan.settings.captionsEnabled ? plan.said : []);
   await writeFile(assPath, script, 'utf8');
   const { args, totalMs } = buildFfmpegArgs(plan, assPath);
   const proc = spawn(env.FFMPEG_PATH, args, { stdio: ['ignore', 'pipe', 'pipe'] });

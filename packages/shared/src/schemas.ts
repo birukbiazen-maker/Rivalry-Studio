@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { VIDEO_LANGUAGES } from './languages';
 import {
   ASPECT_RATIO_KEYS,
   CAPTION_FONT_KEYS,
@@ -7,6 +8,7 @@ import {
   CONTENT_TYPES,
   HUMOR_STYLES,
   LANGUAGES,
+  MAX_CAPTION_SIZE,
   MUSIC_TRACK_KEYS,
   PITCH_MOMENTS,
   REACTION_KINDS,
@@ -25,11 +27,19 @@ import {
   SCENE_VISUALS,
   SCREEN_TEXTS,
   AUTO_VOICE,
+  CHANT_PACES,
+  CHANT_PARTS,
+  MAX_CHANT_CHARS,
+  MAX_CHANT_LINES,
+  MAX_CHANT_TIMES,
   MAX_LINE_CHARS,
   MAX_LINES,
   SPEAKERS,
 } from './constants';
+import { shootoutPartSchema } from './shootout';
+import { CHANT_MAX_MS, chantMs } from './chant';
 import { safeNextPath } from './links';
+import { isWeek, MAX_LEAGUE_NAME, MAX_PREDICTED_GOALS } from './predictions';
 
 const id = z.string().min(1).max(64);
 const tuple = <T extends readonly [string, ...string[]]>(v: T) => z.enum(v);
@@ -66,19 +76,63 @@ export const registerSchema = z.object({
 });
 export type RegisterInput = z.input<typeof registerSchema>;
 
+/** A code from an authenticator app (six digits) or a backup code (ten letters and digits), typed any way. */
+export const secondStepCode = z
+  .string()
+  .max(40)
+  .transform((v) => v.toLowerCase().replace(/[^a-z0-9]/g, ''))
+  .pipe(z.string().regex(/^(\d{6}|[a-z0-9]{10})$/, 'Enter the six digits your app shows'));
+export const secondStepSchema = z.object({ code: secondStepCode });
+export const secondStepSetupSchema = z.object({
+  /** Not for someone who signs in with Telegram: they confirm there. */
+  password: z.string().max(128).optional(),
+  /** To move to a new phone: a code from the old one, or a backup code. */
+  code: secondStepCode.optional(),
+});
+
 export const loginSchema = z.object({
   email: z.email('Enter a valid email').transform((v) => v.toLowerCase().trim()),
   password: z.string().min(1, 'Enter your password').max(128),
+  /** They came from Telegram and said they already have an account: connect the two. */
+  connectTelegram: z.boolean().optional(),
 });
 export type LoginInput = z.input<typeof loginSchema>;
+
+/** Where someone was heading when they left for Telegram. */
+export const telegramStartSchema = z.object({ next: z.string().optional().transform((v) => safeNextPath(v) ?? undefined) });
+
+/** The last step for someone new: Telegram said who they are, and they choose how fans will see them. */
+export const telegramSignUpSchema = z.object({
+  displayName: z.string().trim().min(1, 'Tell us what to call you').max(40),
+  username: usernameSchema,
+  /** News from SceneAi in their Telegram. */
+  messages: z.boolean(),
+  acceptTerms: z.literal(true, { message: 'Please accept the community rules' }),
+});
+export type TelegramSignUpInput = z.input<typeof telegramSignUpSchema>;
+
+/** What someone without a password confirms through Telegram instead. */
+export const TELEGRAM_CONFIRMS = ['email', 'delete', 'second-step'] as const;
+export type TelegramConfirm = (typeof TELEGRAM_CONFIRMS)[number];
+
+/** Why a trip to Telegram ended without what the person wanted; the page they return to explains it. */
+export const TELEGRAM_PROBLEMS = ['cancelled', 'expired', 'failed', 'busy', 'suspended', 'taken', 'other'] as const;
+export type TelegramProblem = (typeof TELEGRAM_PROBLEMS)[number];
 
 export const changePasswordSchema = z.object({
   currentPassword: z.string().min(1).max(128),
   newPassword: passwordSchema,
 });
 
+export const emailChangeSchema = z.object({
+  newEmail: z.email('Enter a valid email').max(254),
+  /** Left out by someone without a password, who confirmed through Telegram instead. */
+  password: z.string().min(1).max(200).optional(),
+});
+
 export const deleteAccountSchema = z.object({
-  password: z.string().min(1).max(128),
+  /** Left out by someone without a password, who confirmed through Telegram instead. */
+  password: z.string().min(1).max(128).optional(),
   confirm: z.literal('DELETE', { message: 'Type DELETE to confirm' }),
 });
 
@@ -112,6 +166,10 @@ export const notificationSettingsSchema = z.object({
   challenges: z.boolean(),
   renders: z.boolean(),
   matchReminders: z.boolean(),
+  /** A friend made something for them, or answered theirs. */
+  replies: z.boolean(),
+  /** Prediction leagues: guess before kick-off, the week's result, a new member. */
+  predictions: z.boolean(),
   email: z.boolean(),
 });
 export type NotificationSettings = z.infer<typeof notificationSettingsSchema>;
@@ -205,6 +263,8 @@ export const saveTextProjectSchema = z.object({
   humorStyle: humorStyleSchema.nullable(),
   meme: memeSpecSchema.nullable(),
   sourceGenerationId: id.nullable(),
+  /** The post it is made to answer. Left out when saving again: stays as it was. */
+  replyToId: id.nullable().optional(),
 });
 export type SaveTextProjectInput = z.infer<typeof saveTextProjectSchema>;
 
@@ -227,6 +287,8 @@ export const sceneSimulationSchema = z.object({
   moment: z.enum(ANIMATED_SCENES),
   beat: z.union([z.literal(0), z.literal(1), z.literal(2)]),
   camera: z.enum(SIM_CAMERAS).default('match'),
+  /** A penalty shootout between two friends: this kick (or how it ended) is acted out in place of the moment. */
+  shootout: shootoutPartSchema.optional(),
 });
 export type SceneSimulation = z.infer<typeof sceneSimulationSchema>;
 
@@ -237,6 +299,24 @@ export type SceneLine = z.infer<typeof sceneLineSchema>;
 export const sceneLinesSchema = z.array(sceneLineSchema).min(1).max(MAX_LINES);
 /** The words of a conversation as one text (what the scene says, whoever says it). */
 export const linesText = (lines: Pick<SceneLine, 'text'>[]) => lines.map((l) => l.text.trim()).filter(Boolean).join(' ').slice(0, 400);
+
+/** One line of a chant: the leader's call, or the whole crowd. */
+export const chantLineSchema = z.object({
+  by: z.enum(CHANT_PARTS),
+  text: z.string().trim().min(1).max(MAX_CHANT_CHARS).refine((s) => /[\p{L}\p{N}]/u.test(s), 'Write a word to shout'),
+});
+export type ChantLine = z.infer<typeof chantLineSchema>;
+/** A fan chant: its lines, how fast the drum goes, and how many times it is sung. It must fit in one scene. */
+export const chantSchema = z
+  .object({
+    lines: z.array(chantLineSchema).min(1).max(MAX_CHANT_LINES),
+    pace: z.enum(CHANT_PACES).default('steady'),
+    times: z.number().int().min(1).max(MAX_CHANT_TIMES).default(1),
+  })
+  .refine((c) => chantMs(c) <= CHANT_MAX_MS, { message: 'This chant is too long for one scene. Shorten a line, or repeat it fewer times.', path: ['lines'] });
+export type Chant = z.infer<typeof chantSchema>;
+/** The words of a chant as one text (what the scene says). */
+export const chantText = (c: { lines: Pick<ChantLine, 'text'>[] }) => c.lines.map((l) => l.text.trim()).filter(Boolean).join(' ').slice(0, 400);
 
 /**
  * What a voice-over sounds like over time, worked out when it is made or recorded: how
@@ -267,6 +347,8 @@ export const sceneSchema = z.object({
   ownVoice: z.boolean().default(false),
   /** A conversation between the fan and a rival, spoken in two voices (null: one narrator reads `narration`). */
   lines: sceneLinesSchema.nullable().default(null),
+  /** A fan chant, called by a leader and shouted by the crowd on a drum's beat (a scene has a conversation or a chant, never both). */
+  chant: chantSchema.nullable().default(null),
 });
 export type Scene = z.infer<typeof sceneSchema>;
 
@@ -281,7 +363,7 @@ const videoSettingsFields = {
   captionsEnabled: z.boolean(),
   captionFont: z.enum(CAPTION_FONT_KEYS as [string, ...string[]]),
   captionPosition: z.enum(CAPTION_POSITIONS),
-  captionSize: z.number().int().min(36).max(120),
+  captionSize: z.number().int().min(36).max(MAX_CAPTION_SIZE),
   captionColor: hex,
   captionHighlight: hex,
   backgroundColor: hex,
@@ -331,6 +413,16 @@ export const videoSettingsSchema = z.object({
 export const videoSettingsPatchSchema = z.object(videoSettingsFields).partial();
 export type VideoSettings = z.infer<typeof videoSettingsSchema>;
 
+/** Prediction leagues. */
+export const leagueNameSchema = z.string().trim().min(2, 'Give your league a name').max(MAX_LEAGUE_NAME);
+export const createPredictionLeagueSchema = z.object({ name: leagueNameSchema, competitionId: id });
+export type CreatePredictionLeagueInput = z.infer<typeof createPredictionLeagueSchema>;
+const goals = z.number().int().min(0).max(MAX_PREDICTED_GOALS);
+export const guessSchema = z.object({ homeScore: goals, awayScore: goals });
+export const weekSchema = z.string().refine(isWeek, 'Unknown week');
+export const teaseSchema = z.object({ leagueId: id, week: weekSchema, friendId: id });
+export type TeaseInput = z.infer<typeof teaseSchema>;
+
 export const createVideoProjectSchema = z.object({
   idea: z.string().trim().min(8, 'Give the AI a little more to work with').max(600),
   format: z.enum(VIDEO_FORMATS),
@@ -341,6 +433,10 @@ export const createVideoProjectSchema = z.object({
   clubId: id.nullable(),
   rivalClubId: id.nullable(),
   fixtureId: id.nullable(),
+  /** The post it is made to answer. */
+  replyToId: id.nullable().optional(),
+  /** About a friend who came last in a prediction league: which one, in which week, and who. */
+  tease: teaseSchema.nullable().optional(),
 });
 export type CreateVideoProjectInput = z.infer<typeof createVideoProjectSchema>;
 
@@ -363,6 +459,8 @@ export const aiStoryboardSchema = z.object({
         fanScene: z.enum(FAN_SCENES).nullable().optional(),
         /** A conversation, spoken by two characters (the scene's narration is then the same words). */
         lines: z.array(z.object({ speaker: z.enum(SPEAKERS), text: z.string().min(1).max(MAX_LINE_CHARS) })).max(MAX_LINES).nullable().optional(),
+        /** A fan chant: a leader calls, the crowd answers, on the drum's beat (the scene's narration is then the same words). */
+        chant: z.object({ lines: z.array(z.object({ by: z.enum(CHANT_PARTS), text: z.string().min(1).max(MAX_CHANT_CHARS) })).min(1).max(MAX_CHANT_LINES), pace: z.enum(CHANT_PACES) }).nullable().optional(),
       }),
     )
     .min(2)
@@ -382,6 +480,8 @@ export const addMomentSchema = z.object({
   afterSceneId: id.nullable(),
   /** The two fans talk (coffee house, sofa, studio, minibus): the scene comes with a conversation to edit. */
   talk: z.boolean().optional(),
+  /** The crowd chants (the stand, the street): the scene comes with a chant to edit. */
+  chant: z.boolean().optional(),
 });
 
 /**
@@ -406,6 +506,8 @@ export const updateSceneSchema = z.object({
   camera: z.enum(SIM_CAMERAS).optional(),
   /** A conversation in place of the narration; null: back to one narrator, reading the same words. */
   lines: sceneLinesSchema.nullable().optional(),
+  /** A fan chant in place of the narration; null: back to one narrator, reading the same words. */
+  chant: chantSchema.nullable().optional(),
 });
 export type UpdateSceneInput = z.infer<typeof updateSceneSchema>;
 
@@ -420,7 +522,12 @@ export const createPostSchema = z
     projectId: id.nullable().optional(),
     communityId: id.nullable().optional(),
     fixtureId: id.nullable().optional(),
-    language: languageSchema,
+    /** What it is in: a video's own language, for one that is posted. */
+    language: z.enum(VIDEO_LANGUAGES),
+    /** A creation made to answer a post is posted as its answer, unless this is false. */
+    asReply: z.boolean().optional(),
+    /** A friend it is for: someone who follows the author. They are told, and it is their turn. */
+    sendToId: id.nullable().optional(),
   })
   .refine((v) => v.body.length > 0 || !!v.projectId, { message: 'Write something or attach a creation' });
 export type CreatePostInput = z.infer<typeof createPostSchema>;
@@ -515,6 +622,7 @@ export const adminUpdatePlanSchema = z.object({
   priceUsdCents: z.number().int().min(0).max(1_000_000).optional(),
   monthlyCredits: z.number().int().min(0).max(1_000_000).optional(),
   dailyTextGenerations: z.number().int().min(0).max(100_000).optional(),
+  dailyVideoSearches: z.number().int().min(0).max(100_000).optional(),
   maxVideoSeconds: z.number().int().min(0).max(60).optional(),
   active: z.boolean().optional(),
 });

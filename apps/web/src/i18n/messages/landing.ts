@@ -19,9 +19,9 @@ export const landing = {
       'Turn every match into memes, savage-but-friendly banter and short videos — written for your exact rivalry, in Amharic or English. Then take on rival fans in derby battles for bragging rights.',
       'እያንዳንዱን ጨዋታ ወደ ሚሞች፣ ጠንካራ ግን ወዳጃዊ ቀልዶችና አጫጭር ቪዲዮዎች ይቀይሩ — ለእርስዎ ፉክክር ተብሎ በአማርኛ ወይም በእንግሊዝኛ የተጻፈ። ከዚያ ለጉራ መብት ከተቀናቃኝ ደጋፊዎች ጋር በደርቢ ፍልሚያዎች ይፋለሙ።',
     ],
-    cta: ['Create your first meme', 'የመጀመሪያ ሚምዎን ይፍጠሩ'],
+    cta: ['Make your first video', 'የመጀመሪያ ቪዲዮዎን ይሥሩ'],
     how: ['See how it works', 'እንዴት እንደሚሠራ ይመልከቱ'],
-    point1: ['Free to start', 'በነጻ ይጀምሩ'],
+    point1: ['Free, no account needed to try', 'ነጻ፤ ለመሞከር መለያ አያስፈልግም'],
     point2: ['Native Amharic comedy', 'ተፈጥሯዊ የአማርኛ ቀልድ'],
     point3: ['No betting. Ever.', 'ውርርድ የለም። በፍጹም።'],
   },
@@ -115,8 +115,8 @@ export const landing = {
     title: ['Questions from the terraces', 'ከስታንዱ የመጡ ጥያቄዎች'],
     q1: ['Is SceneAi free?', 'SceneAi ነጻ ነው?'],
     a1: [
-      'Yes. The Free plan includes daily AI text generations, monthly credits for images and short videos, and full access to battles and communities. Paid plans add more credits, longer videos and pro tools.',
-      'አዎ። ነጻው ዕቅድ ዕለታዊ የAI ጽሑፍ ፈጠራዎችን፣ ለምስሎችና ለአጫጭር ቪዲዮዎች ወርሃዊ ክሬዲትን እንዲሁም በፍልሚያዎችና በማህበረሰቦች ሙሉ ተሳትፎን ያካትታል። የሚከፈልባቸው ዕቅዶች ተጨማሪ ክሬዲት፣ ረዘም ያሉ ቪዲዮዎችንና የባለሙያ መሣሪያዎችን ይጨምራሉ።',
+      'Yes. You can make and watch your first short video without an account; you sign up, free, to download or publish it. The Free plan includes daily AI text generations, monthly credits for images and short videos, and full access to battles and communities. Paid plans add more credits, longer videos and pro tools.',
+      'አዎ። የመጀመሪያ አጭር ቪዲዮዎን ያለ መለያ ሠርተው ማየት ይችላሉ፤ ለማውረድ ወይም ለማተም በነጻ ይመዘገባሉ። ነጻው ዕቅድ ዕለታዊ የAI ጽሑፍ ፈጠራዎችን፣ ለምስሎችና ለአጫጭር ቪዲዮዎች ወርሃዊ ክሬዲትን እንዲሁም በፍልሚያዎችና በማህበረሰቦች ሙሉ ተሳትፎን ያካትታል። የሚከፈልባቸው ዕቅዶች ተጨማሪ ክሬዲት፣ ረዘም ያሉ ቪዲዮዎችንና የባለሙያ መሣሪያዎችን ይጨምራሉ።',
     ],
     q2: ['Does the AI really write in Amharic?', 'AI በእርግጥ በአማርኛ ይጽፋል?'],
     a2: [
@@ -143,7 +143,7 @@ export const landing = {
   },
   cta: {
     title: ['The next match is your next meme.', 'ቀጣዩ ጨዋታ ቀጣዩ ሚምዎ ነው።'],
-    button: ['Join SceneAi free', 'የSceneAi ማህበረሰብን በነጻ ይቀላቀሉ'],
+    button: ['Make a free video', 'ነጻ ቪዲዮ ይሥሩ'],
   },
   footer: {
     label: ['Footer', 'ግርጌ'],

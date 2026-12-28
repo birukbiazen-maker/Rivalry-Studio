@@ -6,6 +6,7 @@ export const billing = {
   packTitle: [(pack: string, n: number) => `${pack} — ${n} credits`, (pack: string, n: number) => `${pack} — ${n} ክሬዲት`],
   choosePay: ['Choose how to pay. You’ll finish on the provider’s secure page.', 'እንዴት እንደሚከፍሉ ይምረጡ። ክፍያውን በአቅራቢው ደህንነቱ የተጠበቀ ገጽ ላይ ያጠናቅቃሉ።'],
   confirmFirst: ['Confirm your email first — receipts go there. Check your inbox for our link.', 'መጀመሪያ ኢሜይልዎን ያረጋግጡ — ደረሰኞች ወደዚያ ይላካሉ። የላክነውን ማስፈንጠሪያ በኢሜይልዎ ይፈልጉ።'],
+  addEmailFirst: ['Add your email first, so we have somewhere to send your receipt.', 'ደረሰኝዎን የምንልክበት እንዲኖረን መጀመሪያ ኢሜይልዎን ያክሉ።'],
   payBirr: [(amount: string) => `Pay in Birr · ${amount}`, (amount: string) => `በብር ይክፈሉ · ${amount}`],
   payBirrBody: ['Telebirr, CBE Birr, M-Pesa or card via Chapa', 'ቴሌብር፣ ሲቢኢ ብር፣ ኤም-ፔሳ ወይም ካርድ በቻፓ በኩል'],
   payCard: [(amount: string) => `Pay by card · ${amount}`, (amount: string) => `በካርድ ይክፈሉ · ${amount}`],
@@ -67,6 +68,9 @@ export const billing = {
     scene_voiceover: ['Scene voiceover', 'የትዕይንት ድምፅ'],
     video_render_per_15s: ['Video render (per 15 seconds)', 'ቪዲዮ መስራት (በ15 ሰከንድ)'],
     scene_clip_second: ['AI video clip (per second)', 'AI ቪዲዮ ክሊፕ (በሰከንድ)'],
+    video_analysis: ['AI watching your video (per video)', 'AI ቪዲዮዎን ሲመለከት (በቪዲዮ)'],
+    mashup_plan: ['Clip mashup: one cut', 'የቪዲዮ ቅንብር፦ አንድ ቅንብር'],
+    mashup_edit: ['Clip mashup: one request to the AI copilot', 'የቪዲዮ ቅንብር፦ አንድ ጥያቄ ለAI ረዳት'],
   },
   plan: {
     free: { tagline: ['Banter on the house', 'ቀልድ በነጻ'], highlights: [['15 AI text generations a day', '40 credits every month', '15-second videos', 'Join battles & communities'].join('|'), ['በቀን 15 የAI ጽሑፎች', 'በየወሩ 40 ክሬዲት', 'የ15 ሰከንድ ቪዲዮዎች', 'በፍልሚያዎችና ማህበረሰቦች ይሳተፉ'].join('|')] },

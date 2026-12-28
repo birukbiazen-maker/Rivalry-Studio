@@ -89,7 +89,7 @@ describe('email change', () => {
     expect((await prisma.user.findUniqueOrThrow({ where: { id: f.id } })).email).toBe(old);
   });
 
-  it('says so when a cancel link arrives after the change was confirmed', async () => {
+  it('says so when a cancel link arrives long after the change was confirmed', async () => {
     const f = await fan(app, prisma);
     const old = (await prisma.user.findUniqueOrThrow({ where: { id: f.id } })).email;
     const send = vi.spyOn(app.get(Mailer), 'send');
@@ -97,6 +97,7 @@ describe('email change', () => {
     await f.a.post('/api/auth/email-change', { newEmail: next, password: PASSWORD }).expect(202);
     const cancel = linkToken(send.mock.calls.find((c) => c[0].to === old)![0].text, 'email-change/cancel')!;
     await agent(app).post('/api/auth/email-change/confirm', { token: linkToken(send.mock.calls.find((c) => c[0].to === next)![0].text, 'email-change/confirm')! }).expect(200);
+    await prisma.emailChange.updateMany({ where: { userId: f.id }, data: { closedAt: new Date(Date.now() - 8 * 86_400_000) } });
     const late = await agent(app).post('/api/auth/email-change/cancel', { token: cancel });
     expect([late.status, late.body.code]).toEqual([409, 'already_changed']);
   });

@@ -50,6 +50,7 @@ export class FootballDataProvider implements FootballProvider {
       minute: m.minute ?? null,
       homeScore: m.score.fullTime.home,
       awayScore: m.score.fullTime.away,
+      awarded: m.status === 'AWARDED',
       venue: m.venue ?? null,
     }));
   }

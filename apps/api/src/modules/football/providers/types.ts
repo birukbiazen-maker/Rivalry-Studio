@@ -17,6 +17,8 @@ export interface ProviderFixture {
   minute: number | null;
   homeScore: number | null;
   awayScore: number | null;
+  /** Decided without being played out (a walkover, points awarded). */
+  awarded?: boolean;
   venue: string | null;
 }
 

@@ -16,7 +16,8 @@ export function toPlanDto(p: Plan): PlanDto {
     tagline: p.tagline,
     priceEtbCents: p.priceEtbCents,
     priceUsdCents: p.priceUsdCents,
-    limits: p.limits as unknown as PlanLimits,
+    // A plan saved before a limit existed gets that plan's default for it.
+    limits: { ...(DEFAULT_PLANS.find((d) => d.code === p.code) ?? DEFAULT_PLANS[0]!).limits, ...(p.limits as unknown as Partial<PlanLimits>) },
     highlights: p.highlights,
     active: p.active,
   };

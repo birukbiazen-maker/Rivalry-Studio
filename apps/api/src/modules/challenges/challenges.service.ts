@@ -12,7 +12,7 @@ import {
 } from '@sceneai/shared';
 import { randomBytes } from 'node:crypto';
 import { AuditService } from '../../common/audit.service';
-import { AppError, badRequest, conflict, forbidden, notFound } from '../../common/errors';
+import { AppError, badRequest, conflict, forbidden, notFound, secondStepNeeded } from '../../common/errors';
 import { logger } from '../../common/logger';
 import { PrismaService } from '../../common/prisma.service';
 import { Prisma, type Challenge, type Fixture } from '../../generated/prisma/client';
@@ -147,8 +147,9 @@ export class ChallengesService {
     );
   }
 
-  async create(actor: { id: string; role: string }, raw: CreateChallengeInput) {
+  async create(actor: { id: string; role: string; staffLocked?: boolean }, raw: CreateChallengeInput) {
     const input = createChallengeSchema.parse(raw);
+    if (!input.communityId && actor.staffLocked) throw secondStepNeeded();
     if (input.communityId) {
       const m = await this.prisma.communityMember.findUnique({ where: { communityId_userId: { communityId: input.communityId, userId: actor.id } } });
       const staff = actor.role !== 'USER';

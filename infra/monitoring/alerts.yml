@@ -11,8 +11,8 @@ groups:
         for: 2m
         labels: { severity: page }
         annotations:
-          summary: "{{ $labels.job }} on {{ $labels.instance }} is not answering metrics scrapes"
-          description: "The process is down or unreachable. With no worker, renders and AI jobs queue up; with no API, the app is offline."
+          summary: "{{ if eq $labels.job \"sceneai-api\" }}The API is not answering{{ else }}The worker, which makes the videos, is not answering{{ end }} ({{ $labels.instance }})"
+          description: "Without the API the site is offline. Without the worker the site runs, but new videos, pictures and notification emails wait until it is back."
 
       - alert: SceneAiApiErrorRate
         expr: |
@@ -127,3 +127,21 @@ groups:
         annotations:
           summary: "Notification emails failed after all retries"
           description: "Check the mail provider key and domain verification (RESEND_API_KEY, MAIL_FROM)."
+
+  - name: sceneai-server
+    rules:
+      - alert: DiskAlmostFull
+        expr: min by (instance) (disk_free_ratio{job="sceneai-worker"}) < 0.1
+        for: 10m
+        labels: { severity: page }
+        annotations:
+          summary: "The server's disk is almost full: {{ $value | humanizePercentage }} is free"
+          description: "When it is full, the database stops and so does the site. Leftovers of old builds are the usual cause: docker builder prune removes them."
+
+      - alert: BackupTooOld
+        expr: max by (place) (backup_age_seconds{job="sceneai-worker"}) > 26 * 3600
+        for: 30m
+        labels: { severity: ticket }
+        annotations:
+          summary: "The newest database backup (place: {{ $labels.place }}) is {{ $value | humanizeDuration }} old"
+          description: "There should be one every night. For the server, see ./sceneai logs backup; for the bucket, ./sceneai logs backup-copies and ./sceneai check backups."

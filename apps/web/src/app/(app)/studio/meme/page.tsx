@@ -1,8 +1,9 @@
 'use client';
 
 import {
-  CAPTION_FONT_KEYS,
+  appLanguage,
   CAPTION_FONTS,
+  FONT_CHOICES,
   DEFAULT_MEME_SPEC,
   type JobDto,
   type MediaRef,
@@ -12,6 +13,7 @@ import {
   type ProjectDto,
   VISUAL_STYLE_KEYS,
   VISUAL_STYLES,
+  type PostRefDto,
 } from '@sceneai/shared';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { AlignCenter, AlignLeft, AlignRight, Download, ImageUp, Save, Send, Sparkles, Trash2, Wand2 } from 'lucide-react';
@@ -46,6 +48,8 @@ interface Draft {
   humorStyle: string | null;
   contentType: string;
   sourceGenerationId: string | null;
+  /** The post it answers. */
+  replyTo?: PostRefDto | null;
 }
 
 function Swatches({ value, onChange, label }: { value: string; onChange: (c: string) => void; label: string }) {
@@ -94,7 +98,7 @@ function MemeEditor() {
       const p = existing.data;
       if (p.meme) setSpec(p.meme);
       if (p.memeBackground) setBgUrl(p.memeBackground.url);
-      setMeta({ title: p.title, body: p.body ?? '', clubId: p.club?.id ?? null, rivalClubId: p.rivalClub?.id ?? null, fixtureId: p.fixtureId, language: p.language, humorStyle: p.humorStyle, contentType: p.contentType ?? 'meme', sourceGenerationId: null });
+      setMeta({ title: p.title, body: p.body ?? '', clubId: p.club?.id ?? null, rivalClubId: p.rivalClub?.id ?? null, fixtureId: p.fixtureId, language: appLanguage(p.language), humorStyle: p.humorStyle, contentType: p.contentType ?? 'meme', sourceGenerationId: null, replyTo: p.replyTo });
       initialised.current = true;
       return;
     }
@@ -140,6 +144,8 @@ function MemeEditor() {
     humorStyle: meta.humorStyle,
     meme: spec,
     sourceGenerationId: meta.sourceGenerationId,
+    // Saved with it the first time; it stays with the creation after that.
+    ...(projectId ? {} : { replyToId: meta.replyTo?.id ?? null }),
   });
   const save = useMutation({
     mutationFn: async () => {
@@ -267,7 +273,7 @@ function MemeEditor() {
               <div className="grid grid-cols-2 gap-3">
                 <Field label={t.meme.font} htmlFor="font">
                   <Select id="font" value={spec.font} onChange={(e) => set('font', e.target.value)}>
-                    {CAPTION_FONT_KEYS.map((f) => (
+                    {FONT_CHOICES.map((f) => (
                       <option key={f} value={f}>
                         {CAPTION_FONTS[f].label}
                       </option>
@@ -430,7 +436,7 @@ function MemeEditor() {
           )}
         </Card>
       </aside>
-      <PublishDialog open={publishing} onOpenChange={setPublishing} ensureProject={() => save.mutateAsync()} defaultBody={meta.body && meta.body !== `${spec.topText} / ${spec.bottomText}` ? meta.body : ''} language={meta.language} fixtureId={meta.fixtureId} />
+      <PublishDialog open={publishing} onOpenChange={setPublishing} ensureProject={() => save.mutateAsync()} defaultBody={meta.body && meta.body !== `${spec.topText} / ${spec.bottomText}` ? meta.body : ''} language={meta.language} fixtureId={meta.fixtureId} replyTo={meta.replyTo} />
     </div>
   );
 }

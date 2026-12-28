@@ -1,8 +1,8 @@
 'use client';
 
-import type { Paginated, ProjectDto } from '@sceneai/shared';
+import { editorPath, type Paginated, type ProjectDto } from '@sceneai/shared';
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Clapperboard, Download, FileText, ImageIcon, MoreHorizontal, Pencil, Send, Share2, Trash2 } from 'lucide-react';
+import { ChartColumn, Clapperboard, Download, FileText, ImageIcon, MoreHorizontal, Pencil, Send, Share2, Trash2 } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
@@ -16,6 +16,7 @@ import { Badge, Card, Skeleton } from '@/components/ui/primitives';
 import { EmptyState, ErrorState } from '@/components/ui/states';
 import { errorMessage, useToast } from '@/components/ui/toast';
 import { api, download } from '@/lib/api';
+import { inLanguage } from '@/lib/language';
 import { cn } from '@/lib/cn';
 import { creationFile, ShareFileButton, useCanShareFile } from '@/components/share-file-button';
 import { useFormat, useT } from '@/i18n/provider';
@@ -31,7 +32,7 @@ const STATUS_TONE: Record<ProjectDto['status'], 'neutral' | 'lime' | 'gold' | 'd
 };
 
 function href(p: ProjectDto) {
-  return p.kind === 'VIDEO' ? `/studio/video/${p.id}` : p.kind === 'MEME' ? `/studio/meme?project=${p.id}` : null;
+  return p.kind === 'VIDEO' ? editorPath(p) : p.kind === 'MEME' ? `/studio/meme?project=${p.id}` : null;
 }
 
 function Thumb({ p }: { p: ProjectDto }) {
@@ -54,7 +55,7 @@ function Thumb({ p }: { p: ProjectDto }) {
   return (
     <div className="flex aspect-square flex-col justify-between bg-ink p-4 text-chalk">
       <FileText className="size-5 text-lime" />
-      <p lang={p.language} className={cn('line-clamp-6 text-[14px] font-semibold leading-snug', p.language === 'am' && 'am')}>
+      <p {...inLanguage(p.language)} className="line-clamp-6 text-[14px] font-semibold leading-snug">
         {p.body}
       </p>
     </div>
@@ -101,17 +102,22 @@ export default function Creations() {
           <div className="eyebrow text-pitch">{t.creations.eyebrow}</div>
           <h1 className="display mt-1 text-[44px] text-ink sm:text-[52px]">{t.creations.title}</h1>
         </div>
-        <Segmented
-          ariaLabel={t.creations.filter}
-          value={kind}
-          onChange={setKind}
-          options={[
-            { value: 'ALL', label: t.creations.all },
-            { value: 'MEME', label: t.creations.memes },
-            { value: 'VIDEO', label: t.creations.videos },
-            { value: 'TEXT', label: t.creations.text },
-          ]}
-        />
+        <div className="flex flex-wrap items-center gap-3">
+          <ButtonLink href="/dashboard" variant="secondary" size="sm" icon={<ChartColumn className="size-4" aria-hidden />}>
+            {t.dashboard.open}
+          </ButtonLink>
+          <Segmented
+            ariaLabel={t.creations.filter}
+            value={kind}
+            onChange={setKind}
+            options={[
+              { value: 'ALL', label: t.creations.all },
+              { value: 'MEME', label: t.creations.memes },
+              { value: 'VIDEO', label: t.creations.videos },
+              { value: 'TEXT', label: t.creations.text },
+            ]}
+          />
+        </div>
       </div>
       {q.isLoading ? (
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
@@ -149,7 +155,7 @@ export default function Creations() {
                   </button>
                   <div className="flex items-start gap-2 p-3">
                     <div className="min-w-0 flex-1">
-                      <div className={cn('truncate text-[14px] font-bold text-ink', p.language === 'am' && 'am')}>{p.title}</div>
+                      <div {...inLanguage(p.language)} className="truncate text-[14px] font-bold text-ink">{p.title}</div>
                       <div className="mt-1 flex flex-wrap items-center gap-1.5">
                         <Badge tone={STATUS_TONE[p.status]}>{t.creations.status[p.status]}</Badge>
                         {p.publishedPostId && <Badge tone="pitch">{t.creations.posted}</Badge>}
@@ -184,7 +190,7 @@ export default function Creations() {
       )}
 
       <Dialog open={!!viewing} onOpenChange={(o) => !o && setViewing(null)} title={viewing?.title ?? ''} footer={viewing && <Button onClick={() => navigator.clipboard.writeText(viewing.body ?? '').then(() => toast({ tone: 'success', title: t.creations.copied }))}>{t.creations.copyText}</Button>}>
-        <p lang={viewing?.language} className={cn('whitespace-pre-line pb-4 text-[16px] leading-relaxed text-ink', viewing?.language === 'am' && 'am')}>
+        <p {...inLanguage(viewing?.language)} className="whitespace-pre-line pb-4 text-[16px] leading-relaxed text-ink">
           {viewing?.body}
         </p>
       </Dialog>
@@ -205,7 +211,7 @@ export default function Creations() {
           </>
         }
       />
-      {publishing && <PublishDialog open onOpenChange={(o) => !o && setPublishing(null)} ensureProject={async () => publishing.id} defaultBody={publishing.kind === 'TEXT' ? (publishing.body ?? '') : ''} language={publishing.language} fixtureId={publishing.fixtureId} />}
+      {publishing && <PublishDialog open onOpenChange={(o) => !o && setPublishing(null)} ensureProject={async () => publishing.id} defaultBody={publishing.kind === 'TEXT' ? (publishing.body ?? '') : ''} language={publishing.language} fixtureId={publishing.fixtureId} replyTo={publishing.replyTo} about={publishing.about} />}
       <Dialog open={!!sharing} onOpenChange={(o) => !o && setSharing(null)} size="sm" title={t.common.share} description={sharing?.title}>
         {sharing && <ShareFileButton load={creationFile(sharing.id)} name={sharing.id} kind={sharing.kind} title={sharing.title} size="lg" variant="primary" className="mb-4 w-full" />}
       </Dialog>

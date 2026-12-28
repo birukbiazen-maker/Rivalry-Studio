@@ -27,6 +27,9 @@ export class Mailer {
       signal: AbortSignal.timeout(15_000),
       body: JSON.stringify({ from: env.MAIL_FROM, to: [msg.to], subject: msg.subject, text: msg.text, html: msg.html }),
     });
-    if (!res.ok) throw new Error(`mail provider ${res.status}`);
+    if (res.ok) return;
+    // Resend says what is wrong (an unverified domain, a sending limit): keep it for the log.
+    const { message } = (await res.json().catch(() => ({}))) as { message?: string };
+    throw new Error(`mail provider ${res.status}${message ? `: ${message.slice(0, 300)}` : ''}`);
   }
 }

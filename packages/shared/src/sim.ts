@@ -13,12 +13,16 @@
  * square in the frame. Times in seconds from the scene's start.
  */
 import type { Celebration, PitchMoment, SimCamera, Speaker } from './constants';
+import type { ChantPart } from './constants';
+import { type ChantTrack, handsApart } from './chant';
 import { MOMENT_SCENES } from './moment-scripts';
 import { BANNER_SPOTS, bannerArt, fitBanner, minibus, safeBannerHref, SETTING_FILL, type SimSetting, settingSvg, span, studioDesk, terraceRail, tvFrame, type View } from './sim-world';
 import type { SoundKind } from './sound';
 import { colourDistance, LOOK_COLOURS, type LookBrand } from './look';
 import { blinkSvg, bubbleSvg, type Expression, expressionAt, mouthSvg } from './sim-talk';
+import { chantExpression, chantWordsSvg } from './sim-chant';
 import { lineAt, type TalkTrack } from './talk';
+import { boxSvg, frontGoalSvg, shootoutHud, type ShootoutNames, type SimShootout } from './shootout-scene';
 import { BASE_LAYER, BOTTOM_COLOURS, fanHeadSvg, fanHeadTop, fanTop, type MyFan, neckScarfSvg, SKIN_TONES, skirtSvg } from './fan-look';
 
 const { ink: INK, lime: LIME, varOrange: VAR_ORANGE } = LOOK_COLOURS;
@@ -27,7 +31,11 @@ const RED_CARD = '#E5262B';
 const SKINS = ['#8A5A3B', '#5C3A24', '#C8A27A', '#3B2417', '#A66E4A', '#6E4529'];
 
 export type SimPose = 'stand' | 'crouch' | 'run' | 'walk' | 'windup' | 'kick' | 'handsOnHead' | 'celebrate' | 'dive' | 'slide' | 'fall' | 'knees' | 'jump' | 'kneeSlide' | 'point' | 'cardUp' | 'airplane' | 'shush' | 'dance'
-  | 'sit' | 'sitTense' | 'sitCheer' | 'sitFacepalm' | 'facepalm' | 'drum' | 'flagWave' | 'scarfUp' | 'shrug' | 'sitTalk';
+  | 'sit' | 'sitTense' | 'sitCheer' | 'sitFacepalm' | 'facepalm' | 'drum' | 'flagWave' | 'scarfUp' | 'shrug' | 'sitTalk'
+  // On a chant's beat: clapping overhead, a fist in the air, calling through a megaphone, holding it up while the crowd answers.
+  | 'clap' | 'fist' | 'call' | 'lead'
+  // A keeper in the big goal: full stretch along the ground, up into the corner, and standing tall in the middle.
+  | 'diveLow' | 'diveHigh' | 'block';
 export type SimFace = 'neutral' | 'happy' | 'shock' | 'smug' | 'despair';
 export type SimRole = 'hero' | 'villain' | 'heroKeeper' | 'villainKeeper' | 'referee';
 export type CrowdMood = 'idle' | 'cheer' | 'groan';
@@ -54,6 +62,8 @@ export interface SimActor {
   cast: number;
   /** Whose lines this person says in the scene's conversation. */
   speaker?: Speaker;
+  /** Whose lines this person shouts in the scene's chant. */
+  chants?: ChantPart;
   /** Long braided hair, instead of short. */
   braids?: boolean;
   /** The rival side's lead, where the moment's other beats show someone else first (see `rivalOf`). */
@@ -72,11 +82,13 @@ export interface BallKey {
   attach?: number;
   /** This key's point is this actor's feet at that moment: a kick starts there, or a pass arrives there. */
   feet?: number;
+  /** How big the ball is here (default 1): it shrinks on its way to a goal seen from behind the shooter. */
+  s?: number;
 }
 export interface SimEffect {
   /**
    * `text` shows words that read the same in every language (OLÉ!, 90+4'); `confetti`
-   * falls in the club's colours; `spray` bursts from (x, y) in `colour` (coffee,
+   * falls in the club's colours (`colour: 'villain'`: the rival's); `spray` bursts from (x, y) in `colour` (coffee,
    * popcorn), towards `dir` (+1 right, -1 left); `sound` is heard, not seen.
    */
   kind: 'burst' | 'question' | 'flash' | 'shake' | 'text' | 'note' | 'confetti' | 'spray' | 'sound';
@@ -127,6 +139,10 @@ export interface SimScene {
   crowd?: CrowdKey[];
   /** A conversation: its speakers' mouths move with the voice, and bubbles show their words. */
   talk?: TalkTrack;
+  /** A fan chant: the drum, the claps, the mouths and everyone's arms keep its beat, and its words light up. */
+  chant?: ChantTrack;
+  /** A penalty shootout: the goal from the front, with the board and the word that pops up. */
+  shootout?: SimShootout;
 }
 
 /* ------------------------------------------------------------------ poses */
@@ -151,6 +167,9 @@ const POSES = {
   celebrateA: P([[[-36, -180], [-50, -220]], [[36, -180], [50, -220]]], [[[-16, -30], [-28, 0]], [[16, -30], [28, 0]]], 0, -10),
   celebrateB: P([[[-44, -170], [-68, -194]], [[44, -170], [68, -194]]], [[[-14, -30], [-20, 0]], [[14, -30], [20, 0]]], 0, -10),
   dive: P([[[-12, -196], [-8, -232]], [[12, -196], [8, -232]]], [[[-8, -30], [-12, 0]], [[10, -34], [22, -6]]], 68, -40),
+  diveLow: P([[[-12, -196], [-8, -232]], [[12, -196], [8, -232]]], [[[-10, -32], [-18, -2]], [[10, -34], [22, -6]]], 80, 30),
+  diveHigh: P([[[-12, -196], [-8, -232]], [[12, -196], [8, -232]]], [[[-14, -34], [-26, -8]], [[10, -34], [14, -2]]], 52, -60),
+  block: P([[[-42, -116], [-13, -134]], [[42, -116], [13, -134]]], [[[-24, -34], [-28, 0]], [[24, -34], [28, 0]]], 0, 4),
   slide: P([[[-34, -112], [-50, -84]], [[30, -124], [46, -146]]], [[[-10, -30], [-30, -8]], [[22, -40], [10, 0]]], -64, 52),
   fall: P([[[-34, -170], [-30, -206]], [[34, -170], [50, -196]]], [[[-14, -30], [-32, -10]], [[14, -30], [30, -4]]], 72, 40),
   knees: P([[[-26, -112], [-18, -86]], [[26, -112], [18, -86]]], [[[-12, -30], [-44, -26]], [[12, -30], [-18, -26]]], 6, 30),
@@ -181,6 +200,17 @@ const POSES = {
   shrug: P([[[-40, -122], [-68, -130]], [[40, -122], [68, -130]]], [[[-12, -30], [-14, 0]], [[12, -30], [14, 0]]]),
   sitTalkA: P([[[-10, -112], [20, -86]], [[30, -124], [52, -124]]], [[[26, -60], [28, -20]], [[38, -58], [42, -20]]], 0, 22),
   sitTalkB: P([[[-10, -112], [20, -86]], [[30, -140], [44, -164]]], [[[26, -60], [28, -20]], [[38, -58], [42, -20]]], 0, 22),
+  // Clapping over the head: together, and apart.
+  clapShut: P([[[-42, -172], [-7, -226]], [[42, -172], [7, -226]]], [[[-14, -30], [-20, 0]], [[14, -30], [20, 0]]]),
+  clapOpen: P([[[-46, -166], [-52, -212]], [[46, -166], [52, -212]]], [[[-14, -30], [-20, 0]], [[14, -30], [20, 0]]]),
+  fistDown: P([[[-34, -116], [-22, -94]], [[42, -150], [30, -186]]], [[[-16, -30], [-22, 0]], [[16, -30], [22, 0]]]),
+  fistUp: P([[[-34, -116], [-22, -94]], [[38, -178], [42, -234]]], [[[-16, -30], [-22, 0]], [[16, -30], [22, 0]]]),
+  // The megaphone at the mouth, the other arm asking for more.
+  callA: P([[[-44, -140], [-66, -118]], [[42, -128], [34, -156]]], [[[-16, -30], [-24, 0]], [[16, -30], [24, 0]]], -3),
+  callB: P([[[-46, -158], [-72, -188]], [[42, -128], [34, -156]]], [[[-16, -30], [-24, 0]], [[16, -30], [24, 0]]], 3),
+  // The megaphone held up, a fist on the beat.
+  leadA: P([[[-42, -150], [-32, -186]], [[42, -160], [62, -196]]], [[[-16, -30], [-24, 0]], [[16, -30], [24, 0]]]),
+  leadB: P([[[-40, -178], [-44, -232]], [[44, -166], [66, -208]]], [[[-16, -30], [-24, 0]], [[16, -30], [24, 0]]]),
 } satisfies Record<string, PoseData>;
 
 /** Wings out for the airplane celebration (the legs keep running). */
@@ -198,8 +228,21 @@ const smooth = (u: number) => u * u * (3 - 2 * u);
 const clamp01 = (u: number) => Math.max(0, Math.min(1, u));
 
 /** A pose at time T: running, celebrating and despair are live cycles, the rest are held. */
-function resolvePose(pose: SimPose, T: number, phase: number): PoseData {
+function resolvePose(pose: SimPose, T: number, phase: number, chant?: ChantTrack): PoseData {
+  // Drum beats since the scene's start (or the chant's); without a chant, two a second.
+  const beat = chant ? (T - chant.start) / chant.step : T * 2;
+  /** 1 on each beat, 0 between them; and a hop that lands on it. */
+  const onBeat = ((1 + Math.cos(beat * Math.PI * 2)) / 2) ** 1.5;
+  const hop = (p: PoseData, height: number) => ({ ...p, dy: p.dy - Math.abs(Math.sin(beat * Math.PI)) * height });
   switch (pose) {
+    case 'clap':
+      return hop(lerpPose(POSES.clapShut, POSES.clapOpen, chant ? handsApart(chant, T) : 1 - onBeat), 10);
+    case 'fist':
+      return hop(lerpPose(POSES.fistDown, POSES.fistUp, onBeat), 20);
+    case 'call':
+      return hop(lerpPose(POSES.callA, POSES.callB, onBeat), 6);
+    case 'lead':
+      return hop(lerpPose(POSES.leadA, POSES.leadB, onBeat), 14);
     case 'run': {
       const c = (1 - Math.cos(T * Math.PI * 2 * 2.4 + phase)) / 2;
       const p = lerpPose(POSES.runA, POSES.runB, c);
@@ -240,8 +283,8 @@ function resolvePose(pose: SimPose, T: number, phase: number): PoseData {
     case 'sitTense':
       return { ...POSES.sitTense, rot: POSES.sitTense.rot + 2 * Math.sin(T * Math.PI * 2 * 3 + phase) };
     case 'drum':
-      // On the beat, twice a second, from the scene's start: the drum's sound lands on the same frames.
-      return lerpPose(POSES.drumA, POSES.drumB, (1 - Math.cos(T * Math.PI * 2 * 1)) / 2);
+      // On the beat (twice a second from the scene's start, or the chant's): the drum's sound lands on the same frames.
+      return lerpPose(POSES.drumA, POSES.drumB, (1 - Math.cos(beat * Math.PI)) / 2);
     case 'flagWave':
       return { ...POSES.flagWave, rot: 6 * Math.sin(T * Math.PI * 2 * 0.9 + phase) };
     case 'scarfUp':
@@ -272,9 +315,9 @@ interface ActorState {
   hold?: 'cup' | 'popcorn';
 }
 
-function actorAt(a: SimActor, T: number, phase: number): ActorState {
+function actorAt(a: SimActor, T: number, phase: number, chant?: ChantTrack): ActorState {
   const keys = a.keys;
-  const at = (k: SimKey): ActorState => ({ x: k.x, y: k.y, s: k.s ?? 1.4, flip: !!k.flip, face: k.face ?? 'neutral', pose: resolvePose(k.pose, T, phase), poseName: k.pose, hold: k.hold });
+  const at = (k: SimKey): ActorState => ({ x: k.x, y: k.y, s: k.s ?? 1.4, flip: !!k.flip, face: k.face ?? 'neutral', pose: resolvePose(k.pose, T, phase, chant), poseName: k.pose, hold: k.hold });
   if (T <= keys[0]!.t) return at(keys[0]!);
   const last = keys[keys.length - 1]!;
   if (T >= last.t) return at(last);
@@ -290,7 +333,7 @@ function actorAt(a: SimActor, T: number, phase: number): ActorState {
     s: lerp(k0.s ?? 1.4, k1.s ?? 1.4, u),
     flip: u < 0.5 ? !!k0.flip : !!k1.flip,
     face: u < 0.5 ? (k0.face ?? 'neutral') : (k1.face ?? 'neutral'),
-    pose: k0.pose === k1.pose ? resolvePose(k0.pose, T, phase) : lerpPose(resolvePose(k0.pose, T, phase), resolvePose(k1.pose, T, phase), u),
+    pose: k0.pose === k1.pose ? resolvePose(k0.pose, T, phase, chant) : lerpPose(resolvePose(k0.pose, T, phase, chant), resolvePose(k1.pose, T, phase, chant), u),
     poseName: u < 0.5 ? k0.pose : k1.pose,
     hold: u < 0.5 ? k0.hold : k1.hold,
   };
@@ -361,6 +404,12 @@ function props(st: ActorState, club: string, T: number) {
   const hb = armB![1];
   const hf = armF![1];
   switch (st.poseName) {
+    case 'call':
+    case 'lead': {
+      // A megaphone in the club's colour: at the mouth while calling, up in the air otherwise.
+      const turn = st.poseName === 'call' ? -8 : -34;
+      return `<g transform="translate(${(hf[0] - 4).toFixed(1)} ${(hf[1] - 8).toFixed(1)}) rotate(${turn})"><path d="M-12 -7 L-12 7 L10 9 L10 -9 Z" fill="#F6F3EC" stroke="${INK}" stroke-width="4" stroke-linejoin="round"/><path d="M10 -11 L58 -30 L58 30 L10 11 Z" fill="${club}" stroke="${INK}" stroke-width="5" stroke-linejoin="round"/><ellipse cx="58" cy="0" rx="9" ry="31" fill="#F6F3EC" stroke="${INK}" stroke-width="5"/></g>`;
+    }
     case 'drum':
       return `<rect x="-24" y="-96" width="84" height="52" rx="8" fill="${club}" stroke="${INK}" stroke-width="5"/><ellipse cx="18" cy="-96" rx="42" ry="11" fill="#F6F3EC" stroke="${INK}" stroke-width="5"/><path d="M-20 -80 L56 -52 M-20 -52 L56 -80" stroke="#F6F3EC" stroke-width="4"/>`;
     case 'flagWave': {
@@ -514,6 +563,7 @@ interface BallState {
   ground: number;
   spin: number;
   trail: Pt[];
+  size: number;
 }
 
 function footOf(st: ActorState, T: number): Pt {
@@ -529,7 +579,7 @@ function ballAt(keys: BallKey[], actors: SimActor[], T: number, phases: number[]
   };
   if (T <= keys[0]!.t) {
     const [x, y] = pos(keys[0]!, T);
-    return { x, y, ground: keys[0]!.ground ?? y + 10, spin: T * 300, trail: [] };
+    return { x, y, ground: keys[0]!.ground ?? y + 10, spin: T * (keys[0]!.attach !== undefined ? 300 : keys[0]!.s ? 0 : 300), trail: [], size: keys[0]!.s ?? 1 };
   }
   let i = 0;
   while (i < keys.length - 1 && keys[i + 1]!.t < T) i++;
@@ -537,7 +587,7 @@ function ballAt(keys: BallKey[], actors: SimActor[], T: number, phases: number[]
   const k1 = keys[i + 1];
   if (!k1 || k0.attach !== undefined) {
     const [x, y] = pos(k0, T);
-    return { x, y, ground: k0.attach !== undefined ? y + 10 : (k0.ground ?? y + 10), spin: T * (k0.attach !== undefined ? 400 : 0), trail: [] };
+    return { x, y, ground: k0.attach !== undefined ? y + 10 : (k0.ground ?? y + 10), spin: T * (k0.attach !== undefined ? 400 : 0), trail: [], size: k0.s ?? 1 };
   }
   const a = pos(k0, k0.t);
   const b = pos(k1, k1.t);
@@ -548,7 +598,7 @@ function ballAt(keys: BallKey[], actors: SimActor[], T: number, phases: number[]
   const g0 = k0.ground ?? a[1] + 10;
   const g1 = k1.ground ?? b[1] + 10;
   const trail = Array.from({ length: 12 }, (_, j) => bez((u * j) / 11));
-  return { x, y, ground: lerp(g0, g1, u), spin: u * 900, trail };
+  return { x, y, ground: lerp(g0, g1, u), spin: u * 900, trail, size: lerp(k0.s ?? 1, k1.s ?? 1, u) };
 }
 
 /* ----------------------------------------------------------------- frames */
@@ -597,6 +647,8 @@ export interface SimFrameOptions {
   fan?: MyFan | null;
   /** A friend's fan, who plays the lead on the rival's side (`rivalOf`), when they agreed to. */
   friend?: MyFan | null;
+  /** The two fans' names on a shootout's board. */
+  names?: ShootoutNames | null;
 }
 
 const CELEBRATION_POSE: Record<Exclude<Celebration, 'auto'>, SimPose> = { arms_up: 'celebrate', knee_slide: 'kneeSlide', airplane: 'airplane', shush: 'shush', dance: 'dance' };
@@ -696,6 +748,11 @@ export function simFrameSvg(authored: SimScene, T: number, W: number, H: number,
     villainKeeper: keeperKitFor([brand.home, brand.away]),
     referee: refereeKitFor([brand.home, brand.away, KEEPER]),
   };
+  // Two keepers take turns in a shootout: their club's shorts tell them apart.
+  if (scene.shootout) {
+    kits.heroKeeper = { ...kits.heroKeeper, shorts: brand.home };
+    kits.villainKeeper = { ...kits.villainKeeper, shorts: brand.away };
+  }
   // Team-mates wear different numbers (2–11; 1 is the keeper's). The fan's player wears their pick.
   const star = starOf(scene);
   const numbers = new Map<number, number>();
@@ -724,6 +781,9 @@ export function simFrameSvg(authored: SimScene, T: number, W: number, H: number,
   const camEnd = scene.camera?.length ? scene.camera[scene.camera.length - 1]!.t : Infinity;
   if (T > camEnd) cam.zoom *= 1 + Math.min(0.15, 0.035 * (T - camEnd));
   const talk = scene.talk;
+  const chant = scene.chant;
+  // The picture jumps a little on every drum beat.
+  if (chant?.drum && T >= chant.start && T < chant.end) cam.zoom *= 1 + 0.012 * Math.exp(-6 * ((((T - chant.start) / chant.step) % 1)));
   if (opts.camera === 'close' && talk) {
     // A conversation's camera already goes to whoever speaks: closer still, on them.
     cam.zoom *= 1.22;
@@ -731,7 +791,7 @@ export function simFrameSvg(authored: SimScene, T: number, W: number, H: number,
     // Closer, and mostly on the fan's player (their upper body).
     cam.zoom *= 1.3;
     if (star >= 0) {
-      const st = actorAt(scene.actors[star]!, T, phases[star]!);
+      const st = actorAt(scene.actors[star]!, T, phases[star]!, chant);
       cam.cx = lerp(cam.cx, st.x, 0.7);
       cam.cy = lerp(cam.cy, st.y - 120 * st.s, 0.7);
     }
@@ -759,8 +819,8 @@ export function simFrameSvg(authored: SimScene, T: number, W: number, H: number,
 
   const parts: string[] = [];
   const setting = scene.setting ?? 'stadium';
-  if (setting === 'stadium') parts.push(standsSvg(brand.home, brand.away, crowdAt(scene.crowd, T), T, view), pitchSvg(view));
-  else parts.push(settingSvg(setting, brand.home, brand.away, T, view));
+  if (setting === 'stadium') parts.push(standsSvg(brand.home, brand.away, crowdAt(scene.crowd, T), T, view), scene.shootout ? boxSvg(view) : pitchSvg(view));
+  else parts.push(settingSvg(setting, brand.home, brand.away, T, view, chant));
   // The fan's banner, in the background: over the stand, on a wall or screen, held up, across the street.
   const banner = safeBannerHref(typeof opts.banner === 'string' ? opts.banner : opts.banner?.href);
   const bannerAspect = typeof opts.banner === 'object' ? (opts.banner?.aspect ?? null) : null;
@@ -778,15 +838,16 @@ export function simFrameSvg(authored: SimScene, T: number, W: number, H: number,
   }
   if (scene.varScreen) parts.push(varSvg(brand.away, T, scene.varScreen.linesBy, scene.varScreen.verdictAt));
   if (scene.goal) parts.push(goalSvg(scene.goal[0], scene.goal[1]));
+  if (scene.shootout) parts.push(frontGoalSvg(scene.shootout.net, T - scene.shootout.at));
   if (scene.spot) parts.push(`<ellipse cx="${scene.spot[0]}" cy="${scene.spot[1]}" rx="10" ry="4" fill="#FFFFFF"/>`);
 
   // Actors and the ball, drawn back to front by ground position.
   const rival = opts.friend ? rivalOf(scene) : -1;
   const ball = scene.ball ? ballAt(scene.ball, scene.actors, T, phases) : null;
   const items: { y: number; svg: string }[] = scene.actors.map((a, i) => {
-    const st = actorAt(a, T, phases[i]!);
+    const st = actorAt(a, T, phases[i]!, chant);
     const club = a.role === 'villain' || a.role === 'villainKeeper' ? brand.away : brand.home;
-    const ex = talk && a.speaker ? expressionAt(talk, a.speaker, st.face, T) : undefined;
+    const ex = talk && a.speaker ? expressionAt(talk, a.speaker, st.face, T) : chant && a.chants ? chantExpression(chant, a.chants, T, i) : undefined;
     const mine = i === star && (a.role === 'hero' || a.role === 'heroKeeper') ? (opts.fan ?? null) : i === rival ? (opts.friend ?? null) : null;
     return { y: st.y, svg: drawPlayer(st, kitOf(a, i), skin(a.cast), st.poseName === 'cardUp', a.outfit, club, T, a.seat, ex, a.braids, mine) };
   });
@@ -823,7 +884,7 @@ export function simFrameSvg(authored: SimScene, T: number, W: number, H: number,
     const height = Math.max(0, ball.ground - ball.y - 10);
     const shadow = `<ellipse cx="${ball.x.toFixed(1)}" cy="${ball.ground.toFixed(1)}" rx="${Math.max(6, 16 - height * 0.03).toFixed(1)}" ry="${Math.max(2, 5 - height * 0.01).toFixed(1)}" fill="${INK}" fill-opacity="${Math.max(0.08, 0.3 - height * 0.0006).toFixed(2)}"/>`;
     const trail = ball.trail.length > 1 ? `<polyline points="${ball.trail.map((p) => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ')}" fill="none" stroke="#FFFFFF" stroke-width="7" stroke-dasharray="4 18" stroke-linecap="round" stroke-opacity="0.85"/>` : '';
-    items.push({ y: ball.ground, svg: `${shadow}${trail}${drawBall(ball.x, ball.y, ball.spin)}` });
+    items.push({ y: ball.ground, svg: `${shadow}${trail}${drawBall(ball.x, ball.y, ball.spin, 17 * ball.size)}` });
   }
   items.sort((a, b) => a.y - b.y);
   parts.push(...items.map((i) => i.svg));
@@ -833,7 +894,8 @@ export function simFrameSvg(authored: SimScene, T: number, W: number, H: number,
   for (const e of scene.effects ?? []) {
     if (e.kind === 'shake' || e.kind === 'flash' || e.kind === 'sound' || T < e.t || T > e.t + e.dur) continue;
     if (e.kind === 'confetti') {
-      parts.push(confetti(T - e.t, [brand.home, LIME, '#FFFFFF', brand.home], h));
+      const club = e.colour === 'villain' ? brand.away : brand.home;
+      parts.push(confetti(T - e.t, [club, LIME, '#FFFFFF', club], h));
       continue;
     }
     if (e.kind === 'spray') {
@@ -884,6 +946,9 @@ export function simFrameSvg(authored: SimScene, T: number, W: number, H: number,
     return bubbleSvg(talk, T, { W, H, k, head: { x: px, top } }, label ? { label, colour, ink: luminance(colour) > 0.36 ? INK : '#FFFFFF' } : null);
   })();
 
+  const words = chant?.words ? chantWordsSvg(chant, T, { W, H, k }, brand.home) : '';
+  if (scene.shootout) hud.push(shootoutHud(scene.shootout, T, brand, opts.names));
+
   // The badge sits at the frame's bottom left (above whatever the caller keeps there).
   const badgeY = H - (opts.badgeBottom ?? 0) - S;
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
@@ -894,7 +959,7 @@ ${parts.join('\n')}
 </g>${hud.join('')}
 </g>
 ${flashAlpha > 0 ? `<rect width="${W}" height="${H}" fill="#FFFFFF" fill-opacity="${flashAlpha.toFixed(2)}"/>` : ''}
-${bubble}<g transform="translate(0 ${badgeY.toFixed(1)}) scale(${k.toFixed(5)})">${badge}</g>
+${bubble}${words}<g transform="translate(0 ${badgeY.toFixed(1)}) scale(${k.toFixed(5)})">${badge}</g>
 </svg>`;
 }
 

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { audit, freshFan, lastMailLink, mailMark, signIn, uniq } from './helpers';
+import { audit, freshAdmin, freshFan, lastMailLink, mailMark, openStaffTools, signIn, uniq } from './helpers';
 
 test.describe('core journeys', () => {
   test('sign up, confirm the email, onboard with club & rivals, land on a personalised feed', async ({ page }) => {
@@ -510,7 +510,15 @@ test.describe('core journeys', () => {
 
     const modCtx = await browser.newContext();
     const mod = await modCtx.newPage();
-    await signIn(mod, 'meron@sceneai.local');
+    const { username } = await freshFan(mod, { language: 'en' });
+    // An admin puts them on the team; their own second step opens the tools.
+    const boss = await (await browser.newContext()).newPage();
+    await freshAdmin(boss);
+    const { items } = (await (await boss.request.get(`/api/admin/users?q=${username}`)).json()) as { items: { id: string }[] };
+    const made = await boss.request.patch(`/api/admin/users/${items[0]!.id}`, { headers: { 'X-Requested-With': 'sceneai' }, data: { role: 'MODERATOR' } });
+    expect(made.status(), await made.text()).toBe(200);
+    await boss.context().close();
+    await openStaffTools(mod);
     await mod.goto('/admin');
     await mod.getByRole('tab', { name: 'Moderation' }).click();
     const card = mod.locator('div').filter({ hasText: marker }).filter({ has: mod.getByRole('button', { name: 'Dismiss' }) }).last();
@@ -562,5 +570,33 @@ test.describe('email change', () => {
     await expect(page.getByText('Cancelled. Your email stays the same.')).toBeVisible();
     await page.goto('/home');
     await expect(page).toHaveURL(/\/login/);
+  });
+
+  test('the old address takes back an account that was moved away, and chooses a new password', async ({ page, browser }) => {
+    const fan = await freshFan(page, { language: 'en' });
+    const mark = await mailMark();
+    const theirs = `${uniq('thief')}@example.test`;
+    const thief = await (await browser.newContext()).newPage();
+    await signIn(thief, fan.email, 'Derby-day-2026');
+    await thief.request.post('/api/auth/email-change', { headers: { 'X-Requested-With': 'sceneai' }, data: { newEmail: theirs, password: 'Derby-day-2026' } });
+    const confirm = await lastMailLink(theirs, '/email-change/confirm?token=', mark);
+    await thief.goto(confirm.slice(confirm.indexOf('/email-change')));
+    await expect(thief.getByText('Your email is changed.')).toBeVisible();
+
+    const changed = await mailMark();
+    const undo = await lastMailLink(fan.email, '/email-change/cancel?token=', mark);
+    await page.goto(undo.slice(undo.indexOf('/email-change')));
+    await expect(page.getByText('Undone. Your account is back on this address.')).toBeVisible();
+    await audit(page, 'email change undone');
+    await thief.goto('/home');
+    await expect(thief).toHaveURL(/\/login/);
+    await thief.context().close();
+
+    const reset = await lastMailLink(fan.email, '/reset-password?token=', changed);
+    await page.goto(reset.slice(reset.indexOf('/reset-password')));
+    await page.getByLabel(/new password/i).first().fill('A-new-password-9');
+    await page.getByRole('button', { name: /password/i }).last().click();
+    await expect(page).toHaveURL(/\/login/);
+    await signIn(page, fan.email, 'A-new-password-9');
   });
 });

@@ -14,13 +14,14 @@ import type { Response } from 'express';
 import { RateLimit } from '../../common/rate-limit';
 import { zod } from '../../common/zod.pipe';
 import { clearAuthCookies } from '../auth/auth.controller';
-import { type AuthUser, CurrentUser, OptionalUser, Public } from '../auth/auth.decorators';
+import { AllowGuest, type AuthUser, CurrentUser, OptionalUser, Public } from '../auth/auth.decorators';
 import { UsersService } from './users.service';
 
 @Controller()
 export class UsersController {
   constructor(private readonly users: UsersService) {}
 
+  @AllowGuest()
   @Get('me')
   me(@CurrentUser() user: AuthUser) {
     return this.users.me(user.id);
@@ -39,6 +40,12 @@ export class UsersController {
   @Patch('me/preferences')
   updatePreferences(@CurrentUser() user: AuthUser, @Body(zod(updatePreferencesSchema)) body: UpdatePreferencesInput) {
     return this.users.updatePreferences(user.id, body);
+  }
+
+  /** Who the signed-in fan can send something to: the people who follow them. */
+  @Get('me/followers')
+  myFollowers(@CurrentUser() user: AuthUser, @Query('q') q = '') {
+    return this.users.myFollowers(user.id, String(q));
   }
 
   /** The signed-in person's own cartoon fan. Someone else's design is shown only to a friend whose video they joined (FanInvitesController). */
@@ -70,8 +77,8 @@ export class UsersController {
   @RateLimit({ key: 'delete-account', limit: 5, windowSec: 3600 })
   @HttpCode(200)
   @Delete('me')
-  async deleteMe(@CurrentUser() user: AuthUser, @Body(zod(deleteAccountSchema)) body: { password: string }, @Res({ passthrough: true }) res: Response) {
-    const result = await this.users.deleteAccount(user.id, body.password);
+  async deleteMe(@CurrentUser() user: AuthUser, @Body(zod(deleteAccountSchema)) body: { password?: string }, @Res({ passthrough: true }) res: Response) {
+    const result = await this.users.deleteAccount(user.id, user.sessionId, body.password);
     clearAuthCookies(res);
     return result;
   }

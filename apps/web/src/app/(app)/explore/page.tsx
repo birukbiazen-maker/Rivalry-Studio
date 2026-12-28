@@ -13,18 +13,10 @@ import { Segmented } from '@/components/ui/form';
 import { Avatar, Badge, Card, SectionTitle, Skeleton } from '@/components/ui/primitives';
 import { ErrorState } from '@/components/ui/states';
 import { api } from '@/lib/api';
+import { useDebounced } from '@/lib/hooks';
 import { cn } from '@/lib/cn';
 import { useFormat, useT } from '@/i18n/provider';
 import { clubName, leagueName, serverText } from '@/i18n/data';
-
-function useDebounced<T>(v: T, ms = 300) {
-  const [d, setD] = useState(v);
-  useEffect(() => {
-    const t = setTimeout(() => setD(v), ms);
-    return () => clearTimeout(t);
-  }, [v, ms]);
-  return d;
-}
 
 function SearchResults({ q }: { q: string }) {
   const t = useT();

@@ -1,9 +1,12 @@
 import { Injectable } from '@nestjs/common';
 import type { MediaRef, VoiceSpeech } from '@sceneai/shared';
 import { createHash, randomUUID } from 'node:crypto';
-import { writeFile } from 'node:fs/promises';
+import { createReadStream } from 'node:fs';
+import { stat } from 'node:fs/promises';
+import { pipeline } from 'node:stream/promises';
 import sharp from 'sharp';
 import { badRequest, forbidden, notFound } from '../../common/errors';
+import { ownerNow } from '../../common/owner';
 import { PrismaService, type Tx } from '../../common/prisma.service';
 import type { AssetKind, AssetSource, MediaAsset } from '../../generated/prisma/client';
 import { createStorage, type StorageDriver } from './storage';
@@ -27,6 +30,11 @@ export interface PutInput {
   speech?: VoiceSpeech;
 }
 
+/** A picture whose start is fine and whose rest isn't (cut off, or broken on purpose) fails only when it is decoded. */
+const unreadable = () => {
+  throw badRequest('That file is not a valid image.');
+};
+
 @Injectable()
 export class MediaService {
   readonly storage: StorageDriver = createStorage();
@@ -34,23 +42,41 @@ export class MediaService {
   constructor(private readonly prisma: PrismaService) {}
 
   async put(input: PutInput, tx?: Tx): Promise<MediaAsset> {
+    return this.store(input, (key) => this.storage.put(key, input.body, input.mime), input.body.length, createHash('sha256').update(input.body).digest('hex'), tx);
+  }
+
+  /** Stores a file from this machine's disk without reading it into memory (whole videos). */
+  async putFile(input: Omit<PutInput, 'body'> & { file: string }): Promise<MediaAsset> {
+    const hash = createHash('sha256');
+    await pipeline(createReadStream(input.file), hash);
+    return this.store(input, (key) => this.storage.putFile(key, input.file, input.mime), (await stat(input.file)).size, hash.digest('hex'));
+  }
+
+  /** The same file once more, as its owner's own: deleting one leaves the other. */
+  async copy(asset: MediaAsset): Promise<MediaAsset> {
+    const { kind, source, mime, width, height, durationMs, provider, prompt } = asset;
+    return this.store({ ownerId: asset.ownerId, kind, source, mime, width, height, durationMs, provider, prompt }, (key) => this.storage.copy(asset.storageKey, key), asset.bytes, asset.checksum);
+  }
+
+  private async store(input: Omit<PutInput, 'body'>, write: (key: string) => Promise<void>, bytes: number, checksum: string | null, tx?: Tx): Promise<MediaAsset> {
     const ext = EXT[input.mime];
     if (!ext) throw badRequest(`Unsupported media type ${input.mime}`);
+    const ownerId = input.ownerId ? (await ownerNow(tx ?? this.prisma, input.ownerId)).id : null;
     const id = randomUUID();
-    const key = `${input.kind.toLowerCase()}/${new Date().toISOString().slice(0, 7)}/${input.ownerId ?? 'system'}/${id}.${ext}`;
-    await this.storage.put(key, input.body, input.mime);
+    const key = `${input.kind.toLowerCase()}/${new Date().toISOString().slice(0, 7)}/${ownerId ?? 'system'}/${id}.${ext}`;
+    await write(key);
     return (tx ?? this.prisma).mediaAsset.create({
       data: {
-        ownerId: input.ownerId,
+        ownerId,
         kind: input.kind,
         source: input.source,
         storageKey: key,
         mime: input.mime,
-        bytes: input.body.length,
+        bytes,
         width: input.width ?? null,
         height: input.height ?? null,
         durationMs: input.durationMs ?? null,
-        checksum: createHash('sha256').update(input.body).digest('hex'),
+        checksum,
         provider: input.provider ?? null,
         prompt: input.prompt?.slice(0, 1000) ?? null,
         isPublic: input.isPublic ?? false,
@@ -77,7 +103,7 @@ export class MediaService {
   }
 
   async downloadTo(asset: MediaAsset, file: string) {
-    await writeFile(file, await this.read(asset));
+    await this.storage.getToFile(asset.storageKey, file);
   }
 
   /** Loads an asset the user may use as an input (theirs, or public/system). */
@@ -115,7 +141,7 @@ export class MediaService {
     pipeline = opts.square
       ? pipeline.resize(opts.maxEdge, opts.maxEdge, { fit: 'cover' })
       : pipeline.resize(opts.maxEdge, opts.maxEdge, { fit: 'inside', withoutEnlargement: true });
-    const { data, info } = await pipeline.webp({ quality: 86 }).toBuffer({ resolveWithObject: true });
+    const { data, info } = await pipeline.webp({ quality: 86 }).toBuffer({ resolveWithObject: true }).catch(unreadable);
     return this.put({ ownerId, kind: 'IMAGE', source: 'UPLOAD', body: data, mime: 'image/webp', width: info.width, height: info.height });
   }
 
@@ -134,7 +160,7 @@ export class MediaService {
     if (!meta.format || !['jpeg', 'png', 'webp', 'gif', 'heif', 'avif'].includes(meta.format)) throw badRequest('Upload a JPG, PNG or WebP image.');
     const pipeline = sharp(buffer, { limitInputPixels: 40_000_000 }).rotate().resize(1024, 1024, { fit: 'inside', withoutEnlargement: true });
     const png = !!meta.hasAlpha;
-    const { data, info } = await (png ? pipeline.png({ compressionLevel: 9 }) : pipeline.flatten({ background: '#ffffff' }).jpeg({ quality: 84 })).toBuffer({ resolveWithObject: true });
+    const { data, info } = await (png ? pipeline.png({ compressionLevel: 9 }) : pipeline.flatten({ background: '#ffffff' }).jpeg({ quality: 84 })).toBuffer({ resolveWithObject: true }).catch(unreadable);
     return this.put({ ownerId, kind: 'IMAGE', source: 'UPLOAD', body: data, mime: png ? 'image/png' : 'image/jpeg', width: info.width, height: info.height, provider: 'banner' });
   }
 

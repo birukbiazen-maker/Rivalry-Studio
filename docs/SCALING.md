@@ -1,5 +1,7 @@
 # Scaling SceneAi
 
+_Starting on one server? [GOING_ONLINE.md](GOING_ONLINE.md) sets it up. This page is about what comes after._
+
 _Planning guide, 2026-12-23. Per-part figures were measured on one 4 vCPU machine (docs/API_CAPACITY.md, docs/RENDER_CAPACITY.md, and the web test below). The sizing arithmetic turns them into estimates; it is not a measurement of real traffic. Re-measure on the machines you deploy to._
 
 ## The parts

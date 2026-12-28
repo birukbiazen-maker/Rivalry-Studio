@@ -7,6 +7,8 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { ChallengeCard } from '@/components/challenge-card';
 import { ClubCrest } from '@/components/club';
+import { PredictionsLink } from '@/components/predictions';
+import { ShootoutLink } from '@/components/shootout';
 import { CreateBattleDialog } from '@/components/create-battle-dialog';
 import { TrophyArt, VersusArt } from '@/components/illustrations';
 import { Button } from '@/components/ui/button';
@@ -15,7 +17,7 @@ import { Avatar, Card, SectionTitle, Skeleton } from '@/components/ui/primitives
 import { EmptyState, ErrorState } from '@/components/ui/states';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/cn';
-import { useMe } from '@/lib/hooks';
+import { useMe, useStaffOpen } from '@/lib/hooks';
 import { useT } from '@/i18n/provider';
 
 function Leaderboard() {
@@ -89,11 +91,10 @@ function Leaderboard() {
 
 export default function Battles() {
   const t = useT();
-  const me = useMe();
   const [phase, setPhase] = useState<'active' | 'upcoming' | 'completed'>('active');
   const [creating, setCreating] = useState(false);
   const q = useQuery({ queryKey: ['challenges', phase], queryFn: () => api<ChallengeDto[]>(`/challenges?phase=${phase}`) });
-  const staff = me.data?.role === 'ADMIN' || me.data?.role === 'MODERATOR';
+  const staff = useStaffOpen();
   return (
     <div className="space-y-12">
       <div className="relative overflow-hidden rounded-[28px] bg-ink p-6 text-chalk sm:p-8">
@@ -106,6 +107,11 @@ export default function Battles() {
           </div>
           <VersusArt className="w-44 shrink-0" />
         </div>
+      </div>
+
+      <div className="grid gap-3 md:grid-cols-2">
+        <ShootoutLink />
+        <PredictionsLink />
       </div>
 
       <section>
@@ -147,7 +153,7 @@ export default function Battles() {
 
       <Leaderboard />
       <p className="flex items-center gap-2 text-[12.5px] text-ink-4">
-        <Trophy className="size-4" /> Points: post +10 · reaction received +1 · battle entry +15 · vote +2 · exact score +50 · right result +20 · battle prizes split 100/60/30%.
+        <Trophy className="size-4" /> {t.battles.points}
       </p>
       <CreateBattleDialog open={creating} onOpenChange={setCreating} />
     </div>

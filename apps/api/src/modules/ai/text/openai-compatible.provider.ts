@@ -16,6 +16,8 @@ export interface OpenAICompatibleConfig {
   /** USD per million tokens; 0 when unknown (cost accounting then reads 0). */
   price: { input: number; output: number };
   maxConcurrency?: number;
+  /** The model can look at pictures. */
+  sees?: boolean;
 }
 
 interface ChatResponse {
@@ -25,7 +27,20 @@ interface ChatResponse {
   error?: { message?: string };
 }
 
-type Message = { role: 'system' | 'user' | 'assistant'; content: string };
+type Part = { type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string; detail: 'low' } };
+type Message = { role: 'system' | 'user' | 'assistant'; content: string | Part[] };
+
+/** The prompt, with any pictures (each after its label) in front of it. */
+function userContent(req: StructuredRequest<unknown>): string | Part[] {
+  if (!req.images?.length) return req.prompt;
+  return [
+    ...req.images.flatMap((i): Part[] => [
+      { type: 'text', text: i.label },
+      { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${i.jpeg.toString('base64')}`, detail: 'low' } },
+    ]),
+    { type: 'text', text: req.prompt },
+  ];
+}
 
 /** Removes reasoning blocks and code fences, then returns the outermost JSON object. */
 export function extractJson(content: string): unknown {
@@ -61,9 +76,11 @@ function issues(err: z.ZodError) {
  */
 export class OpenAICompatibleTextProvider implements TextProvider {
   readonly info: { name: string; model: string; isDevelopment: boolean };
+  readonly sees: boolean;
   private readonly gate: Semaphore;
 
   constructor(private readonly cfg: OpenAICompatibleConfig) {
+    this.sees = cfg.sees ?? false;
     this.info = { name: cfg.kind === 'openai' ? 'openai' : `openai-compatible:${new URL(cfg.baseUrl).host}`, model: cfg.model, isDevelopment: false };
     this.gate = new Semaphore(cfg.maxConcurrency ?? 8);
   }
@@ -77,7 +94,7 @@ export class OpenAICompatibleTextProvider implements TextProvider {
         : `${req.system}\n\nReply with a single JSON object and nothing else (no prose, no code fences). It must match this JSON Schema:\n${JSON.stringify(schema)}`;
     const messages: Message[] = [
       { role: 'system', content: system },
-      { role: 'user', content: req.prompt },
+      { role: 'user', content: userContent(req) },
     ];
     const usage = { inputTokens: 0, outputTokens: 0 };
     let model = this.cfg.model;

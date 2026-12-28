@@ -23,10 +23,14 @@ import type { DevClub, IdeasInput } from '../ai/text/dev.provider';
 import { ProviderError, TEXT_PROVIDER, type TextProvider } from '../ai/types';
 import { CreditsService } from '../billing/credits.service';
 import { PlansService } from '../billing/plans.service';
+import { answerable, postRef, postRefSelect } from '../community/post-refs';
+import { mayTease } from '../predictions/tease';
+import { userSummary, userSummaryInclude } from '../users/user.mapper';
 import { clubDto, clubInclude } from '../football/club.mapper';
 import { type ContextFact, FootballService } from '../football/football.service';
 import { jobDto, JobsService } from '../jobs/jobs.service';
 import { svgToPng } from '../media/raster';
+import { closeSources } from '../mashup/source-files';
 import { MediaService } from '../media/media.service';
 import { ModerationService } from '../moderation/moderation.service';
 import { COMEDY_SYSTEM, ideasPrompt } from './prompts';
@@ -42,6 +46,8 @@ export const projectInclude = {
   thumbnail: true,
   output: true,
   posts: { where: { deletedAt: null }, select: { id: true }, take: 1 },
+  replyTo: { select: postRefSelect },
+  teaseFriend: { include: userSummaryInclude },
 } satisfies Prisma.ContentProjectInclude;
 type ProjectRow = Prisma.ContentProjectGetPayload<{ include: typeof projectInclude }>;
 
@@ -91,7 +97,6 @@ export class StudioService {
         });
 
     try {
-      const factIds = new Set(facts.map((f) => f.id));
       let accepted: GenerationResultDto['ideas'] = [];
       let usage = { inputTokens: 0, outputTokens: 0, costMicrosUsd: 0 };
       let info = this.text.info;
@@ -122,7 +127,7 @@ export class StudioService {
         );
         info = res.info;
         usage = { inputTokens: usage.inputTokens + res.usage.inputTokens, outputTokens: usage.outputTokens + res.usage.outputTokens, costMicrosUsd: usage.costMicrosUsd + res.usage.costMicrosUsd };
-        const outcome = await validateIdeas(res.data.ideas, { language: input.language, factIds, moderation: this.moderation });
+        const outcome = await validateIdeas(res.data.ideas, { language: input.language, facts, brief: customNote, moderation: this.moderation });
         if (outcome.rejected.length) logger.info({ rejected: outcome.rejected.map((r) => r.reason) }, 'ideas rejected by validation');
         metrics.inc('ai_ideas_rejected_total', { reason: 'validation' }, outcome.rejected.length);
         accepted = outcome.accepted.map((idea, i) => ({ id: `${job.id}-${pass}-${i}`, ...idea }));
@@ -203,7 +208,10 @@ export class StudioService {
       output: await this.media.ref(p.output),
       isFictional: p.isFictional,
       factSources: (p.factSources as { label: string; retrievedAt: string | null }[]) ?? [],
+      mashup: p.mashup !== null,
       publishedPostId: p.posts[0]?.id ?? null,
+      replyTo: p.replyTo?.authorId === p.ownerId ? null : await postRef(p.replyTo, this.media),
+      about: p.teaseFriend && (await mayTease(this.prisma, { leagueId: p.teaseLeagueId, userId: p.ownerId, friendId: p.teaseFriendId })) ? await userSummary(p.teaseFriend, this.media) : null,
       createdAt: p.createdAt.toISOString(),
       updatedAt: p.updatedAt.toISOString(),
     };
@@ -290,6 +298,7 @@ export class StudioService {
       sourceGenerationId: input.sourceGenerationId,
       factSources: factSources as unknown as Prisma.InputJsonValue,
       isFictional: true,
+      ...(input.replyToId === undefined ? {} : { replyToId: await answerable(this.prisma, input.replyToId, userId) }),
       ...(outputAsset ? { outputAssetId: outputAsset.id, thumbnailAssetId: outputAsset.id } : {}),
     };
     let saved;
@@ -323,7 +332,13 @@ export class StudioService {
 
   async remove(userId: string, id: string) {
     const p = await this.owned(userId, id);
-    await this.prisma.contentProject.update({ where: { id: p.id }, data: { deletedAt: new Date() } });
+    await this.prisma.$transaction([
+      this.prisma.contentProject.update({ where: { id: p.id }, data: { deletedAt: new Date(), posting: Prisma.DbNull } }),
+      // The links of its posts elsewhere go with it; that it was taken there still counts.
+      this.prisma.videoExport.updateMany({ where: { render: { projectId: p.id } }, data: { url: null, youtubeId: null, views: null, likes: null, comments: null, countsAt: null } }),
+    ]);
+    if (p.coverAssetId) await this.media.softDelete(p.coverAssetId);
+    if (p.mashup !== null) await closeSources(this.prisma, this.media, { projectId: p.id });
     await this.audit.log({ actorId: userId, action: 'project.deleted', targetType: 'project', targetId: id });
     return { ok: true };
   }

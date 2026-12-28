@@ -11,3 +11,9 @@ onlyBuiltDependencies:
   - esbuild
   - msgpackr-extract
   - unrs-resolver
+# Fixed versions of packages that other packages still ask for in a version with a known hole.
+# Each can go once the package before the ">" asks for a fixed one itself (`pnpm audit` tells).
+overrides:
+  "@prisma/config>effect": ^3.22.6
+  "prisma>mysql2": ^3.27.0
+  "@swc/cli>minimatch": ^11.0.23

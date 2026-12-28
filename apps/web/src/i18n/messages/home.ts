@@ -10,6 +10,13 @@ export const home = {
   writeBanter: ['Write matchday banter', 'የጨዋታ ቀን ቀልድ ይጻፉ'],
   openStudio: ['Open the Studio', 'ስቱዲዮውን ይክፈቱ'],
   promoVideo: ['Make a promo video', 'የማስተዋወቂያ ቪዲዮ ይስሩ'],
+  fullTime: ['Full time', 'ጨዋታው አልቋል'],
+  result: {
+    won: ['Your club won! Make your victory video while it’s still fresh.', 'ክለብዎ አሸነፈ! ደስታው ሳይበርድ የድል ቪዲዮዎን ይስሩ።'],
+    lost: ['Not your day. Get your excuse in first, with a funny video.', 'ዛሬ ቀኑ የእናንተ አልነበረም። ሰበብዎን በአስቂኝ ቪዲዮ ቀድመው ያቅርቡ።'],
+    drawn: ['All square. Make a video about who should have won.', 'ጨዋታው በአቻ ውጤት ተጠናቋል። ማን ማሸነፍ እንደነበረበት በቪዲዮ ያሳዩ።'],
+  },
+  makeVideo: ['Make your video', 'ቪዲዮዎን ይስሩ'],
   feed: ['Feed', 'ፊድ'],
   forYou: ['For you', 'ለእርስዎ'],
   following: ['Following', 'የሚከተሏቸው'],

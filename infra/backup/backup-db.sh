@@ -9,6 +9,7 @@ url="${DATABASE_URL%%\?*}"   # libpq rejects Prisma-only query parameters such a
 out="${1:-./backups}"
 mkdir -p "$out"
 file="$out/sceneai-$(date -u +%Y%m%dT%H%M%SZ).dump"
+trap 'rm -f "$file.partial"' EXIT   # a failed dump must not fill the disk, least of all when that is why it failed
 pg_dump --format=custom --compress=9 --no-owner --no-privileges ${PG_SNAPSHOT:+--snapshot="$PG_SNAPSHOT"} --dbname="$url" --file="$file.partial"
 pg_restore --list "$file.partial" > /dev/null   # fail now if the archive is unreadable
 mv "$file.partial" "$file"

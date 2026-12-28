@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { BADGES } from '../gamification/gamification.service';
 import { AuditService } from '../../common/audit.service';
-import { badRequest, conflict, notFound } from '../../common/errors';
+import { badRequest, conflict, forbidden, notFound } from '../../common/errors';
 import { PrismaService } from '../../common/prisma.service';
 import { dayKey } from '../../common/time';
 import type { Prisma, Role } from '../../generated/prisma/client';
@@ -27,10 +27,12 @@ export class AdminService {
   async stats() {
     const since = new Date(Date.now() - 86400000);
     const week = new Date(Date.now() - 7 * 86400000);
-    const [users, active, newUsers, posts, gens, genFailed, renders, renderFailed, aiCost, credits, payments, openReports, syncs] = await Promise.all([
-      this.prisma.user.count({ where: { deletedAt: null } }),
+    const [users, active, newUsers, guests, guestsJoined, posts, gens, genFailed, renders, renderFailed, aiCost, credits, payments, openReports, syncs] = await Promise.all([
+      this.prisma.user.count({ where: { deletedAt: null, guest: false } }),
       this.prisma.user.count({ where: { lastSeenAt: { gte: since } } }),
-      this.prisma.user.count({ where: { createdAt: { gte: week } } }),
+      this.prisma.user.count({ where: { createdAt: { gte: week }, guest: false } }),
+      this.prisma.user.count({ where: { guest: true, createdAt: { gte: week } } }),
+      this.prisma.user.count({ where: { guest: true, createdAt: { gte: week }, claimedById: { not: null } } }),
       this.prisma.post.count({ where: { createdAt: { gte: since }, deletedAt: null } }),
       this.prisma.generationJob.count({ where: { createdAt: { gte: since } } }),
       this.prisma.generationJob.count({ where: { createdAt: { gte: since }, status: 'FAILED' } }),
@@ -43,7 +45,7 @@ export class AdminService {
       this.prisma.providerSync.findMany({ orderBy: { lastAttemptAt: 'desc' }, take: 10 }),
     ]);
     return {
-      users: { total: users, active24h: active, new7d: newUsers },
+      users: { total: users, active24h: active, new7d: newUsers, guests7d: guests, guestsJoined7d: guestsJoined },
       content: { posts24h: posts },
       ai: {
         generations24h: gens,
@@ -71,7 +73,7 @@ export class AdminService {
   }
 
   async users(q: string | undefined, cursor?: string) {
-    const where: Prisma.UserWhereInput = { deletedAt: null };
+    const where: Prisma.UserWhereInput = { deletedAt: null, guest: false };
     if (q) where.OR = [{ username: { contains: q.toLowerCase() } }, { email: { contains: q.toLowerCase() } }, { displayName: { contains: q, mode: 'insensitive' } }];
     const rows = await this.prisma.user.findMany({
       where,
@@ -105,12 +107,19 @@ export class AdminService {
       const admins = await this.prisma.user.count({ where: { role: 'ADMIN', deletedAt: null } });
       if (admins <= 1) throw conflict('At least one admin must remain.');
     }
-    await this.prisma.user.update({
-      where: { id: userId },
-      data: { role: input.role, ...(input.suspended === undefined ? {} : { suspendedAt: input.suspended ? new Date() : null }) },
+    await this.prisma.$transaction(async (tx) => {
+      await tx.user.update({
+        where: { id: userId },
+        data: { role: input.role, ...(input.suspended === undefined ? {} : { suspendedAt: input.suspended ? new Date() : null }) },
+      });
+      if (input.suspended) await tx.session.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: new Date() } });
+      // Off the team: no staff tools to open any more. Back on it, they set up a second step anew.
+      if (input.role === 'USER') {
+        await tx.secondStep.deleteMany({ where: { userId } });
+        await tx.session.updateMany({ where: { userId }, data: { secondStepAt: null } });
+      }
+      await this.audit.log({ actorId, action: 'admin.user_updated', targetType: 'user', targetId: userId, metadata: input }, tx);
     });
-    if (input.suspended) await this.prisma.session.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: new Date() } });
-    await this.audit.log({ actorId, action: 'admin.user_updated', targetType: 'user', targetId: userId, metadata: input });
     return { ok: true };
   }
 
@@ -164,10 +173,15 @@ export class AdminService {
     );
   }
 
-  async resolveReport(actorId: string, reportId: string, action: 'dismiss' | 'remove_content' | 'suspend_user', note?: string) {
-    const r = await this.prisma.moderationReport.findUnique({ where: { id: reportId } });
+  async resolveReport(actor: { id: string; role: Role }, reportId: string, action: 'dismiss' | 'remove_content' | 'suspend_user', note?: string) {
+    const r = await this.prisma.moderationReport.findUnique({ where: { id: reportId }, include: { targetUser: { select: { role: true } } } });
     if (!r) throw notFound('That report');
     if (r.status !== 'OPEN') throw conflict('This report has already been handled.');
+    // Nobody judges themselves, except an admin about their own posts (there may be only one);
+    // and a moderator can't put an admin or another moderator out.
+    if (r.targetUserId === actor.id && (action === 'suspend_user' || actor.role !== 'ADMIN')) throw forbidden('This report is about you. Someone else on the team has to handle it.');
+    if (action === 'suspend_user' && r.targetUser && r.targetUser.role !== 'USER' && actor.role !== 'ADMIN') throw forbidden('Only an admin can suspend someone on the team.');
+    const actorId = actor.id;
     await this.prisma.$transaction(async (tx) => {
       const resolution = `${action}${note ? `: ${note}` : ''}`;
       const status = action === 'dismiss' ? 'DISMISSED' : 'ACTIONED';
@@ -204,12 +218,12 @@ export class AdminService {
     return { plans: plans.map(toPlanDto), costs, packs };
   }
 
-  async updatePlan(actorId: string, code: string, input: { name?: string; priceEtbCents?: number; priceUsdCents?: number; monthlyCredits?: number; dailyTextGenerations?: number; maxVideoSeconds?: number; active?: boolean }) {
+  async updatePlan(actorId: string, code: string, input: { name?: string; priceEtbCents?: number; priceUsdCents?: number; monthlyCredits?: number; dailyTextGenerations?: number; dailyVideoSearches?: number; maxVideoSeconds?: number; active?: boolean }) {
     const plan = await this.prisma.plan.findUnique({ where: { code } });
     if (!plan) throw notFound('That plan');
     if (code === 'free' && input.active === false) throw badRequest('The Free plan cannot be deactivated.');
     const limits = { ...(plan.limits as Record<string, unknown>) };
-    for (const k of ['monthlyCredits', 'dailyTextGenerations', 'maxVideoSeconds'] as const) if (input[k] !== undefined) limits[k] = input[k];
+    for (const k of ['monthlyCredits', 'dailyTextGenerations', 'dailyVideoSearches', 'maxVideoSeconds'] as const) if (input[k] !== undefined) limits[k] = input[k];
     await this.prisma.plan.update({
       where: { code },
       data: { name: input.name, priceEtbCents: input.priceEtbCents, priceUsdCents: input.priceUsdCents, active: input.active, limits: limits as Prisma.InputJsonValue },

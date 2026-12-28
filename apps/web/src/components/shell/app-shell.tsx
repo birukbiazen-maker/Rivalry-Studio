@@ -1,7 +1,7 @@
 'use client';
 
 import type { MeDto } from '@sceneai/shared';
-import { Bell, Clapperboard, Coins, Compass, FolderOpen, Home, ImagePlus, type LucideIcon, Plus, Settings, Shield, Sparkles, Swords, Users, CreditCard, UserRoundPen } from 'lucide-react';
+import { Bell, Clapperboard, ChartColumn, Coins, Compass, FolderOpen, Goal, Home, ImagePlus, type LucideIcon, Plus, Scissors, Settings, Shield, Sparkles, Swords, Target, Users, CreditCard, UserRoundPen } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { type ReactNode, useEffect, useState } from 'react';
@@ -9,9 +9,9 @@ import { Logo, LogoMark } from '@/components/brand';
 import { ClubCrest } from '@/components/club';
 import { Dialog } from '@/components/ui/overlay';
 import { Avatar } from '@/components/ui/primitives';
-import { ApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
-import { useMe } from '@/lib/hooks';
+import { isSignedOut, useMe } from '@/lib/hooks';
+import { GuestShell } from '@/components/guest';
 import { VerifyEmailBanner } from '@/components/verify-email';
 import { LanguageSwitch } from '@/components/language-switch';
 import type { AppMessages } from '@/i18n/dict';
@@ -30,6 +30,8 @@ const PRIMARY: NavItem[] = [
   { href: '/home', label: 'home', icon: Home },
   { href: '/explore', label: 'explore', icon: Compass },
   { href: '/battles', label: 'battles', icon: Swords, match: (p) => p.startsWith('/battles') },
+  { href: '/predictions', label: 'predictions', icon: Target, match: (p) => p.startsWith('/predictions') },
+  { href: '/shootout', label: 'shootout', icon: Goal },
   { href: '/communities', label: 'communities', icon: Users, match: (p) => p.startsWith('/communities') || p.startsWith('/c/') },
 ];
 
@@ -37,6 +39,8 @@ const CREATE_OPTIONS = [
   { href: '/studio', title: 'createBanterTitle', body: 'createBanterBody', icon: Sparkles, tone: 'bg-lime text-ink' },
   { href: '/studio/meme', title: 'createMemeTitle', body: 'createMemeBody', icon: ImagePlus, tone: 'bg-flare text-white' },
   { href: '/studio/video/new', title: 'createVideoTitle', body: 'createVideoBody', icon: Clapperboard, tone: 'bg-pitch text-chalk' },
+  { href: '/studio/mashup/new', title: 'createMashupTitle', body: 'createMashupBody', icon: Scissors, tone: 'bg-gold text-ink' },
+  { href: '/shootout?new=1', title: 'createShootoutTitle', body: 'createShootoutBody', icon: Goal, tone: 'bg-lime text-ink' },
   { href: '/studio/fan', title: 'createFanTitle', body: 'createFanBody', icon: UserRoundPen, tone: 'bg-ink text-lime' },
 ] as const;
 
@@ -92,10 +96,12 @@ function SideLink({ item, pathname, badge }: { item: NavItem; pathname: string; 
 
 function CreditPill({ me }: { me: MeDto }) {
   const t = useT();
+  // Said exactly as shown ("3,060"): voice control finds a button by the words on it.
+  const credits = me.credits.toLocaleString();
   return (
-    <Link href="/billing" className="inline-flex items-center gap-1.5 rounded-full bg-paper py-1.5 pl-2 pr-3 text-[13px] font-bold text-ink ring-1 ring-line hover:ring-ink-3" aria-label={t.shell.creditsManage(me.credits)}>
+    <Link href="/billing" className="inline-flex items-center gap-1.5 rounded-full bg-paper py-1.5 pl-2 pr-3 text-[13px] font-bold text-ink ring-1 ring-line hover:ring-ink-3" aria-label={t.shell.creditsManage(credits)}>
       <Coins className="size-4 text-gold" />
-      <span className="tabular">{me.credits.toLocaleString()}</span>
+      <span className="tabular">{credits}</span>
     </Link>
   );
 }
@@ -107,22 +113,38 @@ export function AppShell({ children }: { children: ReactNode }) {
   const t = useT();
   const { locale, setLocale, chosen } = useLocale();
   const [createOpen, setCreateOpen] = useState(false);
+  // Someone without an account may make one video. Remembered while the question is asked
+  // again, so what they typed isn't thrown away with the page.
+  const signedOut = isSignedOut(me.error);
+  const [visitor, setVisitor] = useState(false);
+  useEffect(() => {
+    if (signedOut) setVisitor(true);
+    else if (me.data) setVisitor(false);
+  }, [signedOut, me.data]);
+  const guest = !signedOut && !!me.data?.guest;
+  const forGuests = pathname.startsWith('/studio/video/');
+  const forVisitors = pathname === '/studio/video/new';
 
   // Until someone picks a language here, follow the language on their profile.
   useEffect(() => {
-    const preferred = me.data?.language;
+    const preferred = me.data?.guest ? undefined : me.data?.language;
     if (!chosen && (preferred === 'am' || preferred === 'en') && preferred !== locale) setLocale(preferred);
-  }, [chosen, me.data?.language, locale, setLocale]);
+  }, [chosen, me.data, locale, setLocale]);
 
   useEffect(() => {
-    if (me.error instanceof ApiError && me.error.status === 401) router.replace(withNext('/login', pathname + window.location.search));
-    if (me.data && !me.data.onboarded) router.replace(pathname === '/home' ? '/onboarding' : withNext('/onboarding', pathname + window.location.search));
-  }, [me.error, me.data, pathname, router]);
+    if (signedOut) {
+      if (!forVisitors) router.replace(withNext('/login', pathname + window.location.search));
+    } else if (guest) {
+      if (!forGuests && !me.isFetching) router.replace(withNext('/signup', pathname + window.location.search));
+    } else if (me.data && !me.data.onboarded) router.replace(pathname === '/home' ? '/onboarding' : withNext('/onboarding', pathname + window.location.search));
+  }, [signedOut, guest, forVisitors, forGuests, me.data, me.isFetching, pathname, router]);
 
-  if (!me.data) {
+  if (guest ? forGuests : forVisitors && (signedOut || (visitor && !me.data))) return <GuestShell>{children}</GuestShell>;
+
+  if (!me.data || guest) {
     return (
       <div className="grid min-h-dvh place-items-center" aria-busy>
-        {me.error && !(me.error instanceof ApiError && me.error.status === 401) ? (
+        {me.error && !signedOut ? (
           <div className="max-w-sm text-center">
             <LogoMark size={44} className="mx-auto mb-4" />
             <p className="font-semibold text-ink">{t.shell.cantReach}</p>
@@ -141,12 +163,13 @@ export function AppShell({ children }: { children: ReactNode }) {
   const secondary: NavItem[] = [
     { href: `/u/${user.username}`, label: 'profile', icon: Users, match: (p) => p === `/u/${user.username}` },
     { href: '/creations', label: 'creations', icon: FolderOpen },
+    { href: '/dashboard', label: 'dashboard', icon: ChartColumn },
     { href: '/notifications', label: 'notifications', icon: Bell },
     { href: '/billing', label: 'billing', icon: CreditCard },
     { href: '/settings', label: 'settings', icon: Settings },
     ...(user.role !== 'USER' ? [{ href: '/admin', label: 'admin' as const, icon: Shield }] : []),
   ];
-  const mobileTabs: (NavItem | 'create')[] = [PRIMARY[0]!, PRIMARY[1]!, 'create', PRIMARY[2]!, { href: `/u/${user.username}`, label: 'profile', icon: Users, match: (p: string) => p.startsWith('/u/') || p === '/settings' || p === '/billing' || p === '/creations' }];
+  const mobileTabs: (NavItem | 'create')[] = [PRIMARY[0]!, PRIMARY[1]!, 'create', PRIMARY[2]!, { href: `/u/${user.username}`, label: 'profile', icon: Users, match: (p: string) => p.startsWith('/u/') || p === '/settings' || p === '/billing' || p === '/creations' || p === '/dashboard' }];
 
   return (
     <div className="min-h-dvh lg:grid lg:grid-cols-[264px_1fr]">

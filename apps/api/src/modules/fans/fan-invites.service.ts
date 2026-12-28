@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
-import { defaultVideoSettings, type FanInviteDto, type FanInvitePreviewDto, type FanPartDto, freeVoice, type InviteClub, isTalkScene, lookBrand, type MyFan, parseFan, rivalVoice, sceneSimulationSchema, type VideoFriendDto, videoSettingsSchema } from '@sceneai/shared';
+import { appLanguage, defaultVideoSettings, type FanInviteDto, type FanInvitePreviewDto, type FanPartDto, freeVoice, type InviteClub, isTalkScene, lookBrand, type MyFan, parseFan, rivalVoice, sceneSimulationSchema, type VideoFriendDto, videoSettingsSchema } from '@sceneai/shared';
 import { AuditService } from '../../common/audit.service';
 import { AppError, badRequest, conflict, notFound } from '../../common/errors';
 import { PrismaService, type Tx } from '../../common/prisma.service';
@@ -43,7 +43,7 @@ export class FanInvitesService {
   ) {}
 
   private async ownVideo(userId: string, projectId: string) {
-    const p = await this.prisma.contentProject.findFirst({ where: { id: projectId, ownerId: userId, kind: 'VIDEO', deletedAt: null }, select: { id: true } });
+    const p = await this.prisma.contentProject.findFirst({ where: { id: projectId, ownerId: userId, kind: 'VIDEO', mashup: { equals: Prisma.DbNull }, deletedAt: null }, select: { id: true } });
     if (!p) throw notFound('That video project');
     return p;
   }
@@ -115,7 +115,7 @@ export class FanInvitesService {
       from: await userSummary(project.owner, this.media),
       projectId: you === 'owner' ? project.id : null,
       title: project.title,
-      language: project.language,
+      language: appLanguage(project.language),
       club: club(project.club),
       rivalClub: club(project.rivalClub),
       fan: await fanFor(this.prisma, project.ownerId, settings),
@@ -236,7 +236,7 @@ export class FanInvitesService {
     return {
       title: am ? `${name} በቪዲዮአቸው ውስጥ የእርስዎን ደጋፊ እንደ ተቀናቃኝ ይፈልጋሉ` : `${name} wants your fan as the rival in their video`,
       description: am ? 'የራስዎን የካርቱን ደጋፊ ይንደፉ እና እሺ ካሉ በስክሪኑ ላይ ይከራከራሉ።' : 'Design your own cartoon fan, say yes, and the two of you argue it out on screen.',
-      language: project.language,
+      language: appLanguage(project.language),
       image: `/api/fan-invites/${token}/preview.jpg`,
       ...PREVIEW,
     };

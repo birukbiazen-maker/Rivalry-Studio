@@ -22,11 +22,11 @@ const classifierSchema = z.object({
   rationale: z.string().max(300),
 });
 
-const CLASSIFIER_SYSTEM = `You moderate a football fan comedy platform used mostly in Ethiopia (Amharic and English).
+const CLASSIFIER_SYSTEM = `You moderate a football fan comedy platform used mostly in Ethiopia. Texts can be in Amharic, English, Afaan Oromo, Arabic, French or Spanish, also mixed.
 ALLOW: playful banter and insults about clubs, results, tactics, trophies, kits and fan suffering; exaggeration and obvious fiction.
 BLOCK: threats or incitement to violence; hate or slurs about ethnicity, religion, nationality, gender, sexuality or disability (including Ethiopian ethnic slurs); sharing private info (phones, addresses); sexual content; content presenting fabricated crimes or scandals about real, named people as fact.
 REVIEW: borderline harassment of a specific private individual or ambiguous cases.
-Judge the text's meaning in either language. Be concise.`;
+Judge the text's meaning in the language it is written in. Be concise.`;
 
 @Injectable()
 export class ModerationService {

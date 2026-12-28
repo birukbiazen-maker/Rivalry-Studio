@@ -21,14 +21,20 @@ enum Role {
   ADMIN
 }
 
+/// Videos and posts can be in any of these; people's settings and saved voices only in the app's own: en and am.
 enum Language {
   en
   am
+  om
+  ar
+  fr
+  es
 }
 
 model User {
   id              String    @id @default(cuid())
-  email           String    @unique
+  /// Null for a fan who signs in with Telegram and hasn't added one.
+  email           String?   @unique
   username        String    @unique
   displayName     String
   passwordHash    String?
@@ -42,9 +48,15 @@ model User {
   suspendedAt     DateTime?
   deletedAt       DateTime?
   lastSeenAt      DateTime?
+  /// A visitor making one video without an account. Never listed, mailed or signed in with a password.
+  guest           Boolean   @default(false)
+  /// The account a guest's video moved to when they signed up or logged in.
+  claimedById     String?
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
+  claimedBy     User?           @relation("ClaimedGuests", fields: [claimedById], references: [id], onDelete: SetNull)
+  claimedGuests User[]          @relation("ClaimedGuests")
   avatar        MediaAsset?     @relation("UserAvatar", fields: [avatarAssetId], references: [id], onDelete: SetNull)
   preference    UserPreference?
   rivalClubs    UserRivalClub[]
@@ -53,7 +65,10 @@ model User {
   emailVerifications EmailVerification[]
   emailChanges  EmailChange[]
   pushSubscriptions PushSubscription[]
+  telegram      TelegramAccount?
+  secondStep    SecondStep?
   posts         Post[]
+  postsForMe    Post[]          @relation("PostForUser")
   comments      Comment[]
   reactions     Reaction[]
   followers     Follow[]        @relation("Following")
@@ -80,9 +95,19 @@ model User {
   usage         UsageCounter[]
   challengesCreated Challenge[]
   voiceProfiles VoiceProfile[]
+  videoExports  VideoExport[]
+  mashupFormats MashupFormat[]
   fanParts      FanInvite[]
+  predictions   Prediction[]
+  predictionLeagues PredictionLeagueMember[]
+  ownedPredictionLeagues PredictionLeague[]
+  videosAboutMe ContentProject[] @relation("TeasedFriend")
+  shootoutsStarted       Shootout[]               @relation("ShootoutChallenger")
+  shootoutsSentToMe      Shootout[]               @relation("ShootoutInvited")
+  shootoutsTaken         Shootout[]               @relation("ShootoutFriend")
 
   @@index([createdAt])
+  @@index([guest, createdAt])
   @@map("users")
 }
 
@@ -171,6 +196,8 @@ model Session {
   expiresAt        DateTime
   revokedAt        DateTime?
   replacedById     String?
+  /// When someone on the team last proved themselves with a second step here. Staff tools work for a while after it.
+  secondStepAt     DateTime?
   createdAt        DateTime  @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -178,6 +205,23 @@ model Session {
   @@index([userId])
   @@index([familyId])
   @@map("sessions")
+}
+
+/// The authenticator app of someone on the team: the second step before staff tools open.
+model SecondStep {
+  userId      String   @id
+  /// The app's key, encrypted: a copy of the database alone makes no codes.
+  key         String
+  /// The latest 30-second period a code was accepted for, so each code counts once.
+  lastPeriod  Int
+  /// Hashes of the backup codes not used yet.
+  backupCodes String[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("second_steps")
 }
 
 model PasswordReset {
@@ -198,6 +242,10 @@ model PasswordReset {
 model EmailVerification {
   id        String    @id @default(cuid())
   userId    String
+  /// The guest who signed up: confirming the address moves their video to the account, on any device.
+  guestId   String?
+  /// The names and password (hashed) typed at the sign-up this link was sent for.
+  signUp    Json?
   tokenHash String    @unique
   expiresAt DateTime
   usedAt    DateTime?
@@ -206,17 +254,21 @@ model EmailVerification {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+  @@index([guestId])
   @@map("email_verifications")
 }
 
 /// A requested change of account email. The new address confirms it; the old
-/// address can cancel it. Only SHA-256 hashes of both tokens are stored.
+/// address can cancel it, or undo it for a while. Only SHA-256 hashes of the tokens are stored.
 model EmailChange {
   id              String    @id @default(cuid())
   userId          String
   newEmail        String
   tokenHash       String    @unique
   cancelTokenHash String    @unique
+  /// Set when confirmed: the address before, and the link sent there to undo it.
+  oldEmail        String?
+  undoTokenHash   String?   @unique
   expiresAt       DateTime
   /// Set when confirmed, cancelled or superseded by a newer request.
   closedAt        DateTime?
@@ -247,6 +299,24 @@ model PushSubscription {
   @@map("push_subscriptions")
 }
 
+/// The Telegram account someone signs in with. Private to them: nothing here is on their profile.
+model TelegramAccount {
+  userId      String    @id
+  /// Telegram's number for this person, and the chat their messages go to.
+  telegramId  String    @unique
+  name        String?
+  username    String?
+  /// They want SceneAi's news in Telegram.
+  messages    Boolean   @default(true)
+  /// Telegram refused a message: they blocked the bot, or never allowed it. Messages are off until they turn them on again.
+  refusedAt   DateTime?
+  connectedAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("telegram_accounts")
+}
+
 /* ===================================================== football context */
 
 enum FixtureStatus {
@@ -269,10 +339,13 @@ model League {
   externalIds Json    @default("{}")
   active      Boolean @default(true)
   sortOrder   Int     @default(0)
+  /// The part of the week ("2026-12-22:weekend") whose first match fans were reminded to guess.
+  guessRemindedFor String?
 
   clubs     Club[]
   fixtures  Fixture[]
   standings Standing[]
+  predictionLeagues PredictionLeague[]
 
   @@map("leagues")
 }
@@ -327,8 +400,14 @@ model Fixture {
   minute      Int?
   homeScore   Int?
   awayScore   Int?
+  /// FINISHED without being played out (a walkover, points awarded): a result, but no final whistle.
+  awarded     Boolean       @default(false)
   venue       String?
   isSample    Boolean       @default(false)
+  /// The kick-off that the clubs' fans were reminded of; a match moved to another day gets a new reminder.
+  remindedFor  DateTime?
+  /// When every fan of the two clubs had been told the final score.
+  resultSentAt DateTime?
   retrievedAt DateTime
   createdAt   DateTime      @default(now())
   updatedAt   DateTime      @updatedAt
@@ -340,6 +419,7 @@ model Fixture {
   posts      Post[]
   challenges Challenge[]
   projects   ContentProject[]
+  predictions Prediction[]
 
   @@unique([provider, externalId])
   @@index([kickoffAt])
@@ -463,6 +543,12 @@ model Post {
   projectId     String?
   communityId   String?
   fixtureId     String?
+  /// The post this one answers: the two are watched one after the other.
+  replyToId     String?
+  /// Whose turn it is: the fan answered, the friend it was sent to, or the friend whose fan is in it. Shown to them and the author only.
+  forUserId     String?
+  /// They said "not now": it leaves their "Your turn" list.
+  turnPassedAt  DateTime?
   status        ContentStatus @default(PUBLISHED)
   commentCount  Int           @default(0)
   reactionCount Int           @default(0)
@@ -478,6 +564,10 @@ model Post {
   project   ContentProject?  @relation(fields: [projectId], references: [id])
   community Community?       @relation(fields: [communityId], references: [id])
   fixture   Fixture?         @relation(fields: [fixtureId], references: [id])
+  replyTo   Post?            @relation("Banter", fields: [replyToId], references: [id], onDelete: SetNull)
+  replies   Post[]           @relation("Banter")
+  forUser   User?            @relation("PostForUser", fields: [forUserId], references: [id], onDelete: SetNull)
+  answers   ContentProject[] @relation("ProjectAnswers")
   comments  Comment[]
   reactions Reaction[]
   entries   ChallengeEntry[]
@@ -488,6 +578,8 @@ model Post {
   @@index([communityId, createdAt])
   @@index([fixtureId])
   @@index([projectId])
+  @@index([replyToId, createdAt])
+  @@index([forUserId, createdAt])
   @@index([hotScore(sort: Desc)])
   @@map("posts")
 }
@@ -604,6 +696,22 @@ model ContentProject {
   outputAssetId      String?
   factSources        Json          @default("[]")
   isFictional        Boolean       @default(true)
+  /// The post it is being made to answer; posting it links the two.
+  replyToId          String?
+  /// A video about the friend who came last in a prediction league, in the week named by its Tuesday.
+  teaseLeagueId      String?
+  teaseWeek          String?
+  teaseFriendId      String?
+  /// The penalty shootout this video shows: its two names come from there, while both are still in it.
+  shootoutId         String?
+  /// A mashup of the creator's own footage: { mode, comedy, targetSec }. Null for every other creation.
+  mashup             Json?
+  /// The words its video is posted with elsewhere (postPackSchema), and what its thumbnail there was made of.
+  posting            Json?
+  coverAssetId       String?       @unique
+  cover              Json?
+  /// Counts the changes to a mashup's timeline, so an old copy of it can't overwrite a newer one.
+  timelineVersion    Int           @default(0)
   sourceGenerationId String?
   createdAt          DateTime      @default(now())
   updatedAt          DateTime      @updatedAt
@@ -615,11 +723,18 @@ model ContentProject {
   fixture   Fixture?       @relation(fields: [fixtureId], references: [id])
   thumbnail MediaAsset?    @relation("ProjectThumbnail", fields: [thumbnailAssetId], references: [id], onDelete: SetNull)
   output    MediaAsset?    @relation("ProjectOutput", fields: [outputAssetId], references: [id], onDelete: SetNull)
+  coverImage MediaAsset?   @relation("ProjectCover", fields: [coverAssetId], references: [id], onDelete: SetNull)
   scenes    ContentScene[]
   jobs      GenerationJob[]
   renders   RenderJob[]
   posts     Post[]
+  replyTo   Post?          @relation("ProjectAnswers", fields: [replyToId], references: [id], onDelete: SetNull)
   fanInvites FanInvite[]
+  teaseLeague PredictionLeague? @relation(fields: [teaseLeagueId], references: [id], onDelete: SetNull)
+  teaseFriend User?          @relation("TeasedFriend", fields: [teaseFriendId], references: [id], onDelete: SetNull)
+  shootout    Shootout?         @relation(fields: [shootoutId], references: [id], onDelete: SetNull)
+  sources     VideoSource[]
+  copilotMessages CopilotMessage[]
 
   @@index([ownerId, updatedAt])
   @@index([clubId])
@@ -682,6 +797,13 @@ model ContentScene {
   simulation   Json?
   /// A conversation: [{ speaker: 'hero' | 'villain', text }]. Null: one narrator reads `narration`.
   lines        Json?
+  /// A fan chant: { lines: [{ by: 'leader' | 'crowd', text }], pace, times }. Never together with `lines`.
+  chant        Json?
+  /// A clip of a mashup: which of its videos, from where, and { speed, effect, sound, volume, fit, role, spot, mark, replay, look, by }. What is said over it is `narration`.
+  sourceId     String?
+  sourceFromMs Int?
+  momentId     String?
+  clipOptions  Json?
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
@@ -690,8 +812,12 @@ model ContentScene {
   voice   MediaAsset?    @relation("SceneVoice", fields: [voiceAssetId], references: [id], onDelete: SetNull)
   clip    MediaAsset?    @relation("SceneClip", fields: [clipAssetId], references: [id], onDelete: SetNull)
   jobs    GenerationJob[]
+  source  VideoSource?   @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+  moment  SourceMoment?  @relation(fields: [momentId], references: [id], onDelete: SetNull)
 
   @@index([projectId, order])
+  @@index([sourceId])
+  @@index([momentId])
   @@map("content_scenes")
 }
 
@@ -719,15 +845,161 @@ model MediaAsset {
   avatarOf      User[]           @relation("UserAvatar")
   thumbnailOf   ContentProject[] @relation("ProjectThumbnail")
   outputOf      ContentProject[] @relation("ProjectOutput")
+  coverOf       ContentProject?  @relation("ProjectCover")
   sceneImages   ContentScene[]   @relation("SceneImage")
   sceneVoices   ContentScene[]   @relation("SceneVoice")
   sceneClips    ContentScene[]   @relation("SceneClip")
   voiceConsent  VoiceProfile?    @relation("VoiceConsent")
   voiceSample   VoiceProfile?    @relation("VoiceSample")
   renderOutputs RenderJob[]
+  sourceVideo   VideoSource?     @relation("SourceVideo")
+  sourceThumb   VideoSource?     @relation("SourceThumbnail")
+  momentThumb   SourceMoment?    @relation("MomentThumbnail")
 
   @@index([ownerId, createdAt])
   @@map("media_assets")
+}
+
+enum VideoSourceType {
+  YOUTUBE
+  UPLOAD
+  RECORDING
+}
+
+enum VideoSourceStatus {
+  NEEDS_FILE
+  UPLOADING
+  PREPARING
+  READY
+  FAILED
+}
+
+/// One turn of the conversation with a mashup's copilot: what its creator asked for, or what was done about it.
+model CopilotMessage {
+  id              String   @id @default(cuid())
+  /// The order they were said in.
+  seq             Int      @default(autoincrement())
+  projectId       String
+  fromCreator     Boolean
+  /// What was typed, or what an AI answered. Null for a button and for an answer by the rules.
+  text            String?
+  /// The button that was pressed, and the place of the clip it was for.
+  action          String?
+  clip            Int?
+  /// What was done and what couldn't be: [{ what, n?, key? }].
+  notes           Json     @default("[]")
+  /// The timeline as this answer left it: while it is still that one, the answer can be taken back.
+  timelineVersion Int?
+  /// What it changed, as it was before: { clips, choices, settings, logline }. Kept for the latest answer only.
+  before          Json?
+  /// The request's own key: sent twice, it is done once.
+  requestKey      String?
+  createdAt       DateTime @default(now())
+
+  project ContentProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, requestKey])
+  @@index([projectId, seq])
+  @@map("copilot_messages")
+}
+
+/// A creator's own comedy format for mashups: a ready-made one changed, or made from nothing.
+model MashupFormat {
+  id        String   @id @default(cuid())
+  ownerId   String
+  name      String
+  /// The recipe (formatRecipeSchema): its story, sides, pace, effects, voices and words.
+  recipe    Json
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  owner User @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+  @@index([ownerId, createdAt])
+  @@map("mashup_formats")
+}
+
+/// A video a mashup is cut from: the creator's upload, a recording of themselves, or a YouTube
+/// link with their own file of it. Nothing is ever downloaded from YouTube.
+model VideoSource {
+  id               String            @id @default(cuid())
+  projectId        String
+  type             VideoSourceType
+  status           VideoSourceStatus
+  order            Int
+  title            String
+  /// What a recording is for: reaction, commentary, roast, intro or outro.
+  role             String?
+  youtubeId        String?
+  /// What YouTube says about the link.
+  channel          String?
+  thumbnailUrl     String?
+  externalMs       Int?
+  /// The licence YouTube names (creativeCommon or youtube), its title there, and when all this was read: it is asked for again or forgotten within a month.
+  license          String?
+  youtubeTitle     String?
+  youtubeAt        DateTime?
+  /// The file on its way: its name and size, where its parts are kept, and which have arrived.
+  fileName         String?
+  fileBytes        Int?
+  uploadId         String?
+  parts            Int[]             @default([])
+  /// When the creator said they may use the file.
+  rightsAt         DateTime?
+  durationMs       Int?
+  width            Int?
+  height           Int?
+  hasSound         Boolean           @default(false)
+  videoAssetId     String?           @unique
+  thumbnailAssetId String?           @unique
+  /// What was found out about the whole video (loudness, who analysed it, what was said).
+  analysis         Json?
+  error            String?
+  jobId            String?           @unique
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+
+  project   ContentProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  video     MediaAsset?    @relation("SourceVideo", fields: [videoAssetId], references: [id], onDelete: SetNull)
+  thumbnail MediaAsset?    @relation("SourceThumbnail", fields: [thumbnailAssetId], references: [id], onDelete: SetNull)
+  job       GenerationJob? @relation(fields: [jobId], references: [id], onDelete: SetNull)
+  moments   SourceMoment[]
+  clips     ContentScene[]
+
+  @@index([projectId, order])
+  @@index([status, updatedAt])
+  @@index([youtubeAt])
+  @@map("video_sources")
+}
+
+/// A stretch of a source worth cutting out, with what was measured and what somebody said about it.
+model SourceMoment {
+  id               String   @id @default(cuid())
+  sourceId         String
+  startMs          Int
+  endMs            Int
+  peakMs           Int
+  category         String   @default("other")
+  emotion          String   @default("unknown")
+  description      String   @default("")
+  tags             String[] @default([])
+  participants     String[] @default([])
+  transcript       String   @default("")
+  comedy           Int
+  confidence       Int
+  /// { loudness, motion, pitch, burst, cuts }, 0 to 1.
+  signals          Json
+  /// Who labelled it: signals (measured only), ai or creator.
+  evidence         String   @default("signals")
+  hidden           Boolean  @default(false)
+  thumbnailAssetId String?  @unique
+
+  source    VideoSource    @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+  thumbnail MediaAsset?    @relation("MomentThumbnail", fields: [thumbnailAssetId], references: [id], onDelete: SetNull)
+  clips     ContentScene[]
+
+  @@index([sourceId, startMs])
+  @@map("source_moments")
 }
 
 model GenerationJob {
@@ -759,6 +1031,8 @@ model GenerationJob {
   user    User            @relation(fields: [userId], references: [id])
   project ContentProject? @relation(fields: [projectId], references: [id], onDelete: Cascade)
   scene   ContentScene?   @relation(fields: [sceneId], references: [id], onDelete: SetNull)
+  scriptRating ScriptRating?
+  source  VideoSource?
 
   @@unique([userId, idempotencyKey])
   @@index([userId, createdAt])
@@ -766,6 +1040,43 @@ model GenerationJob {
   @@index([status, updatedAt])
   @@index([createdAt])
   @@map("generation_jobs")
+}
+
+/// What a fan thought of a script the AI wrote for them (the STORYBOARD job that wrote it).
+model ScriptRating {
+  jobId     String   @id
+  liked     Boolean
+  /// SCRIPT_RATING_REASONS; empty when liked.
+  reasons   String[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  job GenerationJob @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@map("script_ratings")
+}
+
+/// One AI model's scripts for the script check's fixed requests, and what the judge made of them (docs/SCRIPT_CHECK.md).
+model ScriptCheckRun {
+  id                 String   @id @default(cuid())
+  label              String   @unique
+  provider           String
+  model              String
+  isDevelopment      Boolean  @default(false)
+  /// SCRIPT_CASES_VERSION: only runs on the same requests can be compared.
+  casesVersion       Int
+  /// ScriptCheckItem[]
+  items              Json
+  judgeProvider      String?
+  judgeModel         String?
+  judgeIsDevelopment Boolean  @default(false)
+  /// JudgeTrust[]
+  judgeTrust         Json     @default("[]")
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@index([createdAt])
+  @@map("script_check_runs")
 }
 
 model RenderJob {
@@ -792,11 +1103,41 @@ model RenderJob {
   user    User           @relation(fields: [userId], references: [id])
   project ContentProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
   output  MediaAsset?    @relation(fields: [outputAssetId], references: [id], onDelete: SetNull)
+  exports VideoExport[]
 
   @@unique([userId, idempotencyKey])
   @@index([projectId, createdAt])
   @@index([status, updatedAt])
+  @@index([userId, finishedAt])
   @@map("render_jobs")
+}
+
+/// Where a finished video went: taken as a file, or for YouTube, TikTok or Instagram, and the post it became there.
+model VideoExport {
+  id          String    @id @default(cuid())
+  userId      String
+  renderJobId String
+  /// file, youtube, tiktok or instagram
+  target      String
+  /// How often it was taken for it; 0 when only the link was added.
+  times       Int       @default(0)
+  lastAt      DateTime  @default(now())
+  url         String?
+  youtubeId   String?
+  /// YouTube's own public counts, as last read. Its rules allow keeping them for 30 days: the worker clears older ones.
+  views       Int?
+  likes       Int?
+  comments    Int?
+  countsAt    DateTime?
+  createdAt   DateTime  @default(now())
+
+  user   User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  render RenderJob @relation(fields: [renderJobId], references: [id], onDelete: Cascade)
+
+  @@unique([renderJobId, target])
+  @@index([userId, createdAt])
+  @@index([countsAt])
+  @@map("video_exports")
 }
 
 /* ========================================================== competition */
@@ -864,6 +1205,124 @@ model ChallengeEntry {
   @@unique([challengeId, postId])
   @@index([challengeId, voteCount])
   @@map("challenge_entries")
+}
+
+/* ================================================== prediction leagues */
+
+/// Friends who guess the scores of one football league's matches against each other.
+model PredictionLeague {
+  id            String   @id @default(cuid())
+  name          String
+  /// The invitation link's secret: whoever has it can join. A new one closes the old.
+  token         String   @unique
+  competitionId String
+  ownerId       String
+  /// The latest week whose result its members were told.
+  toldWeek      String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  competition League                   @relation(fields: [competitionId], references: [id])
+  owner       User                     @relation(fields: [ownerId], references: [id])
+  members     PredictionLeagueMember[]
+  videos      ContentProject[]
+
+  @@index([competitionId, toldWeek])
+  @@index([ownerId])
+  @@map("prediction_leagues")
+}
+
+enum ShootoutStatus {
+  /// The challenger sealed five shots and five dives; nobody has answered yet.
+  OPEN
+  /// The friend is answering them, kick by kick.
+  PLAYING
+  /// Level after five each: the friend seals five more.
+  LEVEL
+  /// The challenger is answering those.
+  SUDDEN_DEATH
+  FINISHED
+  /// Called off by the challenger, or turned down by the fan it was sent to.
+  CANCELLED
+}
+
+/// A penalty shootout between two friends. What one of them sealed is never sent to the
+/// other before it is answered (see ShootoutsService).
+model Shootout {
+  id              String         @id @default(cuid())
+  /// The link's secret. The first friend to take it up plays, unless it was sent to someone.
+  token           String         @unique
+  challengerId    String
+  /// Sent to this fan alone; null: for whoever gets the link.
+  invitedId       String?
+  /// Who took it up. Null while a visitor without an account plays (their name and key are below).
+  friendId        String?
+  guestName       String?
+  /// SHA-256 of the key in the visitor's cookie: it lets them go on, and take the shootout into an account.
+  guestKeyHash    String?
+  status          ShootoutStatus @default(OPEN)
+  /// { shots: [5], dives: [5] }: sealed by the challenger, and the friend's answers in order.
+  first           Json
+  firstAnswers    Json           @default("[]")
+  /// The same for sudden death, the other way round.
+  second          Json?
+  secondAnswers   Json           @default("[]")
+  challengerGoals Int            @default(0)
+  friendGoals     Int            @default(0)
+  /// 'challenger' or 'friend'; null for a draw, or while it isn't over.
+  winner          String?
+  /// How many of the kicks each of them has watched.
+  challengerSeen  Int            @default(0)
+  friendSeen      Int            @default(0)
+  /// Open until here; every step in it starts this again.
+  expiresAt       DateTime
+  finishedAt      DateTime?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  challenger User             @relation("ShootoutChallenger", fields: [challengerId], references: [id], onDelete: Cascade)
+  invited    User?            @relation("ShootoutInvited", fields: [invitedId], references: [id], onDelete: Cascade)
+  friend     User?            @relation("ShootoutFriend", fields: [friendId], references: [id], onDelete: Cascade)
+  videos     ContentProject[]
+
+  @@index([challengerId, updatedAt])
+  @@index([friendId, updatedAt])
+  @@index([invitedId, status])
+  @@index([status, expiresAt])
+  @@map("shootouts")
+}
+
+model PredictionLeagueMember {
+  leagueId String
+  userId   String
+  /// Only matches from here on count for them.
+  joinedAt DateTime @default(now())
+  /// Others may make a video about them when they come last.
+  teasing  Boolean  @default(true)
+
+  league PredictionLeague @relation(fields: [leagueId], references: [id], onDelete: Cascade)
+  user   User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([leagueId, userId])
+  @@index([userId])
+  @@map("prediction_league_members")
+}
+
+/// A fan's guess of a match, the same one in all their prediction leagues. Its points are worked out from the match's result whenever they are shown, so a corrected score corrects them.
+model Prediction {
+  userId    String
+  fixtureId String
+  homeScore Int
+  awayScore Int
+  /// When it was last changed. One changed after kick-off doesn't count.
+  guessedAt DateTime @default(now())
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  fixture Fixture @relation(fields: [fixtureId], references: [id], onDelete: Cascade)
+
+  @@id([userId, fixtureId])
+  @@index([fixtureId])
+  @@map("predictions")
 }
 
 model Vote {
@@ -1129,6 +1588,10 @@ model Notification {
   pushStatus    String?
   pushAttempts  Int       @default(0)
   pushedAt      DateTime?
+  /// Telegram outbox: null = no message; PENDING → SENDING → SENT | FAILED (worker drains it).
+  telegramStatus   String?
+  telegramAttempts Int       @default(0)
+  telegramAt       DateTime?
   createdAt DateTime  @default(now())
 
   user  User  @relation("NotificationRecipient", fields: [userId], references: [id], onDelete: Cascade)
@@ -1137,6 +1600,7 @@ model Notification {
   @@index([userId, createdAt])
   @@index([emailStatus, createdAt])
   @@index([pushStatus, createdAt])
+  @@index([telegramStatus, createdAt])
   @@map("notifications")
 }
 

@@ -18,12 +18,12 @@ export default defineConfig({
     trace: 'off',
     screenshot: 'only-on-failure',
     // Use a preinstalled Chromium when the pinned Playwright version has no bundled browser.
-    // A fake microphone (a steady tone) lets the voice recorder be tested without hardware.
+    // A fake microphone (a steady tone) and camera (a moving picture) let the recorders be tested without hardware.
     launchOptions: {
       ...(process.env.PW_CHROMIUM_PATH ? { executablePath: process.env.PW_CHROMIUM_PATH } : {}),
       args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'],
     },
-    permissions: ['microphone'],
+    permissions: ['microphone', 'camera'],
   },
   projects: [
     { name: 'desktop', use: { ...devices['Desktop Chrome'], viewport: { width: 1360, height: 900 } } },

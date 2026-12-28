@@ -1,5 +1,6 @@
 import 'reflect-metadata';
 import { startTracing } from './common/tracing';
+import type { RenderJobData } from './modules/jobs/queues';
 
 /**
  * Media worker process: AI asset generation, FFmpeg rendering and scheduled
@@ -18,6 +19,7 @@ async function main() {
   const { MaintenanceProcessor } = await import('./modules/render/maintenance.processor');
   const { getQueues, QUEUE, closeQueues, collectQueueMetrics } = await import('./modules/jobs/queues');
   const { metrics, metricsAuthorized } = await import('./common/observability');
+  const { serverMetrics } = await import('./ops/server-metrics');
   const { createServer } = await import('node:http');
   const { musicFile } = await import('./modules/render/music');
 
@@ -43,7 +45,7 @@ async function main() {
         lockDuration: 5 * 60_000,
       }),
     takes.has('render') &&
-      new Worker(QUEUE.render, (job) => render.process(job.data.renderJobId, job.attemptsMade + 1, job.opts.attempts ?? 1), {
+      new Worker<RenderJobData>(QUEUE.render, (job) => ('generationJobId' in job.data ? media.process(job.data.generationJobId, job.attemptsMade + 1, job.opts.attempts ?? 1) : render.process(job.data.renderJobId, job.attemptsMade + 1, job.opts.attempts ?? 1)), {
         connection: createRedis(),
         concurrency: env.RENDER_CONCURRENCY,
         lockDuration: 10 * 60_000,
@@ -57,13 +59,19 @@ async function main() {
 
   const q = getQueues();
   await q.maintenance.upsertJobScheduler('football-sync', { every: 10 * 60_000 }, { name: 'football-sync' });
+  await q.maintenance.upsertJobScheduler('live-scores', { every: 2 * 60_000 }, { name: 'live-scores' });
+  await q.maintenance.upsertJobScheduler('match-notices', { every: 60_000 }, { name: 'match-notices' });
+  await q.maintenance.upsertJobScheduler('prediction-notices', { every: 5 * 60_000 }, { name: 'prediction-notices' });
   await q.maintenance.upsertJobScheduler('challenge-tick', { every: 60_000 }, { name: 'challenge-tick' });
   await q.maintenance.upsertJobScheduler('reap-stale-jobs', { every: 5 * 60_000 }, { name: 'reap-stale-jobs' });
   await q.maintenance.upsertJobScheduler('send-emails', { every: 60_000 }, { name: 'send-emails' });
   await q.maintenance.upsertJobScheduler('voice-cleanup', { every: 10 * 60_000 }, { name: 'voice-cleanup' });
+  await q.maintenance.upsertJobScheduler('guest-sweep', { every: 10 * 60_000 }, { name: 'guest-sweep' });
   await q.maintenance.upsertJobScheduler('send-push', { every: 10_000 }, { name: 'send-push' });
+  await q.maintenance.upsertJobScheduler('send-telegram', { every: 10_000 }, { name: 'send-telegram' });
   if (takes.has('maintenance')) await q.maintenance.add('football-sync', {}, { jobId: `football-sync-boot-${Date.now()}` });
   // Job, render and AI counters live in this process; serve them for Prometheus.
+  const server = serverMetrics();
   const metricsServer = createServer((req, res) => {
     void (async () => {
       if (req.method !== 'GET' || req.url?.split('?')[0] !== '/metrics' || !metricsAuthorized(req.headers.authorization, env.METRICS_TOKEN)) {
@@ -71,7 +79,7 @@ async function main() {
         return;
       }
       try {
-        await collectQueueMetrics();
+        await Promise.all([collectQueueMetrics(), server.collect()]);
         res.writeHead(200, { 'Content-Type': 'text/plain; version=0.0.4' }).end(metrics.render());
       } catch (err) {
         logger.warn({ err }, 'metrics collection failed');

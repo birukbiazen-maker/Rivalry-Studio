@@ -8,7 +8,7 @@ import type { Speaker, TalkScene } from './constants';
 import type { CamKey, SimEffect, SimFace, SimKey, SimPose, SimScene } from './sim';
 import { talkEnd, type TalkTrack } from './talk';
 
-interface Seat {
+export interface Seat {
   x: number;
   y: number;
   s: number;
@@ -66,11 +66,11 @@ const STAGES: Record<TalkScene, Stage> = {
 };
 
 /** How long a change of pose takes, and a camera move (seconds). */
-const MOVE = 0.22;
+export const MOVE = 0.22;
 const PAN = 0.45;
 
 /** Poses held for spans of time, as keyframes: each blends into the next in MOVE seconds. */
-function acted(seat: Seat, flip: boolean, spans: { at: number; pose: SimPose; face: SimFace; hold?: SimKey['hold'] }[]): SimKey[] {
+export function acted(seat: Seat, flip: boolean, spans: { at: number; pose: SimPose; face: SimFace; hold?: SimKey['hold'] }[], move = MOVE): SimKey[] {
   const keys: SimKey[] = [];
   let last = -1;
   const push = (t: number, s: (typeof spans)[number]) => {
@@ -81,7 +81,7 @@ function acted(seat: Seat, flip: boolean, spans: { at: number; pose: SimPose; fa
   spans.forEach((s, i) => {
     push(i ? s.at : 0, s);
     const next = spans[i + 1];
-    if (next && next.at - MOVE > last) push(next.at - MOVE, s);
+    if (next && next.at - move > last) push(next.at - move, s);
   });
   return keys;
 }

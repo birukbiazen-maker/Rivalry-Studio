@@ -2,12 +2,12 @@
 
 import { type FanInviteDto, type FanPartDto, lookBrand, type MyFan, simFrameSvg, simPartAt, simPlaylist, talkMs, talkTrack, type VideoFriendDto, type VideoProjectDto } from '@sceneai/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Copy, Send, Swords, UserRoundPlus } from 'lucide-react';
+import { Swords, UserRoundPlus } from 'lucide-react';
 import Link from 'next/link';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { clubColour, FanPortrait, Moving } from '@/components/my-fan';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/form';
+import { ShareLink } from '@/components/share-link';
 import { Dialog } from '@/components/ui/overlay';
 import { Card } from '@/components/ui/primitives';
 import { errorMessage, useToast } from '@/components/ui/toast';
@@ -36,35 +36,8 @@ export function DuelPreview({ invite, friend, className }: { invite: Pick<FanInv
 
 /** The invitation's link, with the phone's share sheet where there is one, and a copy button. */
 export function InviteLink({ token }: { token: string }) {
-  const words = useT();
-  const t = words.friendFan;
-  const toast = useToast();
-  const url = `${window.location.origin}/invite/${token}`;
-  const [canSend, setCanSend] = useState(false);
-  useEffect(() => setCanSend(typeof navigator.share === 'function'), []);
-  const run = async (how: () => Promise<void>, done?: string) => {
-    try {
-      await how();
-      if (done) toast({ tone: 'success', title: done, description: words.post.linkCopiedBody });
-    } catch (e) {
-      if ((e as Error).name !== 'AbortError') toast({ tone: 'error', title: t.notSent, description: errorMessage(e) });
-    }
-  };
-  return (
-    <div className="space-y-2">
-      <Input readOnly aria-label={t.link} value={url} onFocus={(e) => e.target.select()} className="text-[13px]" />
-      <div className="flex flex-wrap gap-2">
-        {canSend && (
-          <Button size="sm" variant="accent" icon={<Send className="size-4" aria-hidden />} onClick={() => void run(() => navigator.share({ title: 'SceneAi', text: t.sendText, url }))}>
-            {t.send}
-          </Button>
-        )}
-        <Button size="sm" variant={canSend ? 'secondary' : 'accent'} icon={<Copy className="size-4" aria-hidden />} onClick={() => void run(() => navigator.clipboard.writeText(url), words.common.linkCopied)}>
-          {words.common.copyLink}
-        </Button>
-      </div>
-    </div>
-  );
+  const t = useT().friendFan;
+  return <ShareLink path={`/invite/${token}`} label={t.link} text={t.sendText} />;
 }
 
 /** Asks before something that can't be undone by a tap. */

@@ -48,6 +48,14 @@ x-api-env: &api-env
   AI_VIDEO_PRICE_PER_SECOND: ${AI_VIDEO_PRICE_PER_SECOND:-}
   AI_VIDEO_PORTRAIT_SIZE: ${AI_VIDEO_PORTRAIT_SIZE:-720x1280}
   AI_VIDEO_START_FROM_PICTURE: ${AI_VIDEO_START_FROM_PICTURE:-true}
+  AI_VISION: ${AI_VISION:-auto}
+  AI_TRANSCRIBE_PROVIDER: ${AI_TRANSCRIBE_PROVIDER:-none}
+  AI_TRANSCRIBE_MODEL: ${AI_TRANSCRIBE_MODEL:-whisper-1}
+  AI_TRANSCRIBE_BASE_URL: ${AI_TRANSCRIBE_BASE_URL:-}
+  AI_TRANSCRIBE_API_KEY: ${AI_TRANSCRIBE_API_KEY:-}
+  AI_TRANSCRIBE_PRICE_PER_MINUTE: ${AI_TRANSCRIBE_PRICE_PER_MINUTE:-}
+  YOUTUBE_API_KEY: ${YOUTUBE_API_KEY:-}
+  YOUTUBE_SEARCHES_PER_DAY: ${YOUTUBE_SEARCHES_PER_DAY:-100}
   AI_VOICE_PROVIDER: ${AI_VOICE_PROVIDER:-none}
   AI_VOICE_MODEL: ${AI_VOICE_MODEL:-DragonLatestNeural}
   AI_VOICE_COMPANY: ${AI_VOICE_COMPANY:-SceneAi}
@@ -70,29 +78,38 @@ x-api-env: &api-env
   WEB_PUSH_SUBJECT: ${WEB_PUSH_SUBJECT:-}
   RESEND_API_KEY: ${RESEND_API_KEY:-}
   MAIL_FROM: ${MAIL_FROM:-SceneAi <no-reply@sceneai.local>}
+  TELEGRAM_PROVIDER: ${TELEGRAM_PROVIDER:-none}
+  TELEGRAM_CLIENT_ID: ${TELEGRAM_CLIENT_ID:-}
+  TELEGRAM_CLIENT_SECRET: ${TELEGRAM_CLIENT_SECRET:-}
+  TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+  TELEGRAM_OAUTH_URL: ${TELEGRAM_OAUTH_URL:-}
+  TELEGRAM_API_URL: ${TELEGRAM_API_URL:-}
   RENDER_CONCURRENCY: ${RENDER_CONCURRENCY:-2}
   DATABASE_POOL_MAX: ${DATABASE_POOL_MAX:-20}
   MEDIA_CONCURRENCY: ${MEDIA_CONCURRENCY:-4}
+  GUEST_VIDEOS_PER_DAY: ${GUEST_VIDEOS_PER_DAY:-200}
+  GUEST_VIDEOS_PER_IP_PER_DAY: ${GUEST_VIDEOS_PER_IP_PER_DAY:-30}
   WORKER_QUEUES: ${WORKER_QUEUES:-media,render,maintenance}
 
 services:
   postgres:
     image: postgres:16-alpine
     environment: { POSTGRES_USER: sceneai, POSTGRES_PASSWORD: sceneai, POSTGRES_DB: sceneai }
-    ports: ["${SCENEAI_DB_PORT:-5432}:5432"]
+    # This computer only: the password is in this file.
+    ports: ["127.0.0.1:${SCENEAI_DB_PORT:-5432}:5432"]
     volumes: [pgdata:/var/lib/postgresql/data]
     healthcheck: { test: ["CMD-SHELL", "pg_isready -U sceneai"], interval: 5s, retries: 10 }
 
   redis:
     image: redis:7-alpine
-    ports: ["${SCENEAI_REDIS_PORT:-6379}:6379"]
+    ports: ["127.0.0.1:${SCENEAI_REDIS_PORT:-6379}:6379"]
     healthcheck: { test: ["CMD", "redis-cli", "ping"], interval: 5s, retries: 10 }
 
   # Local S3-compatible storage (moto). In-memory: media is lost when this
   # container is recreated. Point S3_* at a real bucket (AWS S3, R2) to keep it.
   s3:
     image: motoserver/moto:5.2.7
-    ports: ["${SCENEAI_S3_PORT:-9000}:5000"]
+    ports: ["127.0.0.1:${SCENEAI_S3_PORT:-9000}:5000"]
 
   storage-setup:
     build: { context: ., dockerfile: infra/docker/api.Dockerfile }

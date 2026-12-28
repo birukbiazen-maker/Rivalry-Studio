@@ -1,5 +1,9 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page } from '@playwright/test';
+import { execFile } from 'node:child_process';
+import { createHmac } from 'node:crypto';
+import path from 'node:path';
+import { promisify } from 'node:util';
 
 export const DEMO_PASSWORD = 'SceneAi-demo-2026';
 
@@ -85,6 +89,41 @@ export async function freshFan(page: Page, opts: { club?: string; rival?: string
   });
   expect(onboard.status(), await onboard.text()).toBe(201);
   return fan;
+}
+
+/** The code an authenticator app shows for a key. Each counts once: `ahead` gives the next one, which is taken early. */
+export function codeFor(typedKey: string, ahead = 0) {
+  const bits = [...typedKey].map((c) => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(c).toString(2).padStart(5, '0')).join('');
+  const key = Buffer.from(bits.match(/.{8}/g)!.map((b) => parseInt(b, 2)));
+  const counter = Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000) + ahead));
+  const mac = createHmac('sha1', key).update(counter).digest();
+  return String((mac.readUInt32BE(mac[19]! & 15) & 0x7fffffff) % 1_000_000).padStart(6, '0');
+}
+
+/** Makes someone who has signed up an admin, with the command the owner uses on the server. */
+export async function makeAdmin(email: string) {
+  const { stdout } = await promisify(execFile)('node', ['dist/scripts/make-admin.js', email], { cwd: path.resolve(__dirname, '../../api') });
+  expect(stdout).toContain('is now an admin');
+}
+
+/** Sets up the second step of someone on the team, so Admin is open here. */
+export async function openStaffTools(page: Page, password = 'Derby-day-2026') {
+  const post = async (what: string, data: object) => {
+    const res = await page.request.post(`/api/auth/second-step/${what}`, { headers: { 'X-Requested-With': 'sceneai' }, data });
+    expect(res.status(), await res.text()).toBe(200);
+    return res.json();
+  };
+  const { key } = (await post('setup', { password })) as { key: string };
+  await post('confirm', { code: codeFor(key) });
+  return key;
+}
+
+/** A brand-new admin with staff tools open. The demo admin has no phone, and can't share one between tests. */
+export async function freshAdmin(page: Page) {
+  const fan = await freshFan(page, { language: 'en' });
+  await makeAdmin(fan.email);
+  return { ...fan, key: await openStaffTools(page) };
 }
 
 /** Current size of the API log; pass it to lastMailLink to ignore mail sent earlier. */

@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { BadgeDto, LeaderboardRowDto } from '@sceneai/shared';
 import { logger } from '../../common/logger';
+import { ownerNow } from '../../common/owner';
 import { PrismaService, type Tx } from '../../common/prisma.service';
 import { dayKey, isoWeekKey, monthKey } from '../../common/time';
 import { Prisma } from '../../generated/prisma/client';
@@ -81,7 +82,9 @@ export class GamificationService {
     return tx ? run(tx) : this.prisma.$transaction(run);
   }
 
-  async awardBadge(userId: string, code: string, refId?: string) {
+  async awardBadge(earnedBy: string, code: string, refId?: string) {
+    const { id: userId, guest } = await ownerNow(this.prisma, earnedBy);
+    if (guest) return false; // awarded when they sign up (GuestsService.claim)
     const badge = await this.prisma.badge.findUnique({ where: { code } });
     if (!badge) {
       logger.warn({ code }, 'unknown badge');

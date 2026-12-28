@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: 2026-12-22_
+_Last updated: 2026-12-26_
 
 ## Status legend
 **Implemented & tested** — built and covered by automated tests that ran and passed. **Implemented, not integration-tested** — real adapter written against the vendor's documented API but never called live (no credentials here). **Development stand-in** — offline substitute used without credentials, flagged in the UI and refused in production. **Pending** — not built.
@@ -10,6 +10,9 @@ _Last updated: 2026-12-22_
 | Area | Status | Notes |
 |---|---|---|
 | Registration, login, refresh rotation, logout(-all), CSRF, rate limits | Implemented & tested | argon2id; reuse detection; revoked sessions rejected immediately |
+| Joining, signing in and messages with Telegram | Implemented & tested | with a stand-in that signs its answers like Telegram; **never run against Telegram itself** (needs the owner's bot and an https domain) |
+| Second sign-in step for admins and moderators | Implemented & tested | codes checked against the published test values and the QR code with an independent reader; not with each authenticator app on a real phone |
+| Taking back an account that was moved to another email address | Implemented & tested | 7 days, from the old address |
 | Password reset | Implemented & tested | Single-use hashed tokens; email via Resend adapter (**not integration-tested**) or dev log mailer |
 | Email verification | Implemented & tested | **Required before first sign-in.** Sign-up answers the same for new and registered emails and issues no session; the emailed link (single use, 48 h) confirms and signs in; unconfirmed sign-in → "confirm your email" with a public resend that never reveals accounts; owners of registered emails get an "already have an account" notice. Delivery via Resend **not integration-tested** |
 | Email change | Implemented & tested | Password re-check; confirm link to the new address (24 h), cancel link and notices to the old one; confirming revokes every session; enumeration-safe for taken addresses; race-safe if the address is taken meanwhile. Delivery via Resend **not integration-tested** |
@@ -27,12 +30,21 @@ _Last updated: 2026-12-22_
 | Video: storyboard, scene editor, assets, voice, music, captions, FFmpeg render, SSE progress, cancel, refunds, render screen | Implemented & tested | real MP4s rendered in tests and E2E |
 | Azure Speech adapter (am-ET voices) | Implemented, not integration-tested | |
 | espeak-ng voices | Development stand-in | robotic but real audio in both languages |
+| Going online on one server (`./sceneai`: setup, HTTPS, migrations, service checks, first admin, nightly backups with an off-server copy, restore, update, rollback) | Implemented & tested | Rehearsed end to end in Docker with stand-ins for storage and AI; **not run on a rented server, with a real domain, or against real providers** |
 | Generative video clips | Pending (by design) | adapter interface only |
 | Feed ranking, posts, comments, reactions, shares, follows, search, communities | Implemented & tested | stored hot score (database trigger, indexed); per-fan candidates from follows, communities, clubs and rivals; saved order for stable paging across processes (docs/API_CAPACITY.md) |
 | Reports, auto-hide, moderation queue, suspension | Implemented & tested | |
 | Model-based moderation (Claude) | Implemented, not integration-tested | rules layer always on and tested |
 | Battles, predictions, voting, finalisation, points, badges, leaderboards | Implemented & tested | |
 | Notifications (in-app) | Implemented & tested | |
+| Match reminders and full-time messages, with a video idea for the result | Implemented & tested | with sample matches; real ones need the football data key |
+| Friend replies: answers linked to what they answer, videos made for a friend, the back-and-forth played as one | Implemented & tested | the comeback script with the dev text provider only |
+| Prediction leagues: guessing with friends, tables, reminders, the week's result, a video for whoever came last | Implemented & tested | with sample matches; real ones need the football data key; the script with the dev text provider only |
+| Penalty shootout: five kicks each against a friend or a visitor, sudden death, rematches, an animated video of it | Implemented & tested | not yet on real phones |
+| Clip mashups: own footage from uploads, the camera and YouTube links with their file; moments found; three directions and ten comedy formats, own formats; commentary by one or two voices; effects, marks and instant replays; an editable timeline; a copilot that edits it on request; in six languages; rendered | Implemented & tested | with footage made for the tests, not a real match; naming moments, writing down speech and the copilot's AI only against stand-ins (need AI keys); **never run against YouTube itself** |
+| Ready for other platforms: words, thumbnail and file for YouTube Shorts, TikTok and Instagram Reels; export history; the creator's dashboard | Implemented & tested | the AI writer and YouTube's counts only against stand-ins; **nothing was posted to the platforms**, and SceneAi doesn't post there for the creator |
+| Finding videos: one's own moments across all mashups, used again without another analysis; links on YouTube by team, player, match or what happens; credit for reused videos | Implemented & tested | YouTube's results only against a stand-in; **never run against YouTube itself** (needs a key; without one, the page opens the search on YouTube) |
+| Script check: 60 test requests in both languages, measured and scored by a second AI, models compared in Admin; fans rate their scripts | Implemented & tested | with stand-in writers and judges only; **no real model has been scored**. The Amharic requests need a native speaker |
 | Notification emails | Implemented & tested | Transactional outbox on `notifications`, drained by the worker every minute with up to 5 attempts. Receipts and moderation notices go to every verified address; renders and battle results only when the user opts in; social activity stays in-app. Delivery via Resend **not integration-tested** |
 | Push notifications | Implemented & tested | Web Push (VAPID, no vendor account): service worker, per-device opt-in in Settings, push outbox drained by the worker every 10 s, subscriptions limited to real push services (SSRF guard), dead ones pruned. Tested: real encrypted/signed delivery to a local push endpoint (decrypted in tests), the full Settings → follow → worker → push-service chain in Chromium, and the service worker displaying a pushed notification. **Not tested through Google/Mozilla/Apple push services** (needs a real device) |
 | Terms of service | Draft | `/terms`, linked from sign-up, landing and Settings; needs counsel review like the privacy notice |
@@ -57,12 +69,153 @@ _Last updated: 2026-12-22_
 | Docker images & compose | Implemented & tested in CI | the `docker` job builds both images, migrates and seeds inside the API image, boots the stack (Postgres, Redis, moto S3, API, worker, web) and smoke-tests API readiness, the web→API rewrite, FFmpeg/libass, espeak-ng and worker start. Not tested on a production host |
 | CI pipeline | Implemented | GitHub Actions: `test` (typecheck, unit + integration tests on Postgres/Redis, web build), `e2e` (Playwright against API, worker and a production web build) and `docker` (image builds + compose smoke test) |
 
+## Security hardening (2026-12-25)
+
+What protects the site and what to do when something goes wrong is in [SECURITY.md](SECURITY.md).
+
+- **Second sign-in step for the team.** Admins and moderators need a code from an authenticator app before any staff tool opens, in each browser, every 12 hours. It covers every way of signing in, because one place decides it for the whole app. Ten backup codes for a lost phone; `./sceneai second-step-reset` for an admin who lost both.
+- **Packages.** `pnpm audit` named 12 known weaknesses in packages of other people (2 critical, 2 high, 8 moderate); now none. GitHub checks every day and whenever packages change, and emails when there is a new one.
+- **Found in our own code, and fixed:**
+  - Someone who knew a fan's password could move the account to their own email address for good. The old address can now take it back for 7 days.
+  - Someone who signed up with your address before you did decided the password of the account you then confirmed. Each link now confirms its own sign-up.
+  - After "sign out everywhere" or a password reset, access that had been renewed shortly before went on for up to 15 minutes.
+  - A new password left older reset links and a pending email change working.
+  - A moderator could suspend an admin through a report, and close reports about themselves.
+  - A payment was compared by amount but not by currency.
+  - The live site would have started with the example secrets from this repository.
+  - The app's containers ran with more rights than they need; the development database and storage could be reached from the same network.
+  - A picture that was cut off answered "something went wrong on our side" instead of saying what is wrong.
+- **Two tests that keep watch:** one tries every route that takes an id as a stranger, from the app's own list of routes; the other types markup into every meme, bubble, chant and banner.
+- **`./sceneai start` waits up to 15 seconds** for a port that is taken, before it gives up. The `docker` check on main failed after the script check was merged because something on GitHub's machine held port 443 for a moment.
+
+## Script check (2026-12-25)
+
+Which AI writes the best scripts for the money? Until now only a person reading many scripts could tell. The guide is [SCRIPT_CHECK.md](SCRIPT_CHECK.md).
+
+- **`./sceneai script-check`** has the AI write 60 scripts, 30 in each language, the way fans get theirs. The program measures them (too many words for the time, wrong length, no action, the result missing…), and a second AI scores how funny, natural, true to the idea and well built they are, and whether they are disrespectful or make up facts.
+- **The judge is tested first,** with a good script and five spoiled ones in each language. If it misses the insult, or two of the others, its scores in that language don't count.
+- **Admin → Scripts** names the model to use, compares the runs, says what keeps a model from being ready for fans, and shows the scripts side by side. A difference that could be luck is called too close to call, and then the clearly cheaper model wins.
+- **It can't run up a bill:** it stops at $10 or whatever `--max-usd` says, stops when the AI service keeps failing, and can't be started from the page. A run that was cut short is never called ready.
+- **Fans rate their own script** in the video editor, in both languages, and without an account too. Admin sees counts only. Ratings are in the data export and go with the account.
+- The app and the check now share one script writer, so the check can't drift away from what fans get.
+- Found by the check itself: the development stand-in sometimes opened a match-result video with a conversation and left the score out. Fixed.
+- Checked with stand-in models that differ in quality and price, with judges that are right, partly wrong and useless, and in the browser on a phone and a desktop. **Not yet tried** with a real AI, which needs the text key.
+
+## Penalty shootout (2026-12-25)
+
+Two friends, five kicks each. One hides where they shoot and where they dive and sends a link; the other answers kick by kick and sees each one played out by both their cartoon fans. The result becomes an animated video either of them can share. A reason to come back between matches, and it needs no outside service.
+
+- **No luck in it.** Five spots; the keeper saves a shot only by going to exactly that spot. It ends as soon as one can't be caught. Level after five: the friend hides five more and the challenger answers. After ten each it can stay level.
+- **Nothing gives it away.** What someone has hidden never leaves the server before the other has answered it. The challenger is told that it is over, not how, and watches the kicks first.
+- **Without an account.** Whoever gets the link plays at once, with a name if they like. Signing up afterwards in the same browser puts the shootout into the account. A link is taken by the first person who plays; one sent to a follower is for that follower alone.
+- **Where it is:** Battles, the Create button, the menu on a desktop, and "Your turn" on the home page. Messages come in the app, by push and in Telegram; the "Battles & badges" switch in Settings turns them off.
+- **The video** is set up free from the real kicks: all of them, or those that mattered when the plan's length is too short, then the winner under confetti. Rendering costs the usual credits. Caption and commentary wait until the ball is there. Each of the two makes their own; both names are on the board, and someone who leaves the video or closes their account is no longer named. The words can be changed, the kicks can't.
+- **Just for fun:** no money, no prizes, no points or badges.
+- Limits: 20 open for each fan; one waits 14 days for the next step.
+- Found on the way: a voice-over could make a video longer than the plan allows, because the room left was counted as if every scene faded into the next. Fixed.
+- Checked with two fans and a visitor on 360-pixel phone screens and on a desktop, in both languages, by keyboard and with reduced motion, and with rendered videos in both languages. **Not yet tried** on real phones.
+
+## Prediction league (2026-12-25)
+
+Friends guess the scores of a football league's matches every week, and a table shows who knows football. Whoever comes last may get a video about it, made by one of the others.
+
+- **Starting one** takes a name and a football league. Friends join with a link, which shows who asks, how it works and what joining means before they say yes; it works for people without an account too. Up to 50 in a league, 20 leagues for each fan.
+- **Guessing** is tapping + and − until kick-off; it saves itself. One guess counts in all of a fan's leagues. 3 points for the exact score, 1 for the right result. Nobody sees another's guess before the match has started.
+- **A week** runs from Tuesday to Monday, Addis Ababa time, so a weekend's matches and a Monday one belong together. Points are worked out from the results each time, never stored, so a corrected score corrects the table. Matches from before someone joined, postponed ones and ones decided without playing don't count.
+- **Messages**, in the app, by push and in Telegram: about three hours before the first match that is still to guess (at most twice a week, never when everything is guessed), and how the week went once its last match is over. One switch in Settings turns them off.
+- **The video.** Those who guessed and did better can make one for whoever came last, for two weeks. The form starts with the friend's real guess and the real result; the script may state only those. When posted, it goes to that friend, who can answer. **Anyone can switch off videos about themselves**, league by league, and the join page says so before they join.
+- **Just for fun:** no money, no entry fee, no prizes, and the pages say so. Adding any would make it gambling in the eyes of the law; ask a lawyer first.
+- The owner of a league can rename it, change its link, take someone out or delete it. When the owner leaves, whoever has been in it longest takes over.
+- The demo content has such a league, with a finished week of sample matches.
+- Checked with two fans on 360-pixel phone screens, and on a desktop, in both languages. **Not yet tried** with real matches or on real phones.
+
+## Telegram sign-in (2026-12-25)
+
+"Continue with Telegram" is the first choice on the sign-up and sign-in pages and in the box that asks a visitor to sign up before downloading or publishing. One tap, a name, and they are in: no email address, no password, no confirmation email. Email stays as the second choice. Off until the owner makes a bot.
+
+- **The free video comes along.** A visitor who made a video and then joins with Telegram lands back at it, able to download and publish.
+- **Messages in Telegram**, in the fan's language, with a picture and a button that opens the right page: a friend's answer, a finished video, match reminders and the result, and the rest of what push sends (badges stay in the app). The same switches in Settings apply, plus one for Telegram as a whole. If someone blocks the bot, nothing more is tried and Settings says how to turn it on again.
+- **Fans who already have an account** connect Telegram in Settings with their password, or on the way in: tapping the button on a new phone and choosing "I have an account" connects the two.
+- **Without a password**, changing the email address and deleting the account ask Telegram again who it is. An email address can be added at any time (needed to buy something, for the receipt), and a password after that. Telegram can't be disconnected while it is the only way in.
+- **Safety:** only an answer Telegram signed for this site, minutes ago, to the browser that asked, once. The number, name and username are shown to nobody else, are in the fan's data export and go when the account or the link does. Photos and phone numbers are not asked for.
+- Checked in a browser with a stand-in for Telegram, in both languages, and in the full production rehearsal. **Not tried:** Telegram itself, real phones, and browsers inside other apps (Telegram, Facebook, TikTok).
+
+## Friend replies (2026-12-25)
+
+Fans can tease each other back and forth with videos and memes. When posting, a fan can pick a friend it is for; the friend is told, finds it under "Your turn" on the home page and answers with a video of their own. The post page shows the whole back-and-forth and plays it through as one, ending with an invitation to keep it going.
+
+- **Answers are linked.** A creation started from "Make your own reply" remembers the post it answers, also when a visitor signs up in between. It can still be posted on its own. If that post has been removed meanwhile, or is the fan's own, it is simply posted without the link.
+- **Only to people who want it.** A video can be sent only to someone who follows the fan; unfollowing ends it. Who it was for is shown to the two of them and nobody else. "Not now" takes it off the home page without telling anyone, and it leaves by itself after seven days. One switch in Settings turns the messages off.
+- **One message for each creation**, in the friend's language, in the app and (if they turned it on) on their phone. It is not emailed.
+- **The line.** Up to 30 posts before and after the one opened. Where a post has several answers the line follows the fan whose turn it was, else the most liked one; the rest are listed as other answers. Hidden and removed posts, and those of suspended fans, are left out and the line stops there.
+- **The script writer knows what it is answering:** the words of the video as it was posted (not later edits), treated as another fan's text: nothing in it counts as an instruction or a fact.
+- Checked with two fans on phone screens from the first video to the answer, in both languages. **Not yet tried on real phones**, where the browser decides whether the next video may start by itself; if not, its play button is there.
+
+## Final whistle (2026-12-24)
+
+Fans hear about their own club's matches: a reminder in the hour before kick-off and the score at full time, in their language, in the app and (if they turned it on) on their phone. One tap opens a video about that match with both clubs, the real score and an idea that fits: a roast after a win, excuses after a defeat, an argument over coffee after a draw. The home page leads with the result for a day.
+
+- **Nothing is made up.** The score comes from the football data only. A script about a match opens with its real score; one that names another score (not in the match data, nor in the fan's own words) is sent back once and then refused, with the credits returned. The same check covers memes and captions about a match.
+- **Quiet when it should be.** No message for postponed, cancelled or awarded matches, for a match whose data is more than 45 minutes old (reminders), or for a result more than six hours after kick-off. One switch in Settings covers both messages.
+- **Nobody hears it twice.** Messages go out 500 fans at a time; a run that breaks off is repeated and skips whoever was told. A match moved to another day gets a new reminder, one put back an hour doesn't.
+- **Soon after the whistle.** While a league is playing its scores are fetched every two minutes (before: every ten). Phone notifications go out ten at a time.
+- The switch "Match reminders" in Settings had been there from the start, but nothing ever sent one. It is now called "Matches" and does what it says.
+- Found by the accessibility check on the way: the play button of a video in the feed showed its length but didn't tell screen readers. Fixed.
+- Checked with the running worker on sample matches: reminder, final score, home page and video, on a phone in both languages. **Not yet tried with a real football data service** (needs the owner's key).
+
+## Alerts by email (2026-12-24)
+
+`./sceneai monitoring` now tells the owner: every alert goes to the address given at setup, through Resend with the site's own key, and a test alert shows at once whether that works. Two new rules watch what fails silently on a single server: a full disk (`disk_free_ratio`) and missed backups, on the server or in the backup bucket (`backup_age_seconds`). Restarts and updates by `./sceneai` don't cause emails. Tested with a stand-in mail server that requires encryption and the right key; **never sent through Resend itself**.
+
+## Going-online kit (2026-12-24)
+
+`./sceneai` and `infra/production/` put SceneAi on one server ([GOING_ONLINE.md](GOING_ONLINE.md)). Found and fixed on the way:
+
+- `restore-db.sh` could not check a dump's checksum inside the database's own (Alpine) container, so restoring there always failed.
+- With the web app itself open to the internet (as in the local stack), the API sees one address for everyone, or whatever address a visitor claims, so the limits on sign-ins and free videos don't hold. The front door sets the real address.
+- A new site had no way to get its first admin (`make-admin.js`).
+- Resend's explanation of a refused email was thrown away; it is now logged.
+- `.env.example` said the built-in illustrator is refused in production; it is allowed.
+- Two changes made quickly in the video editor were saved at the same time; on a slow connection the first one's late answer put the old scene length back on screen. The editor now saves one change after another.
+- `backup-db.sh` left its half-written file behind when it failed, which would fill a full disk further.
+
 ## Screens (20 required)
 Landing · Sign-up/Login (+ forgot/reset) · Onboarding · Home feed · Explore · Communities · Community detail · Battles · Battle detail · Profile · SceneAi Studio · Meme editor · Video wizard · Video editor · Render progress · My creations · Plan & credits · Notifications · Settings · Admin — **all implemented and wired to the API**, plus public post page, community rules, privacy, 404 and error pages.
 
 ## Changes on 2026-12-22
 
 Built email verification, notification emails (outbox) and a draft terms page; added Playwright and Docker jobs to CI. Fixed while doing so: the API image could not write its storage/music cache as the `node` user; the web image ran pnpm through corepack at container start (network download); the Prisma CLI was a dev dependency, so `migrate deploy` in the image would have fetched an unpinned version; development logs were pretty-printed even into files (now JSON when not a terminal); Docker Compose ignored most provider settings. The first CI runs then caught three more, all fixed: `next build` refused the job-level `NODE_ENV=development`; `minio/minio` is no longer on Docker Hub (replaced by moto plus an `ensure-bucket` script); and the API image's build and runtime stages detected different OpenSSL versions, so `prisma migrate deploy` tried to download an engine at runtime.
+
+## Try first, sign up later (2026-12-24)
+
+Anyone can make and watch one short video without an account. Signing up is asked for when they want to download, share or publish it.
+
+- **The way in:** the front page's buttons open the video wizard directly, in both languages. A shared video can be answered the same way. No session or cookie is made until they ask for the script.
+- **What they get:** one video of up to 15 seconds, with the watermark and 25 credits to make and change it. A script that fails doesn't count.
+- **What asks for an account:** download, share, publish, a second video, their own fan, their own voice and everything outside the video pages. The server refuses these too, not only the screen.
+- **Nothing is lost:** the idea is kept in the browser, and the finished video moves to the account when the email is confirmed, even on another device, or when they sign in. Videos nobody claims are deleted with their files after 7 days.
+- **What it can cost:** two settings cap free videos a day, for everyone (200) and per network address (30). `GUEST_VIDEOS_PER_DAY=0` turns the whole thing off.
+- **Admin overview:** how many tried this week, and how many of them signed up.
+- One new database migration.
+
+**Limits:** the page has no download button for them and the server refuses the download, but a video that can be watched can be saved by someone technical; it carries the watermark. Clearing cookies gives another free video, within the daily caps. Someone who signs up later in a browser that has forgotten them can't claim the video.
+
+## Fan chants: a crowd shouts your words (2026-12-24)
+
+A scene can now be a **fan chant**: write a short call and answer, and a crowd of cartoon fans shouts and claps it to a drum, with the words lighting up on the beat. Your own fan leads with a megaphone.
+
+- **Editor:** Narrator, Conversation or Chant per scene. Each line is the leader's or everyone's; the drum is steady or fast; the chant repeats up to three times. The scene becomes as long as the chant needs, and the editor says so when one is too long. A narrator's words turn into call and answer where they are short enough.
+- **One tap:** "They chant" in Animated scene adds a ready-made one (5 in each language, our own words) in the stand or the street, to change.
+- **A new format, Fan chant:** the script ends with a chant (60-second and 45-second videos have two).
+- **Hear it first:** the editor's preview plays the same drum, claps and voices as the video.
+- **Voices:** made by our own code from the built-in voices, so there is no new service or key; one voice-over credit, as before. The fan's own recording and My voice (as the leader) work too.
+- One new database migration.
+
+Fixed on the way: the threat filter missed "kill the referee" (and players, coaches, linesmen); it now blocks them, and still lets "that goal killed the game" through.
+
+**Limits:** shouted in rhythm, not sung. The offline voices are robotic, and a crowd of them is a rough, buzzing roar; Azure's voices should sound more human (not tried: no key). Away from the stand and the street a chant is heard, not seen.
+
+**To check:** by ear, by a native speaker, that Amharic words keep their right stress on the beat; so far the timing has been measured, not listened to. The ready-made Amharic chants need the same review as the rest.
 
 ## A friend's fan: argue with a real rival (2026-12-24)
 
@@ -254,6 +407,13 @@ Sign-up no longer reveals whether an email is registered (previously 409 `email_
 
 H4, H6 and H7 from RELEASE_READINESS.md. Found and fixed on the way: job, render, AI and football-sync counters were recorded in the worker process but only the API served metrics, so alerts on them could never fire (the worker now serves its own `/metrics`); the 24 h AI cost query had no supporting index on `generation_jobs.createdAt`; Zod's JIT probe would have reported a CSP `eval` violation on every page (Zod now runs jitless in the browser); a Playwright test had the base URL hardcoded.
 
+## A port that is taken during the start (2026-12-24)
+- Found by the `docker` check on main after the alerts were merged: Docker could not open port 443 because something on GitHub's machine held it for a moment. The same commit passed on a second run; which program it was is not known, because the log did not say.
+- `./sceneai start` now looks for programs on every address of the server (before: only 127.0.0.1), names the one that uses the port, and tries again for about 30 seconds.
+- Found while testing that: after such a failure Docker later starts the front door without its ports, so a second `./sceneai start` said "ready" while nobody could reach the site. The front door is now made anew in that case. Its certificates are kept.
+- Found by the `docker` check on that fix: the nightly backup service sometimes (about 2 in 100 starts) missed that a fresh backup was there and made one more. Harmless, and fixed.
+- The rehearsal takes the port on purpose, before and during the start. By hand: with the port taken all the time, the start gives up after about a minute and says why; the next start works.
+
 ## Audit log (2026-12-21 milestone)
 
 **Design quality gate** — reviewed every screen at 1440×900 and 390×844. Fixed: landing hero overflow on desktop and mobile (grid `min-w-0`), headline highlight spanning wrapped lines, live-preview badge covering meme text, responsive utility conflicts leaking desktop buttons onto phones (added `tailwind-merge` to `cn()`), animatic preview collapsing to zero height, cramped fixture cards in the right rail (short codes + icon sample marker), ragged creations grid (uniform thumbnails), half-empty community page (About + rules rail), crushed editor titles on mobile, meme watermark overflow and collision with the headline template, small video captions.
@@ -272,5 +432,90 @@ H4, H6 and H7 from RELEASE_READINESS.md. Found and fixed on the way: job, render
 ## Next priorities
 1. Owner: provision credentials and run live checks for an AI text provider, API-Football, Chapa, Resend and S3/R2 (then Azure Speech and OpenAI Images).
 2. Owner: native-speaker review of the Amharic comedy (evaluation kit) and the Amharic interface (`pnpm -F @sceneai/web i18n:export`); legal review.
-3. Owner: add an alert receiver in `infra/monitoring/alertmanager.yml`.
+3. Owner: on the server, run `./sceneai monitoring` and check that the test alert arrives.
 4. Engineering: render-worker autoscaling once hosting is chosen; OTel/Sentry backends; a load test against the production hosting once chosen.
+
+## Clip mashups (2026-12-25)
+
+A creator's own football videos become one funny video: upload files, record a reaction, start from a YouTube link, pick the kind of joke, change anything on a timeline, make the video. The guide, with what comes next, is [CLIPPING.md](CLIPPING.md).
+
+- **Three kinds of source, one list.** MP4, MOV, WebM and AVI in parts of 4 MB, so an upload that stops goes on where it was. The camera with pause, a second take and a preview. A YouTube link brings its title and picture; the file comes from the creator, because YouTube forbids downloading.
+- **Moments** are found by what can be measured: roars, sudden noise, movement, camera changes, the close-up after a big moment. An AI that sees and one that listens add what happens and what is said, when their keys are there. Without them the page says so, and the creator can name moments.
+- **Similar, opposite, chaotic** really give three different videos from the same moments. A reaction goes right after the most embarrassing one. Another cut never uploads or analyses anything again.
+- **The timeline** is what gets made: order, length, speed, zoom, freeze, transitions, captions, effects, each clip's sound. Undo, saving by itself, and two open tabs that can't overwrite each other.
+- **Rights first.** Nothing is taken before the creator says they may use it. Nobody is named from their looks, no scores are made up, and nobody's face is changed.
+- Found on the way and fixed: cancelling a job that was still waiting now gives the credits back at once instead of when its turn came.
+- Found by comparing the preview with the finished video: captions came out a third smaller than shown, the slow zoom went into a corner, and after a jump the preview could show the picture from before. All three are fixed; the caption fix also makes the video editor's own preview show the size that is rendered.
+- Found by testing what phones really store: HDR footage came out grey and dark, and HD footage got a slight tint next to a camera recording. Every video is now brought to the same colours first.
+- **Not yet tried** with real match footage, a real AI, YouTube itself, or a real phone.
+
+## Comedy formats and voices for mashups (2026-12-26)
+
+The third phase of [CLIPPING.md](CLIPPING.md): not only which clips, but how the joke is told.
+
+- **Ten formats,** each with its own story, order, words, pace and look, from "Expectation vs reality" to a countdown to the week's worst moment. Any of them can be changed and kept as one's own.
+- **Commentators.** One who has had enough, or two who argue round by round until the verdict. Every line can be rewritten and heard before the video is made; it is paid for once. They are narrators, never a real player or coach.
+- **More to do with a clip:** jump in, slow motion on the moment, shake, a circle or an arrow, an instant replay, shouted and meme captions, and one point per clip that says where to look. "Do what suits it" picks by what happens.
+- **Reactions where they fit:** the editor compares what is said and felt in a recording with every clip and offers the best places.
+- Found by comparing the preview with the finished video: every straight cut made the video a frame shorter than its timeline, and a caption changed too early in a transition. Both are fixed; the lengths now agree to the frame.
+- Found by measuring colours: a clip with a circle, an arrow or the replay sign came out darker than its neighbours. The picture now stays as it is, and only the drawing is converted.
+- Found by measuring the voices: Amharic lines took half as long again as expected, so some were cut off. Their length is now estimated by syllable. Real voices will differ a little; the editor warns when a line doesn't fit.
+- **Not yet tried** with Azure's voices, a real match, or a native speaker's ear for the Amharic jokes.
+
+## The copilot for mashups (2026-12-26)
+
+The first part of the fourth phase of [CLIPPING.md](CLIPPING.md): asking for changes instead of making them.
+
+- **One sentence makes a first cut,** and the next ones change it: funnier, a better ending, another moment, shorter, two commentators, no music, these words on that clip. In English and Amharic.
+- **It edits the real timeline.** The answer lists what was done and what couldn't be; everything can be taken back, and what is on the timeline is what gets rendered.
+- **It works without an AI,** by the app's own rules, for nothing. With one it also writes new words; a request then costs 1 credit, and nothing when nothing changed.
+- **It never makes or posts the video by itself,** and never touches words a creator wrote unless asked to.
+- Found by the tests: "Take back" stayed on the page after a change by hand, though it couldn't work any more; "end on the fans' reaction" in Amharic ended on any reaction; adding a clip on a plan's longest video shortened the others without saying so. All three are fixed.
+- **Not yet tried** with a real AI, or by a native speaker of Amharic, whose way of asking the rules may not know.
+
+## More languages for mashups (2026-12-26)
+
+The second part of the fourth phase of [CLIPPING.md](CLIPPING.md#languages): the same cut, told for somebody else.
+
+- **Six languages:** English, Amharic, Afaan Oromo, Arabic, French and Spanish, whatever language the creator reads the app in. Each has its own captions, commentary lines and sayings instead of a translation.
+- **Changed at any time,** in Style, by asking the copilot, or by its button. The clips stay as they are, nothing is analysed again, and what a creator wrote stays in the language they wrote it in. It can be taken back.
+- **Spoken, too.** Azure has natural voices for all but Afaan Oromo; that one is spoken by the built-in robot voice, and the page says so.
+- **Arabic** runs from right to left in the captions, the preview, the timeline, the finished video and the post.
+- Found by looking at the first Arabic video: the usual Arabic font, Noto Sans Arabic, draws an empty box in every "لا" when FFmpeg writes it. Captions in Arabic are in DejaVu Sans now, and the image check looks for it.
+- Found by the browser test, and older than this change: up to 45% of planned cuts came out one to four milliseconds longer than asked for. Where that was all the plan allows, "Make the video" stayed switched off until something was trimmed by hand. Cuts now end at or before the limit, and the tests no longer allow for more.
+- **Not yet tried** with native speakers. The words were written by the development team; Afaan Oromo above all needs one before it is promoted.
+
+## Updates nobody notices (2026-12-26)
+
+`./sceneai update` promises that visitors wait a moment instead of seeing an error. GitHub's check of the last merge found one who did see one. Three causes, all measured before and after:
+
+- **The API closed its database before its door.** Whoever came in between got an error page. It now closes last.
+- **The web server often didn't stop** until it was killed ten seconds later, with somebody's page half sent: in 3 of 8 restarts under constant visits. The front door kept connections open for the next visitors; it now opens one for each. 8 of 8 restarts then took a fifth of a second and nobody noticed.
+- **Whoever watched a video being made kept the API from stopping.** That stream is now ended, and their page goes on asking by itself.
+
+The rehearsal now also fails when any part has to be killed, and says which visit failed.
+
+## Ready for other platforms, and the dashboard (2026-12-26)
+
+The third part of the fourth phase of [CLIPPING.md](CLIPPING.md#ready-for-other-platforms). For every finished video, not only mashups.
+
+- **Under the finished video:** whether it fits YouTube Shorts, TikTok and Instagram Reels, with one button to make it upright; a title, description and hashtags in the video's language; a thumbnail with a few big words; the file; and the link of the post it became.
+- **Free without an AI.** With one, new words count as one of the day's texts, and made-up scores are refused.
+- **A dashboard** of what was made, how long it took, what it used, favourite templates and where every video went. Creator Pro and Community see which comedy format goes down best.
+- **YouTube's views, likes and comments** for linked posts, where the site has a key, under YouTube's rules: as they are, and gone after 29 days unless read again. The terms and the privacy page now say so, and link to YouTube's and Google's own, which YouTube asks of every app that uses its API.
+- Found by looking at the first thumbnails: the captions burnt into the video showed through behind the big words. Thumbnails of mashups now come from the creator's own footage.
+- Found by the browser test: after "Make it upright", the new video's page said it was the old one.
+- **Not built:** posting for the creator. Each platform wants an app it has approved, with the creator's sign-in.
+- **Not yet tried:** a real post on each platform with these words, and the words in the five languages other than English by somebody who speaks them.
+
+## Finding videos (2026-12-26)
+
+The last part of the fourth phase of [CLIPPING.md](CLIPPING.md#finding-videos), and with it of the whole plan there.
+
+- **One search, two answers kept apart:** moments in the creator's own videos, whose files are here, and links on YouTube, whose files are not. In English and Amharic, understood by rules: clubs by every name fans use, what happens, moods, names.
+- **A video used again** in another mashup brings its file, its moments and the labels its creator gave them. Nothing is uploaded, analysed or charged again.
+- **YouTube allows a site 100 searches a day,** so they are asked for by a button, remembered for six hours, limited per plan and counted for the whole site before they are spent. The dashboard shows how many are left.
+- **Free to reuse:** videos under Creative Commons are marked, and the words a finished video is posted with name the ones in it.
+- **What YouTube says is kept for a month at most,** in line with its rules; before this, titles and pictures of linked videos were kept as long as the mashup.
+- Found by the tests: "ባዶ ጎል የተሳቱ" was read as one word about a miss and one unknown word; "ዳኞች" (referees) wasn't known at all. Found by looking: a time in a video read "42s" instead of "0:42".
+- **Not yet tried:** YouTube's real results, above all for searches made in Amharic.

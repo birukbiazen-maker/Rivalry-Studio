@@ -65,6 +65,30 @@ describe('payments', () => {
     fetchSpy.mockRestore();
   });
 
+  it('does not take the right number in another currency, or too little', async () => {
+    const f = await fan(app, prisma);
+    let paid = { amount: '149.00', currency: 'KES' };
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+      if (String(url).includes('/transaction/initialize')) return new Response(JSON.stringify({ status: 'success', data: { checkout_url: 'https://checkout.chapa.co/x' } }), { status: 200 });
+      return new Response(JSON.stringify({ status: 'success', data: { status: 'success', ...paid } }), { status: 200 });
+    });
+    const co = await f.a.post('/api/billing/checkout', { product: { kind: 'credit_pack', packCode: 'pack_100' }, provider: 'chapa' });
+    const tx = await prisma.paymentTransaction.findUniqueOrThrow({ where: { id: co.body.paymentId } });
+    const { raw, sig } = signed({ tx_ref: tx.providerRef, status: 'success' });
+    const notify = () => request(app.getHttpServer()).post('/api/billing/webhooks/chapa').set('Content-Type', 'application/json').set('x-chapa-signature', sig).send(raw);
+    const before = (await f.a.get('/api/me')).body.credits;
+    expect((await notify()).status).toBe(500);
+    paid = { amount: '1.49', currency: 'ETB' };
+    expect((await notify()).status).toBe(500);
+    expect((await f.a.get('/api/me')).body.credits).toBe(before);
+    expect((await prisma.paymentTransaction.findUniqueOrThrow({ where: { id: tx.id } })).status).toBe('PENDING');
+    // The provider asks again until it is answered: once the payment is right, it counts.
+    paid = { amount: '149.00', currency: 'etb' };
+    expect((await notify()).status).toBe(200);
+    expect((await f.a.get('/api/me')).body.credits).toBe(before + 100);
+    fetchSpy.mockRestore();
+  });
+
   it('reports unconfigured providers honestly', async () => {
     const f = await fan(app, prisma);
     const res = await f.a.post('/api/billing/checkout', { product: { kind: 'credit_pack', packCode: 'pack_100' }, provider: 'stripe' });

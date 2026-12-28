@@ -10,6 +10,9 @@ import { AppModule } from './app.module';
 import { logger } from './common/logger';
 import { metrics } from './common/observability';
 
+/** What Telegram sends back with someone signing in is theirs, not for the logs. */
+const loggedUrl = (url: string) => (url.startsWith('/api/auth/telegram/callback') ? '/api/auth/telegram/callback' : url);
+
 /** Builds the HTTP app (shared by main.ts and integration tests). */
 export async function createApp(): Promise<INestApplication> {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { rawBody: true, logger: false, bufferLogs: false });
@@ -35,7 +38,7 @@ export async function createApp(): Promise<INestApplication> {
       },
       autoLogging: { ignore: (req) => req.url === '/api/health' || req.url === '/api/metrics' },
       customLogLevel: (_req, res, err) => (err || res.statusCode >= 500 ? 'error' : res.statusCode >= 400 ? 'warn' : 'info'),
-      serializers: { req: (req) => ({ id: req.id, method: req.method, url: req.url }), res: (res) => ({ statusCode: res.statusCode }) },
+      serializers: { req: (req) => ({ id: req.id, method: req.method, url: loggedUrl(req.url) }), res: (res) => ({ statusCode: res.statusCode }) },
     }),
   );
   app.use((req: { method: string; route?: { path?: string } }, res: { on: (e: string, cb: () => void) => void; statusCode: number }, next: () => void) => {

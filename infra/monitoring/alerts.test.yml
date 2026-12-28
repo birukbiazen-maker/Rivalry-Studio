@@ -131,8 +131,8 @@ tests:
         exp_alerts:
           - exp_labels: { severity: page, job: sceneai-worker, instance: "worker:9464" }
             exp_annotations:
-              summary: "sceneai-worker on worker:9464 is not answering metrics scrapes"
-              description: "The process is down or unreachable. With no worker, renders and AI jobs queue up; with no API, the app is offline."
+              summary: "The worker, which makes the videos, is not answering (worker:9464)"
+              description: "Without the API the site is offline. Without the worker the site runs, but new videos, pictures and notification emails wait until it is back."
 
   - name: API slowness raises a ticket only with real traffic
     interval: 1m
@@ -173,3 +173,43 @@ tests:
             exp_annotations:
               summary: "sceneai-worker on w1 is stalling (event loop blocked for over 0.5 s)"
               description: "The process is overloaded or stuck in synchronous work; every request or job on it waits. Add processes or find the blocking code."
+
+  - name: a disk under 10% free pages after 10 minutes
+    interval: 1m
+    input_series:
+      - series: 'disk_free_ratio{job="sceneai-worker",instance="w1"}'
+        values: '0.3 0.08x20'
+      - series: 'disk_free_ratio{job="sceneai-worker",instance="w2"}'
+        values: '0.11x21'
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: DiskAlmostFull
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: DiskAlmostFull
+        exp_alerts:
+          - exp_labels: { severity: page, instance: w1 }
+            exp_annotations:
+              summary: "The server's disk is almost full: 8% is free"
+              description: "When it is full, the database stops and so does the site. Leftovers of old builds are the usual cause: docker builder prune removes them."
+
+  - name: a missed nightly backup is told per place, a normal day is not
+    interval: 1m
+    input_series:
+      # Nothing new in the bucket since 25 h ago
+      - series: 'backup_age_seconds{job="sceneai-worker",place="bucket"}'
+        values: '90000+60x120'
+      # Just before the nightly backup
+      - series: 'backup_age_seconds{job="sceneai-worker",place="server"}'
+        values: '83000+60x50 0+60x70'
+    alert_rule_test:
+      - eval_time: 80m
+        alertname: BackupTooOld
+        exp_alerts: []
+      - eval_time: 100m
+        alertname: BackupTooOld
+        exp_alerts:
+          - exp_labels: { severity: ticket, place: bucket }
+            exp_annotations:
+              summary: "The newest database backup (place: bucket) is 1d 2h 40m 0s old"
+              description: "There should be one every night. For the server, see ./sceneai logs backup; for the bucket, ./sceneai logs backup-copies and ./sceneai check backups."

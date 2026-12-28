@@ -52,6 +52,21 @@ async function video(a: Fan['a']) {
 }
 
 describe('the fan’s banner', () => {
+  it('says so when a picture is broken, cut off or enormous, or isn’t one', async () => {
+    const f = await fan(app, prisma);
+    const whole = await picture(300, 200);
+    const huge = Buffer.from(whole);
+    huge.writeUInt32BE(30_000, 16);
+    huge.writeUInt32BE(30_000, 20);
+    const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"><image href="file:///etc/passwd"/></svg>');
+    for (const [name, body] of Object.entries({ cut: whole.subarray(0, 60), huge, svg, text: Buffer.from('hello') }))
+      for (const purpose of ['banner', 'scene', 'avatar']) {
+        const res = await f.a.raw.post(`/api/media/upload?purpose=${purpose}`).set('X-Requested-With', 'sceneai').attach('file', body, 'p.png');
+        expect([name, purpose, res.status]).toEqual([name, purpose, 400]);
+      }
+    expect(await prisma.mediaAsset.count({ where: { ownerId: f.id } })).toBe(0);
+  });
+
   it('stores an upload as a picture the frames can draw: JPEG, or PNG when it has transparency, at most 1024 px', async () => {
     const f = await fan(app, prisma);
     const opaque = (await sendBanner(f.a, await picture(3000, 1000)).expect(201)).body;

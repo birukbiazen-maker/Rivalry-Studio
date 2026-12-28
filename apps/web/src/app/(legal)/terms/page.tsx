@@ -14,7 +14,7 @@ export default function Terms() {
       <h2>Using SceneAi</h2>
       <ul>
         <li>SceneAi is an independent fan platform for football banter. It is not affiliated with, endorsed by or sponsored by any league, club, player or broadcaster.</li>
-        <li>You need an account to create and post. Keep your password private; you are responsible for activity on your account.</li>
+        <li>You can make one short video without an account, and these terms apply to it too. You need an account to download it, publish it or do anything else. Keep your password private; you are responsible for activity on your account.</li>
         <li>You must be old enough to agree to these terms where you live. Accounts used by people under that age will be closed.</li>
         <li>Confirm your email address to buy credits or plans and to receive email notifications.</li>
       </ul>
@@ -25,7 +25,14 @@ export default function Terms() {
         <li>
           Everything you post must follow the <Link href="/community-rules">community rules</Link>: banter, not hate, threats, harassment or sharing anyone’s private details.
         </li>
-        <li>Only upload content you have the right to use. Don’t post broadcast footage, copyrighted highlights or official club crests unless you hold the rights.</li>
+        <li>Only upload content you have the right to use. Don’t post broadcast footage, copyrighted highlights or official club crests unless you hold the rights. This includes videos you cut into a mashup, and the file you add to a YouTube link.</li>
+        <li>
+          Where you post a video outside SceneAi, that platform’s rules apply. YouTube links and view counts here come from YouTube API Services: by using them you agree to the{' '}
+          <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener noreferrer">
+            YouTube Terms of Service
+          </a>
+          .
+        </li>
         <li>We may hide or remove content, and suspend accounts, that break these terms or the community rules. Reported content may be hidden while a moderator reviews it.</li>
       </ul>
 

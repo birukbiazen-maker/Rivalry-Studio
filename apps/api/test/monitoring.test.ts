@@ -38,7 +38,7 @@ describe('monitoring', () => {
   it('every alert rule watches metrics the app produces', () => {
     const rules = readFileSync(join(monitoring, 'alerts.yml'), 'utf8');
     const exprs = [...rules.matchAll(/expr: (?:\|\n((?:\s{10}.*\n?)+)|(.*))/g)].map((m) => m[1] ?? m[2]!);
-    expect(exprs.length).toBe(13);
+    expect(exprs.length).toBe(15);
     expect(exprs.flatMap(metricsIn).filter((m) => !emitted.has(m))).toEqual([]);
   });
 

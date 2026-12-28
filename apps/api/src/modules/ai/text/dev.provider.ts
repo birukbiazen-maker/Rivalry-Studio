@@ -1,7 +1,11 @@
 import { createHash } from 'node:crypto';
-import { type AiIdea, type AiStoryboard, type ContentType, type FanScene, type HumorStyle, isTalkScene, type Language, linesText, PITCH_MOMENTS, type PitchMoment, TALK_SCENES, talkMs, type TalkScene, type VideoFormat } from '@sceneai/shared';
+import { type AiIdea, type AiStoryboard, CHANT_SCENES, type ChantScene, chantText, containsEthiopic, type ContentType, type FanScene, type HumorStyle, isTalkScene, type Language, linesText, PITCH_MOMENTS, type PitchMoment, scoresIn, TALK_SCENES, talkMs, type TalkScene, TRANSITION_MS, type VideoFormat } from '@sceneai/shared';
+import { chantFor } from '../../video/chants';
 import { type Conversation, conversationFor, CONVERSATIONS_EACH } from '../../video/conversations';
 import { FAN_SCENE_TEXT, MOMENT_BEATS, momentFromText } from '../../video/moments';
+import type { AnsweredPost } from '../../community/post-refs';
+import type { PlayedMatch } from '../../football/football.service';
+import type { TeasedFriend } from '../../predictions/tease';
 import type { StructuredRequest, StructuredResult, TextProvider } from '../types';
 
 /**
@@ -44,6 +48,12 @@ export interface StoryboardInput {
   club: DevClub | null;
   rival: DevClub | null;
   facts: { id: string; text: string }[];
+  /** The match it is about, if that is over. */
+  played: PlayedMatch | null;
+  /** The post it answers, if it is a reply. */
+  answering: AnsweredPost | null;
+  /** The friend it is for, who came last in a prediction league. */
+  teased: TeasedFriend | null;
   sceneCount: number;
   variation: number;
 }
@@ -196,6 +206,61 @@ const SCENE_BEATS: Record<'en' | 'am', { narration: string; caption: string; vis
   ],
 };
 
+const EXCUSES = /^(EXCUSES, VOL|የሰበብ)/;
+
+/** How a video about a finished match opens: the real score, then how our fans take it. */
+const AFTER_THE_MATCH: Record<NonNullable<PlayedMatch['outcome']> | 'watched', { en: string; am: string; visual: string }> = {
+  won: { en: 'Nobody here is sleeping tonight.', am: 'ዛሬ ማታ እንቅልፍ የለም!', visual: 'Fans in {clubColors} shirts celebrating under stadium floodlights, scarves in the air' },
+  lost: { en: 'Calm down. We have an explanation.', am: 'ተረጋጉ፣ ምክንያት አለን።', visual: 'Fans in {clubColors} shirts staring at an empty pitch, one already unrolling a long list of excuses' },
+  drawn: { en: 'And both sides are sure they won.', am: 'ሁለቱም ወገኖች ግን አሸናፊው እኛ ነን ይላሉ።', visual: 'Fans of both clubs pointing at the same empty trophy stand under floodlights' },
+  watched: { en: 'And the whole café has an opinion.', am: 'ካፌው በሙሉ አስተያየት አለው።', visual: 'A café crowd in front of a television, everybody talking at once' },
+};
+
+function finalScore(m: PlayedMatch, lang: Language) {
+  const [home, away] = lang === 'am' ? [m.home.nameAm ?? m.home.name, m.away.nameAm ?? m.away.name] : [m.home.name, m.away.name];
+  const after = AFTER_THE_MATCH[m.outcome ?? 'watched'];
+  return {
+    narration: lang === 'am' ? `ጨዋታው አልቋል! ${home} ከ${away}፣ ${m.homeScore} ለ ${m.awayScore}። ${after.am}` : `Full time! ${home} ${m.homeScore}, ${away} ${m.awayScore}. ${after.en}`,
+    caption: `${home} ${m.homeScore}–${m.awayScore} ${away}`,
+    visual: after.visual,
+  };
+}
+
+/** How an answer to another fan's post opens: with its title, when that is in the same script and claims no score. */
+function comeback(a: AnsweredPost, lang: Language) {
+  const title = a.title && containsEthiopic(a.title) === (lang === 'am') && !scoresIn(a.title).length ? a.title : null;
+  return {
+    narration: lang === 'am' ? (title ? `“${title}” ብለውናል። እሺ፣ መልሳችን ይኸውና!` : 'ስለ እኛ ተናግረዋል። እሺ፣ መልሳችን ይኸውና!') : title ? `They said “${title}”. Cute. Here is our answer.` : 'They had something to say about us. Cute. Here is our answer.',
+    caption: lang === 'am' ? 'መልሳችን' : 'OUR ANSWER',
+    visual: 'A fan in {clubColors} colours holding up a phone with a giant reply arrow behind them',
+  };
+}
+
+/** How a video for the friend who came last goes: their points, their worst guess, and a dare. */
+function lastPlace(t: TeasedFriend, lang: Language) {
+  const am = lang === 'am';
+  const pts = (n: number) => (am ? `${n} ነጥብ` : `${n} ${n === 1 ? 'point' : 'points'}`);
+  const w = t.worst;
+  const [home, away] = w ? (am ? [w.home.nameAm ?? w.home.name, w.away.nameAm ?? w.away.name] : [w.home.name, w.away.name]) : ['', ''];
+  return {
+    opening: {
+      narration: am ? `${t.friend}፣ የግምት ውጤቱ ወጥቷል! በዚህ ሳምንት በ${pts(t.theirPoints)} መጨረሻ ወጥተዋል። ${t.me} ${pts(t.myPoints)} አግኝተዋል።` : `${t.friend}, the results are in. You came last this week, with ${pts(t.theirPoints)}. ${t.me} got ${pts(t.myPoints)}. We need to talk.`,
+      caption: am ? `መጨረሻ፦ ${t.friend}` : `LAST PLACE: ${t.friend}`,
+      visual: 'A cartoon league table on a café wall, the bottom row glowing red, everybody in the room pointing at it',
+    },
+    guess: w && {
+      narration: am ? `${home} ከ${away} ${w.guess[0]} ለ ${w.guess[1]} ይሆናል ብለው ነበር። ያለቀው ግን ${w.result[0]} ለ ${w.result[1]} ነው። ይህን የነገርዎት የቡና ሲኒ ነው?` : `You said ${home} ${w.guess[0]}, ${away} ${w.guess[1]}. It ended ${w.result[0]}, ${w.result[1]}. Who told you that, the coffee cup?`,
+      caption: am ? `ግምት ${w.guess[0]}–${w.guess[1]}፣ ውጤት ${w.result[0]}–${w.result[1]}` : `GUESS ${w.guess[0]}–${w.guess[1]}, REAL ${w.result[0]}–${w.result[1]}`,
+      visual: 'A cartoon fan staring deep into a coffee cup like a fortune teller, a football spinning in the steam',
+    },
+    ending: {
+      narration: am ? `${t.friend}፣ በሚቀጥለው ሳምንት አዲስ ዕድል አለ። ይገምቱ፣ ሲኒውን ግን ይተዉት!` : `New week, new matches, ${t.friend}. Guess again. Just leave the coffee cup out of it.`,
+      caption: am ? 'እንደገና ይገምቱ!' : 'GUESS AGAIN!',
+      visual: 'Two rival fans laughing together in front of an empty scoreboard with two question marks',
+    },
+  };
+}
+
 /** The fans' reaction that suits each moment: a goal sends the street out, a rival blunder sets the room off. */
 const REACTION: Record<PitchMoment, FanScene[]> = {
   penalty_miss: ['sofa_scream', 'pundit_desk'],
@@ -221,7 +286,9 @@ function buildStoryboard(input: StoryboardInput): AiStoryboard {
   const lang = input.language;
   const club = input.club ?? { name: lang === 'am' ? 'የኛ ቡድን' : 'Our club', nameAm: 'የኛ ቡድን', shortName: 'US', nickname: null, nicknameAm: null, stadium: null };
   const rival = input.rival ?? { name: lang === 'am' ? 'ተቀናቃኙ' : 'The Rivals', nameAm: 'ተቀናቃኙ', shortName: 'THEM', nickname: null, nicknameAm: null, stadium: null };
-  const beats = SCENE_BEATS[lang];
+  // After the match the first scene is its score, and only a winner may laugh at the rival's excuses.
+  const tease = input.teased && lastPlace(input.teased, lang);
+  const beats = tease ? [tease.opening, ...SCENE_BEATS[lang].slice(1, -1), tease.ending] : input.played ? [finalScore(input.played, lang), ...SCENE_BEATS[lang].slice(1).filter((b) => !b.caption.match(EXCUSES) || input.played!.outcome === 'won')] : input.answering ? [comeback(input.answering, lang), ...SCENE_BEATS[lang].slice(1)] : SCENE_BEATS[lang];
   const rand = seeded(`${input.idea}|${input.variation}|${input.format}`);
   const middle = pick(rand, beats.slice(1, -1), Math.max(0, input.sceneCount - 2)).sort((a, b) => beats.indexOf(a) - beats.indexOf(b));
   const chosen = [beats[0]!, ...middle, beats[beats.length - 1]!].slice(0, input.sceneCount);
@@ -245,6 +312,23 @@ function buildStoryboard(input: StoryboardInput): AiStoryboard {
   const places = pick(rand, TALK_SCENES.filter((p) => p !== ending), TALK_SCENES.length - 1);
   const start = Math.floor(rand() * CONVERSATIONS_EACH);
   const names = { club: input.club ? nameOf(input.club, lang) : null, rival: input.rival ? nameOf(input.rival, lang) : null };
+  // A fan chant video ends in the stand or the street, with a chant (from 45 seconds, another before the action).
+  const sung = new Map<number, ReturnType<typeof chantFor> & { place: ChantScene }>();
+  if (input.format === 'fan_chant') {
+    const most = input.durationSec > 15 ? Infinity : input.durationSec * 1000 - 5300 - TRANSITION_MS;
+    const spots = input.durationSec >= 45 ? [last, 1] : [last];
+    spots.forEach((i, k) => sung.set(i, { place: CHANT_SCENES[(start + k) % CHANT_SCENES.length]!, ...chantFor(lang, names, start + k, most) }));
+    // The other scenes are narrated: a chant and a conversation would crowd each other out of a short video.
+    at.length = 0;
+  }
+  // The friend's worst guess has a scene of its own: the first one free after the opening. Their scenes are told, not talked over.
+  const guessAt = tease?.guess ? chosen.findIndex((_, i) => i > 0 && i !== action && !sung.has(i)) : -1;
+  if (tease) {
+    if (guessAt > 0) chosen[guessAt] = tease.guess!;
+    at.splice(0, at.length, ...at.filter((i) => ![0, guessAt, last].includes(i)));
+  }
+  // The score is the news, and an answer is what it is about: neither may be talked away, whatever the format.
+  if ((input.played || input.answering) && at[0] === 0) at.shift();
   const chats = new Map<number, { place: TalkScene } & Conversation>();
   // What each may take: the video, less the action and a few seconds for every narrated scene.
   const room = (input.durationSec * 1000 - 5300 - (chosen.length - 1 - at.length) * 3500) / Math.max(1, at.length);
@@ -255,24 +339,26 @@ function buildStoryboard(input: StoryboardInput): AiStoryboard {
     chats.set(i, { place, ...(input.durationSec > 15 && fits ? fits : conversationFor(place, lang, names, nth, true)) });
   });
   return {
-    title: lang === 'am' ? `${nameOf(club, lang)} ከ${nameOf(rival, lang)}፦ የደርቢ ታሪክ` : `${club.name} vs ${rival.name}: A Derby Tale`,
+    title: tease ? (lang === 'am' ? `${input.teased!.friend}፣ ማውራት አለብን` : `${input.teased!.friend}, we need to talk`) : lang === 'am' ? `${nameOf(club, lang)} ከ${nameOf(rival, lang)}፦ የደርቢ ታሪክ` : `${club.name} vs ${rival.name}: A Derby Tale`,
     logline: input.idea.slice(0, 240),
     scenes: chosen.map((b, i) => {
       const chat = chats.get(i);
-      const authored = i === action ? strike : i === reactionAt ? reaction! : null;
+      const song = sung.get(i);
+      const authored = i === action ? strike : i === reactionAt && !tease ? reaction! : null;
       return {
-        narration: chat ? linesText(chat.lines) : authored ? authored.narration[lang] : sub(b.narration),
-        caption: (chat ? chat.caption : authored ? authored.caption[lang] : sub(b.caption)).slice(0, 160),
-        visualPrompt: chat ? FAN_SCENE_TEXT[chat.place].visualPrompt : authored ? authored.visualPrompt : `${sub(b.visual)}. Original flat illustration, bold shapes, no real logos or real people.`,
+        narration: song ? chantText(song.chant) : chat ? linesText(chat.lines) : authored ? authored.narration[lang] : sub(b.narration),
+        caption: (song ? song.caption : chat ? chat.caption : authored ? authored.caption[lang] : sub(b.caption)).slice(0, 160),
+        visualPrompt: song ? FAN_SCENE_TEXT[song.place].visualPrompt : chat ? FAN_SCENE_TEXT[chat.place].visualPrompt : authored ? authored.visualPrompt : `${sub(b.visual)}. Original flat illustration, bold shapes, no real logos or real people.`,
         durationSec: Math.min(15, Math.max(2, per)),
         motion: motions[i % motions.length]!,
         transition: i === 0 ? ('fade' as const) : transitions[i % transitions.length]!,
         pitchMoment: i === action ? moment : null,
-        fanScene: chat ? chat.place : i === reactionAt ? fans : null,
+        fanScene: song ? song.place : chat ? chat.place : i === reactionAt ? fans : null,
         lines: chat ? chat.lines : null,
+        chant: song ? { lines: song.chant.lines, pace: song.chant.pace } : null,
       };
     }),
-    factRefs: [],
+    factRefs: input.teased ? input.teased.factIds.slice(0, guessAt > 0 ? 2 : 1) : input.played ? [input.played.factId] : [],
   };
 }
 
@@ -283,6 +369,8 @@ export class DevTextProvider implements TextProvider {
     let data: unknown;
     if (req.task === 'ideas') data = buildIdeas(req.input as IdeasInput);
     else if (req.task === 'storyboard') data = buildStoryboard(req.input as StoryboardInput);
+    // Nobody reads anything here: the middle for every script, so no comparison can come out of it.
+    else if (req.task === 'judge') data = { why: 'Stand-in judge for development: no AI read this script.', bestLine: '', problems: [], funny: 3, natural: 3, onBrief: 3, story: 3, respectful: true, madeUpFacts: false };
     else data = { verdict: 'allow', categories: [], rationale: 'development moderation: rules layer only' };
     // Same validation path as real providers.
     const parsed = req.schema.parse(data);

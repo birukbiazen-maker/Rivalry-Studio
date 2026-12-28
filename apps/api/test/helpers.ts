@@ -67,6 +67,12 @@ export async function fan(app: INestApplication, prisma: PrismaService, opts: { 
   return { a, id, username: `fan_${n}` };
 }
 
+/** Puts someone on the team, with their second step given wherever they are signed in. (What that takes: second-step.test.ts.) */
+export async function onTeam(prisma: PrismaService, userId: string, role: 'ADMIN' | 'MODERATOR' = 'ADMIN') {
+  await prisma.user.update({ where: { id: userId }, data: { role } });
+  await prisma.session.updateMany({ where: { userId }, data: { secondStepAt: new Date() } });
+}
+
 export async function grant(prisma: PrismaService, userId: string, amount: number) {
   const { CreditsService } = await import('../src/modules/billing/credits.service');
   const { PlansService } = await import('../src/modules/billing/plans.service');

@@ -3,6 +3,7 @@
  * celebrate. Drawn on the same 1000×1000 stage as the pitch (camera and all).
  * Generic, original places and objects: no real venues, brands or people.
  */
+import { chantLineAt, chantMouth, type ChantTrack, clappingAt, handsApart } from './chant';
 import { LOOK_COLOURS } from './look';
 
 const { ink: INK, lime: LIME } = LOOK_COLOURS;
@@ -113,14 +114,39 @@ export function studioDesk(home: string, away: string) {
 <rect x="100" y="790" width="800" height="22" rx="8" fill="#FFFFFF" stroke="${INK}" stroke-width="6"/>`;
 }
 
-/** Close up in the stands: rows of fans in the home club's colours, and a giant flag waving above. */
-function terrace(home: string, away: string, T: number, v: View) {
+/** One fan of a chanting stand: a face with a mouth, hands that clap on the claps, a fist up on the beat. */
+function chantingFan(x: number, y0: number, i: number, shirt: string, chant: ChantTrack, T: number) {
+  // Nobody is quite in time: up to a twentieth of a second either way.
+  const t = T - 0.05 * Math.sin(i * 12.9);
+  const beat = (t - chant.start) / chant.step;
+  const over = t >= chant.end;
+  const y = y0 - Math.abs(Math.sin((over ? 1.4 : 1) * beat * Math.PI)) * (over ? 26 : 13);
+  const skin = ['#7A4E2D', '#5C3A24', '#8A5A3B'][mod(i, 3)]!;
+  const mouth = over ? 0.75 : chantMouth(chant, 'crowd', t);
+  const up = ((1 + Math.cos(beat * Math.PI * 2)) / 2) ** 1.5;
+  const arm = (side: 1 | -1, ex: number, ey: number, hx: number, hy: number) => `<path d="M${x + side * 24} ${f(y + 36)} L${f(x + side * ex)} ${f(y + ey)} L${f(x + side * hx)} ${f(y + hy)}" fill="none" stroke="${INK}" stroke-width="17" stroke-linecap="round" stroke-linejoin="round"/><path d="M${x + side * 24} ${f(y + 36)} L${f(x + side * ex)} ${f(y + ey)} L${f(x + side * hx)} ${f(y + hy)}" fill="none" stroke="${skin}" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>`;
+  let arms = '';
+  if (over) arms = arm(-1, 42, 2, 46, -44) + arm(1, 42, 2, 46, -44);
+  else if (clappingAt(chant, t)) {
+    const apart = handsApart(chant, t);
+    arms = arm(-1, 44, 0, 4 + 34 * apart, -50 + 12 * apart) + arm(1, 44, 0, 4 + 34 * apart, -50 + 12 * apart);
+  } else if (mouth > 0 || chant.lines[chantLineAt(chant, t)]?.by === 'crowd') arms = arm(mod(i, 2) ? 1 : -1, 42, 6 - 8 * up, 42, -14 - 34 * up);
+  const face = `<circle cx="${x - 10}" cy="${f(y - 5)}" r="3.6" fill="${INK}"/><circle cx="${x + 10}" cy="${f(y - 5)}" r="3.6" fill="${INK}"/>${mouth > 0.1 ? `<ellipse cx="${x}" cy="${f(y + 11 + 2 * mouth)}" rx="${f(7 + 2 * mouth)}" ry="${f(2 + 8 * mouth)}" fill="#4A1416" stroke="${INK}" stroke-width="2.5"/>` : `<path d="M${x - 8} ${f(y + 10)} q8 7 16 0" fill="none" stroke="${INK}" stroke-width="3.5" stroke-linecap="round"/>`}`;
+  return `<path d="M${x - 34} ${f(y + 80)} L${x - 34} ${f(y + 58)} Q${x} ${f(y + 16)} ${x + 34} ${f(y + 58)} L${x + 34} ${f(y + 80)} Z" fill="${shirt}" stroke="${INK}" stroke-width="4"/>${arms}<circle cx="${x}" cy="${f(y)}" r="30" fill="${skin}" stroke="${INK}" stroke-width="4"/>${face}`;
+}
+
+/** Close up in the stands: rows of fans in the home club's colours, and a giant flag waving above. With a chant, they all shout and clap it. */
+function terrace(home: string, away: string, T: number, v: View, chant?: ChantTrack) {
   // Rows of fans: the three in front, and as many behind the giant flag as the frame shows.
   const rows = (from: number, to: number) => {
     let out = '';
     for (let row = from; row <= to; row++) {
       for (const i of span(v, 92, -20 + mod(row, 2) * 46)) {
         const x = -20 + i * 92 + mod(row, 2) * 46;
+        if (chant) {
+          out += chantingFan(x, 380 + row * 95, i * 7 + row * 3, home, chant, T);
+          continue;
+        }
         const y = 380 + row * 95 - Math.abs(Math.sin(T * 5.4 + i * 1.3 + row)) * 16;
         const c = mod(i, 5) === 3 ? away : home;
         out += `<circle cx="${x}" cy="${f(y)}" r="30" fill="#7A4E2D" stroke="${INK}" stroke-width="4"/><path d="M${x - 34} ${f(y + 66)} q34 -44 68 0 Z" fill="${c}" stroke="${INK}" stroke-width="4"/><path d="M${x - 26} ${f(y + 20)} l-14 -44 M${x + 26} ${f(y + 20)} l14 -44" stroke="#7A4E2D" stroke-width="12" stroke-linecap="round"/>`;
@@ -225,7 +251,7 @@ ${seat(300, 1)}${seat(700, -1)}`;
 }
 
 /** The background for a setting (the stadium is drawn by the engine itself). */
-export function settingSvg(setting: Exclude<SimSetting, 'stadium'>, home: string, away: string, T: number, v: View = STAGE_VIEW) {
+export function settingSvg(setting: Exclude<SimSetting, 'stadium'>, home: string, away: string, T: number, v: View = STAGE_VIEW, chant?: ChantTrack) {
   switch (setting) {
     case 'cafe':
       return cafe(home, away, T, v);
@@ -234,7 +260,7 @@ export function settingSvg(setting: Exclude<SimSetting, 'stadium'>, home: string
     case 'studio':
       return studio(T, v);
     case 'terrace':
-      return terrace(home, away, T, v);
+      return terrace(home, away, T, v, chant);
     case 'road':
       return road(T, v);
     case 'street':

@@ -18,7 +18,7 @@ import { Avatar, Badge, Card, Skeleton } from '@/components/ui/primitives';
 import { EmptyState, ErrorState, ListSkeleton } from '@/components/ui/states';
 import { errorMessage, useToast } from '@/components/ui/toast';
 import { api } from '@/lib/api';
-import { useMe } from '@/lib/hooks';
+import { useMe, useStaffOpen } from '@/lib/hooks';
 import { useFormat, useT } from '@/i18n/provider';
 import { clubName } from '@/i18n/data';
 
@@ -61,7 +61,7 @@ export default function CommunityPage() {
   const t = useT();
   const fmt = useFormat();
   const { slug } = useParams<{ slug: string }>();
-  const me = useMe();
+  const staffOpen = useStaffOpen();
   const [tab, setTab] = useState<'posts' | 'battles' | 'members'>('posts');
   const [creating, setCreating] = useState(false);
   const c = useQuery({ queryKey: ['community', slug], queryFn: () => api<CommunityDto>(`/communities/${slug}`) });
@@ -78,7 +78,7 @@ export default function CommunityPage() {
   if (c.isLoading) return <Skeleton className="h-64 rounded-[28px]" />;
   if (c.error) return <ErrorState title={t.communities.notFound} error={c.error} />;
   const com = c.data!;
-  const isAdmin = com.myRole === 'OWNER' || com.myRole === 'ADMIN' || me.data?.role === 'ADMIN';
+  const isAdmin = com.myRole === 'OWNER' || com.myRole === 'ADMIN' || staffOpen;
   const all = posts.data?.pages.flatMap((p) => p.items) ?? [];
 
   return (

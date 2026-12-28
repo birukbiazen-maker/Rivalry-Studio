@@ -106,6 +106,9 @@ export const auth = {
     stolenHelp: ['If someone changed your email without you,', 'ያለእርስዎ ፈቃድ ሌላ ሰው ኢሜይልዎን ከቀየረ፣'],
     resetPassword: ['reset your password', 'የይለፍ ቃልዎን ይቀይሩ'],
     contactSupport: ['and contact support.', 'እና ድጋፍ ሰጪዎችን ያግኙ።'],
+    undone: ['Undone. Your account is back on this address.', 'ተመልሷል። መለያዎ እንደገና በዚህ አድራሻ ነው።'],
+    undoneBody: ['Every device was signed out and the old password no longer works. We’ve emailed you a link to choose a new one. If it doesn’t arrive:', 'ከሁሉም መሣሪያዎች ወጥተዋል፣ የቀድሞው የይለፍ ቃልም ከእንግዲህ አይሠራም። አዲስ የሚመርጡበትን ማስፈንጠሪያ በኢሜይል ልከንልዎታል። ካልደረሰዎት፦'],
+    sendAgain: ['send it again', 'እንደገና ያስልኩ'],
     missingToken: ['This link is missing its token.', 'ይህ ማስፈንጠሪያ ቁልፉ ይጎድለዋል።'],
   },
 } as const;

@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import {
   freeVoice,
@@ -5,9 +6,15 @@ import {
   clipSecondsFor,
   isFanScene,
   isTalkScene,
+  type Chant,
+  chantMs,
+  type ChantScene,
+  chantText,
+  isChantScene,
   linesText,
   rivalVoice,
   type SceneLine,
+  type SimChoice,
   type TalkScene,
   talkMs,
   voiceSpeechSchema,
@@ -23,8 +30,12 @@ import {
   MY_VOICE,
   MIN_SCENES,
   type Scene,
+  type ShootoutVideoInput,
   totalDurationMs,
   type UpdateSceneInput,
+  type ProjectScriptDto,
+  type RateScriptInput,
+  type ScriptRatingReason,
   type VideoProjectDto,
   type VideoSettings,
   videoSettingsSchema,
@@ -33,24 +44,30 @@ import {
 } from '@sceneai/shared';
 import { AuditService } from '../../common/audit.service';
 import { VIDEO_CLIP_PROVIDER, type VideoClipProvider } from '../ai/types';
+import { PredictionsService } from '../predictions/predictions.service';
 import { VoiceProfilesService } from '../voice/voice-profiles.service';
-import { AppError, badRequest, conflict, notFound } from '../../common/errors';
-import { PrismaService } from '../../common/prisma.service';
+import { AppError, badRequest, conflict, notFound, signupRequired } from '../../common/errors';
+import { PrismaService, type Tx } from '../../common/prisma.service';
 import { type ContentScene, type MediaAsset, Prisma } from '../../generated/prisma/client';
 import { CreditsService } from '../billing/credits.service';
 import { PlansService } from '../billing/plans.service';
-import { FootballService } from '../football/football.service';
+import { answerable, answeredPost } from '../community/post-refs';
+import { type ContextFact, FootballService, type PlayedMatch } from '../football/football.service';
 import { jobDto, JobsService } from '../jobs/jobs.service';
 import { MediaService } from '../media/media.service';
 import { ModerationService } from '../moderation/moderation.service';
 import { projectInclude, StudioService } from '../studio/studio.service';
 import { cleanVoice } from '../media/voice-intake';
-import { FanInvitesService } from '../fans/fan-invites.service';
-import { fanFor, frameLook } from './frame-look';
-import { animatedBeats, beatDurationMs, momentPosterPng, talkPosterPng } from './moments';
-import { animateSceneInPlace, linesOf } from './animate';
+import { FanInvitesService, INVITE_DAYS } from '../fans/fan-invites.service';
+import { fanFor, frameLook, friendIn, namesIn } from './frame-look';
+import { shootoutScenes } from './shootout-video';
+import { ShootoutsService } from '../shootouts/shootouts.service';
+import { animatedBeats, beatDurationMs, momentPosterPng, scenePosterPng } from './moments';
+import { animateSceneInPlace, chantOf, linesOf } from './animate';
+import { CHANTS_EACH, chantFor } from './chants';
 import { conversationFor, CONVERSATIONS_EACH } from './conversations';
 import { speechOf } from '../render/dialogue';
+import { startRender } from '../render/start-render';
 import { lengthForTalk, lengthForVoice } from './scene-length';
 
 const ACTIVE: ('QUEUED' | 'RUNNING' | 'CANCEL_REQUESTED')[] = ['QUEUED', 'RUNNING', 'CANCEL_REQUESTED'];
@@ -71,11 +88,15 @@ export class VideoService {
     @Inject(VIDEO_CLIP_PROVIDER) private readonly clips: VideoClipProvider,
     private readonly voices: VoiceProfilesService,
     private readonly invites: FanInvitesService,
+    private readonly predictions: PredictionsService,
+    private readonly shootouts: ShootoutsService,
   ) {}
 
-  private async ownedVideo(userId: string, id: string) {
+  /** The user's own video. A mashup of footage is one to look at (its renders have the same page), but is changed in its own editor. */
+  private async ownedVideo(userId: string, id: string, { looking = false } = {}) {
     const p = await this.studio.owned(userId, id);
     if (p.kind !== 'VIDEO') throw notFound('That video project');
+    if (p.mashup !== null && !looking) throw conflict('This is a mashup of your own videos. Open it in the mashup editor.', 'mashup');
     return p;
   }
 
@@ -88,13 +109,14 @@ export class VideoService {
   }
 
   async dto(userId: string, id: string): Promise<VideoProjectDto> {
-    const p = await this.ownedVideo(userId, id);
-    const [base, scenes, activeJob, latestRender, clipCost] = await Promise.all([
+    const p = await this.ownedVideo(userId, id, { looking: true });
+    const [base, scenes, activeJob, latestRender, clipCost, writer] = await Promise.all([
       this.studio.projectDto(p),
       this.scenes(p.id),
       this.prisma.generationJob.findFirst({ where: { projectId: p.id, status: { in: ACTIVE } }, orderBy: { createdAt: 'desc' } }),
       this.prisma.renderJob.findFirst({ where: { projectId: p.id }, orderBy: { createdAt: 'desc' }, include: { output: true } }),
       this.plans.cost('scene_clip_second'),
+      this.prisma.generationJob.findFirst({ where: { projectId: p.id, type: 'STORYBOARD', status: 'SUCCEEDED' }, orderBy: { createdAt: 'desc' }, select: { id: true, scriptRating: true } }),
     ]);
     const settings = videoSettingsSchema.parse(p.settings ?? defaultVideoSettings(p.language));
     return {
@@ -107,6 +129,7 @@ export class VideoService {
       banner: await this.bannerRef(settings.bannerAssetId),
       fan: await fanFor(this.prisma, p.ownerId, settings),
       friend: await this.invites.ofVideo(p.id),
+      names: scenes.some((s) => sceneSimulationSchema.safeParse(s.simulation).data?.shootout) ? await namesIn(this.prisma, p.id, await friendIn(this.prisma, p.id)) : null,
       scenes: await Promise.all(
         scenes.map(async (s) => ({
           id: s.id,
@@ -125,12 +148,14 @@ export class VideoService {
           voice: await this.media.ref(s.voice),
           clip: s.clip && !s.clip.deletedAt ? await this.media.ref(s.clip) : null,
           lines: linesOf(s),
+          chant: chantOf(s),
           speech: voiceSpeechSchema.nullable().catch(null).parse(s.voice?.speech ?? null),
         })),
       ),
       aiClips: { available: this.clips.available, development: this.clips.available && this.clips.info.isDevelopment, creditsPerSecond: clipCost },
       activeJob: activeJob ? jobDto(activeJob) : null,
       latestRender: latestRender ? await this.jobs.renderDto(latestRender) : null,
+      script: writer ? { jobId: writer.id, rating: writer.scriptRating ? { liked: writer.scriptRating.liked, reasons: writer.scriptRating.reasons as ScriptRatingReason[] } : null } : null,
     };
   }
 
@@ -146,11 +171,17 @@ export class VideoService {
     if (input.clubId && input.rivalClubId && input.clubId === input.rivalClubId) throw badRequest('Pick two different clubs.');
     const clubIds = [input.clubId, input.rivalClubId].filter((x): x is string => !!x);
     if (clubIds.length && (await this.prisma.club.count({ where: { id: { in: clubIds } } })) !== clubIds.length) throw badRequest('Unknown club.');
-    const facts = input.fixtureId ? await this.football.contextFacts(input.fixtureId) : [];
+    // One about a friend who came last is about their guesses: no other match, and no post to answer.
+    const tease = input.tease ? await this.predictions.tease(userId, input.tease) : null;
+    const fixtureId = tease ? null : input.fixtureId;
+    const { facts, played } = tease ? { facts: tease.facts, played: null } : await this.matchContext(fixtureId, input.clubId);
+    const replyToId = tease ? null : await answerable(this.prisma, input.replyToId, userId);
+    const answering = await answeredPost(this.prisma, replyToId);
     const cost = await this.plans.cost('video_storyboard');
     const settings: VideoSettings = { ...defaultVideoSettings(input.language, input.aspectRatio as '9:16' | '1:1' | '16:9'), watermark: !limits.watermarkRemoval, ...(await this.fanVoice(userId, input.language)) };
 
     const { project, job } = await this.prisma.$transaction(async (tx) => {
+      await this.assertGuestMay(tx, userId);
       const project = await tx.contentProject.create({
         data: {
           ownerId: userId,
@@ -160,10 +191,14 @@ export class VideoService {
           humorStyle: input.humorStyle,
           clubId: input.clubId,
           rivalClubId: input.rivalClubId,
-          fixtureId: input.fixtureId,
+          fixtureId,
           videoFormat: input.format,
           durationSec: input.durationSec,
           idea: input.idea,
+          replyToId,
+          teaseLeagueId: input.tease?.leagueId,
+          teaseWeek: input.tease?.week,
+          teaseFriendId: input.tease?.friendId,
           settings: settings as unknown as Prisma.InputJsonValue,
           status: 'GENERATING',
           factSources: facts.map((f) => ({ label: `${f.text} — ${f.source}`, retrievedAt: f.retrievedAt })) as unknown as Prisma.InputJsonValue,
@@ -176,7 +211,7 @@ export class VideoService {
           type: 'STORYBOARD',
           status: 'QUEUED',
           idempotencyKey,
-          input: { ...input, facts } as unknown as Prisma.InputJsonValue,
+          input: { ...input, fixtureId, facts, played, answering, teased: tease?.friend ?? null } as unknown as Prisma.InputJsonValue,
           creditsCharged: cost,
           stage: 'queued',
           message: 'Warming up the writers’ room…',
@@ -190,6 +225,82 @@ export class VideoService {
     return { project: await this.dto(userId, project.id), job: jobDto(job) };
   }
 
+  /**
+   * The video of a finished shootout: its kicks as scenes (the ones that mattered, where the
+   * plan has no room for all), drawn here, free; a normal video from there on. The friend
+   * agreed to it by playing; like any friend in a video they can take themselves out.
+   */
+  async fromShootout(userId: string, token: string, input: ShootoutVideoInput): Promise<VideoProjectDto> {
+    const s = await this.shootouts.finished(userId, token);
+    const made = () => this.prisma.contentProject.findFirst({ where: { shootoutId: s.id, ownerId: userId, deletedAt: null }, orderBy: { createdAt: 'desc' }, select: { id: true } });
+    const before = await made();
+    if (before) return this.dto(userId, before.id);
+    const limits = await this.plans.limits(userId);
+    const lang = input.language;
+    const scenes = shootoutScenes(s.state, s.me, lang, limits.maxVideoSeconds);
+    const totalMs = scenes.reduce((a, x) => a + x.durationMs, 0);
+    // The board tells the score, so nothing else is written over the action but the captions.
+    const settings: VideoSettings = { ...defaultVideoSettings(lang, input.aspectRatio), screenText: 'clean', watermark: !limits.watermarkRemoval, ...(await this.fanVoice(userId, lang)) };
+    const [mine, theirs] = s.me === 'challenger' ? [s.state.challenger, s.state.friend] : [s.state.friend, s.state.challenger];
+    const title = `${lang === 'am' ? 'ፍጹም ቅጣት ምት' : 'Penalty shootout'} ${mine}–${theirs}`;
+    // Drawn first, so that the video is there whole or not at all.
+    const id = `c${randomBytes(12).toString('hex')}`;
+    const { width, height } = dimensionsFor(settings.aspectRatio as AspectRatio, 1080);
+    const [club, rivalClub] = await Promise.all([s.clubId, s.rivalClubId].map((c) => (c ? this.prisma.club.findUnique({ where: { id: c } }) : null)));
+    const brand = lookBrand(club ?? null, rivalClub ?? null, lang);
+    const look = { heroNumber: settings.heroNumber, celebration: settings.celebration, banner: null, fan: await fanFor(this.prisma, userId, settings), friend: s.friend?.fan ?? null, names: s.names };
+    const drawn: Prisma.ContentSceneCreateWithoutProjectInput[] = [];
+    for (const [order, { part, ...words }] of scenes.entries()) {
+      const simulation = { moment: 'penalty_miss' as const, beat: 1 as const, shootout: part };
+      const png = scenePosterPng(simulation, { lines: null, chant: null }, width, height, brand, id, settings, look);
+      const poster = await this.media.put({ ownerId: userId, kind: 'IMAGE', source: 'GENERATED', body: png, mime: 'image/png', width, height, provider: 'moment-illustrator', prompt: words.visualPrompt });
+      drawn.push({ order, ...words, motion: 'still', transition: 'cut', image: { connect: { id: poster.id } }, simulation: simulation as unknown as Prisma.InputJsonValue });
+    }
+    const project = await this.prisma.$transaction(async (tx) => {
+      // Two taps at once make one video.
+      await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`;
+      if (await tx.contentProject.count({ where: { shootoutId: s.id, ownerId: userId, deletedAt: null } })) return null;
+      return tx.contentProject.create({
+        data: {
+          id,
+          ownerId: userId,
+          kind: 'VIDEO',
+          title,
+          idea: title,
+          language: lang,
+          clubId: s.clubId,
+          rivalClubId: s.rivalClubId,
+          videoFormat: 'football_comedy',
+          durationSec: Math.min(limits.maxVideoSeconds, Math.ceil(totalMs / 15000) * 15),
+          shootoutId: s.id,
+          settings: settings as unknown as Prisma.InputJsonValue,
+          status: 'READY',
+          scenes: { create: drawn },
+          ...(s.friend ? { fanInvites: { create: { token: randomBytes(18).toString('base64url'), liveProjectId: id, friendId: s.friend.id, status: 'ACCEPTED', acceptedAt: new Date(), expiresAt: new Date(Date.now() + INVITE_DAYS * 86_400_000) } } } : {}),
+        },
+      });
+    });
+    if (!project) return this.dto(userId, (await made())!.id);
+    await this.audit.log({ actorId: userId, action: 'video.created', targetType: 'project', targetId: project.id, metadata: { shootout: s.id, scenes: scenes.length, language: lang } });
+    return this.dto(userId, project.id);
+  }
+
+  /** What the script may say of the match it is about, and how that went if it is over. */
+  private async matchContext(fixtureId: string | null, clubId: string | null): Promise<{ facts: ContextFact[]; played: PlayedMatch | null }> {
+    if (!fixtureId) return { facts: [], played: null };
+    const played = await this.football.played(fixtureId, clubId);
+    return { facts: await this.football.contextFacts(fixtureId), played };
+  }
+
+  /** Without an account someone makes one video. A script that never came doesn't count. */
+  private async assertGuestMay(tx: Tx, userId: string) {
+    const me = await tx.user.findUnique({ where: { id: userId }, select: { guest: true } });
+    if (!me?.guest) return;
+    // One at a time for this guest, so two requests at once can't both be the first.
+    const [locked] = await tx.$queryRaw<{ deletedAt: Date | null }[]>`SELECT "deletedAt" FROM users WHERE id = ${userId} FOR UPDATE`;
+    if (locked?.deletedAt || (await tx.contentProject.count({ where: { ownerId: userId, status: { not: 'FAILED' } } }))) throw signupRequired();
+  }
+
   /** The voice a new video starts with: the one the creator chose for their fan, if they designed one. */
   private async fanVoice(userId: string, language: string): Promise<{ voiceId?: string }> {
     const fan = await fanFor(this.prisma, userId, { myFan: true });
@@ -199,13 +310,28 @@ export class VideoService {
     return this.voices.assertUsable(userId, MY_VOICE).then(() => ({ voiceId: MY_VOICE }), () => ({}));
   }
 
+  /**
+   * What the fan thinks of a script the AI wrote for this video (null takes it back). Kept with
+   * the job that wrote it, so a rewrite is rated on its own, and the models can be compared.
+   */
+  async rateScript(userId: string, projectId: string, jobId: string, rating: RateScriptInput | null): Promise<ProjectScriptDto> {
+    await this.ownedVideo(userId, projectId);
+    const job = await this.prisma.generationJob.findFirst({ where: { id: jobId, projectId, type: 'STORYBOARD', status: 'SUCCEEDED' }, select: { id: true } });
+    if (!job) throw notFound('That script');
+    if (rating) await this.prisma.scriptRating.upsert({ where: { jobId }, create: { jobId, ...rating }, update: rating });
+    else await this.prisma.scriptRating.deleteMany({ where: { jobId } });
+    return { jobId, rating };
+  }
+
   /** Rewrites the script and storyboard for an existing project (replaces scenes). */
   async regenerateStoryboard(userId: string, projectId: string, idempotencyKey: string): Promise<JobDto> {
     const existing = await this.prisma.generationJob.findUnique({ where: { userId_idempotencyKey: { userId, idempotencyKey } } });
     if (existing) return jobDto(existing);
     const p = await this.ownedVideo(userId, projectId);
+    if (p.shootoutId) throw conflict('This video shows your shootout as it was. Change its words scene by scene.', 'shootout_script');
     await this.assertNoActiveAssetJob(projectId);
-    const facts = p.fixtureId ? await this.football.contextFacts(p.fixtureId) : [];
+    const tease = p.teaseFriendId ? await this.predictions.tease(userId, { leagueId: p.teaseLeagueId ?? '', week: p.teaseWeek!, friendId: p.teaseFriendId }, { anyTime: true }) : null;
+    const { facts, played } = tease ? { facts: tease.facts, played: null } : await this.matchContext(p.fixtureId, p.clubId);
     const input = {
       idea: p.idea ?? p.title,
       format: p.videoFormat ?? 'football_comedy',
@@ -217,6 +343,9 @@ export class VideoService {
       rivalClubId: p.rivalClubId,
       fixtureId: p.fixtureId,
       facts,
+      played,
+      answering: await answeredPost(this.prisma, p.replyToId),
+      teased: tease?.friend ?? null,
     };
     const cost = await this.plans.cost('video_storyboard');
     const job = await this.prisma.$transaction(async (tx) => {
@@ -273,23 +402,34 @@ export class VideoService {
     await this.assertEditable(projectId);
     const scene = await this.prisma.contentScene.findUnique({ where: { id: sceneId }, include: { voice: { select: { source: true } } } });
     if (!scene || scene.projectId !== projectId) throw notFound('That scene');
-    const text = [input.lines?.map((l) => l.text).join('\n'), input.narration, input.caption, input.visualPrompt].filter(Boolean).join('\n');
+    const text = [input.lines?.map((l) => l.text).join('\n'), input.chant?.lines.map((l) => l.text).join('\n'), input.narration, input.caption, input.visualPrompt].filter(Boolean).join('\n');
     if (text) await this.moderation.assertAllowed(text, { surface: 'post' });
     if (input.imageAssetId) {
       const asset = await this.media.usable(input.imageAssetId, userId);
       if (asset.kind !== 'IMAGE') throw badRequest('Scene backgrounds must be images.');
     }
-    const { camera, lines: newLines, ...fields } = input;
-    // A conversation is what the scene says: the narration follows it. A narration written over a conversation replaces it.
+    const { camera, lines: newLines, chant: newChant, ...fields } = input;
+    if (newLines && newChant) throw badRequest('A scene has a conversation or a chant, not both.');
+    // A conversation, or a chant, is what the scene says: the narration follows it. A narration written over one replaces it, and one replaces the other.
     const before = linesOf(scene);
-    const lines = newLines !== undefined ? newLines : input.narration !== undefined && input.narration !== scene.narration ? null : before;
+    const beforeChant = chantOf(scene);
+    const rewritten = input.narration !== undefined && input.narration !== scene.narration;
+    const lines = newLines !== undefined ? newLines : rewritten || newChant ? null : before;
+    const chant = newChant !== undefined ? newChant : rewritten || newLines ? null : beforeChant;
     if (lines) fields.narration = linesText(lines);
+    else if (chant) fields.narration = chantText(chant);
+    // A chant keeps to its drum: the scene is as long as it takes, unless the creator set a length.
+    if (chant && newChant !== undefined && fields.durationMs === undefined) {
+      const needed = chantMs(chant);
+      fields.durationMs = beforeChant && scene.durationMs === chantMs(beforeChant) ? needed : Math.max(scene.durationMs, needed);
+    }
     // New words (or someone else saying them) make a generated voice-over stale; the fan's own recording stays (they said it).
-    const spoken = (l: SceneLine[] | null, narration: string) => (l ? JSON.stringify(l.map((x) => [x.speaker, x.text])) : narration);
-    const staleVoice = spoken(lines, fields.narration ?? scene.narration) !== spoken(before, scene.narration) && scene.voice?.source !== 'UPLOAD';
+    const spoken = (l: SceneLine[] | null, c: Chant | null, narration: string) => (l ? JSON.stringify(l.map((x) => [x.speaker, x.text])) : c ? JSON.stringify([c.pace, c.times, ...c.lines.map((x) => [x.by, x.text])]) : narration);
+    const staleVoice = spoken(lines, chant, fields.narration ?? scene.narration) !== spoken(before, beforeChant, scene.narration) && scene.voice?.source !== 'UPLOAD';
     const sim = sceneSimulationSchema.nullable().catch(null).parse(scene.simulation ?? null);
-    // The scene's still shows whether the two are talking.
-    const poster = sim && isTalkScene(sim.moment) && !!lines !== !!before && !input.imageAssetId ? await this.talkPoster(p, sim.moment, lines) : null;
+    // The scene's still shows whether the two are talking, or the crowd is chanting.
+    const acts = (l: unknown, c: unknown) => !!sim && ((!!l && isTalkScene(sim.moment)) || (!!c && isChantScene(sim.moment)));
+    const poster = sim && acts(lines, chant) !== acts(before, beforeChant) && !input.imageAssetId ? await this.saidPoster(p, sim, { lines, chant }) : null;
     if (camera && !sim) throw badRequest('Only animated scenes have a camera.');
     await this.prisma.contentScene.update({
       where: { id: sceneId },
@@ -298,6 +438,7 @@ export class VideoService {
         ...(camera && sim && !input.imageAssetId ? { simulation: { ...sim, camera } } : {}),
         ...(staleVoice ? { voiceAssetId: null } : {}),
         ...(newLines !== undefined || !lines !== !before ? { lines: lines ?? Prisma.DbNull } : {}),
+        ...(newChant !== undefined || !chant !== !beforeChant ? { chant: chant ?? Prisma.DbNull } : {}),
         ...(poster ? { imageAssetId: poster.id } : {}),
         // A fan's own picture replaces an animation or an AI clip: the scene becomes a picture scene.
         ...(input.imageAssetId ? { simulation: Prisma.DbNull, clipAssetId: null } : {}),
@@ -307,14 +448,14 @@ export class VideoService {
     return this.dto(userId, projectId);
   }
 
-  /** The still of a talking place: the two in conversation, or the fan scene itself. */
-  private async talkPoster(p: Awaited<ReturnType<StudioService['owned']>>, place: TalkScene, lines: SceneLine[] | null) {
+  /** The still of an animated scene with what is said in it: two in conversation, a crowd chanting, or the scene itself. */
+  private async saidPoster(p: Awaited<ReturnType<StudioService['owned']>>, sim: SimChoice, said: { lines: SceneLine[] | null; chant: Chant | null }) {
     const settings = videoSettingsSchema.parse(p.settings ?? defaultVideoSettings(p.language));
     const { width, height } = dimensionsFor(settings.aspectRatio as AspectRatio, 1080);
     const brand = lookBrand(p.club, p.rivalClub, p.language === 'am' ? 'am' : 'en');
     const look = await frameLook({ prisma: this.prisma, media: this.media }, p, settings);
-    const body = lines ? talkPosterPng(place, lines, width, height, brand, p.id, settings, look) : momentPosterPng(place, 0, width, height, brand, p.id, look);
-    return this.media.put({ ownerId: p.ownerId, kind: 'IMAGE', source: 'GENERATED', body, mime: 'image/png', width, height, provider: 'moment-illustrator', prompt: animatedBeats(place)[0]!.visualPrompt });
+    const body = scenePosterPng(sim, said, width, height, brand, p.id, settings, look);
+    return this.media.put({ ownerId: p.ownerId, kind: 'IMAGE', source: 'GENERATED', body, mime: 'image/png', width, height, provider: 'moment-illustrator', prompt: animatedBeats(sim.moment)[sim.beat]!.visualPrompt });
   }
 
   private async touch(projectId: string) {
@@ -363,9 +504,10 @@ export class VideoService {
    * reaction) or a fan scene off the pitch (one), drawn with original cartoon people
    * in the video's club and rival colours, each picture badged SIMULATION. Drawn
    * here, free: no AI service is involved. With `talk`, the fan and a rival have a
-   * conversation there (one of ours, to edit), in place of the narrator.
+   * conversation there (one of ours, to edit), in place of the narrator; with `chant`,
+   * the crowd shouts one of our chants.
    */
-  async addMoment(userId: string, projectId: string, moment: AnimatedScene, afterSceneId: string | null, talk = false) {
+  async addMoment(userId: string, projectId: string, moment: AnimatedScene, afterSceneId: string | null, talk = false, chant = false) {
     const p = await this.ownedVideo(userId, projectId);
     await this.assertEditable(projectId);
     const scenes = await this.prisma.contentScene.findMany({ where: { projectId }, orderBy: { order: 'asc' } });
@@ -377,7 +519,9 @@ export class VideoService {
     if (afterSceneId && idx < 0) throw notFound('That scene');
     const lang = p.language === 'am' ? 'am' : 'en';
     if (talk && !isTalkScene(moment)) throw badRequest('Those scenes have nobody to talk to. Pick a place where two fans meet.');
-    if (talk && isTalkScene(moment)) return this.addConversation(userId, p, moment, scenes, idx, lang);
+    if (talk && isTalkScene(moment)) return this.addSaid(userId, p, moment, scenes, idx, lang);
+    if (chant && !isChantScene(moment)) throw badRequest('There is no crowd to chant there. Pick the stand or the street.');
+    if (chant && isChantScene(moment)) return this.addSaid(userId, p, moment, scenes, idx, lang);
     const settings = videoSettingsSchema.parse(p.settings ?? defaultVideoSettings(p.language));
     const { width, height } = dimensionsFor(settings.aspectRatio as AspectRatio, 1080);
     const brand = lookBrand(p.club, p.rivalClub, lang);
@@ -411,34 +555,38 @@ export class VideoService {
     return this.dto(userId, projectId);
   }
 
-  /** Adds a conversation in `place` after scene `idx`; each one added starts with different words. */
-  private async addConversation(userId: string, p: Awaited<ReturnType<StudioService['owned']>>, place: TalkScene, scenes: ContentScene[], idx: number, lang: 'en' | 'am') {
+  /** Adds a conversation, or a chant, in `place` after scene `idx`; each one added starts with different words. */
+  private async addSaid(userId: string, p: Awaited<ReturnType<StudioService['owned']>>, place: TalkScene | ChantScene, scenes: ContentScene[], idx: number, lang: 'en' | 'am') {
     const name = (c: { name: string; nameAm: string | null } | null) => (c ? (lang === 'am' ? (c.nameAm ?? c.name) : c.name) : null);
     const clubs = { club: name(p.club), rival: name(p.rivalClub) };
     const used = new Set(scenes.map((s) => s.narration));
-    const options = Array.from({ length: CONVERSATIONS_EACH }, (_, i) => conversationFor(place, lang, clubs, i));
-    const said = options.find((o) => !used.has(linesText(o.lines))) ?? options[0]!;
-    const poster = await this.talkPoster(p, place, said.lines);
+    const options = isTalkScene(place)
+      ? Array.from({ length: CONVERSATIONS_EACH }, (_, i) => conversationFor(place, lang, clubs, i)).map((c) => ({ caption: c.caption, narration: linesText(c.lines), durationMs: talkMs(c.lines), lines: c.lines, chant: null }))
+      : Array.from({ length: CHANTS_EACH }, (_, i) => chantFor(lang, clubs, i)).map((c) => ({ caption: c.caption, narration: chantText(c.chant), durationMs: chantMs(c.chant), lines: null, chant: c.chant }));
+    const said = options.find((o) => !used.has(o.narration)) ?? options[0]!;
+    const sim = { moment: place, beat: 0 as const };
+    const poster = await this.saidPoster(p, sim, said);
     await this.prisma.$transaction(async (tx) => {
       for (const s of [...scenes.slice(idx + 1)].reverse()) await tx.contentScene.update({ where: { id: s.id }, data: { order: s.order + 1 } });
       await tx.contentScene.create({
         data: {
           projectId: p.id,
           order: idx + 1,
-          durationMs: talkMs(said.lines),
-          narration: linesText(said.lines),
+          durationMs: said.durationMs,
+          narration: said.narration,
           caption: said.caption,
           visualPrompt: animatedBeats(place)[0]!.visualPrompt,
           motion: 'still',
           transition: 'fade',
           imageAssetId: poster.id,
-          simulation: { moment: place, beat: 0 },
-          lines: said.lines,
+          simulation: sim,
+          ...(said.lines ? { lines: said.lines } : {}),
+          ...(said.chant ? { chant: said.chant } : {}),
         },
       });
     });
     await this.touch(p.id);
-    await this.audit.log({ actorId: userId, action: 'video.conversation_added', targetType: 'project', targetId: p.id, metadata: { place } });
+    await this.audit.log({ actorId: userId, action: said.chant ? 'video.chant_added' : 'video.conversation_added', targetType: 'project', targetId: p.id, metadata: { place } });
     return this.dto(userId, p.id);
   }
 
@@ -474,7 +622,7 @@ export class VideoService {
     if (!audio?.length) throw new AppError(400, 'voice_missing', 'Record your voice or choose a recording first.');
     const { wav, durationMs } = await cleanVoice(audio);
     const asset = await this.media.put({ ownerId: userId, kind: 'AUDIO', source: 'UPLOAD', body: wav, mime: 'audio/wav', durationMs, provider: 'own-voice', prompt: 'The fan confirmed this is their own voice.', speech: await speechOf(wav) });
-    const length = await (linesOf(scene) ? lengthForTalk : lengthForVoice)(this.prisma, p, scene, durationMs);
+    const length = await (linesOf(scene) || chantOf(scene) ? lengthForTalk : lengthForVoice)(this.prisma, p, scene, durationMs);
     await this.prisma.contentScene.update({ where: { id: sceneId }, data: { voiceAssetId: asset.id, durationMs: length } });
     await this.touch(projectId);
     await this.audit.log({ actorId: userId, action: 'video.own_voice', targetType: 'project', targetId: projectId, metadata: { sceneId, durationMs, ownVoiceConfirmed: true } });
@@ -501,8 +649,8 @@ export class VideoService {
     if (!src) throw notFound('That scene');
     await this.prisma.$transaction(async (tx) => {
       for (const s of scenes.filter((x) => x.order > src.order)) await tx.contentScene.update({ where: { id: s.id }, data: { order: s.order + 1 } });
-      const { id: _id, createdAt: _c, updatedAt: _u, simulation, lines, ...rest } = src;
-      await tx.contentScene.create({ data: { ...rest, order: src.order + 1, ...(simulation ? { simulation: simulation as Prisma.InputJsonValue } : {}), ...(lines ? { lines: lines as Prisma.InputJsonValue } : {}) } });
+      const { id: _id, createdAt: _c, updatedAt: _u, simulation, lines, chant, clipOptions: _o, ...rest } = src;
+      await tx.contentScene.create({ data: { ...rest, order: src.order + 1, ...(simulation ? { simulation: simulation as Prisma.InputJsonValue } : {}), ...(lines ? { lines: lines as Prisma.InputJsonValue } : {}), ...(chant ? { chant: chant as Prisma.InputJsonValue } : {}) } });
     });
     return this.dto(userId, projectId);
   }
@@ -617,8 +765,6 @@ export class VideoService {
     if (existing) return this.jobs.renderDto(existing);
     const p = await this.ownedVideo(userId, projectId);
     await this.assertNoActiveAssetJob(projectId);
-    const active = await this.prisma.renderJob.findFirst({ where: { projectId, status: { in: ACTIVE } } });
-    if (active) throw conflict('A render is already in progress for this project.', 'render_in_progress');
     const limits = await this.plans.limits(userId);
     const settings = videoSettingsSchema.parse(p.settings ?? defaultVideoSettings(p.language));
     const scenes = await this.prisma.contentScene.findMany({ where: { projectId }, orderBy: { order: 'asc' } });
@@ -630,22 +776,11 @@ export class VideoService {
     if (est.missingVoices) await this.voices.assertUsable(userId, settings.voiceId);
     if (!settings.watermark && !limits.watermarkRemoval) settings.watermark = true;
     const snapshot = { settings, scenes: scenes.map((s) => ({ id: s.id, order: s.order, durationMs: s.durationMs, caption: s.caption, narration: s.narration, motion: s.motion, transition: s.transition, visualPrompt: s.visualPrompt })) };
-    const job = await this.prisma.$transaction(async (tx) => {
-      const j = await tx.renderJob.create({
-        data: { userId, projectId, status: 'QUEUED', idempotencyKey, resolution: limits.exportResolution, snapshot: snapshot as unknown as Prisma.InputJsonValue, creditsCharged: est.totalCredits, stage: 'queued', message: 'In the queue for the edit suite…' },
-        include: { output: true },
-      });
-      await this.credits.charge(userId, est.totalCredits, `render:${j.id}`, `Video render (${Math.round(est.durationMs / 1000)}s${est.assetCredits ? ', incl. missing assets' : ''})`, { type: 'render', id: j.id }, tx);
-      await tx.contentProject.update({ where: { id: projectId }, data: { status: 'RENDERING' } });
-      return j;
-    });
-    await this.jobs.enqueueRender(job.id);
-    await this.audit.log({ actorId: userId, action: 'video.render_requested', targetType: 'render', targetId: job.id, metadata: { credits: est.totalCredits } });
-    return this.jobs.renderDto(job);
+    return startRender({ prisma: this.prisma, credits: this.credits, jobs: this.jobs, audit: this.audit }, { userId, projectId, idempotencyKey, resolution: limits.exportResolution, snapshot, credits: est.totalCredits, durationMs: est.durationMs, note: est.assetCredits ? ', incl. missing assets' : '' });
   }
 
   async renders(userId: string, projectId: string) {
-    await this.ownedVideo(userId, projectId);
+    await this.ownedVideo(userId, projectId, { looking: true });
     const rows = await this.prisma.renderJob.findMany({ where: { projectId }, orderBy: { createdAt: 'desc' }, take: 10, include: { output: true } });
     return Promise.all(rows.map((r) => this.jobs.renderDto(r)));
   }

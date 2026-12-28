@@ -63,7 +63,7 @@ test.describe('Amharic interface', () => {
     page.on('pageerror', (e) => errors.push(e.message));
     await signIn(page, 'admin@sceneai.local', undefined, 'am');
     const me = (await page.evaluate(async () => (await fetch('/api/me')).json())) as { username: string };
-    for (const path of ['/home', '/explore', '/studio', '/studio/meme', '/studio/video/new', '/creations', '/battles', '/communities', `/u/${me.username}`, '/notifications', '/settings', '/billing']) {
+    for (const path of ['/home', '/explore', '/studio', '/studio/meme', '/studio/video/new', '/creations', '/battles', '/shootout', '/shootout?new=1', '/communities', `/u/${me.username}`, '/notifications', '/settings', '/billing']) {
       await page.goto(path);
       await expect(page.locator('html'), path).toHaveAttribute('lang', 'am');
       await expect(page.locator('main'), path).toBeVisible();

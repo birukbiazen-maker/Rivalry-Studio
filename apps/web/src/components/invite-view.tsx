@@ -15,7 +15,7 @@ import { errorMessage, useToast } from '@/components/ui/toast';
 import { clubName } from '@/i18n/data';
 import { useLocale, useT } from '@/i18n/provider';
 import { api, ApiError } from '@/lib/api';
-import { useMe } from '@/lib/hooks';
+import { fanOf, useMe } from '@/lib/hooks';
 import { withNext } from '@/lib/next-path';
 
 /** An invitation to play the rival in a friend's video: who asks, what is said, what a yes means. Open to signed-out visitors too. */
@@ -23,6 +23,7 @@ export function InviteView({ token }: { token: string }) {
   const words = useT();
   const t = words.friendFan;
   const me = useMe();
+  const fan = fanOf(me.data);
   const q = useQuery({
     queryKey: ['fan-invite', token],
     queryFn: () => api<FanInviteDto>(`/fan-invites/${encodeURIComponent(token)}`),
@@ -33,8 +34,8 @@ export function InviteView({ token }: { token: string }) {
     <div className="min-h-dvh">
       <header className="sticky top-0 z-30 border-b border-line bg-chalk/90 backdrop-blur-md">
         <div className="mx-auto flex max-w-xl items-center justify-between px-4 py-3">
-          <Logo href={me.data ? '/home' : '/'} />
-          {me.data && (
+          <Logo href={fan ? '/home' : '/'} />
+          {fan && (
             <ButtonLink href="/home" variant="secondary" size="sm">
               {words.postPage.backToFeed}
             </ButtonLink>
@@ -52,12 +53,12 @@ export function InviteView({ token }: { token: string }) {
           <Card className="p-6 text-center">
             <h1 className="display text-[34px] text-ink">{t.closed}</h1>
             <p className="mt-2 text-[15px] text-ink-3">{t.closedBody}</p>
-            <ButtonLink href={me.data ? '/home' : '/'} variant="secondary" className="mt-5">
-              {me.data ? words.postPage.backToFeed : words.common.continue}
+            <ButtonLink href={fan ? '/home' : '/'} variant="secondary" className="mt-5">
+              {fan ? words.postPage.backToFeed : words.common.continue}
             </ButtonLink>
           </Card>
         ) : q.data ? (
-          <Invitation invite={q.data} me={me.data ?? null} />
+          <Invitation invite={q.data} me={fan ?? null} />
         ) : (
           <ErrorState error={q.error} onRetry={() => void q.refetch()} />
         )}

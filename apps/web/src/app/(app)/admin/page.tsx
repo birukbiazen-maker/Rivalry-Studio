@@ -1,10 +1,12 @@
 'use client';
 
-import { CREDIT_ACTION_LABELS, type CreditAction, formatMoney, type PlanDto, REPORT_REASON_LABELS, type ReportReason, type UserSummaryDto } from '@sceneai/shared';
+import { CREDIT_ACTION_LABELS, type CreditAction, formatMoney, type MeDto, type PlanDto, REPORT_REASON_LABELS, type ReportReason, type UserSummaryDto } from '@sceneai/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, CheckCircle2, Coins, Database, RefreshCw, Search, ShieldCheck, XCircle } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
+import { AdminScripts } from '@/components/admin-scripts';
+import { SecondStepGate, SecondStepSettings } from '@/components/second-step';
 import { Button } from '@/components/ui/button';
 import { Field, Input, Select } from '@/components/ui/form';
 import { Dialog } from '@/components/ui/overlay';
@@ -16,7 +18,7 @@ import { cn } from '@/lib/cn';
 import { useMe } from '@/lib/hooks';
 
 interface Stats {
-  users: { total: number; active24h: number; new7d: number };
+  users: { total: number; active24h: number; new7d: number; guests7d: number; guestsJoined7d: number };
   content: { posts24h: number };
   ai: { generations24h: number; generationFailures24h: number; renders24h: number; renderFailures24h: number; costUsd24h: number; creditsSpent24h: number };
   revenue30d: { currency: string; amountCents: number; count: number }[];
@@ -55,7 +57,7 @@ function Overview() {
   return (
     <div className="space-y-6">
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Card className="p-5"><Stat label="Fans" value={s.users.total.toLocaleString()} hint={`${s.users.active24h} active today · ${s.users.new7d} new this week`} /></Card>
+        <Card className="p-5"><Stat label="Fans" value={s.users.total.toLocaleString()} hint={`${s.users.active24h} active today · ${s.users.new7d} new this week · ${s.users.guests7d} tried a video without an account (${s.users.guestsJoined7d} signed up)`} /></Card>
         <Card className="p-5"><Stat label="Posts today" value={s.content.posts24h} /></Card>
         <Card className="p-5"><Stat label="AI jobs today" value={s.ai.generations24h} hint={`${s.ai.generationFailures24h} failed · ${s.ai.renders24h} renders (${s.ai.renderFailures24h} failed)`} /></Card>
         <Card className="p-5"><Stat label="AI cost today" value={`$${s.ai.costUsd24h.toFixed(2)}`} hint={`${s.ai.creditsSpent24h} credits spent`} /></Card>
@@ -218,7 +220,7 @@ function Users({ isAdmin }: { isAdmin: boolean }) {
                     <Avatar src={u.avatarUrl} name={u.displayName} size={30} />
                     <div className="min-w-0">
                       <Link href={`/u/${u.username}`} className="block truncate font-bold text-ink hover:underline">{u.displayName}</Link>
-                      <span className="block truncate text-[12px] text-ink-4">{u.email}</span>
+                      <span className="block truncate text-[12px] text-ink-4">{u.email ?? 'Signs in with Telegram'}</span>
                     </div>
                     {u.suspended && <Badge tone="danger">Suspended</Badge>}
                   </div>
@@ -300,6 +302,7 @@ function Pricing() {
     ['priceUsdCents', 'USD / month (cents)', (p) => p.priceUsdCents],
     ['monthlyCredits', 'Monthly credits', (p) => p.limits.monthlyCredits],
     ['dailyTextGenerations', 'Daily text generations', (p) => p.limits.dailyTextGenerations],
+    ['dailyVideoSearches', 'Daily YouTube searches', (p) => p.limits.dailyVideoSearches],
     ['maxVideoSeconds', 'Max video seconds', (p) => p.limits.maxVideoSeconds],
   ];
   return (
@@ -452,26 +455,22 @@ function Audit() {
   );
 }
 
-export default function AdminPage() {
-  const me = useMe();
-  const isAdmin = me.data?.role === 'ADMIN';
+function Tools({ me }: { me: MeDto }) {
+  const isAdmin = me.role === 'ADMIN';
   const tabs = [
     { key: 'overview', label: 'Overview', show: true },
     { key: 'moderation', label: 'Moderation', show: true },
     { key: 'users', label: 'Users', show: true },
     { key: 'pricing', label: 'Pricing', show: isAdmin },
+    { key: 'scripts', label: 'Scripts', show: isAdmin },
     { key: 'jobs', label: 'Jobs', show: isAdmin },
     { key: 'payments', label: 'Payments', show: isAdmin },
     { key: 'audit', label: 'Audit log', show: isAdmin },
+    { key: 'second-step', label: 'Second step', show: true },
   ].filter((t) => t.show);
   const [tab, setTab] = useState('overview');
-  if (me.data && me.data.role === 'USER') return <EmptyState art={<Database className="mx-auto size-14 text-ink-4" />} title="Staff only" body="This area is for SceneAi moderators and admins." />;
   return (
-    <div className="space-y-6">
-      <div>
-        <div className="eyebrow text-pitch">Staff</div>
-        <h1 className="display mt-1 text-[44px] text-ink">Admin</h1>
-      </div>
+    <>
       <div className="no-scrollbar -mx-4 flex gap-1 overflow-x-auto px-4" role="tablist">
         {tabs.map((t) => (
           <button key={t.key} role="tab" aria-selected={tab === t.key} type="button" onClick={() => setTab(t.key)} className={cn('shrink-0 rounded-full px-4 py-2 text-[13.5px] font-bold transition', tab === t.key ? 'bg-ink text-chalk' : 'text-ink-3 hover:bg-ink/5 hover:text-ink')}>
@@ -483,9 +482,28 @@ export default function AdminPage() {
       {tab === 'moderation' && <Moderation />}
       {tab === 'users' && <Users isAdmin={isAdmin} />}
       {tab === 'pricing' && <Pricing />}
+      {tab === 'scripts' && <AdminScripts />}
       {tab === 'jobs' && <Jobs />}
       {tab === 'payments' && <Payments />}
       {tab === 'audit' && <Audit />}
+      {tab === 'second-step' && <SecondStepSettings me={me} />}
+    </>
+  );
+}
+
+export default function AdminPage() {
+  const me = useMe().data;
+  if (!me) return <Skeleton className="h-72" />;
+  if (me.role === 'USER') return <EmptyState art={<Database className="mx-auto size-14 text-ink-4" />} title="Staff only" body="This area is for SceneAi moderators and admins." />;
+  return (
+    <div className="space-y-6">
+      <div>
+        <div className="eyebrow text-pitch">Staff</div>
+        <h1 className="display mt-1 text-[44px] text-ink">Admin</h1>
+      </div>
+      <SecondStepGate me={me}>
+        <Tools me={me} />
+      </SecondStepGate>
     </div>
   );
 }

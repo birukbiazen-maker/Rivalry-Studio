@@ -12,6 +12,9 @@ import { requestLocale } from '@/i18n/server';
 
 const TICKER = ['Derby day', 'ደርቢ', 'Banter', 'ቀልድ', 'Memes', 'Bragging rights', 'የጉራ መብት', 'Final whistle', 'Group chat ammo', 'ፈረሰኞቹ', 'Matchday'];
 
+/** Where people start: making a video, no account needed until they download or publish it. */
+const TRY = '/studio/video/new';
+
 const FAQ = ['1', '2', '3', '4', '5', '6'] as const;
 
 export default async function Landing() {
@@ -35,7 +38,7 @@ export default async function Landing() {
             <ButtonLink href="/login" variant="ghost" size="sm" className="hidden sm:inline-flex">
               {L.nav.signIn}
             </ButtonLink>
-            <ButtonLink href="/signup" variant="primary" size="sm">
+            <ButtonLink href={TRY} variant="primary" size="sm">
               {L.nav.startFree}
             </ButtonLink>
           </div>
@@ -65,7 +68,7 @@ export default async function Landing() {
               {L.hero.body}
             </p>
             <div className="mt-8 flex flex-wrap items-center gap-3">
-              <ButtonLink href="/signup" variant="accent" size="lg" iconRight={<ArrowRight className="size-5" />}>
+              <ButtonLink href={TRY} variant="accent" size="lg" iconRight={<ArrowRight className="size-5" />}>
                 {L.hero.cta}
               </ButtonLink>
               <ButtonLink href="#create" variant="secondary" size="lg">
@@ -329,7 +332,7 @@ export default async function Landing() {
           <div className="relative">
             <Sparkles className="mx-auto size-8 text-lime" />
             <h2 className="display mx-auto mt-4 max-w-3xl text-[44px] sm:text-[72px]">{L.cta.title}</h2>
-            <ButtonLink href="/signup" variant="accent" size="lg" className="mt-8" iconRight={<ArrowRight className="size-5" />}>
+            <ButtonLink href={TRY} variant="accent" size="lg" className="mt-8" iconRight={<ArrowRight className="size-5" />}>
               {L.cta.button}
             </ButtonLink>
           </div>

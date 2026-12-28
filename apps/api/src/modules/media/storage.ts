@@ -1,14 +1,22 @@
-import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { CopyObjectCommand, DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { createReadStream, createWriteStream } from 'node:fs';
+import { copyFile, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import type { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import { env, paths } from '../../config/env';
 
 export interface StorageDriver {
   readonly name: 'local' | 's3';
   put(key: string, body: Buffer, contentType: string): Promise<void>;
   get(key: string): Promise<Buffer>;
+  /** The same for files too big to hold in memory: from and to this machine's disk. */
+  putFile(key: string, file: string, contentType: string): Promise<void>;
+  getToFile(key: string, file: string): Promise<void>;
+  /** The same file once more, under another key. */
+  copy(from: string, to: string): Promise<void>;
   delete(key: string): Promise<void>;
   /** Time-limited URL the browser can fetch directly. */
   signedUrl(key: string, assetId: string, ttlSec: number): Promise<string>;
@@ -50,6 +58,17 @@ export class LocalStorage implements StorageDriver {
   get(key: string) {
     return readFile(this.file(key));
   }
+  async putFile(key: string, file: string) {
+    const f = this.file(key);
+    await mkdir(path.dirname(f), { recursive: true });
+    await copyFile(file, f);
+  }
+  async getToFile(key: string, file: string) {
+    await copyFile(this.file(key), file);
+  }
+  async copy(from: string, to: string) {
+    await this.putFile(to, this.file(from));
+  }
   async delete(key: string) {
     await rm(this.file(key), { force: true });
   }
@@ -62,6 +81,7 @@ export class LocalStorage implements StorageDriver {
 /** Works with AWS S3, Cloudflare R2 and other S3-compatible stores. Tested against moto (unit test and the CI compose stack). */
 export class S3Storage implements StorageDriver {
   readonly name = 's3' as const;
+  constructor(private readonly bucket = env.S3_BUCKET!) {}
   private readonly client = S3Storage.makeClient(env.S3_ENDPOINT);
   /** Presigning needs the hostname the browser will use, which can differ inside Docker. */
   private readonly signer = env.S3_PUBLIC_ENDPOINT ? S3Storage.makeClient(env.S3_PUBLIC_ENDPOINT) : this.client;
@@ -71,10 +91,12 @@ export class S3Storage implements StorageDriver {
       region: env.S3_REGION,
       endpoint,
       forcePathStyle: env.S3_FORCE_PATH_STYLE,
+      // The SDK adds its own checksums by default; stores that only follow the S3 basics refuse them.
+      requestChecksumCalculation: 'WHEN_REQUIRED',
+      responseChecksumValidation: 'WHEN_REQUIRED',
       credentials: env.S3_ACCESS_KEY_ID && env.S3_SECRET_ACCESS_KEY ? { accessKeyId: env.S3_ACCESS_KEY_ID, secretAccessKey: env.S3_SECRET_ACCESS_KEY } : undefined,
     });
   }
-  private readonly bucket = env.S3_BUCKET!;
 
   async put(key: string, body: Buffer, contentType: string) {
     await this.client.send(new PutObjectCommand({ Bucket: this.bucket, Key: safeKey(key), Body: body, ContentType: contentType }));
@@ -82,6 +104,17 @@ export class S3Storage implements StorageDriver {
   async get(key: string) {
     const res = await this.client.send(new GetObjectCommand({ Bucket: this.bucket, Key: safeKey(key) }));
     return Buffer.from(await res.Body!.transformToByteArray());
+  }
+  async putFile(key: string, file: string, contentType: string) {
+    const { size } = await stat(file);
+    await this.client.send(new PutObjectCommand({ Bucket: this.bucket, Key: safeKey(key), Body: createReadStream(file), ContentLength: size, ContentType: contentType }));
+  }
+  async getToFile(key: string, file: string) {
+    const res = await this.client.send(new GetObjectCommand({ Bucket: this.bucket, Key: safeKey(key) }));
+    await pipeline(res.Body as Readable, createWriteStream(file));
+  }
+  async copy(from: string, to: string) {
+    await this.client.send(new CopyObjectCommand({ Bucket: this.bucket, CopySource: `${this.bucket}/${safeKey(from)}`, Key: safeKey(to) }));
   }
   async delete(key: string) {
     await this.client.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: safeKey(key) }));

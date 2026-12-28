@@ -21,7 +21,7 @@ Rules: lime is reserved for the one most important action on a screen and for "l
 
 - **Archivo** (variable `wdth` 62–125, `wght` 100–900) for everything. `.display` = 62% width, weight 850, uppercase, tight leading — used for page titles, numbers and scores. Body runs at normal width.
 - **Abyssinica SIL** for the Amharic interface (OFL, self-hosted via `@fontsource/abyssinica-sil`, regular weight only — bold is synthesized), falling back to **Noto Sans Ethiopic**. Elements in Amharic (`lang="am"` / `.am`) get line-height 1.6 and are never uppercased. **Meme and video captions keep Noto Sans Ethiopic**, self-hosted from `/public/fonts` with exact family names so browser previews match the server meme and video renderers. See LOCALIZATION.md.
-- **Anton / Archivo Black** for meme and caption text only.
+- **Anton / Archivo Black** for meme and caption text only; **DejaVu Sans Bold** for captions in Arabic.
 
 Scale: display 104/88/56/44/36/30; body 15.5–17; meta 11–13. Numbers use `tabular-nums`.
 
@@ -34,6 +34,10 @@ Radius: controls `rounded-xl` (12px), cards `--radius-card` (20px), hero panels 
 `Button` (primary · accent · secondary · ghost · danger · inverse; sm/md/lg; loading), `IconButton` (always labelled), `Card`, `Badge` (tones), `Avatar` (club-colour ring), `ProgressBar`, `Skeleton`, `Stat`, `SectionTitle`, `Field` + `Input`/`Textarea`/`Select`, `Switch`, `Slider`, `Segmented`, `ChoiceCard`, `Checkbox`, `Dialog` (bottom sheet on phones), `Menu`, `Tooltip`, toasts, `EmptyState`/`ErrorState`/`ListSkeleton`, original spot illustrations, `ClubCrest` (generated, never official), `ClubPicker`, `MemePreview`, `PostCard`, `FixtureCard`, `ChallengeCard`, `CommunityCard`, `PublishDialog`, `ReportDialog`.
 
 Class conflicts are resolved with `tailwind-merge` inside `cn()`, so callers can override component defaults safely (e.g. responsive `hidden sm:inline-flex`).
+
+## Charts
+
+The dashboard's columns and bars are one green (`#178a56`, 3:1 against the card) with square feet and 4 px rounded ends, hairline guides and one axis; numbers and names stay in text colours. One measure at a time, chosen above the chart. Every column can be reached with the keyboard and says its month and number; the same numbers are in a table underneath.
 
 ## Layout & navigation
 
@@ -114,12 +118,23 @@ Four places have a talking version (`talk-scripts.ts`, drawn by `sim-talk.ts`, t
 - **Looks follow the voice:** a character with a woman's voice has braids.
 - The honesty badge stays, and nothing covers it.
 
+## Fan chants: a crowd on the beat
+
+The stand and the street have a chanting version (`chant-scripts.ts`, drawn by `sim-chant.ts`, timed by `chant.ts`). Everything follows one grid worked out from the words: two beats of drum, two syllables to a beat, each line filling whole bars of four, clapping where the words leave room (clap, clap, clap-clap-clap to finish), then a cheer. A beat is 0.54 s (steady) or 0.44 s (fast).
+
+- **Who:** your fan leads with a megaphone, a drummer hits every beat, the others answer with a fist in the air and clap overhead, hands meeting on the clap. In the street a rival walks past, sulking.
+- **Camera:** closer for the leader's call, back to everyone for the answer, a small push on each beat.
+- **The words** sit on a dark board low in the frame, in place of the caption: grey, turning lime as each is shouted, with a dot for every clap. An icon says who shouts (a megaphone, or three heads). Whole inside the frame in every shape. Off with speech bubbles in Video settings, which brings the caption back.
+- **The voices** (`apps/api/…/render/chant-voice.ts`): each word is spoken once by a built-in voice, cut to its sound, stretched to its beats without changing pitch, and layered at ten pitches in two voices with small delays and an echo. The leader is one voice through a megaphone. **Shouted in rhythm, not sung: there is no melody.**
+- **The mix:** the drum and claps are not lowered under the voices as other effects are, the music stops for the chant, and a limiter keeps the sum from distorting.
+- The honesty badge stays, and nothing covers it.
+
 ## Sound: the action you can hear
 
 Animated scenes sound like football, from `packages/shared/src/sound.ts`. Nothing is sampled: every sound is synthesised from noise and tones, so there is nothing to license, and the preview and the render use the same code.
 
 - **Cues come from the script:** a kick when the ball leaves a foot (a dead ball struck, a shot after a dribble); a thud when it meets a player mid-flight (a header, a save, a deflection) and silence where it only passes through the air; light taps while a player dribbles; a trap when a pass arrives; the net when it ends in the goal; the referee's whistle when the card goes up or VAR decides; a roar or a groan when a side's crowd turns; a cartoon "boing" for a "?"; a murmur under every animated scene; a pop as each matchday sticker appears.
-- **The sounds:** kick (a pitch-dropping thump near 110 Hz with a boot click), thud, trap, net (a swish of high noise with a rattle), whistle (a 2.9 kHz pea whistle with its trill), roar (two bands of swelling noise), groan (an "ohhh" with falling formants), boing, murmur, pop; off the pitch: drum (a deep skin falling from 90 to 48 Hz, and the slap), honk (a two-tone horn, 0.3 s blasts), cheer (a room of fans), splash.
+- **The sounds:** kick (a pitch-dropping thump near 110 Hz with a boot click), thud, trap, net (a swish of high noise with a rattle), whistle (a 2.9 kHz pea whistle with its trill), roar (two bands of swelling noise), groan (an "ohhh" with falling formants), boing, murmur, pop; off the pitch: clap (a crowd's, 26 pairs of hands within a few hundredths of a second), drum (a deep skin falling from 90 to 48 Hz, and the slap), honk (a two-tone horn, 0.3 s blasts), cheer (a room of fans), splash.
 - **Off the pitch:** the TV's match is heard through the set (its kicks, net and crowd at 35 %, shifted to when it plays); the room cheers when our fans leap up (once, however many) and groans when theirs give up; the drum sounds on every stroke, twice a second; a script can call any sound at a set volume (the minibus horn before the fans' cheer, so it is heard; the terrace crowd at 45 % under the drum).
 - **In the mix:** one effects track for the video, mixed with the music and ducked with it under the voice; the fan can turn it off or change its volume (Video settings → Music).
 

@@ -52,6 +52,11 @@ const schema = z
     S3_ACCESS_KEY_ID: optional,
     S3_SECRET_ACCESS_KEY: optional,
     S3_FORCE_PATH_STYLE: bool,
+    /** A second, private bucket (same storage account) for copies of the nightly database dumps. */
+    BACKUP_S3_BUCKET: optional,
+    /** Where the dumps are written, and for how many days the bucket keeps them. */
+    BACKUP_DIR: z.string().default('/backups'),
+    BACKUP_KEEP_DAYS: z.coerce.number().int().min(1).max(3650).default(30),
 
     /**
      * anthropic: Claude. openai: OpenAI Chat Completions. openai-compatible: any
@@ -115,6 +120,35 @@ const schema = z
     AI_SPEECH_PROVIDER: z.enum(['azure', 'espeak']).default('espeak'),
     AZURE_SPEECH_KEY: optional,
     AZURE_SPEECH_REGION: optional,
+    /**
+     * Whether the text service also watches a mashup's videos (a few small frames per moment).
+     * auto: yes for anthropic and openai, whose models see pictures; no for openai-compatible,
+     * where it depends on the model: set on if yours does. off: moments are only measured.
+     */
+    AI_VISION: z.enum(['auto', 'on', 'off']).default('auto'),
+    /**
+     * Writes down what is said in a mashup's videos (OpenAI's transcription API). none: it isn't;
+     * openai: OpenAI, with OPENAI_API_KEY; openai-compatible: any server with /audio/transcriptions.
+     */
+    AI_TRANSCRIBE_PROVIDER: z.enum(['none', 'openai', 'openai-compatible']).default('none'),
+    /** A model that returns timed segments (verbose_json). */
+    AI_TRANSCRIBE_MODEL: z.string().default('whisper-1'),
+    AI_TRANSCRIBE_BASE_URL: optional.pipe(z.url().optional()),
+    AI_TRANSCRIBE_API_KEY: optional,
+    /** USD per minute of sound, for cost accounting (whisper-1 is 0.006). */
+    AI_TRANSCRIBE_PRICE_PER_MINUTE: optionalPrice,
+
+    /**
+     * YouTube links in mashups: their title, channel and picture come from YouTube's open oEmbed
+     * address without a key. With a YouTube Data API key also their length, and whether they are
+     * private, age-restricted or live. Videos are never downloaded.
+     */
+    YOUTUBE_API_KEY: optional,
+    /** Searches YouTube allows this key in a day (its own default is 100): shared by everybody here. */
+    YOUTUBE_SEARCHES_PER_DAY: z.coerce.number().int().min(0).default(100),
+    YOUTUBE_API_URL: optional.pipe(z.url().default('https://www.googleapis.com/youtube/v3')),
+    YOUTUBE_OEMBED_URL: optional.pipe(z.url().default('https://www.youtube.com/oembed')),
+
     /** model: add a classifier using the configured text provider on top of the rules. (`anthropic` is a legacy alias.) */
     AI_MODERATION_PROVIDER: z.enum(['rules', 'model', 'anthropic']).default('rules'),
 
@@ -137,6 +171,19 @@ const schema = z
     WEB_PUSH_PRIVATE_KEY: optional,
     /** Contact for push services: mailto:you@example.com or an https URL. */
     WEB_PUSH_SUBJECT: optional,
+    /**
+     * Sign in with Telegram, and news as Telegram messages. none: hidden; telegram: Telegram itself, with the
+     * three values below; dev: a stand-in page and message list on this computer (development only).
+     */
+    TELEGRAM_PROVIDER: z.enum(['none', 'dev', 'telegram']).default('none'),
+    /** From @BotFather, the bot's Login Widget page. */
+    TELEGRAM_CLIENT_ID: optional,
+    TELEGRAM_CLIENT_SECRET: optional,
+    /** From @BotFather: the bot's API token, used to send messages. */
+    TELEGRAM_BOT_TOKEN: optional,
+    /** Telegram's addresses. The second changes only with a Bot API server of your own. */
+    TELEGRAM_OAUTH_URL: optional.pipe(z.url().default('https://oauth.telegram.org')),
+    TELEGRAM_API_URL: optional.pipe(z.url().default('https://api.telegram.org')),
     /** The worker serves its own metrics (job, render and AI counters) on this port. */
     WORKER_METRICS_PORT: z.coerce.number().int().min(0).max(65535).default(9464),
 
@@ -156,6 +203,13 @@ const schema = z
       .default('media,render,maintenance')
       .transform((v) => [...new Set(v.split(',').map((q) => q.trim()).filter(Boolean))])
       .pipe(z.array(z.enum(['media', 'render', 'maintenance'])).min(1)),
+    /**
+     * Visitors who may make one video before signing up, per day (UTC): for everyone, and per
+     * network address (mobile networks share addresses between many people). 0 for everyone
+     * turns it off: people then sign up first.
+     */
+    GUEST_VIDEOS_PER_DAY: z.coerce.number().int().min(0).default(200),
+    GUEST_VIDEOS_PER_IP_PER_DAY: z.coerce.number().int().min(1).default(30),
     /** Scales every rate-limit ceiling (tests raise it; never set above 1 in production). */
     RATE_LIMIT_MULTIPLIER: z.coerce.number().min(1).max(1000).default(1),
   })
@@ -172,13 +226,19 @@ const schema = z
     req(env.AI_IMAGE_PROVIDER === 'openai-compatible' && !env.AI_IMAGE_BASE_URL, 'AI_IMAGE_BASE_URL', 'required when AI_IMAGE_PROVIDER=openai-compatible: the service address ending in /v1');
     req(env.AI_IMAGE_PROVIDER === 'openai-compatible' && !env.AI_IMAGE_MODEL, 'AI_IMAGE_MODEL', 'required when AI_IMAGE_PROVIDER=openai-compatible: the model id the service serves');
     req(env.AI_VIDEO_PROVIDER === 'openai' && !env.OPENAI_API_KEY, 'OPENAI_API_KEY', 'required when AI_VIDEO_PROVIDER=openai');
+    req(env.AI_TRANSCRIBE_PROVIDER === 'openai' && !env.OPENAI_API_KEY, 'OPENAI_API_KEY', 'required when AI_TRANSCRIBE_PROVIDER=openai');
+    req(env.AI_TRANSCRIBE_PROVIDER === 'openai-compatible' && !env.AI_TRANSCRIBE_BASE_URL, 'AI_TRANSCRIBE_BASE_URL', 'required when AI_TRANSCRIBE_PROVIDER=openai-compatible: the service address ending in /v1');
     req(env.AI_VOICE_PROVIDER === 'azure' && !(env.AZURE_SPEECH_KEY && env.AZURE_SPEECH_REGION), 'AZURE_SPEECH_KEY', 'AZURE_SPEECH_KEY and AZURE_SPEECH_REGION required when AI_VOICE_PROVIDER=azure');
     req(env.AI_SPEECH_PROVIDER === 'azure' && !(env.AZURE_SPEECH_KEY && env.AZURE_SPEECH_REGION), 'AZURE_SPEECH_KEY', 'AZURE_SPEECH_KEY and AZURE_SPEECH_REGION required when AI_SPEECH_PROVIDER=azure');
     req(env.FOOTBALL_PROVIDER === 'api-football' && !env.API_FOOTBALL_KEY, 'API_FOOTBALL_KEY', 'required when FOOTBALL_PROVIDER=api-football');
     req(env.FOOTBALL_PROVIDER === 'football-data' && !env.FOOTBALL_DATA_KEY, 'FOOTBALL_DATA_KEY', 'required when FOOTBALL_PROVIDER=football-data');
     req(env.STORAGE_DRIVER === 's3' && !env.S3_BUCKET, 'S3_BUCKET', 'required when STORAGE_DRIVER=s3');
+    req(!!env.BACKUP_S3_BUCKET && env.BACKUP_S3_BUCKET === env.S3_BUCKET, 'BACKUP_S3_BUCKET', 'must be a different bucket from S3_BUCKET: backups hold every account');
     req(!!env.WEB_PUSH_PUBLIC_KEY !== !!env.WEB_PUSH_PRIVATE_KEY, 'WEB_PUSH_PRIVATE_KEY', 'set both WEB_PUSH_PUBLIC_KEY and WEB_PUSH_PRIVATE_KEY, or neither');
     req(!!env.WEB_PUSH_PUBLIC_KEY && !/^(mailto:|https:\/\/)/.test(env.WEB_PUSH_SUBJECT ?? ''), 'WEB_PUSH_SUBJECT', 'required with Web Push keys: mailto:you@example.com or an https:// URL');
+    for (const key of ['TELEGRAM_CLIENT_ID', 'TELEGRAM_CLIENT_SECRET', 'TELEGRAM_BOT_TOKEN'] as const) req(env.TELEGRAM_PROVIDER === 'telegram' && !env[key], key, 'required when TELEGRAM_PROVIDER=telegram (from @BotFather)');
+    // The number before the colon is the bot's; signing in with one bot and writing from another would reach nobody.
+    req(env.TELEGRAM_PROVIDER === 'telegram' && !!env.TELEGRAM_CLIENT_ID && !!env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_BOT_TOKEN.split(':')[0] !== env.TELEGRAM_CLIENT_ID, 'TELEGRAM_BOT_TOKEN', 'belongs to a different bot than TELEGRAM_CLIENT_ID');
     req(env.MAIL_PROVIDER === 'resend' && !env.RESEND_API_KEY, 'RESEND_API_KEY', 'required when MAIL_PROVIDER=resend');
     req(!!env.CHAPA_SECRET_KEY && !env.CHAPA_WEBHOOK_SECRET, 'CHAPA_WEBHOOK_SECRET', 'required when Chapa is enabled');
     req(!!env.STRIPE_SECRET_KEY && !env.STRIPE_WEBHOOK_SECRET, 'STRIPE_WEBHOOK_SECRET', 'required when Stripe is enabled');
@@ -188,10 +248,17 @@ const schema = z
       req(env.AI_TEXT_PROVIDER === 'dev', 'AI_TEXT_PROVIDER', 'the dev text provider is not allowed in production');
       req(env.AI_VOICE_PROVIDER === 'dev', 'AI_VOICE_PROVIDER', 'the dev voice stand-in is not allowed in production (it is not the creator’s voice): use azure or none');
       req(env.AI_VIDEO_PROVIDER === 'dev', 'AI_VIDEO_PROVIDER', 'the dev video stand-in is not allowed in production (it would charge credits for a placeholder): use openai or none');
+      req(env.TELEGRAM_PROVIDER === 'dev', 'TELEGRAM_PROVIDER', 'the dev Telegram stand-in lets anyone sign in as anyone: use telegram or none');
       req(!env.COOKIE_SECURE, 'COOKIE_SECURE', 'must be true in production');
       req(env.STORAGE_DRIVER === 'local', 'STORAGE_DRIVER', 'use s3-compatible storage in production');
       req(env.MAIL_PROVIDER === 'log', 'MAIL_PROVIDER', 'configure a real mail provider in production');
       req(!env.METRICS_TOKEN, 'METRICS_TOKEN', 'required in production to protect /api/metrics');
+      // Whoever knows these can sign in as anyone. The ones in this repository are known to all.
+      const secrets = ['JWT_ACCESS_SECRET', 'JWT_REFRESH_SECRET', 'MEDIA_SIGNING_SECRET'] as const;
+      for (const key of secrets) {
+        req(/^(dev|ci|test)-|change-me/.test(env[key]), key, 'is an example from the source code, which everyone can read: use `openssl rand -hex 32`');
+        req(secrets.some((k) => k !== key && env[k] === env[key]), key, 'must differ from the other secrets');
+      }
       req(env.RATE_LIMIT_MULTIPLIER !== 1, 'RATE_LIMIT_MULTIPLIER', 'must be 1 in production');
     }
   });

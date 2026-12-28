@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Headers, Param, Patch, Post, Res, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Headers, Param, Patch, Post, Put, Res, UploadedFile, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import type { Response } from 'express';
 import {
@@ -7,7 +7,11 @@ import {
   addSceneSchema,
   createVideoProjectSchema,
   type CreateVideoProjectInput,
+  rateScriptSchema,
+  type RateScriptInput,
   reorderScenesSchema,
+  shootoutVideoSchema,
+  type ShootoutVideoInput,
   updateSceneSchema,
   type UpdateSceneInput,
   updateVideoProjectSchema,
@@ -15,7 +19,8 @@ import {
 import { z } from 'zod';
 import { RateLimit } from '../../common/rate-limit';
 import { zod } from '../../common/zod.pipe';
-import { type AuthUser, CurrentUser, Public } from '../auth/auth.decorators';
+import { AllowGuest, type AuthUser, CurrentUser, Public } from '../auth/auth.decorators';
+import { GuestsService } from '../auth/guests.service';
 import { musicFile } from '../render/music';
 import { MUSIC_TRACK_KEYS, type MusicTrack } from '@sceneai/shared';
 import { notFound } from '../../common/errors';
@@ -24,9 +29,14 @@ import { VideoService } from './video.service';
 
 const regenSchema = z.object({ what: z.enum(['image', 'voice', 'clip']) });
 
+/** Open to guests, whose one video this is; publishing and downloading it are not (community, studio). */
+@AllowGuest()
 @Controller('video')
 export class VideoController {
-  constructor(private readonly video: VideoService) {}
+  constructor(
+    private readonly video: VideoService,
+    private readonly guests: GuestsService,
+  ) {}
 
   /** Preview of the original, procedurally synthesised music beds. */
   @Public()
@@ -41,6 +51,14 @@ export class VideoController {
   @Post('projects')
   create(@CurrentUser() user: AuthUser, @Body(zod(createVideoProjectSchema)) body: CreateVideoProjectInput, @Headers('idempotency-key') key?: string) {
     return this.video.create(user.id, body, idemKey(key));
+  }
+
+  /** The video of a finished shootout, for one of its two. */
+  @AllowGuest(false)
+  @RateLimit({ key: 'video-create', limit: 10, windowSec: 600 })
+  @Post('shootouts/:token')
+  fromShootout(@CurrentUser() user: AuthUser, @Param('token') token: string, @Body(zod(shootoutVideoSchema)) body: ShootoutVideoInput) {
+    return this.video.fromShootout(user.id, token, body);
   }
 
   @Get('projects/:id')
@@ -68,10 +86,10 @@ export class VideoController {
     return this.video.reorder(user.id, id, body.sceneIds);
   }
 
-  /** Adds an animated scene after a scene, or at the end: a pitch moment (three cartoon scenes) a fan scene (one), or (`talk`) a conversation between two fans. */
+  /** Adds an animated scene after a scene, or at the end: a pitch moment (three cartoon scenes) a fan scene (one), a conversation between two fans (`talk`) or a crowd's chant (`chant`). */
   @Post('projects/:id/moments')
   addMoment(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body(zod(addMomentSchema)) body: z.infer<typeof addMomentSchema>) {
-    return this.video.addMoment(user.id, id, body.moment, body.afterSceneId, body.talk);
+    return this.video.addMoment(user.id, id, body.moment, body.afterSceneId, body.talk, body.chant);
   }
 
   /** Turns a scene into the animation that shows it (or the one named): drawn here, free. */
@@ -87,7 +105,8 @@ export class VideoController {
   @RateLimit({ key: 'own-voice', limit: 60, windowSec: 3600 })
   @Post('projects/:id/scenes/:sceneId/voice')
   @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 10 * 1024 * 1024, files: 1, fields: 4 } }))
-  ownVoice(@CurrentUser() user: AuthUser, @Param('id') id: string, @Param('sceneId') sceneId: string, @UploadedFile() file: Express.Multer.File | undefined, @Body() body: { ownVoice?: string }) {
+  async ownVoice(@CurrentUser() user: AuthUser, @Param('id') id: string, @Param('sceneId') sceneId: string, @UploadedFile() file: Express.Multer.File | undefined, @Body() body: { ownVoice?: string }) {
+    await this.guests.assertUpload(user);
     return this.video.setOwnVoice(user.id, id, sceneId, file?.buffer, body?.ownVoice === 'true');
   }
 
@@ -115,6 +134,18 @@ export class VideoController {
   @Post('projects/:id/storyboard')
   storyboard(@CurrentUser() user: AuthUser, @Param('id') id: string, @Headers('idempotency-key') key?: string) {
     return this.video.regenerateStoryboard(user.id, id, idemKey(key));
+  }
+
+  /** The fan's verdict on a script the AI wrote for this video. */
+  @RateLimit({ key: 'script-rating', limit: 60, windowSec: 600 })
+  @Put('projects/:id/scripts/:jobId/rating')
+  rateScript(@CurrentUser() user: AuthUser, @Param('id') id: string, @Param('jobId') jobId: string, @Body(zod(rateScriptSchema)) body: RateScriptInput) {
+    return this.video.rateScript(user.id, id, jobId, body);
+  }
+
+  @Delete('projects/:id/scripts/:jobId/rating')
+  unrateScript(@CurrentUser() user: AuthUser, @Param('id') id: string, @Param('jobId') jobId: string) {
+    return this.video.rateScript(user.id, id, jobId, null);
   }
 
   @RateLimit({ key: 'video-assets', limit: 20, windowSec: 600 })

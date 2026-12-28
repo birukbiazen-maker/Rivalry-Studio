@@ -1,0 +1,43 @@
+# The front door: HTTPS for your domain, the API under /api and the web app for the rest.
+# Certificates are free (Let's Encrypt), requested on the first start and renewed automatically.
+{
+	email {$SCENEAI_CONTACT_EMAIL}
+}
+
+(patient) {
+	# During an update requests wait for the new version instead of failing.
+	lb_try_duration 30s
+	# A connection for each request. Kept open for the next visitors, they keep the old version from
+	# stopping until it is killed ten seconds later, with somebody's page half sent.
+	transport http {
+		keepalive off
+	}
+}
+
+{$SCENEAI_DOMAIN} {
+	header ?Strict-Transport-Security "max-age=31536000"
+	header -Server
+	encode zstd gzip
+
+	# Numbers for monitoring stay inside the server (they also need a token).
+	@metrics path /api/metrics
+	respond @metrics 404
+
+	# Straight to the API; the web app would only pass it on. Caddy sets X-Forwarded-For to the
+	# visitor's real address and drops one they send themselves: the API's limits (sign-in
+	# attempts, free videos per day) depend on it.
+	handle /api/* {
+		request_body {
+			max_size 50MB
+		}
+		reverse_proxy api:4000 {
+			import patient
+		}
+	}
+
+	handle {
+		reverse_proxy web:3000 {
+			import patient
+		}
+	}
+}

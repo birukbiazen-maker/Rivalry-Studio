@@ -1,0 +1,13 @@
+# On top of the monitoring for rehearsal.sh: a stand-in for Resend's mail server, under its name.
+services:
+  mail:
+    image: node:22-bookworm-slim
+    command: ["node", "/test/stand-in-mail.mjs"]
+    environment: { KEY: rehearsal-mail-key }
+    volumes: ["../production/test:/test:ro", "${REHEARSAL_CERTIFICATE:?}:/certificate:ro"]
+    networks: { default: { aliases: [smtp.resend.com] } }
+    init: true
+  alertmanager:
+    environment: { SSL_CERT_FILE: /certificate/cert.pem }
+    volumes: ["${REHEARSAL_CERTIFICATE:?}:/certificate:ro"]
+    depends_on: [mail]
