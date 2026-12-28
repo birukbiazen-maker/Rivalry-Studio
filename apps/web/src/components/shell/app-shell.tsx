@@ -1,7 +1,7 @@
 'use client';
 
 import type { MeDto } from '@sceneai/shared';
-import { Bell, Clapperboard, ChartColumn, Coins, Compass, FolderOpen, Goal, Home, ImagePlus, type LucideIcon, Plus, Scissors, Settings, Shield, Sparkles, Swords, Target, Users, CreditCard, UserRoundPen } from 'lucide-react';
+import { Bell, ChevronRight, Clapperboard, ChartColumn, Coins, Compass, FolderOpen, Goal, Home, ImagePlus, type LucideIcon, Menu as MenuIcon, Plus, Scissors, Settings, Shield, Sparkles, Swords, Target, Users, CreditCard, UserRoundPen } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { type ReactNode, useEffect, useState } from 'react';
@@ -106,6 +106,52 @@ function CreditPill({ me }: { me: MeDto }) {
   );
 }
 
+function breadcrumbsFor(pathname: string, t: AppMessages): { label: string; href?: string }[] {
+  const s = t.shell;
+  if (pathname === '/studio/meme') return [{ label: s.studioCrumb, href: '/studio' }, { label: s.memeCrumb }];
+  if (pathname === '/studio/fan') return [{ label: s.studioCrumb, href: '/studio' }, { label: s.fanCrumb }];
+  if (pathname === '/studio/find') return [{ label: s.studioCrumb, href: '/studio' }, { label: s.findCrumb }];
+  if (pathname.startsWith('/studio/mashup/')) return [{ label: t.nav.creations, href: '/creations' }, { label: s.mashupCrumb }];
+  if (pathname.startsWith('/studio/video/')) return [{ label: t.nav.creations, href: '/creations' }, { label: s.videoCrumb }];
+  if (pathname.startsWith('/battles/')) return [{ label: t.nav.battles, href: '/battles' }];
+  if (pathname.startsWith('/predictions/')) return [{ label: t.nav.predictions, href: '/predictions' }];
+  if (pathname.startsWith('/c/')) return [{ label: t.nav.communities, href: '/communities' }];
+  return [];
+}
+
+function MobileMenuSheet({ open, onOpenChange, primary, secondary, pathname, unread }: { open: boolean; onOpenChange: (o: boolean) => void; primary: NavItem[]; secondary: NavItem[]; pathname: string; unread: number }) {
+  const t = useT();
+  const row = (i: NavItem) => {
+    const on = active(pathname, i);
+    const badge = i.href === '/notifications' ? unread : 0;
+    return (
+      <Link
+        key={i.href}
+        href={i.href}
+        aria-current={on ? 'page' : undefined}
+        onClick={() => onOpenChange(false)}
+        className={cn('flex items-center gap-3 rounded-2xl px-3.5 py-3 text-[15px] font-semibold transition', on ? 'bg-ink text-chalk' : 'bg-chalk text-ink-2 hover:text-ink')}
+      >
+        <i.icon className={cn('size-5', on ? 'text-lime' : 'text-ink-3')} strokeWidth={on ? 2.4 : 2} />
+        <span className="flex-1">{t.nav[i.label]}</span>
+        {badge > 0 && <span className="min-w-5 rounded-full bg-flare px-1.5 text-center text-[11px] font-bold text-white">{badge > 99 ? '99+' : badge}</span>}
+      </Link>
+    );
+  };
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange} title={t.shell.moreMenu} description={t.shell.moreDescription}>
+      <div className="space-y-4 pb-5">
+        <nav className="grid grid-cols-1 gap-1.5 sm:grid-cols-2" aria-label={t.nav.main}>
+          {primary.map(row)}
+        </nav>
+        <nav className="grid grid-cols-1 gap-1.5 border-t border-line pt-4 sm:grid-cols-2" aria-label={t.nav.account}>
+          {secondary.map(row)}
+        </nav>
+      </div>
+    </Dialog>
+  );
+}
+
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -113,6 +159,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const t = useT();
   const { locale, setLocale, chosen } = useLocale();
   const [createOpen, setCreateOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   // Someone without an account may make one video. Remembered while the question is asked
   // again, so what they typed isn't thrown away with the page.
   const signedOut = isSignedOut(me.error);
@@ -170,6 +217,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     ...(user.role !== 'USER' ? [{ href: '/admin', label: 'admin' as const, icon: Shield }] : []),
   ];
   const mobileTabs: (NavItem | 'create')[] = [PRIMARY[0]!, PRIMARY[1]!, 'create', PRIMARY[2]!, { href: `/u/${user.username}`, label: 'profile', icon: Users, match: (p: string) => p.startsWith('/u/') || p === '/settings' || p === '/billing' || p === '/creations' || p === '/dashboard' }];
+  const crumbs = breadcrumbsFor(pathname, t);
 
   return (
     <div className="min-h-dvh lg:grid lg:grid-cols-[264px_1fr]">
@@ -209,25 +257,50 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       <div className="min-w-0">
         {/* Mobile top bar */}
-        <header className="sticky top-0 z-30 flex items-center justify-between gap-2 border-b border-line/80 bg-chalk/90 px-3 py-2.5 backdrop-blur-md sm:gap-3 sm:px-4 lg:hidden">
+        <header className="sticky top-0 z-30 flex items-center justify-between gap-1.5 border-b border-line/80 bg-chalk/90 px-2.5 py-2.5 backdrop-blur-md sm:gap-3 sm:px-4 lg:hidden">
           <Logo href="/home" className="gap-1.5 sm:gap-2" />
-          <div className="flex items-center gap-1 sm:gap-2">
+          <div className="flex items-center gap-0.5 sm:gap-1.5">
             <LanguageSwitch signedIn />
             <CreditPill me={user} />
-            <Link href="/notifications" className="relative grid size-10 place-items-center rounded-full text-ink-2 hover:bg-ink/5" aria-label={user.unreadNotifications ? t.shell.notificationsUnread(user.unreadNotifications) : t.nav.notifications}>
+            <Link href="/notifications" className="relative grid size-9 place-items-center rounded-full text-ink-2 hover:bg-ink/5 sm:size-10" aria-label={user.unreadNotifications ? t.shell.notificationsUnread(user.unreadNotifications) : t.nav.notifications}>
               <Bell className="size-5" />
-              {user.unreadNotifications > 0 && <span className="absolute right-2 top-2 size-2.5 rounded-full bg-flare ring-2 ring-chalk" />}
+              {user.unreadNotifications > 0 && <span className="absolute right-1.5 top-1.5 size-2.5 rounded-full bg-flare ring-2 ring-chalk sm:right-2 sm:top-2" />}
             </Link>
+            <button type="button" onClick={() => setMenuOpen(true)} className="grid size-9 place-items-center rounded-full text-ink-2 hover:bg-ink/5 sm:size-10" aria-label={t.shell.moreMenu}>
+              <MenuIcon className="size-5" />
+            </button>
           </div>
         </header>
         {/* Desktop utility bar */}
-        <div className="sticky top-0 z-20 hidden items-center justify-end gap-3 bg-chalk/85 px-8 py-3 backdrop-blur-md lg:flex">
-          <LanguageSwitch signedIn />
-          <CreditPill me={user} />
-          <Link href="/notifications" className="relative grid size-10 place-items-center rounded-full bg-paper text-ink-2 ring-1 ring-line hover:text-ink" aria-label={user.unreadNotifications ? t.shell.notificationsUnread(user.unreadNotifications) : t.nav.notifications}>
-            <Bell className="size-[18px]" />
-            {user.unreadNotifications > 0 && <span className="absolute -right-0.5 -top-0.5 min-w-5 rounded-full bg-flare px-1 text-center text-[10px] font-bold leading-5 text-white">{user.unreadNotifications}</span>}
-          </Link>
+        <div className="sticky top-0 z-20 hidden items-center justify-between gap-3 bg-chalk/85 px-8 py-3 backdrop-blur-md lg:flex">
+          <nav aria-label={t.shell.breadcrumb} className="min-w-0">
+            {crumbs.length > 0 && (
+              <ol className="flex items-center gap-1.5 text-[13px] font-semibold text-ink-3">
+                {crumbs.map((c, idx) => (
+                  <li key={`${c.label}-${idx}`} className="flex items-center gap-1.5">
+                    {idx > 0 && <ChevronRight className="size-3.5 text-ink-4" aria-hidden />}
+                    {c.href ? (
+                      <Link href={c.href} className="transition hover:text-ink hover:underline">
+                        {c.label}
+                      </Link>
+                    ) : (
+                      <span className="text-ink" aria-current="page">
+                        {c.label}
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ol>
+            )}
+          </nav>
+          <div className="flex items-center gap-3">
+            <LanguageSwitch signedIn />
+            <CreditPill me={user} />
+            <Link href="/notifications" className="relative grid size-10 place-items-center rounded-full bg-paper text-ink-2 ring-1 ring-line hover:text-ink" aria-label={user.unreadNotifications ? t.shell.notificationsUnread(user.unreadNotifications) : t.nav.notifications}>
+              <Bell className="size-[18px]" />
+              {user.unreadNotifications > 0 && <span className="absolute -right-0.5 -top-0.5 min-w-5 rounded-full bg-flare px-1 text-center text-[10px] font-bold leading-5 text-white">{user.unreadNotifications}</span>}
+            </Link>
+          </div>
         </div>
 
         <VerifyEmailBanner me={user} />
@@ -257,6 +330,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </ul>
       </nav>
       <CreateSheet open={createOpen} onOpenChange={setCreateOpen} />
+      <MobileMenuSheet open={menuOpen} onOpenChange={setMenuOpen} primary={PRIMARY} secondary={secondary} pathname={pathname} unread={user.unreadNotifications} />
     </div>
   );
 }

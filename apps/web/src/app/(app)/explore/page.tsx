@@ -2,15 +2,15 @@
 
 import type { CommunityDto, FixturesResponse, LeaderboardRowDto, LeagueDto, Paginated, PostDto, StandingRowDto, UserSummaryDto, DataSource } from '@sceneai/shared';
 import { useQuery } from '@tanstack/react-query';
-import { Database, Search, Users } from 'lucide-react';
+import { Database, Search, Users, X } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { ClubCrest } from '@/components/club';
 import { FixtureCard } from '@/components/fixture-card';
 import { PostCard } from '@/components/post-card';
-import { ButtonLink } from '@/components/ui/button';
+import { ButtonLink, IconButton } from '@/components/ui/button';
 import { Segmented } from '@/components/ui/form';
-import { Avatar, Badge, Card, SectionTitle, Skeleton } from '@/components/ui/primitives';
+import { Avatar, Badge, Card, SectionTitle, Skeleton, Spinner } from '@/components/ui/primitives';
 import { ErrorState } from '@/components/ui/states';
 import { api } from '@/lib/api';
 import { useDebounced } from '@/lib/hooks';
@@ -18,12 +18,13 @@ import { cn } from '@/lib/cn';
 import { useFormat, useT } from '@/i18n/provider';
 import { clubName, leagueName, serverText } from '@/i18n/data';
 
-function SearchResults({ q }: { q: string }) {
+function SearchResults({ q, debouncing }: { q: string; debouncing?: boolean }) {
   const t = useT();
   const users = useQuery({ queryKey: ['search-users', q], queryFn: () => api<UserSummaryDto[]>(`/users/search?q=${encodeURIComponent(q)}`) });
   const posts = useQuery({ queryKey: ['search-posts', q], queryFn: () => api<PostDto[]>(`/posts/search?q=${encodeURIComponent(q)}`) });
+  const busy = !!debouncing || users.isFetching || posts.isFetching;
   return (
-    <div className="space-y-8">
+    <div className={cn('space-y-8 transition-opacity', busy && 'opacity-75')}>
       <section>
         <h2 className="mb-3 text-[15px] font-bold text-ink">{t.explore.fans}</h2>
         {users.isLoading ? (
@@ -127,7 +128,7 @@ function Matches() {
           <Card className="p-6 text-center text-[14px] text-ink-3">{t.explore.tableUnavailable}</Card>
         ) : (
           <Card className="overflow-hidden">
-            <div className="overflow-x-auto">
+            <div className="overflow-x-auto" tabIndex={0} role="region" aria-label={t.explore.table}>
               <table className="w-full min-w-[480px] text-[13.5px]">
                 <thead className="bg-chalk text-left text-[11.5px] font-bold uppercase tracking-wider text-ink-3">
                   <tr>
@@ -212,20 +213,27 @@ export default function Explore() {
       <div>
         <div className="eyebrow text-pitch">{t.explore.eyebrow}</div>
         <h1 className="display mt-1 text-[44px] text-ink sm:text-[52px]">{t.explore.title}</h1>
-        <div className="relative mt-5 max-w-2xl">
-          <Search className="pointer-events-none absolute left-4 top-1/2 size-5 -translate-y-1/2 text-ink-4" />
+        <form role="search" onSubmit={(e) => e.preventDefault()} className="relative mt-5 max-w-2xl">
+          <Search className="pointer-events-none absolute left-4 top-1/2 size-5 -translate-y-1/2 text-ink-4" aria-hidden />
           <input
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder={t.explore.search}
             aria-label={t.explore.searchLabel}
-            className="h-14 w-full rounded-2xl bg-paper pl-12 pr-4 text-[16px] ring-1 ring-line-2 placeholder:text-ink-4 focus:outline-none focus:ring-2 focus:ring-ink"
+            enterKeyHint="search"
+            className="h-14 w-full rounded-2xl bg-paper pl-12 pr-20 text-[16px] ring-1 ring-line-2 placeholder:text-ink-4 focus:outline-none focus:ring-2 focus:ring-ink"
           />
-        </div>
+          {q.trim() !== term && q.trim().length >= 2 && <Spinner className="pointer-events-none absolute right-12 top-1/2 size-4 -translate-y-1/2 text-ink-3" />}
+          {q && (
+            <IconButton label={t.find.clear} size="sm" className="absolute right-3 top-1/2 -translate-y-1/2" onClick={() => setQ('')}>
+              <X className="size-4" />
+            </IconButton>
+          )}
+        </form>
       </div>
 
       {term.length >= 2 ? (
-        <SearchResults q={term} />
+        <SearchResults q={term} debouncing={q.trim() !== term} />
       ) : (
         <>
           <section>

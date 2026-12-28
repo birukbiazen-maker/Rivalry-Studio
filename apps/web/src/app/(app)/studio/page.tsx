@@ -343,6 +343,11 @@ function Studio() {
           <Button variant="accent" size="lg" className="w-full" icon={<Wand2 className="size-5" />} disabled={!ready} loading={generate.isPending} onClick={() => generate.mutate()}>
             {generate.isPending ? t.studio.writing : result ? t.studio.freshIdeas : t.studio.generate}
           </Button>
+          {!ready && (
+            <p className="text-center text-[12px] text-ink-3">
+              {!clubId || !rivalId || clubId === rivalId ? t.studio.hintPickClubs : contextKind === 'fixture' && !fixtureId ? t.studio.hintPickMatch : t.studio.hintWriteAngle}
+            </p>
+          )}
           {result && (
             <p className="text-center text-[12px] text-ink-3">
               {t.studio.quotaLeft(Math.max(0, result.quota.limit - result.quota.used), result.quota.limit)}

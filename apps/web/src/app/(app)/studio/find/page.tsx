@@ -310,6 +310,9 @@ function FindVideos() {
                   </Button>
                   <span className="text-[13px] text-ink-3">{left ? t.left(left, yt.limit) : t.noneLeft(yt.limit)}</span>
                 </div>
+                {left > 0 && (typed.length < 2 || !other) && (
+                  <p className="text-[12.5px] text-ink-3">{typed.length < 2 ? t.searchYoutubeHintType : t.searchYoutubeHintDone}</p>
+                )}
               </>
             ) : (
               <p className="text-[14px] text-ink-2">{t.offBody}</p>

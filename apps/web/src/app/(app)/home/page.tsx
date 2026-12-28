@@ -197,6 +197,45 @@ function RightRail() {
   );
 }
 
+function MobileHighlights() {
+  const t = useT();
+  const fixtures = useQuery({ queryKey: ['fixtures', 'rail'], queryFn: () => api<FixturesResponse>('/football/fixtures?window=upcoming&limit=4') });
+  const battles = useQuery({ queryKey: ['challenges', 'active'], queryFn: () => api<ChallengeDto[]>('/challenges?phase=active') });
+  const board = useQuery({ queryKey: ['leaderboard', 'WEEK', 'global'], queryFn: () => api<{ rows: LeaderboardRowDto[]; me: { rank: number | null; points: number } | null }>('/leaderboards?period=week') });
+  const firstMatch = fixtures.data?.availability === 'available' ? fixtures.data.fixtures[0] : undefined;
+  const firstBattle = battles.data?.[0];
+  const leader = board.data?.rows[0];
+  if (!firstMatch && !firstBattle && !leader) return null;
+  return (
+    <section aria-label={t.home.upcoming} className="no-scrollbar -mx-4 flex gap-3 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0 lg:hidden">
+      {firstMatch && (
+        <Link href={`/studio?fixture=${firstMatch.id}`} className="w-[272px] shrink-0">
+          <FixtureCard f={firstMatch} compact />
+        </Link>
+      )}
+      {firstBattle && (
+        <Link href={`/battles/${firstBattle.slug}`} className="flex w-[240px] shrink-0 flex-col justify-between rounded-[var(--radius-card)] bg-paper p-4 ring-1 ring-line transition hover:ring-ink-3">
+          <div className="eyebrow text-flare">{t.home.liveBattles}</div>
+          <div className="mt-1 line-clamp-2 text-[14.5px] font-bold text-ink">{firstBattle.title}</div>
+          <div className="mt-2 text-[12.5px] font-semibold text-pitch">{t.common.seeAll} →</div>
+        </Link>
+      )}
+      {leader && (
+        <Link href="/battles#leaderboard" className="flex w-[220px] shrink-0 items-center gap-3 rounded-[var(--radius-card)] bg-paper p-4 ring-1 ring-line transition hover:ring-ink-3">
+          <Avatar src={leader.user.avatarUrl} name={leader.user.displayName} size={40} />
+          <span className="min-w-0 flex-1">
+            <span className="flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-ink-3">
+              <Trophy className="size-3.5 text-gold" aria-hidden /> {t.home.thisWeek}
+            </span>
+            <span className="block truncate text-[14px] font-bold text-ink">{leader.user.displayName}</span>
+            <span className="text-[12px] font-semibold text-ink-3 tabular">{t.common.points(leader.points)}</span>
+          </span>
+        </Link>
+      )}
+    </section>
+  );
+}
+
 export default function HomePage() {
   const [tab, setTab] = useState<Tab>('for_you');
   const t = useT();
@@ -204,6 +243,7 @@ export default function HomePage() {
     <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_320px]">
       <div className="min-w-0 space-y-6">
         <MatchdayHero />
+        <MobileHighlights />
         <YourTurn />
         <PredictionsCard />
         <div className="flex items-center justify-between gap-3">

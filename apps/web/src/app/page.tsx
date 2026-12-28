@@ -92,7 +92,7 @@ export default async function Landing() {
         </div>
         {/* Ticker */}
         <div className="relative -rotate-1 overflow-hidden border-y-2 border-ink bg-lime py-3" aria-hidden>
-          <div className="flex w-max animate-[ticker_40s_linear_infinite] gap-8 whitespace-nowrap">
+          <div className="flex w-max animate-[ticker_40s_linear_infinite] gap-8 whitespace-nowrap hover:[animation-play-state:paused]">
             {[...TICKER, ...TICKER, ...TICKER].map((word, i) => (
               <span key={i} className="display flex items-center gap-8 text-[28px] text-ink">
                 {word}

@@ -35,4 +35,13 @@ export const shell = {
   createFanTitle: ['My fan', 'የእኔ ደጋፊ'],
   createFanBody: ['Design the cartoon fan who stars in your videos', 'በቪዲዮዎችዎ ውስጥ የሚተውነውን የካርቱን ደጋፊ ይንደፉ'],
   createVideoBody: ['Script, storyboard, voice and render — 15 to 60s', 'ስክሪፕት፣ ስቶሪቦርድ፣ ድምፅና ቪዲዮ — ከ15 እስከ 60 ሰከንድ'],
+  moreMenu: ['More pages', 'ተጨማሪ ገጾች'],
+  moreDescription: ['Jump to any part of SceneAi.', 'ወደ ማንኛውም የSceneAi ክፍል ይሂዱ።'],
+  breadcrumb: ['Breadcrumb', 'የመንገድ መሪ'],
+  studioCrumb: ['Studio', 'ስቱዲዮ'],
+  mashupCrumb: ['Clip mashup', 'የቪዲዮ ቅንብር'],
+  videoCrumb: ['Short video', 'አጭር ቪዲዮ'],
+  findCrumb: ['Find videos', 'ቪዲዮ ያግኙ'],
+  memeCrumb: ['Meme editor', 'የሚም አርታዒ'],
+  fanCrumb: ['My fan', 'የእኔ ደጋፊ'],
 } as const;

@@ -21,14 +21,17 @@ test.describe('accessibility (axe, WCAG 2.1 AA)', () => {
     const me = (await api(page, '/api/me')) as { username: string };
     const battle = (await first<{ slug: string }>(page, '/api/challenges?phase=active'))?.slug;
     const community = (await first<{ slug: string }>(page, '/api/communities'))?.slug;
-    const video = (await first<{ id: string }>(page, '/api/studio/projects?kind=VIDEO'))?.id;
+    const videos = ((await api(page, '/api/studio/projects?kind=VIDEO')) as { items?: { id: string; mashup?: unknown }[] }).items ?? [];
+    const video = videos.find((v) => !v.mashup)?.id ?? videos[0]?.id;
+    const mashup = videos.find((v) => v.mashup)?.id;
     // Prefer a post with a comment thread so nested comment markup is audited too.
     const feed = ((await api(page, '/api/feed?tab=latest')) as { items: { id: string; commentCount: number }[] }).items;
     const post = (feed.find((p) => p.commentCount > 0) ?? feed[0])?.id;
-    const paths = ['/home', '/explore', '/studio', '/studio/meme', '/studio/video/new', '/creations', '/battles', '/shootout', '/shootout?new=1', '/communities', `/u/${me.username}`, '/notifications', '/settings', '/billing', '/admin'];
+    const paths = ['/home', '/explore', '/dashboard', '/studio', '/studio/meme', '/studio/video/new', '/studio/mashup/new', '/studio/find', '/studio/fan', '/creations', '/battles', '/predictions', '/shootout', '/shootout?new=1', '/communities', `/u/${me.username}`, '/notifications', '/settings', '/billing', '/admin'];
     if (battle) paths.push(`/battles/${battle}`);
     if (community) paths.push(`/c/${community}`);
     if (video) paths.push(`/studio/video/${video}`);
+    if (mashup) paths.push(`/studio/mashup/${mashup}`);
     if (post) paths.push(`/p/${post}`);
     for (const path of paths) {
       await page.goto(path);

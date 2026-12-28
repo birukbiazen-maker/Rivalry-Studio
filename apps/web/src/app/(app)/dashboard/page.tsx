@@ -29,7 +29,7 @@ function useTemplateName() {
 
 /** Names with a bar each, and the number at its end. */
 function Bars({ rows }: { rows: { key: string; label: string; note?: string; value: number }[] }) {
-  const top = Math.max(...rows.map((r) => r.value));
+  const top = Math.max(1, ...rows.map((r) => r.value));
   return (
     <ul className="space-y-3">
       {rows.map((r) => (
@@ -42,7 +42,7 @@ function Bars({ rows }: { rows: { key: string; label: string; note?: string; val
             <span className="font-bold text-ink tabular">{count(r.value)}</span>
           </div>
           <div className="mt-1 h-2" aria-hidden>
-            <div className="h-full rounded-r-[4px] bg-[#178a56]" style={{ width: `max(2px, ${(r.value / top) * 100}%)` }} />
+            <div className="h-full rounded-r-[4px] bg-pitch" style={{ width: r.value > 0 ? `max(2px, ${(r.value / top) * 100}%)` : '0%' }} />
           </div>
         </li>
       ))}

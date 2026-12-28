@@ -59,9 +59,9 @@ function Swatches({ value, onChange, label }: { value: string; onChange: (c: str
       <div className="mb-1.5 text-[13px] font-semibold text-ink-2">{label}</div>
       <div className="flex flex-wrap items-center gap-1.5" role="radiogroup" aria-label={label}>
         {SWATCHES.map((c) => (
-          <button key={c} type="button" role="radio" aria-checked={value.toUpperCase() === c} aria-label={c} onClick={() => onChange(c)} className={cn('size-8 rounded-full ring-1 ring-line-2 transition', value.toUpperCase() === c && 'ring-[3px] ring-ink ring-offset-2')} style={{ background: c }} />
+          <button key={c} type="button" role="radio" aria-checked={value.toUpperCase() === c} aria-label={c} onClick={() => onChange(c)} className={cn('size-10 rounded-full ring-1 ring-line-2 transition sm:size-8', value.toUpperCase() === c && 'ring-[3px] ring-ink ring-offset-2')} style={{ background: c }} />
         ))}
-        <label className="relative grid size-8 cursor-pointer place-items-center overflow-hidden rounded-full bg-[conic-gradient(red,yellow,lime,cyan,blue,magenta,red)] ring-1 ring-line-2" title={t.meme.customColour}>
+        <label className="relative grid size-10 cursor-pointer place-items-center overflow-hidden rounded-full bg-[conic-gradient(red,yellow,lime,cyan,blue,magenta,red)] ring-1 ring-line-2 sm:size-8" title={t.meme.customColour}>
           <input type="color" value={value} onChange={(e) => onChange(e.target.value.toUpperCase())} className="absolute inset-0 cursor-pointer opacity-0" aria-label={t.meme.customColourFor(label)} />
         </label>
       </div>
@@ -225,7 +225,7 @@ function MemeEditor() {
         <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
           <div className="min-w-0 basis-full sm:flex-1 sm:basis-0">
             <div className="eyebrow text-pitch">{t.meme.eyebrow}</div>
-            <input value={meta.title} onChange={(e) => setMeta((m) => ({ ...m, title: e.target.value }))} aria-label={t.meme.title} maxLength={120} className="display display-normal mt-1 w-full bg-transparent text-[32px] text-ink outline-none focus:underline decoration-lime decoration-4" />
+            <input value={meta.title} onChange={(e) => setMeta((m) => ({ ...m, title: e.target.value }))} aria-label={t.meme.title} maxLength={120} className="display display-normal mt-1 w-full rounded-xl bg-transparent px-1 text-[32px] text-ink transition hover:bg-ink/[0.04] focus:bg-paper focus:underline decoration-lime decoration-4" />
           </div>
           <div className="flex flex-wrap gap-2">
             {/* Remade for every edit: the picture shared is always the one on screen. */}

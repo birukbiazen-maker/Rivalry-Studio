@@ -53,6 +53,8 @@ export const find = {
   youtubeBody: ['These are links. SceneAi doesn’t take videos from YouTube: to cut one, add its file yourself, if it is yours or you may use it.', 'እነዚህ ማስፈንጠሪያዎች ናቸው። SceneAi ከዩቲዩብ ቪዲዮ አይወስድም፦ ለመቁረጥ፣ የእርስዎ ከሆነ ወይም መጠቀም ከተፈቀደልዎ ፋይሉን ራስዎ ያክሉ።'],
   terms: ['YouTube’s terms', 'የዩቲዩብ ደንቦች'],
   searchYoutube: ['Search YouTube', 'ዩቲዩብ ላይ ፈልግ'],
+  searchYoutubeHintType: ['Type at least 2 characters above to search YouTube.', 'በዩቲዩብ ለመፈለግ ከላይ ቢያንስ 2 ፊደላትን ይጻፉ።'],
+  searchYoutubeHintDone: ['Already showing results for this search. Change the words or filters to search again.', 'ለዚህ ፍለጋ ውጤቶች እየታዩ ነው። እንደገና ለመፈለግ ቃላቱን ወይም ማጣሪያዎቹን ይቀይሩ።'],
   askedAs: [(words: string) => `YouTube is asked for: ${words}`, (words: string) => `ዩቲዩብ የሚጠየቀው፦ ${words}`],
   left: [(n: number, max: number) => `${n} of today’s ${max} searches left`, (n: number, max: number) => `ከዛሬው ${max} ፍለጋዎች ${n} ይቀራሉ`],
   noneLeft: [(max: number) => `You have used today’s ${max} searches here. YouTube’s own page has no limit.`, (max: number) => `የዛሬውን ${max} ፍለጋዎች እዚህ ተጠቅመዋል። የዩቲዩብ የራሱ ገጽ ገደብ የለውም።`],

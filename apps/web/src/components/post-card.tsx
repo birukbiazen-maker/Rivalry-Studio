@@ -4,7 +4,7 @@ import { containsEthiopic, type PostDto, REACTION_KINDS, type ReactionKind } fro
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Flag, Flame, Goal, Handshake, Laugh, type LucideIcon, MessageCircle, MoreHorizontal, Play, Reply, Share2, Snowflake, Sparkles, Trash2 } from 'lucide-react';
 import Link from 'next/link';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { ClubCrest } from './club';
@@ -84,7 +84,7 @@ export function ReactionBar({ post, onChange }: { post: PostDto; onChange: (p: P
             disabled={m.isPending}
             onClick={() => m.mutate(mine ? null : k)}
             className={cn(
-              'inline-flex h-8 items-center gap-1 rounded-full px-2.5 text-[12.5px] font-bold transition active:scale-95',
+              'inline-flex h-10 items-center gap-1 rounded-full px-3 text-[12.5px] font-bold transition active:scale-95 sm:h-8 sm:px-2.5',
               mine ? 'bg-ink text-chalk' : 'bg-chalk text-ink-2 hover:bg-chalk-2',
             )}
           >
@@ -100,6 +100,9 @@ export function ReactionBar({ post, onChange }: { post: PostDto; onChange: (p: P
 export function PostCard({ post: initial, onDeleted, linkToDetail = true }: { post: PostDto; onDeleted?: () => void; linkToDetail?: boolean }) {
   const [post, setPost] = useState(initial);
   const [reporting, setReporting] = useState(false);
+  useEffect(() => {
+    setPost(initial);
+  }, [initial]);
   const toast = useToast();
   const qc = useQueryClient();
   const am = containsEthiopic(post.body);
@@ -222,17 +225,17 @@ export function PostCard({ post: initial, onDeleted, linkToDetail = true }: { po
         <ReactionBar post={post} onChange={setPost} />
         <div className="flex items-center gap-1">
           {post.replyCount > 0 && (
-            <Link href={`/p/${post.id}#banter`} className="inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 text-[13px] font-semibold text-ink-3 hover:bg-chalk hover:text-ink">
+            <Link href={`/p/${post.id}#banter`} className="inline-flex h-10 items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold text-ink-3 hover:bg-chalk hover:text-ink sm:h-8 sm:px-2.5">
               <Reply className="size-4" aria-hidden />
               {t.banter.answers(post.replyCount)}
             </Link>
           )}
-          <Link href={`/p/${post.id}#comments`} className="inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 text-[13px] font-semibold text-ink-3 hover:bg-chalk hover:text-ink">
+          <Link href={`/p/${post.id}#comments`} className="inline-flex h-10 items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold text-ink-3 hover:bg-chalk hover:text-ink sm:h-8 sm:px-2.5">
             <MessageCircle className="size-4" />
             <span className="tabular">{post.commentCount}</span>
             <span className="sr-only">{t.post.comments}</span>
           </Link>
-          <button type="button" onClick={share} className="inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 text-[13px] font-semibold text-ink-3 hover:bg-chalk hover:text-ink">
+          <button type="button" onClick={share} className="inline-flex h-10 items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold text-ink-3 hover:bg-chalk hover:text-ink sm:h-8 sm:px-2.5">
             <Share2 className="size-4" />
             <span className="tabular">{post.shareCount || ''}</span>
             <span className="sr-only">{t.common.share}</span>

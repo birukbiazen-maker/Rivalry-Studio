@@ -27,7 +27,7 @@ import {
   type UpdateMashupInput,
 } from '@sceneai/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, Clapperboard, CloudOff, Film, Loader2, Scissors, Sparkles } from 'lucide-react';
+import { Check, Clapperboard, CloudOff, Film, Loader2, Pencil, Scissors, Sparkles } from 'lucide-react';
 import { useParams, usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button, ButtonLink } from '@/components/ui/button';
@@ -433,7 +433,14 @@ function Editor({ mashup, refetch }: { mashup: MashupDto; refetch: () => void })
               {t.watchProgress}
             </ButtonLink>
           ) : clips.length === 0 ? null : (
-            <Button variant="accent" icon={<Clapperboard className="size-4" />} disabled={tooFew || tooLong || locked} loading={render.isPending} onClick={() => render.mutate()}>
+            <Button
+              variant="accent"
+              icon={<Clapperboard className="size-4" />}
+              disabled={tooFew || tooLong || locked}
+              title={tooLong ? t.tooLong(mashup.limits.videoSeconds) : tooFew ? t.tooFew : locked ? t.planning : undefined}
+              loading={render.isPending}
+              onClick={() => render.mutate()}
+            >
               {t.render(cost)}
             </Button>
           )}
@@ -489,7 +496,7 @@ function Editor({ mashup, refetch }: { mashup: MashupDto; refetch: () => void })
           <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
             <div className="min-w-0 space-y-5">
               {mashup.storyline && (
-                <p className="rounded-2xl bg-lime-soft px-4 py-3 text-[14px] text-ink">
+                <p className="rounded-2xl bg-lime-50 px-4 py-3 text-[14px] text-ink ring-1 ring-lime/60">
                   <span className="font-bold">{t.theJoke}: </span>
                   <bdi lang={mashup.language}>{mashup.storyline}</bdi>
                 </p>
@@ -669,14 +676,17 @@ function Title({ value, label, onSave }: { value: string; label: string; onSave:
     else if (next !== value) onSave(next);
   };
   return (
-    <input
-      aria-label={label}
-      value={text}
-      maxLength={80}
-      onChange={(e) => setText(e.target.value)}
-      onBlur={done}
-      onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
-      className="-ml-2 w-full truncate rounded-xl bg-transparent px-2 py-1 text-[24px] font-black tracking-tight text-ink hover:bg-ink/[0.05] focus:bg-paper sm:text-[30px]"
-    />
+    <div className="group/title relative -ml-2 flex max-w-full items-center">
+      <input
+        aria-label={label}
+        value={text}
+        maxLength={80}
+        onChange={(e) => setText(e.target.value)}
+        onBlur={done}
+        onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+        className="w-full truncate rounded-xl bg-transparent py-1 pl-2 pr-8 text-[24px] font-black tracking-tight text-ink transition hover:bg-ink/[0.05] focus:bg-paper sm:text-[30px]"
+      />
+      <Pencil className="pointer-events-none absolute right-2.5 size-4 text-ink-4 transition group-hover/title:text-ink-2 group-focus-within/title:opacity-0" aria-hidden />
+    </div>
   );
 }

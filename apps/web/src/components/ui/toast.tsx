@@ -52,7 +52,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             </RToast.Root>
           );
         })}
-        <RToast.Viewport label={tr.common.notificationsRegion.replace(" (F8)", " ({hotkey})")} className="fixed bottom-24 left-1/2 z-[60] flex w-[min(92vw,420px)] -translate-x-1/2 flex-col gap-2 outline-none lg:bottom-6 lg:left-auto lg:right-6 lg:translate-x-0" />
+        <RToast.Viewport label={tr.common.notificationsRegion} className="fixed bottom-24 left-1/2 z-[60] flex w-[min(92vw,420px)] -translate-x-1/2 flex-col gap-2 outline-none lg:bottom-6 lg:left-auto lg:right-6 lg:translate-x-0" />
       </RToast.Provider>
     </Ctx.Provider>
   );

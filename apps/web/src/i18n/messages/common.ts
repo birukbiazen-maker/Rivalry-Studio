@@ -25,7 +25,7 @@ export const common = {
   didntLoad: ['That didn’t load', 'ይህ አልተጫነም'],
   loadFailed: ['Something went wrong while loading this.', 'ይህን በመጫን ላይ ችግር ተፈጥሯል።'],
   dismiss: ['Dismiss', 'አሰናብት'],
-  notificationsRegion: ['Notifications (F8)', 'ማሳወቂያዎች (F8)'],
+  notificationsRegion: ['Notifications ({hotkey})', 'ማሳወቂያዎች ({hotkey})'],
   somethingWrong: ['Something went wrong. Please try again.', 'የሆነ ችግር ተፈጥሯል። እባክዎ እንደገና ይሞክሩ።'],
   save: ['Save', 'አስቀምጥ'],
   saving: ['Saving…', 'በማስቀመጥ ላይ…'],
