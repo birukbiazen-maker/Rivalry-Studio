@@ -12,6 +12,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import type { PrismaService } from '../src/common/prisma.service';
 import { env } from '../src/config/env';
 import { TEXT_PROVIDER, type TextProvider, TRANSCRIBE_PROVIDER, type TranscribeProvider } from '../src/modules/ai/types';
+import { OpenAITranscribeProvider } from '../src/modules/ai/transcribe/openai.provider';
 import { getQueues } from '../src/modules/jobs/queues';
 import { SourcesService } from '../src/modules/mashup/sources.service';
 import { MediaService } from '../src/modules/media/media.service';
@@ -311,7 +312,7 @@ describe('mashups: an AI that watches and listens', () => {
     const listener = worker.get(TRANSCRIBE_PROVIDER) as { -readonly [K in keyof TranscribeProvider]: TranscribeProvider[K] };
     const silent = listener.available;
     Object.defineProperty(listener, 'available', { value: true, configurable: true });
-    vi.spyOn(listener, 'transcribe').mockResolvedValue({ segments: [{ startMs: 4500, endMs: 6500, text: 'Oh Abebe, what was that!' }], info: { name: 'fake', model: 'ear', isDevelopment: false }, usage: { inputTokens: 0, outputTokens: 0, costMicrosUsd: 3 } } as never);
+    vi.spyOn(listener, 'transcribe').mockImplementation(async ({ stretches }) => ({ words: stretches.map((s) => (s.startMs < 5500 && s.endMs > 5500 ? 'Oh Abebe, what was that!' : '')), info: { name: 'fake', model: 'ear', isDevelopment: false }, usage: { inputTokens: 0, outputTokens: 0, costMicrosUsd: 3 } }));
     const id = await create(f.a);
     const s = await add(f.a, id, 'derby.mp4');
     Object.defineProperty(listener, 'available', { value: silent, configurable: true });
@@ -323,6 +324,56 @@ describe('mashups: an AI that watches and listens', () => {
     // Where to look, inside the picture whatever the AI says.
     expect(s.moments[0]!.focus).toEqual({ x: 1, y: 0.25 });
     expect((await f.a.get('/api/me')).body.credits).toBe(before - 4);
+  });
+
+  it('sends each moment its own sound, nothing silent, and keeps the words with their moment', async () => {
+    // Two "voices": a deep one at 4 to 6 seconds and a high one at 14 to 16, with nothing at all in between.
+    ffmpeg(['-filter_complex', "color=c=0x2f8a3a:s=320x180:r=25:d=24,drawbox=x='mod(t*60,300)':y=60:w=20:h=20:color=white:t=fill[v];aevalsrc='0.5*sin(2*PI*300*t)*between(t,4,6)+0.5*sin(2*PI*1200*t)*between(t,14,16)':s=44100:d=24[a]", '-map', '[v]', '-map', '[a]', '-t', '24', '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', `${dir}/voices.mp4`]);
+    const asked: { model: unknown; format: unknown; seconds: number; hz: number }[] = [];
+    // Writes down which voice it really hears in the MP3 it was sent.
+    const ears = createServer(async (req, res) => {
+      const chunks: Buffer[] = [];
+      for await (const c of req) chunks.push(c as Buffer);
+      const form = await new Response(Buffer.concat(chunks), { headers: { 'content-type': req.headers['content-type']! } }).formData();
+      const mp3 = Buffer.from(await (form.get('file') as File).arrayBuffer());
+      const raw = execFileSync('ffmpeg', ['-loglevel', 'error', '-i', 'pipe:0', '-f', 's16le', '-ac', '1', '-ar', '16000', 'pipe:1'], { input: mp3 });
+      const pcm = new Int16Array(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length));
+      const loud = pcm.filter((x) => Math.abs(x) > 1000);
+      let turns = 0;
+      for (let i = 1; i < loud.length; i++) if (loud[i]! > 0 !== loud[i - 1]! > 0) turns++;
+      const hz = loud.length ? ((turns / 2) * 16000) / loud.length : 0;
+      asked.push({ model: form.get('model'), format: form.get('response_format'), seconds: pcm.length / 16000, hz });
+      res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ text: hz > 700 ? 'The high voice.' : 'The deep voice.', languages: [{ code: 'en' }] }));
+    });
+    await new Promise<void>((r) => ears.listen(0, '127.0.0.1', r));
+    const real = new OpenAITranscribeProvider({ name: 'openai', baseUrl: `http://127.0.0.1:${(ears.address() as AddressInfo).port}/v1`, model: 'gpt-transcribe', pricePerMinute: 0.0045 });
+    const listener = worker.get(TRANSCRIBE_PROVIDER) as { -readonly [K in keyof TranscribeProvider]: TranscribeProvider[K] };
+    const silent = listener.available;
+    Object.defineProperty(listener, 'available', { value: true, configurable: true });
+    vi.spyOn(listener, 'transcribe').mockImplementation((req) => real.transcribe(req));
+    try {
+      const f = await fan(app, prisma);
+      const id = await create(f.a);
+      const s = await add(f.a, id, 'voices.mp4');
+      expect(s).toMatchObject({ status: 'ready', transcribed: true });
+      const during = (from: number, to: number) => (m: { startMs: number; endMs: number }) => m.startMs < to && m.endMs > from;
+      const deep = s.moments.filter(during(4200, 5800));
+      const high = s.moments.filter(during(14200, 15800));
+      const rest = s.moments.filter((m) => !during(3900, 6100)(m) && !during(13900, 16100)(m));
+      expect([deep.length, high.length, rest.length].every((n) => n > 0), JSON.stringify(s.moments)).toBe(true);
+      expect(new Set(deep.map((m) => m.transcript))).toEqual(new Set(['The deep voice.']));
+      expect(new Set(high.map((m) => m.transcript))).toEqual(new Set(['The high voice.']));
+      expect(new Set(rest.map((m) => m.transcript))).toEqual(new Set(['']));
+      expect(asked).toHaveLength(s.moments.filter((m) => m.transcript).length);
+      expect(asked.every((a) => a.model === 'gpt-transcribe' && a.format === 'json' && a.seconds < 13 && a.hz > 0)).toBe(true);
+      const job = await prisma.generationJob.findFirstOrThrow({ where: { projectId: id, type: 'SOURCE_PREPARE' } });
+      const heard = s.moments.filter((m) => m.transcript).reduce((ms, m) => ms + m.endMs - m.startMs + 800, 0);
+      expect(job.costMicrosUsd).toBeGreaterThan(0);
+      expect(job.costMicrosUsd).toBeLessThanOrEqual(Math.ceil((heard / 60_000) * 4500));
+    } finally {
+      Object.defineProperty(listener, 'available', { value: silent, configurable: true });
+      ears.close();
+    }
   });
 
   it('gives the credits back and keeps what was measured when the AI cannot watch', async () => {

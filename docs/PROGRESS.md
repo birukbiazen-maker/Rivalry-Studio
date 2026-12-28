@@ -427,6 +427,7 @@ H4, H6 and H7 from RELEASE_READINESS.md. Found and fixed on the way: job, render
 
 ## Known issues
 - Amharic comedy quality and the Amharic interface text are unverified by native speakers.
+- Two OpenAI models that are still the defaults no longer exist, by [OpenAI's list](https://developers.openai.com/api/docs/deprecations): `gpt-image-1` for pictures (since 23 October 2026) and `sora-2` for AI video clips (since 24 September 2026, with no successor). With OpenAI, pictures need a current model in `OPENAI_IMAGE_MODEL`, and AI video clips don't work. The built-in illustrator and animations are not affected.
 - Prediction battles settle only when the provider reports a final result; with the sample provider this happens on its synthetic schedule.
 
 ## Next priorities
@@ -519,3 +520,13 @@ The last part of the fourth phase of [CLIPPING.md](CLIPPING.md#finding-videos), 
 - **What YouTube says is kept for a month at most,** in line with its rules; before this, titles and pictures of linked videos were kept as long as the mashup.
 - Found by the tests: "ባዶ ጎል የተሳቱ" was read as one word about a miss and one unknown word; "ዳኞች" (referees) wasn't known at all. Found by looking: a time in a video read "42s" instead of "0:42".
 - **Not yet tried:** YouTube's real results, above all for searches made in Amharic.
+
+## Writing down speech after Whisper (2026-12-26)
+
+OpenAI switches `whisper-1` off on 26 February 2027. SceneAi now uses its successor, `gpt-transcribe`.
+
+- **Each moment's sound is sent on its own,** because the new model doesn't say when something was said. Silence is not sent.
+- **Servers with Whisper go on as before,** with the whole sound once and times. One that gives no times used to give every moment everything said in the video; now it is asked moment by moment.
+- **When the service fails halfway,** the moments already written down keep their words, and no more are sent.
+- **`./sceneai check`** names the model in use and says when it is one OpenAI is about to switch off.
+- **Not yet tried:** the real service, above all in Amharic and over a loud crowd. The new model doesn't say whether it heard speech or only noise.

@@ -9,8 +9,7 @@ import sharp from 'sharp';
 import { logger } from '../../common/logger';
 import { PrismaService } from '../../common/prisma.service';
 import type { GenerationJob, Prisma, VideoSource } from '../../generated/prisma/client';
-import { withRetry } from '../ai/resilience';
-import { ProviderError, TEXT_PROVIDER, type TextProvider, TRANSCRIBE_PROVIDER, type TranscribeProvider, type TranscriptSegment, type Usage } from '../ai/types';
+import { ProviderError, TEXT_PROVIDER, type TextProvider, TRANSCRIBE_PROVIDER, type TranscribeProvider, type Usage } from '../ai/types';
 import { CreditsService } from '../billing/credits.service';
 import { PlansService } from '../billing/plans.service';
 import { CancelledError } from '../jobs/cancelled';
@@ -18,9 +17,9 @@ import { JobsService } from '../jobs/jobs.service';
 import { FfmpegStopped } from '../media/ffmpeg';
 import { MediaService } from '../media/media.service';
 import { ModerationService } from '../moderation/moderation.service';
-import { prepareVideo, speechMp3, stillAt, unusable } from './analysis/prepare';
+import { isHeard, prepareVideo, speechMp3, stillAt, unusable } from './analysis/prepare';
 import { findMoments, measure, recordingMoments } from './analysis/signals';
-import { type KnownMoment, watchMoments, wordsIn } from './analysis/watch';
+import { type KnownMoment, watchMoments } from './analysis/watch';
 import type { AssetGenerator } from '../render/media.processor';
 import type { SpokenLine } from './commentary';
 import { CopilotService } from './copilot.service';
@@ -106,23 +105,24 @@ export class MashupProcessor {
       const found = s.type === 'RECORDING' ? recordingMoments(tracks, video.durationMs, (s.role ?? 'reaction') as RecordingRole) : findMoments(tracks, video.durationMs);
       let moments: KnownMoment[] = found.map((m) => ({ ...m, description: '', tags: [], participants: [], transcript: '' }));
 
-      const words = video.hasSound ? await this.listen(job, video.file, video.durationMs, dir) : { segments: [], cost: 0 };
-      moments = moments.map((m) => ({ ...m, transcript: wordsIn(words.segments, m.startMs, m.endMs) }));
+      const said = await this.listen(job, video, moments, dir);
+      moments = said.moments;
+      const transcribed = moments.some((m) => m.transcript);
 
       const seen = await this.watch(job, { video: video.file, dir, title: s.title, language: await this.appLanguageOf(s.project), moments });
       if (seen) moments = seen.moments;
 
       await this.checkCancelled(job.id);
       await this.jobs.updateGeneration(job.id, { stage: 'store', progress: 92, message: 'Saving what we found…' });
-      await this.store(job, s, { video, moments, cuts: tracks.cuts, transcribed: words.segments.length > 0, watched: !!seen, dir });
+      await this.store(job, s, { video, moments, cuts: tracks.cuts, transcribed, watched: !!seen, dir });
       await this.jobs.updateGeneration(job.id, {
         status: 'SUCCEEDED',
         progress: 100,
         stage: 'done',
         message: 'Found the moments',
-        output: { moments: moments.length, watched: !!seen, transcribed: words.segments.length > 0 },
+        output: { moments: moments.length, watched: !!seen, transcribed },
         ...(seen ? { provider: this.text.info.name, model: seen.model, inputTokens: seen.usage.inputTokens, outputTokens: seen.usage.outputTokens } : {}),
-        costMicrosUsd: (seen?.usage.costMicrosUsd ?? 0) + words.cost,
+        costMicrosUsd: (seen?.usage.costMicrosUsd ?? 0) + said.cost,
         finishedAt: new Date(),
       });
     } catch (err) {
@@ -133,16 +133,21 @@ export class MashupProcessor {
   }
 
   /** What is said, when a service writes it down. Without one, or when it fails, the moments simply have no words. */
-  private async listen(job: GenerationJob, file: string, durationMs: number, dir: string): Promise<{ segments: TranscriptSegment[]; cost: number }> {
-    if (!this.transcriber.available) return { segments: [], cost: 0 };
+  private async listen(job: GenerationJob, video: Awaited<ReturnType<typeof prepareVideo>>, moments: KnownMoment[], dir: string): Promise<{ moments: KnownMoment[]; cost: number }> {
+    // Nothing is asked about silence: it costs money, and some models hear words in it.
+    const heard = moments.filter((m) => isHeard(video.sound, m));
+    if (!this.transcriber.available || !heard.length) return { moments, cost: 0 };
     await this.jobs.updateGeneration(job.id, { stage: 'listen', progress: 62, message: 'Listening to what is said…' });
     try {
-      const mp3 = await speechMp3(file, path.join(dir, 'speech.mp3'));
-      const res = await withRetry({ retries: 1, label: 'transcribe' }, () => this.transcriber.transcribe({ mp3, durationMs }));
-      return { segments: res.segments, cost: res.usage.costMicrosUsd };
+      const { words, usage } = await this.transcriber.transcribe({
+        stretches: heard,
+        durationMs: video.durationMs,
+        sound: (part) => speechMp3(video.file, path.join(dir, part ? `speech-${part.startMs}-${part.endMs}.mp3` : 'speech.mp3'), part),
+      });
+      return { moments: moments.map((m) => ({ ...m, transcript: words[heard.indexOf(m)] ?? '' })), cost: usage.costMicrosUsd };
     } catch (err) {
       logger.warn({ err, jobId: job.id }, 'transcription failed; carrying on without words');
-      return { segments: [], cost: 0 };
+      return { moments, cost: 0 };
     }
   }
 

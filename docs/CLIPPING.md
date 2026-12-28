@@ -47,7 +47,7 @@ Nothing is taken before the creator ticks "I made these videos, or I have permis
    │  goes on where it stopped     │         prepare: probe, H.264 copy, still            cut each clip from the
    │                               │         measure: loudness, movement, grass, cuts     prepared copy, join, captions,
    │                               │         moments: 1–12 s around what stands out       music, effects ─▶ MP4
-   │                               │         listen (optional): speech, with times
+   │                               │         listen (optional): speech, by moment
    │                               │         watch (optional): 3 pictures per moment
    └── timeline (versioned) ──▶ API ── job ──▶ plan: matcher, then (optional) AI as editor
 ```
@@ -59,7 +59,7 @@ Nothing is taken before the creator ticks "I made these videos, or I have permis
 | Preparing | `analysis/prepare.ts` | One FFmpeg run: an H.264 copy the browser can seek in, upright, at 30 frames a second, with every source's colours (HDR too) and loudness brought to the same standard; tiny frames and sound for measuring |
 | Finding moments | `analysis/signals.ts` | Roars, bursts, movement, camera changes, share of grass; close-ups right after a roar |
 | Watching | `analysis/watch.ts` | An AI that sees names each moment: category, mood, description, tags, who is named on screen or in speech, comedy and confidence |
-| Listening | `modules/ai/transcribe` | Speech with times, given to the moment it was said in |
+| Listening | `modules/ai/transcribe` | The words said in each moment: from the whole sound where the model says when things were said, otherwise from each moment's own sound |
 | Matching | `packages/shared/src/mashup-plan.ts`, `mashup-slots.ts`, `mashup-moments.ts` | How alike and how opposite two moments are, an arrangement per mode and per story, and where a recording answers best |
 | Formats | `mashup-formats.ts`, `modules/mashup/formats.service.ts` | The ten recipes, and the creators' own |
 | Words | `mashup-words.ts`, `mashup-lines.ts`, `tongues/` | Captions and ready-made commentary in all six languages, chosen by what a moment is and by how much time there is |
@@ -223,6 +223,13 @@ Decisions that phases 3 and 4 rest on:
 
 ## Trying it with real services
 
-OpenAI switches `whisper-1` off on 26 February 2027 (so its documentation says), and its successor gives no times with the words. Until that is dealt with, writing down speech needs another server (`AI_TRANSCRIBE_BASE_URL`) after that day; without one, everything else goes on.
+Speech is written down by OpenAI's `gpt-transcribe`. Its predecessor `whisper-1`, which said when each sentence was said, is [switched off on 26 February 2027](https://developers.openai.com/api/docs/deprecations). `gpt-transcribe` gives only the words, so each moment's sound is sent on its own, with 0.4 seconds more on either side so that no word is cut. Moments without sound are not sent. That is at most 24 short pieces for a video, however long it is, at $0.0045 a minute by OpenAI's price list.
+
+A server of one's own (`AI_TRANSCRIBE_PROVIDER=openai-compatible`) with Whisper still gets the whole sound once and gives times. If it turns out not to, it is asked moment by moment, too.
+
+Two things only real footage can show:
+
+- **Noise.** Whisper said how sure it was that it heard speech at all, and pieces it doubted were left out. `gpt-transcribe` doesn't say, so words it makes up from a roaring crowd would be kept.
+- **Amharic.** We found no word from OpenAI on how well `gpt-transcribe` writes it down.
 
 `./sceneai check` has a "Clip mashups" line for the three optional keys. Then upload a real video with a goal and someone talking, and look at the moments: labels should say what happens, "Speech written down" should show, and the plan's captions should mention what is really there.
